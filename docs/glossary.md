@@ -5,11 +5,11 @@ we talk about the app. When a request uses another word for one of these things,
 (and Claude says so). Words that are no longer used are listed in each section under *Retired*, with the word that
 replaces them.
 
-Status (2026-11-28): the names are decided, and the page and the code use them ([Renames](#5-renames)). The objects
-of [Unification](#2-unification) are being made one each.
+Status (2026-11-28): the names are decided, the page and the code use them ([Renames](#5-renames)), and the objects
+that were built apart are one component each ([Unification](#2-unification)).
 
 1. [Front end](#1-front-end): the concepts of the page, fewer than before.
-2. [Unification](#2-unification): objects that are alike but built apart, and the one object each should become.
+2. [Unification](#2-unification): the one component behind each concept, and what is left.
 3. [LCA objects](#3-lca-objects)
 4. [Data engineering objects](#4-data-engineering-objects)
 5. [Renames](#5-renames)
@@ -111,99 +111,23 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 ## 2. Unification
 
-Objects that the page should show as one, but that are built by separate code today. Each target is one of the
-concepts of section 1.
+Objects that the page showed alike but that were built apart. Each is now one component (2026-11-28); what was
+built apart before is in the git history (merge of `glossary-unify`).
 
-### U1. The impact model list (*Methods* panel) is not a list
-
-**Why it does not follow the section rules.** The *Methods* panel is `MethodTree` (2026-10-30). The one list
-component, `ListView`, got its sections on 2026-11-27, and the one look for sections on 2026-11-28. That pass
-restyled the arrow of the method families (`.fold-caret`) but did not move the panel onto the list. So it differs:
-
-- the family header is a caret **before** a checkbox and the title, with no bar and no box, and its count *n/m* is
-  always shown (the rule: a bar, the title then the chevron, the count only while folded, the content in a box);
-- the rows take no keys (↑/↓, → / ← on a family) and do not follow the row gestures: a click on the name **steps
-  the mark** instead of selecting the row, a double-click does nothing, and the model window opens from a list icon
-  of its own (`model-open`) as well as from a right-click;
-- the filter is its own box (`.method-filter`), not the list's filter box, and there are no columns (unit) or sorting;
-- the family's tick (a checkbox, partly ticked) and the row's mark (✓ / ★ cycle) exist only here.
-
-The same code is copied into `MethodPicker` (the impact models chosen at a build, in *Projects* and the methods
-library), with checkboxes instead of the cycle, and the impact models are chosen a third way in `MethodSelect` (a
-native list grouped by family, *Compare with*).
-
-**Target.** The impact model list is a **list** whose sections are the impact methods and whose rows are the impact
-models, with a **mark** column: the cycle in the *Methods* panel, the tick in the build's picker. That needs two
-things the list does not have yet: a mark column, and a tick on a section header. Then the rows take the row
-gestures (right-click: the model window; double-click: make it the main model), the list icon goes, and
-`MethodTree` and `MethodPicker` are removed.
-
-### U2. Sections
-
-Four kinds today: `Fold` (in panels), the sections of `ListView`, the bare `.fold-caret` buttons placed before
-the title (impact method families, the projects of *Projects*, the methods library), and the hand-made toggle of
-*Unlinked flows* (`.model-unlinked`). Target: one **section**. The projects table and the methods library become
-sections; the families come with U1.
-
-### U3. Lists
-
-`ListView` is the list. Built apart: `CoverageTable`, `ContributionList`, the *Tabs* panel (rows `.tab-row`),
-the rules of the *Rules* panel (`GroupPanel`), the projects table of *Projects*, the storage table
-(`.storage-table`), the impact model lists (U1). Target: one **list**; a list that has no rows of objects (storage)
-keeps the look, filter and sorting without the row gestures.
-
-### U4. Windows
-
-Floating object windows use `FloatingWindow` (move, resize, pin, ←, dock). The members of an others, group or merged
-row (`OthersWindow`, `MembersWindow`) use only `WindowFrame`: no move, no pin. Docked windows are three components:
-the process tab (`ObjectWindow` with the tree), `FlowTab`, and `ModelTab`, which draws the model with its own frame
-(`.model-window-body`) and empty keys. Target: one **window** frame, floating or docked, for every kind; the members
-become a tool window.
-
-### U5. Panel bars
-
-Five bars: the process window's (`.panel-bar` in `ProcessWindow`, icons when narrow), `FlowPanelBar` (flow window), `.sub-panel-bar`
-(sub-panels of *Impacts*), the left sidebar's bar, Compare's bar. Target: one **panel bar**, with icons when narrow
-everywhere.
-
-### U6. Marks
-
-`.method-mark` and `CompareMark` share the cycle; the build's picker, the family header, the others members and the
-tree's selection use checkboxes. Target: one **mark**, *tick* or *cycle*.
-
-### U7. Menus
-
-`MenuButton` is the menu. Built apart: `SaveMenu`, `ColumnMenu`, `SetMenu`, `PaletteSwitch` (a section used as a
-menu), and native lists (`MethodSelect`, `DatabaseSelect`, `ProjectSelect`). Target: one **menu**; a native list
-stays only inside forms.
-
-### U8. Dialogs
-
-`Modal` is the dialog. Built apart: the attribution help (its own backdrop), the process form (`DatasetForm`), and
-*Projects* (`ProjectsDialog`, which is also the welcome page). Target: one **dialog**; the welcome page shows the
-*Projects* dialog's content.
-
-### U9. Notices and states
-
-`.toast` (bottom of the page), `.notice` (above the tree), `.error-inline` and `.arriving` (top bar), `PanelsFollow`
-(a muted line), `.empty` and `Waiting`. Target: **notice** (with an action, goes away), **status** (busy or failed,
-in the top bar), **empty state** (inside a list or panel).
-
-### U10. Searches
-
-The search of the top bar (`ProcessSearch`), the pickers (`NodePicker`), the flow search of the coverage lists
-(`FlowSearch`), the list's filter box, the method filter (U1). Target: **search** (finds something to open),
-**picker** (finds something to add), **filter box** (narrows a list). `FlowSearch` is a filter box.
-
-### U11. Headers
-
-`.info-head`, `.flow-tab-head`, `.model-tab-head`, `.pane-head`, `.dialog-head`, `.details-head`, `.method-head`,
-`.column-menu-head`, `.fold-head`. Target: **window header**, **dialog header**, **section header**.
-
-### U12. Exports
-
-`ExportMenu` (PNG, CSV), the tree's own export (`TreeExport`), and the CSV buttons of Compare mode. Target: one
-**export menu** on every chart and list.
+| # | Concept | One component now | What it replaced | Left |
+|---|---|---|---|---|
+| U1 | Impact model list | `ImpactModelList` on `ListView`: sections = impact methods, rows = impact models, a mark column (the cycle in the *Methods* panel, the tick in the build's, copy's and addition's pickers). Rows take the row gestures: right-click or Space opens the impact model window, double-click or Enter makes it the main model. | `MethodTree`, `MethodPicker`, the list icon, `.method-filter`; `MethodSelect` became a menu (`ReferenceMenu`) | The impact model window's *Compare with* is still a native select. |
+| U2 | Section | `Fold` and the sections of `ListView`: a header bar, the title then the chevron, the count only while folded. | The `.fold-caret` buttons before titles (method families, projects, methods library), the toggle of *Unlinked flows* | In-dialog `h3.dialog-head` headings are not sections yet. |
+| U3 | List | `ListView`, also for the coverage lists (`CoverageList`), `ContributionList`, the *Tabs* panel, the rules of the *Rules* panel, the projects table, the storage tables (no selection, no row gestures), `CurateNames`, `MethodEditor`'s factors. | `CoverageTable`, `.tab-row`/`.process-row` rows, `<ul class="rules">`, `.storage-table`, `.load-table` | `CurateNames` and `MethodEditor` were not checked in a browser (no library model on the test machine). |
+| U4 | Window | `Window` draws an object window floating (`FloatingWindow`) or docked (`DockedWindow`): `ProcessWindow`, `FlowWindow`, `ModelWindow` are each one component; a tab is that window docked (`TabTree`, `FlowTab`, `ModelTab` draw it). `ToolWindow`: view options and `MembersWindow` (the members of an others, group or merged row): they float, move, resize, pin, and do not dock. | `ObjectWindow`, `WindowFrame`, `OthersWindow`, the model tab's own frame | |
+| U5 | Panel bar | `PanelBar` (with `PanelIcon`): every window's bar, the *Impacts* sub-panels, the left sidebar, Compare. Icons with counts when narrow; ← → between panels everywhere. | `FlowPanelBar`, `.tabs` bars | |
+| U6 | Mark | The mark column of `ListView` (`Mark`): *tick* (on, off; – partly) or *cycle* (off, ✓, ★); a section header ticks its rows; key x steps a mark. The *Tabs* panel uses the cycle (✓ compared, ★ baseline). | `.method-mark`, `CompareMark`, checkboxes of the pickers | The others members and the tree's selection still use checkboxes. |
+| U7 | Menu | `MenuList`, opened by `MenuButton`, `ContextMenu` (right-click) or `MenuSelect` (one value among several): ticks, headings, separators, keys ↑ ↓ Home End, Esc closes the menu only. The rule set is chosen from a menu (`SetMenu`). | `SaveMenu`'s and `ColumnMenu`'s own boxes, `.menu.context`, `PaletteSwitch` as a section, `DatabaseSelect` as a native list | `ProjectSelect` stays a native list inside the library form, as forms keep them. |
+| U8 | Dialog | `Modal` with `DialogHeader` and a footer; a stack, so Esc closes the top dialog only (Storage over Projects). The welcome page is the *Projects* dialog drawn as the page. | The attribution help's own backdrop, the process form's footer, `.load-page` | |
+| U9 | Notice, status, empty state | `Notice` (at the bottom of the page or above the tree, an action such as *Undo*, goes away after 12 s, waits while hovered), `Status` (the top bar's busy and failed), `EmptyState`. | `.toast`, `.notice`, `.arriving`, `.error-inline`, `.empty`, `Waiting`, `PanelsFollow`'s line | |
+| U10 | Search, picker, filter box | The list's filter box narrows every list. | `FlowSearch`, `.method-filter` | |
+| U11 | Header | `WindowHeader` (kind mark, name, subtitle, then ←, ⋯, pin, × where they apply; a docked window shows ⋯ only, its tab's × closes it), `DialogHeader`, section headers. | `.info-head` on windows, `.flow-tab-head`, `.model-tab-head`, `FlowHead` | |
+| U12 | Export menu | `ExportMenu` (PNG, CSV) on charts and lists; it also takes a function that draws the chart (the tree's export). | `TreeExport`'s own chart object | The impact model window's *Export CSV* is still in its ⋯ menu. |
 
 ---
 
@@ -369,8 +293,7 @@ glossary:
   saved views, the cache files (`unlinked.pkl`…). A `data/models.json` is copied to `data/catalog.json`, and a staged
   change in `data/pending/` to `data/staged/`, when the app first reads them (the former files stay, for older versions).
 
-**Left to the unification (section 2).** Local variable names inside the code that U1–U12 rewrite (`card`, `popup`,
-`side-<id>` slots), and the prose of `ui.md`, which still tells the history in the former words.
+**Left.** The prose of `ui.md` tells the history of decisions, some of it in the former words.
 
 ---
 

@@ -933,6 +933,41 @@ API in `src/lca_viewer/server.py`.
     in *Rules* (a swatch next to the rule), and its rows carry the same
     colour in the tree.
 
+## Shared components
+
+Decision (2026-11-28): one component per concept of [glossary.md](glossary.md), so that what looks alike works
+alike. Where an earlier part of this file describes a component of its own, the one below now draws it.
+
+- **Windows** (`Window`): a process, flow or impact model window is one component, drawn floating
+  (`FloatingWindow`: moved by its header, resized by its edges, pinned, ← back, docked by dragging it to a tab bar or
+  the edge of a pane) or docked (`DockedWindow`: a tab). A docked window has the same header, keys and focus frame as
+  a floating one, and shows ⋯ only: it is never pinned, what opens from it opens floating, and its tab's × closes it.
+  Decision: the docked process window shows its header (kind mark, name, subtitle) above its panel bar, as flow and
+  model tabs did, one line more than before, so that every tab reads the same. **Tool windows** (`ToolWindow`: the
+  view options, and `MembersWindow` for the members of an others, group or merged row) float, move, resize and pin,
+  and do not dock.
+- **Panel bars** (`PanelBar`): every window's bar, the sub-panels of *Impacts*, the left sidebar and Compare. Too
+  narrow for the names, a bar shows icons with counts (the name in the tooltip) and the names come back once there is
+  room; ← → move between panels.
+- **Lists** (`ListView`): every list of rows, with its filter box, sorting headers, sections and, where something is
+  chosen, a **mark** column: a tick (on, off; – partly; a section header ticks all its rows) or a cycle (off, ✓, ★;
+  key x). The impact models are one list (`ImpactModelList`), sections by impact method: the cycle in the *Methods*
+  panel (✓ shown together, ★ main; right-click or Space: the impact model window; double-click or Enter: the main
+  model), the tick in the pickers of a build, a copy or an addition. The *Tabs* panel lists the tabs by pane with the
+  cycle (✓ compared, ★ baseline; a pane's header ticks its tabs). The storage tables are lists without selection or
+  row gestures. Decision: the list icon at the right of a model left: the row gestures say the same.
+- **Sections** (`Fold`, the sections of `ListView`): the projects of *Projects*, the methods library and the unlinked
+  flows of an impact model fold like any section (see *Look*).
+- **Menus** (`MenuList`, opened by `MenuButton`, `ContextMenu` or `MenuSelect`): ticks, headings, separators, keys ↑ ↓
+  Home End; Esc closes the menu only. A native list stays only inside a form. The rule set is chosen from a menu.
+- **Dialogs** (`Modal`, `DialogHeader`, a footer for the buttons): Esc closes the top dialog only (Storage over
+  Projects) and the focus goes back where it was. The welcome page is the *Projects* dialog drawn as the page.
+- **Notices, status, empty state**: `Notice`, at the bottom of the page (a tab or a pane closed) or above the tree (a
+  cut-off change, a *Reset view* that removed something, a supplier put back), with *Undo*; it goes away after 12 s
+  and waits while the pointer is on it. `Status`: the top bar's busy (*Reading exchanges…*) and failed states.
+  `EmptyState`: what a panel or list shows when it has nothing, or while it is read.
+- **Exports** (`ExportMenu`): PNG and CSV on every chart and list; the tree's export draws its chart off the page.
+
 ## Look: kinds, folds, focus
 
 - **One colour per kind of object** (`--kind-process`, `--kind-flow`, `--kind-model` of `style.css`, light and dark):

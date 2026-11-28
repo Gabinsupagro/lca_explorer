@@ -1227,13 +1227,13 @@ function LibraryCoverage({ methods, chosen, biosphere }) {
   const from = [...new Set(ticked.flatMap((m) => m.databases || []))].filter((d) => !(biosphere || []).includes(d));
   return html`
     <div class=${`library-coverage${lossy.length ? " lossy" : ""}`}>
-      <p><b>Methods library</b>: ${plural(ticked.length, "method")} ticked.
-        ${lossy.length ? html` ${count(matched)} of ${count(total)} factors find an elementary flow of the project; <b>${count(total - matched)} are dropped</b>${` (${plural(lossy.length, "method")}): `}flows its biosphere${biosphere?.length ? ` (${biosphere.join(", ")})` : ""} does not have, or names otherwise.`
+      <p><b>Methods library</b>: ${plural(ticked.length, "model")} ticked.
+        ${lossy.length ? html` ${count(matched)} of ${count(total)} factors find an elementary flow of the project; <b>${count(total - matched)} are dropped</b>${` (${plural(lossy.length, "model")}): `}flows its biosphere${biosphere?.length ? ` (${biosphere.join(", ")})` : ""} does not have, or names otherwise.`
           : ` All their ${count(total)} factors find an elementary flow of the project.`}
         ${from.length > 0 && html` <span class="muted">Their factors were read on ${from.join(", ")}: they are found here by flow code (the UUID ecoinvent keeps across releases), else by name and compartments.</span>`}
         <${Popover} label="About methods of another release" text="A factor characterises one elementary flow. ecoinvent publishes its methods for each release, on that release's elementary flows. Flows keep their code (UUID) from one release to the next, so most factors are found; the flows a newer release added are not in an older biosphere (their factors are dropped and change nothing: no exchange of the database uses them), but flows renamed, split or replaced are lost too, and their impacts with them. For an older database, prefer the methods of its own release (those of the project), or copy them from a project of that release." /></p>
       ${lossy.length > 0 && html`<ul class="report-list">${lossy.slice(0, 8).map((m) => html`<li key=${methodKey(m.name)}>${m.name.slice(1).join(" | ")}${" "}<span class="muted small">${count(m.matched)} of ${count(m.factors)} factors (${count(m.factors - m.matched)} dropped)</span></li>`)}
-        ${lossy.length > 8 && html`<li class="muted small">and ${plural(lossy.length - 8, "method")} more</li>`}</ul>`}
+        ${lossy.length > 8 && html`<li class="muted small">and ${plural(lossy.length - 8, "model")} more</li>`}</ul>`}
     </div>`;
 }
 
@@ -1271,7 +1271,7 @@ function BuildForm({ form, folder, onJob, actions }) {
         <${ImpactModelList} methods=${listing.methods} chosen=${chosen} setChosen=${setChosen} />
         <${LibraryCoverage} methods=${listing.methods} chosen=${chosen} biosphere=${listing.biosphere} />`}
       ${actions(`${verb} and open with ${names.length} ${names.length === 1 ? "method" : "methods"}`,
-        !listing ? true : !names.length && "Choose at least one impact method")}
+        !listing ? true : !names.length && "Choose at least one impact model")}
     </form>`;
 }
 
@@ -2032,7 +2032,7 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
       key: q.name, project: q, items: shown.filter((r) => r.p === q),
       label: html`<b class="project-name">${q.name}</b>${!q.twofive && html`<span class="muted"> · Brightway 2 project: lca_viewer reads Brightway 2.5 projects only (upgrade it in Activity Browser 3 or Brightway 2.5)</span>`}
         ${opened.length > 0 && html` <span class="loc-chip" title="Databases of this project that are open">${opened.map((d) => d.name).join(", ")} open</span>`}`,
-      count: !q.twofive ? "" : q.databases.length ? `${plural(databases, "database")}, ${count(q.methods)} impact methods` : "empty",
+      count: !q.twofive ? "" : q.databases.length ? `${plural(databases, "database")}, ${count(q.methods)} impact models` : "empty",
       open: form?.project === q.name || jobAt === q.name,
       lead: (form?.project === q.name || (jobAt === q.name && jobBox)) && html`${form?.project === q.name && projectForm}${jobAt === q.name && jobBox}`,
       actions: html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this project" items=${[
@@ -2212,7 +2212,7 @@ function MethodsLibrary({ folder, projects }) {
         onForm=${(kind) => show(kind, m)} /></td></tr>`}`;
   const origin = (m) => (!m.origin?.project ? "" : m.origin.method ? `Copied from ${m.origin.method.join(" | ")} (${m.origin.project})` : `Imported, matched to ${m.origin.project}`);
   return html`
-    <${Fold} className="methods-library" title="Methods library" shown=${open} setShown=${unfold} count=${methods ? plural(methods.length, "method") : ""}
+    <${Fold} className="methods-library" title="Methods library" shown=${open} setShown=${unfold} count=${methods ? plural(methods.length, "model") : ""}
       actions=${html`
         <${Popover} label="About the methods library" text="Impact methods of your own, kept by the app (in data/methods), not by a project: copy methods of a project to edit their factors, make one, or import CSV files of factors. Building a database (Build and open, Rebuild and open) offers them next to the project's methods, under the source 'library' (or 'library/<source>'), and Add impact methods in the Methods panel too. Their factors are found in the project of the build by flow (database and code), else by code, else by name and compartments. Curate names sets their source, family, category and indicator, several at once." />
         ${methods?.length > 0 && html`<button class=${curating ? "selected" : ""} aria-pressed=${curating} onClick=${() => (curating ? setCurating(false) : curate())}
@@ -2328,7 +2328,7 @@ function LibraryForm({ form, folder, projects, onCancel, onDone, onListed, onCur
       return out;
     } catch (err) {
       if (out.added.length) onListed();
-      throw new Error(`${err.message}${out.added.length ? ` (${plural(out.added.length, "method")} copied before it)` : ""}`);
+      throw new Error(`${err.message}${out.added.length ? ` (${plural(out.added.length, "model")} copied before it)` : ""}`);
     } finally { setBusy(false); setProgress(null); }
   };
   const name = cleanParts(parts);
@@ -2399,7 +2399,7 @@ function LibraryForm({ form, folder, projects, onCancel, onDone, onListed, onCur
         <label>Unit <input value=${unitText} onInput=${(e) => setUnit(e.target.value)} placeholder="e.g. kg CO2-eq" /></label>
         <label>Description <textarea rows="2" value=${description} onInput=${(e) => setDescription(e.target.value)} /></label>`}
       ${error && html`<div class="error">${error}</div>`}
-      ${actions(form.kind === "copy" ? `Copy ${plural(picked.length, "method")}` : { new: "Create method", import: files.length > 1 ? `Import ${count(files.length)} files` : "Import", duplicate: "Duplicate" }[form.kind],
+      ${actions(form.kind === "copy" ? `Copy ${plural(picked.length, "model")}` : { new: "Create model", import: files.length > 1 ? `Import ${count(files.length)} files` : "Import", duplicate: "Duplicate" }[form.kind],
         form.kind === "copy" ? !picked.length && "Tick the methods to copy" : form.kind === "import" ? !files.length && "Give the CSV files" : noName)}
     </form>`;
 }
@@ -2413,14 +2413,14 @@ function AddReport({ report, busy, progress, onStop, error, onRename, onEdit, on
   const named = (s) => [s.source, ...s.name].filter(Boolean).join(" | ");
   return html`
     <div class="project-form add-report">
-      <h4>${report.added.length ? `${plural(report.added.length, "method")} added to the library` : "No method added"}${report.stopped ? " (stopped)" : ""}
+      <h4>${report.added.length ? `${plural(report.added.length, "model")} added to the library` : "No model added"}${report.stopped ? " (stopped)" : ""}
         ${report.kind === "import" && report.added.length > 0 && html` <span class="muted small">(factors matched to ${report.project})</span>`}</h4>
       ${report.added.length > 0 && html`<ul class="report-list">${report.added.map((m) => html`
         <li key=${m.id}>${[m.source, ...m.name].filter(Boolean).join(" | ")} <span class="muted small">${plural(m.factors, "factor")}${m.unit ? ` · ${unit(m.unit)}` : ""}${m.origin?.left_out ? ` · ${plural(m.origin.left_out, "factor")} on flows the project lacks, left out` : ""}</span>
           ${m.wanted && html` <span class="muted small">(renamed: the library has ${[m.source, ...m.wanted].filter(Boolean).join(" | ")})</span>`}</li>`)}</ul>`}
       ${taken.length > 0 && html`
         <div class="report-taken">
-          <p>${plural(taken.length, "method")} skipped: the library has ${taken.length === 1 ? "a method of this name" : "methods of these names"} already.</p>
+          <p>${plural(taken.length, "model")} skipped: the library has ${taken.length === 1 ? "a model of this name" : "models of these names"} already.</p>
           <ul class="report-list">${taken.map((s) => html`<li key=${named(s)}>${named(s)}${s.file ? html` <span class="muted small">${s.file}</span>` : ""}</li>`)}</ul>
           <div class="form-actions">
             <label class="inline">Suffix after the last part <input class="suffix-input" value=${suffix} onInput=${(e) => setSuffix(e.target.value)} /></label>
@@ -2431,7 +2431,7 @@ function AddReport({ report, busy, progress, onStop, error, onRename, onEdit, on
           </div>
         </div>`}
       ${other.length > 0 && html`
-        <p>${plural(other.length, "method")} not added:</p>
+        <p>${plural(other.length, "model")} not added:</p>
         <ul class="report-list">${other.map((s) => html`<li key=${named(s)}>${named(s)} <span class="muted small">${s.reason}${s.file ? ` · ${s.file}` : ""}</span></li>`)}</ul>`}
       ${report.unmatched.length > 0 && html`
         <p>${plural(report.unmatched.length, "row")} of the ${report.body.paths?.length > 1 ? "files" : "file"} left out (no flow of ${report.project}, or unreadable):</p>
@@ -2543,7 +2543,7 @@ function CurateNames({ methods, onClose, onApplied }) {
       .then((r) => {
         onApplied(r.methods);
         setDrafts(r.methods.map(draftOf));
-        setMessage(`${plural(r.changed.length, "method")} renamed. Databases built with ${r.changed.length === 1 ? "it" : "them"} find ${r.changed.length === 1 ? "it" : "them"} under the former names and are shown as to rebuild, to take the new names.`);
+        setMessage(`${plural(r.changed.length, "model")} renamed. Databases built with ${r.changed.length === 1 ? "it" : "them"} find ${r.changed.length === 1 ? "it" : "them"} under the former names and are shown as to rebuild, to take the new names.`);
       })
       .catch((e) => setError(e.message)).finally(() => setBusy(false));
   };

@@ -18,7 +18,20 @@ Changes on `dev`, not released yet.
   *models shown together*); *Unlinked flows*; *product system* for what the tree unfolds. In the code: the others
   row is `kind: "others"` (it was `"rest"`), the built database `BuiltDatabase` (it was `LCAModel`), the catalog
   `data/catalog.json` (a `models.json` is copied to it at the first start), the staged changes
-  `/api/brightway/staged` and `data/staged/` (a `data/pending/` file is copied when read). Saved views and browser settings are kept.
+  `/api/brightway/staged` and `data/staged/` (a `data/pending/` file is copied when read). Saved views and browser settings are
+  kept.
+- **What looks alike works alike** (docs/ui.md, *Shared components*):
+  - a tab is its window docked: flow and impact model tabs take the keys and the focus frame of a process tab, and
+    every docked window shows its header (one line more on a process tab);
+  - the members of an others, group or merged row open in one window that moves, resizes and pins;
+  - the *Methods* panel is a list: its impact models are grouped by impact method, a right-click (or Space) opens a
+    model's window and a double-click (or Enter) makes it the main model; the list icon is gone; the pickers of a
+    build, a copy or an addition are the same list with ticks;
+  - the *Tabs* panel, the coverage lists, the contributions, the rules, the projects and the storage tables are lists
+    with the same filter box and sorting headers; the projects and the methods library fold as sections;
+  - every panel bar shows icons when it is narrow; every menu has the same keys, Esc closing the menu only; the rule
+    set is chosen from a menu; Esc closes only the top dialog;
+  - a notice (Undo) waits while the pointer is on it; *Projects* counts impact models.
 - **Databases open sooner**: a first build of ecoinvent 3.12 opens in about 14 s (it took 79 s), Agribalyse 3.1 in
   about 12 s (191 s). The tree and the impacts come first; the comments, uncertainty and pedigree of the exchanges
   are read meanwhile by several processes (*Reading exchanges…* in the top bar) and show in place when read (15 s and
