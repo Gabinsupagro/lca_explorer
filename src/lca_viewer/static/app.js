@@ -741,7 +741,17 @@ const SHORT_FIELDS = new Set(["unit", "activity_type", "flow_type", "database", 
 // ISIC and CPC classes are written "code:name" in the data, so a code is matched on the start of it
 const CLASS_FIELDS = new Set(["isic", "cpc"]);
 
-function FieldHelp({ condition, flows, source, onPick }) {
+// What the fields of the conditions are (``schema``): the database's by default (``databaseSchema``: the search, the
+// rules; their values from the server, or from ``source``), or the columns of a list (``listSchema``). { label(field),
+// ops(field): [[op, label]], number(field), short(field): its values also show on hover, classes(field): ISIC and CPC
+// codes (matched on their start), help(field): it has an (i), next(): the condition that "+ condition" adds,
+// placeholder?(field, op) }
+const databaseSchema = (flows) => ({
+  label: (f) => fieldLabel(f, flows), ops: opsOf, number: (f) => NUMBER_FIELDS.has(f), short: (f) => SHORT_FIELDS.has(f),
+  classes: (f) => CLASS_FIELDS.has(f), help: (f) => !NUMBER_FIELDS.has(f), next: () => newCondition(flows ? "compartment" : "location", "eq"),
+});
+
+function FieldHelp({ condition, flows, source, onPick, schema = databaseSchema(flows) }) {
   const { field } = condition;
   const [pinned, setPinned] = useState(false);
   const [hover, setHover] = useState(false);
@@ -749,7 +759,7 @@ function FieldHelp({ condition, flows, source, onPick }) {
   const [found, setFound] = useState(null);
   const [at, setAt] = useState(null);
   const button = useRef(null), leave = useRef(null), focusInput = useRef((el) => el && el.focus());
-  const short = SHORT_FIELDS.has(field);
+  const short = schema.short(field);
   const shown = pinned || (short && hover);
   useEffect(() => { setFound(null); setText(""); setPinned(false); setHover(false); }, [field]);
   useEffect(() => {
@@ -783,11 +793,11 @@ function FieldHelp({ condition, flows, source, onPick }) {
   return html`
     <span class="help" onMouseEnter=${() => { clearTimeout(leave.current); setHover(true); }}
           onMouseLeave=${() => { clearTimeout(leave.current); leave.current = setTimeout(() => setHover(false), 200); }}>
-      <button ref=${button} class=${`help-btn action ${pinned ? "on" : ""}`} aria-label=${`Values of ${fieldLabel(field, flows)}`} aria-expanded=${shown}
-        title=${CLASS_FIELDS.has(field) || field === "location" || field.endsWith("division") || field.endsWith("section") ? "Codes and what they stand for" : "The values of this field"}
+      <button ref=${button} class=${`help-btn action ${pinned ? "on" : ""}`} aria-label=${`Values of ${schema.label(field)}`} aria-expanded=${shown}
+        title=${schema.classes(field) || field === "location" || field.endsWith("division") || field.endsWith("section") ? "Codes and what they stand for" : "The values of this field"}
         onClick=${() => setPinned(!pinned)}>?</button>
       ${shown && at && html`<${BodyPortal}>
-        <div class="help-menu" role="dialog" aria-label=${`Values of ${fieldLabel(field, flows)}`}
+        <div class="help-menu" role="dialog" aria-label=${`Values of ${schema.label(field)}`}
              onMouseEnter=${() => { clearTimeout(leave.current); setHover(true); }}
              onMouseLeave=${() => { clearTimeout(leave.current); leave.current = setTimeout(() => setHover(false), 200); }}
              style=${{ left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, maxHeight: `${at.maxHeight}px` }}>
@@ -807,7 +817,7 @@ function FieldHelp({ condition, flows, source, onPick }) {
     </span>`;
 }
 
-function Condition({ condition, fields, flows, source, onChange, onRemove }) {
+function Condition({ condition, fields, flows, source, onChange, onRemove, schema = databaseSchema(flows) }) {
   const listId = useMemo(() => `values-${++conditionIds}`, []);
   // For "is one of", suggest values for the item being typed
   const typed = condition.op === "in" ? condition.value.split(",").pop().trim() : condition.value;
@@ -816,7 +826,7 @@ function Condition({ condition, fields, flows, source, onChange, onRemove }) {
   // (the data reads "0111:Growing of …"; "is not" has to be given the whole text)
   const pick = (item) => {
     const { field, op, value } = condition;
-    if (CLASS_FIELDS.has(field)) {
+    if (schema.classes(field)) {
       if (op === "ne") onChange({ ...condition, value: item.full });
       else onChange({ ...condition, value: item.value, op: op === "contains" || op === "regex" ? op : "startswith" });
     } else if (op === "in") {
@@ -827,26 +837,27 @@ function Condition({ condition, fields, flows, source, onChange, onRemove }) {
   return html`
     <div class="row condition">
       <select value=${condition.field} aria-label="Field" onChange=${(e) => {
-        const field = e.target.value, ops = opsOf(field);
+        const field = e.target.value, ops = schema.ops(field);
         onChange({ ...condition, field, op: ops.some(([op]) => op === condition.op) ? condition.op : ops[0][0] });
       }}>
-        ${fields.map((f) => html`<option value=${f}>${fieldLabel(f, flows)}</option>`)}
+        ${fields.map((f) => html`<option value=${f}>${schema.label(f)}</option>`)}
       </select>
       <select value=${condition.op} onChange=${(e) => onChange({ ...condition, op: e.target.value })} aria-label="Operator">
-        ${opsOf(condition.field).map(([op, label]) => html`<option value=${op}>${label}</option>`)}
+        ${schema.ops(condition.field).map(([op, label]) => html`<option value=${op}>${label}</option>`)}
       </select>
-      <input value=${condition.value} list=${listId} placeholder=${condition.op === "in" ? "a, b, c" : NUMBER_FIELDS.has(condition.field) ? "number" : "value"}
-             inputmode=${NUMBER_FIELDS.has(condition.field) ? "decimal" : undefined}
+      <input value=${condition.value} list=${listId} placeholder=${schema.placeholder?.(condition.field, condition.op)
+               ?? (condition.op === "in" ? "a, b, c" : schema.number(condition.field) ? "number" : "value")}
+             inputmode=${schema.number(condition.field) ? "decimal" : undefined}
              onInput=${(e) => onChange({ ...condition, value: e.target.value })} aria-label="Value" />
       <datalist id=${listId}>
         ${values.map((v) => html`<option value=${condition.op === "in" ? condition.value.replace(/[^,]*$/, (condition.value.includes(",") ? " " : "") + v) : v} />`)}
       </datalist>
-      ${!NUMBER_FIELDS.has(condition.field) && html`<${FieldHelp} condition=${condition} flows=${flows} source=${source} onPick=${pick} />`}
+      ${schema.help(condition.field) && html`<${FieldHelp} condition=${condition} flows=${flows} source=${source} schema=${schema} onPick=${pick} />`}
       <button onClick=${onRemove} aria-label="Remove condition">×</button>
     </div>`;
 }
 
-function QueryBuilder({ query, setQuery, fields, flows, source }) {
+function QueryBuilder({ query, setQuery, fields, flows, source, schema = databaseSchema(flows) }) {
   const { conditions, combinator } = query;
   const update = (patch) => setQuery({ ...query, ...patch });
   return html`
@@ -857,10 +868,10 @@ function QueryBuilder({ query, setQuery, fields, flows, source }) {
             <option value="all">all conditions</option><option value="any">any condition</option>
           </select></div>`}
       ${conditions.map((c, i) => html`
-        <${Condition} key=${c.id} condition=${c} fields=${fields} flows=${flows} source=${source}
+        <${Condition} key=${c.id} condition=${c} fields=${fields} flows=${flows} source=${source} schema=${schema}
           onChange=${(next) => update({ conditions: conditions.map((x, j) => (j === i ? next : x)) })}
           onRemove=${() => update({ conditions: conditions.filter((_, j) => j !== i) })} />`)}
-      <div class="row"><button onClick=${() => update({ conditions: [...conditions, newCondition(flows ? "compartment" : "location", "eq")] })}>+ condition</button></div>
+      <div class="row"><button type="button" onClick=${() => update({ conditions: [...conditions, schema.next()] })}>+ condition</button></div>
     </div>`;
 }
 
@@ -1194,7 +1205,7 @@ function ImpactModelList({ rows: given, mark: cycle, methods, chosen, setChosen,
   };
   const name = (m) => { const p = methodParts(m); return html`${p.main}${p.qual && html` <span class="muted">${p.qual}</span>`}`; };
   const lossy = (m) => m.library && m.matched < m.factors;
-  return html`<${ListView} className=${`model-list ${className}`} noun="model" rows=${rows} rowKey=${(r) => r.key} filter=${rows.length > 8}
+  return html`<${ListView} columnsKey="impactModelColumns" className=${`model-list ${className}`} noun="model" rows=${rows} rowKey=${(r) => r.key} filter=${rows.length > 8}
     filterLabel="Filter the models" mark=${mark} sections=${sections} foldedAtFirst=${foldedAtFirst} onOpen=${onOpen} onUse=${onUse}
     hint=${hint} rowClass=${rowClass} nameWidth=${120} empty="No impact model."
     match=${(r) => `${r.model.name.join(" ")} ${r.model.unit || ""}`}
@@ -1738,10 +1749,10 @@ function StorageDialog({ onClose }) {
     key: p.path, items: shown.filter((seg) => seg.project === p.path), count: `${p.segments.length} ${p.segments.length === 1 ? "segment" : "segments"}`,
     label: html`<b title=${p.path}>${p.title}</b> <span class="muted small">· ${p.methods} impact methods · project files ${fmtBytes(p.files)}</span>${p.orphan && html` <span class="small">· ${p.orphan}</span>`}`,
     className: p.orphan ? "muted" : "",
-    cells: html`<td class="num">${fmtBytes(p.size)}</td><td></td><td class="actions" onClick=${(e) => e.stopPropagation()}>
+    cells: { size: html`<td class="num">${fmtBytes(p.size)}</td>`, actions: html`<td class="actions" onClick=${(e) => e.stopPropagation()}>
       <button class="link danger" disabled=${busy || p.open} title=${p.open ? "Close its databases first" : "Delete the cache of the project: its databases are built again when next opened"}
         onClick=${() => ask("project", p.path, `Delete the cache of ${p.title} (${fmtBytes(p.size)})?`)}>Delete</button>
-      ${confirmRow("project", p.path)}</td>`,
+      ${confirmRow("project", p.path)}</td>` },
   })).filter((section) => section.items.length || shown.length === segmentRows.length);
   return html`
     <${Modal} title="Storage" className="storage-dialog" onClose=${onClose}>
@@ -1752,7 +1763,7 @@ function StorageDialog({ onClose }) {
           Brightway: <b>${fmtBytes(listing.brightway_total)}</b> in <code>${listing.brightway}</code>
           <${Popover} label="About storage" text="Each Brightway project has one cache, made of segments: one per database (databases that use each other are built together). A background database (ecoinvent) is stored once, and opening a database puts its segment and those it uses together. Results (G) are the cumulative impacts: dropped, they are solved again at the next build. A segment rebuilt is read again from its project, and the results of the segments that use it are solved again. Open databases must be closed first." /></p>
         <h3 class="dialog-head">Project caches <span class="muted small">${fmtBytes(sum(projects))}</span></h3>
-        ${list({ noun: "segment", rows: segmentRows, rowKey: (seg) => seg.path, sections: projectSections, empty: "No project cache.",
+        ${list({ columnsKey: "storageSegmentColumns", noun: "segment", rows: segmentRows, rowKey: (seg) => seg.path, sections: projectSections, empty: "No project cache.",
           rowClass: (seg) => (seg.orphan ? "muted" : ""), filterLabel: "Filter the caches",
           columns: [
             { key: "title", label: "Database", value: (seg) => seg.title, tip: (seg) => seg.path,
@@ -1771,7 +1782,7 @@ function StorageDialog({ onClose }) {
           ] })}
         ${models.length > 0 && html`
           <h3 class="dialog-head">Models made from files <span class="muted small">${fmtBytes(sum(models))}</span></h3>
-          ${list({ noun: "model", rows: models, rowKey: (m) => m.path, rowClass: (m) => (m.orphan ? "muted" : ""),
+          ${list({ columnsKey: "storageModelColumns", noun: "model", rows: models, rowKey: (m) => m.path, rowClass: (m) => (m.orphan ? "muted" : ""),
             columns: [
               { key: "title", label: "Model", value: (m) => m.title, tip: (m) => m.path, chip: (m) => html`${openChip(m)}${m.orphan && html` <span class="small">· ${m.orphan}</span>`}` },
               size("size", "Size", (m) => m.size),
@@ -1786,7 +1797,7 @@ function StorageDialog({ onClose }) {
         ${obsolete.length > 0 && html`
           <h3 class="dialog-head">Obsolete caches <span class="muted small">${fmtBytes(sum(obsolete))}</span>
             <${Popover} label="About obsolete caches" text="Models of one database and all it uses, built before the project cache, and caches of another version of LCA Explorer. They are not opened any more: their databases are built again in the project cache." /></h3>
-          ${list({ noun: "cache", rows: obsolete, rowKey: (o) => o.path,
+          ${list({ columnsKey: "storageCacheColumns", noun: "cache", rows: obsolete, rowKey: (o) => o.path,
             columns: [
               { key: "title", label: "Cache", value: (o) => o.title, tip: (o) => o.path, chip: openChip },
               { key: "reason", label: "Why", kind: "text", width: 220, value: (o) => o.reason },
@@ -1797,7 +1808,7 @@ function StorageDialog({ onClose }) {
             ${confirmRow("obsolete", null)}</div>`}
         ${leftovers.length > 0 && html`
           <h3 class="dialog-head">Left-overs <span class="muted small">${fmtBytes(sum(leftovers))}</span></h3>
-          ${list({ noun: "left-over", rows: leftovers, rowKey: (l) => l.path,
+          ${list({ columnsKey: "storageLeftoverColumns", noun: "left-over", rows: leftovers, rowKey: (l) => l.path,
             columns: [
               { key: "title", label: "Folder or file", value: (l) => l.title, tip: (l) => l.path, chip: openChip },
               { key: "reason", label: "Why", kind: "text", width: 200, value: (l) => l.reason },
@@ -1816,7 +1827,7 @@ function StorageDialog({ onClose }) {
           ${confirmRow("all", null)}</div>`}
         ${downloads.length > 0 && html`
           <h3 class="dialog-head">Downloads</h3>
-          ${list({ noun: "download", rows: downloads, rowKey: (d) => d.path,
+          ${list({ columnsKey: "storageDownloadColumns", noun: "download", rows: downloads, rowKey: (d) => d.path,
             columns: [
               { key: "title", label: "Download", value: (d) => d.title, tip: (d) => d.path },
               size("size", "Size", (d) => d.size),
@@ -1827,7 +1838,7 @@ function StorageDialog({ onClose }) {
             ] })}`}
         <h3 class="dialog-head">Brightway projects <span class="muted small">${fmtBytes(sum(listing.projects))}</span>
           <${Popover} label="About Brightway projects" text="The projects themselves (their databases, impact methods, search index, backups), for Activity Browser too. Delete one with Delete project… in Projects." /></h3>
-        ${list({ noun: "project", rows: listing.projects, rowKey: (p) => p.path, initial: { key: "size", desc: true },
+        ${list({ columnsKey: "storageProjectColumns", noun: "project", rows: listing.projects, rowKey: (p) => p.path, initial: { key: "size", desc: true },
           columns: [
             { key: "name", label: "Project", value: (p) => p.name, tip: (p) => p.path, chip: (p) => (p.twofive ? "" : html` <span class="muted small">· Brightway 2</span>`) },
             size("size", "Size", (p) => p.size),
@@ -2086,7 +2097,7 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
         ${projectsError && html`<div class="error">${projectsError}</div>`}
         ${folder && !projects && !projectsError && html`<${EmptyState} busy>Reading the projects…<//>`}
         ${projects && html`
-          <${ListView} className="projects-list" noun="database" rows=${projectRows} rowKey=${(r) => `${r.p.name}/${r.d.name}`} sections=${projectSections}
+          <${ListView} columnsKey="projectsColumns" className="projects-list" noun="database" rows=${projectRows} rowKey=${(r) => `${r.p.name}/${r.d.name}`} sections=${projectSections}
             isFolded=${(name) => !unfolded.has(name)} onFold=${toggleProject} filterLabel="Filter the projects and databases"
             match=${(r) => `${r.p.name} ${r.d.name}`} rowClass=${(r) => (greyed(r.p, r.d) ? "muted" : "")} rowProps=${(r) => ({ title: greyed(r.p, r.d) || undefined })}
             onUse=${(r) => useDatabase(r.p, r.d)} hint="Double-click or Enter: open it (or build it)" empty=""
@@ -2227,7 +2238,7 @@ function MethodsLibrary({ folder, projects }) {
         <${CurateNames} methods=${methods} onClose=${() => setCurating(false)} onApplied=${setMethods} />` : !methods.length ? !form && html`
         <p class="muted">No method yet: <button class="link" onClick=${() => show("copy")}>copy methods of a project</button>,
           <button class="link" onClick=${() => show("new")}>make one</button> or <button class="link" onClick=${() => show("import")}>import CSV files</button>.</p>` : html`
-        <${ListView} className="library-list" noun="model" rows=${methods} rowKey=${(m) => m.id} sections=${sections} below=${below}
+        <${ListView} columnsKey="libraryColumns" className="library-list" noun="model" rows=${methods} rowKey=${(m) => m.id} sections=${sections} below=${below}
           filterLabel="Filter the models" match=${(m) => `${m.source} ${m.name.join(" ")} ${m.unit}`}
           onUse=${edit} hint="Double-click or Enter: edit it (its name, unit and factors)"
           columns=${[
@@ -2575,7 +2586,7 @@ function CurateNames({ methods, onClose, onApplied }) {
           <button disabled=${!!none} title=${none || "The two parts become one; the parts after move left"} onClick=${bulkMerge}>Merge</button></div>
       </div>
       <p class="muted small">${selected.size ? `${count(selected.size)} ticked` : "Tick rows to change them together"}</p>
-      <${ListView} className="curate-list" noun="model" rows=${drafts} rowKey=${(d) => d.id} mark=${mark} limit=${CURATE_LIMIT} filter
+      <${ListView} columnsKey="curateColumns" className="curate-list" noun="model" rows=${drafts} rowKey=${(d) => d.id} mark=${mark} limit=${CURATE_LIMIT} filter
         filterLabel="Filter the models" match=${(d) => `${d.source} ${d.parts.join(" ")} ${d.unit}`} nameWidth=${110}
         rowClass=${(d) => `${changed(d) ? "edited" : ""}${problems.get(d.id) ? " problem" : ""}`} rowProps=${(d) => ({ title: problems.get(d.id) || undefined })}
         columns=${[
@@ -2683,7 +2694,7 @@ function MethodEditor({ id, folder, projects, onClose, onChanged, onForm }) {
               placeholder=${`Add a factor: search the ${kind === "resource" ? "resources" : "emissions"} of ${project}`} onPick=${added} />
           </div>`}
         ${!method.factors.length ? html`<p class="muted small">No factor yet: search a flow above to add one, or import a CSV file.</p>` : html`
-          <${ListView} className="factor-list" noun="factor" rows=${method.factors} rowKey=${(f) => `${f.database}/${f.code}`} limit=${FACTOR_LIMIT}
+          <${ListView} columnsKey="methodFactorColumns" className="factor-list" noun="factor" rows=${method.factors} rowKey=${(f) => `${f.database}/${f.code}`} limit=${FACTOR_LIMIT}
             filter=${method.factors.length > 10} filterLabel="Filter the factors" match=${(f) => `${f.name} ${f.categories.join(" ")} ${f.database} ${f.unit}`}
             rowClass=${(f) => (f.reason ? "muted" : "")} rowProps=${(f) => ({ title: f.reason ? `Not in ${project}: ${f.reason}` : undefined })}
             columns=${[
@@ -3326,14 +3337,15 @@ function EditSidebar({ origin, dataset, stagedChanges, affected, locked, outdate
 }
 
 // ---------------------------------------------------------------- tree
-// Right-click on the headers of the list: choose its columns (the process is always there)
-// ``options``: the columns to choose from (the tree's by default; the Exchanges panel has its own)
-function ColumnMenu({ at, columns, onChange, onClose, options = COLUMNS }) {
+// Right-click on the headers of the tree or of a list (``ListView``): choose its columns (the name is always there)
+// ``options``: the columns to choose from ({ id, label, hint, exchange? }: the tree's by default; a list gives its own);
+// ``onReset``: an item that shows the columns of the start again
+function ColumnMenu({ at, columns, onChange, onClose, onReset, options = COLUMNS }) {
   const toggle = (id) => onChange(options.map((c) => c.id).filter((x) => (x === id) !== columns.includes(x)));
-  const items = options.flatMap((c, i) => [
+  const items = [...options.flatMap((c, i) => [
     ...(c.exchange && !options[i - 1]?.exchange ? [{ separator: true }, { heading: "Exchange data" }] : []),
     { key: c.id, label: c.label, title: c.hint, checked: columns.includes(c.id), keep: true, run: () => toggle(c.id) },
-  ]);
+  ]), ...(onReset ? [{ separator: true }, { key: "reset", label: "Default columns", title: "The columns this list shows at first", run: onReset }] : [])];
   return html`<${ContextMenu} at=${at} items=${items} label="Columns" onClose=${onClose} />`;
 }
 
@@ -4188,11 +4200,13 @@ function ExchangeMeta({ e }) {
 // stands for, Enter makes it the process.
 // ``item``: { index, name, reference_product, location, … }; ``above``: the item it hangs from (the window's process
 // for a top row); ``ancestors``: indexes above it (a process already there is a loop: shown, not expanded).
-// ``panel``: { columns: the list's (the cells after the name: ``listCell(column, item, above, depth)``), label(item),
+// ``panel``: { columns: the list's (the cells after the name: ``listCell(column, item, above, depth)``; those its list
+// shows, ``ListColumnsContext``), label(item),
 // chip?(item, depth), rowClass?(item, depth), load(item, above): Promise of { items, more } (its children, none: it does
 // not expand), onOpen(item): right-click, Space, onExchange(item, above): the exchange it stands for (none: no (i)),
 // onUse(item, inTab): double-click, Enter (it expands with its ▸ or →), empty }
 function ProcessRow({ item, above, depth, ancestors, panel }) {
+  const columns = useContext(ListColumnsContext) || panel.columns;  // the columns its list shows
   const [open, setOpen] = useState(false);
   const [kids, setKids] = useState(null);
   const loop = ancestors.includes(item.index);
@@ -4226,7 +4240,7 @@ function ProcessRow({ item, above, depth, ancestors, panel }) {
       }
     }
   };
-  const span = panel.columns.length;
+  const span = columns.length;
   return html`<${Fragment}>
     <tr class=${`exchange ${panel.rowClass?.(item, depth) || ""}`} data-nav data-depth=${depth} tabindex="-1" ...${dragProcess(item.index)} onKeyDown=${keys}
         ...${dblUse(panel.onUse && ((inTab) => panel.onUse(item, inTab)))}
@@ -4240,7 +4254,7 @@ function ProcessRow({ item, above, depth, ancestors, panel }) {
             ? html`<button class="toggle" aria-label=${open ? "Collapse" : "Expand"} onClick=${(e) => { e.stopPropagation(); setOpen(!open); }}>${open ? "▾" : "▸"}</button>`
             : html`<span class="toggle"></span>`}
         onInfo=${exchange ? (e) => panel.onExchange(item, above, e) : null} />
-      ${panel.columns.slice(1).map((c) => listCell(c, item, above, depth))}
+      ${columns.slice(1).map((c) => listCell(c, item, above, depth))}
     </tr>
     ${open && !kids && html`<tr><td colspan=${span} class="muted">…</td></tr>`}
     ${open && kids && kids.items.length === 0 && html`<tr><td colspan=${span} class="muted">${panel.empty || "Nothing below it."}</td></tr>`}
@@ -4643,29 +4657,31 @@ function flowHead(info) {
 
 // ---------------------------------------------------------------- lists
 // The **list** (docs/glossary.md): one component for every list of the page, so that they look and work alike: the
-// filter box above the table, at its left; a header that sorts (click; again: the other way) and filters by column
-// (right-click: a row of boxes under the headers, "> 10" or "< 0.1" on numbers); rows of one height; numbers
+// filter box above the table, at its left, with its conditions (``ListFilter``: on the columns, as in the search); a
+// header that sorts (click; again: the other way) and chooses the columns shown (right-click: ``ColumnMenu``); rows of one height; numbers
 // right-aligned with their unit in a column of its own; shares as gauges; sections; a mark column; the empty state, how
 // many rows are shown and *Show all* under it. The gestures of a row (``dblUse``): a click selects it; its right-click (or
 // Space) opens the window of what it is (``onOpen``); its double-click (or Enter) uses it in the tab, with Ctrl/⌘ in a
 // new tab (``onUse(row, inTab)``); its (i) (or i) the exchange it stands for (``onInfo``), and only that. ↑/↓ move between
 // the rows (in a window, ``windowKeys`` takes over at the ends of the list).
-// ``columns``: { key, label, title?, kind?: "num" | "unit" | "share" | "text" (the first column is the name: its (i),
-//   ``chip(row)`` after it), value(row, …), cell?(row, …): its content, format?: of a number, tip?(row): its title,
-//   width?: px, sort?: false }. ``rows``, ``rowKey(row)``, ``rowClass?(row)``, ``rowProps?(row)``: more attributes of a
+// ``columns``: { key, label, title?, kind?: "num" | "unit" | "share" | "text" | "chip" (no column of its own: drawn after
+//   the name, as a location) | "actions" (buttons) (the first column is the name: its (i), ``chip(row)`` after it),
+//   value(row, …), cell?(row, …): its content, format?: of a number, tip?(row): its title, width?: px, sort?: false,
+//   name?: its name in words when its label is more (the column menu, the conditions), hidden?: hidden until chosen,
+//   optional?: false, always shown }. ``columnsKey``: where the browser keeps the columns chosen (one per list). ``rows``, ``rowKey(row)``, ``rowClass?(row)``, ``rowProps?(row)``: more attributes of a
 //   row (drop targets, a title); ``pinned?(row)``: rows kept on top whatever the order and filter (the current process
 //   of *Alternatives*), ``match?(row)``: the text the filter box searches (by default the text columns), ``query`` /
 //   ``setQuery``: the filter box's text, when its owner needs it too (a filter made by the server). ``filter``: show the
 //   filter box (default: more than 8 rows), ``filterLabel``: its placeholder; ``empty``: the text of an empty list;
 //   ``limit``: rows drawn before *Show all*; ``more``: a line under the list (e.g. *Show all n*: rows the server did not
-//   send); ``foot``: rows of a table foot (a total). ``renderRow?(row)``: a row of its own (``ProcessRow``: rows that
-//   expand); ``below?(row, selected)``: rows drawn under a row (what the row selected is made of, a form); ``tools``: beside the filter
-//   box; ``drag?(row)``: what a row drags; ``onHeaderMenu?(event)``: what a right-click on the headers does instead of the
-//   row of filter boxes (the Exchanges panel's columns menu). ``selected`` / ``onSelect(row)``: the row selected (a
+//   send); ``foot``: rows of a table foot (a total), or ``foot(columns)`` of the columns shown. ``renderRow?(row)``: a row
+//   of its own (``ProcessRow``: rows that expand, drawn with the columns shown: ``ListColumnsContext``); ``below?(row, selected)``: rows drawn under a row (what the row selected is made of, a form); ``tools``: beside the filter
+//   box; ``drag?(row)``: what a row drags. ``selected`` / ``onSelect(row)``: the row selected (a
 //   click), when its owner needs it; ``selectable``: false for a list whose rows are no objects (storage: no selection).
 //   ``hint``: the tooltip line of the gestures, when they do something else than open and use (the impact models).
 //   ``nameWidth``: the room of the name column, in the table's least width.
-// **Sections** (``sections?(rows)``: [{ key, label, items, cells?: cells after the title, count?: what the header says
+// **Sections** (``sections?(rows)``: [{ key, label, items, cells?: cells after the title ({ [column key]: a cell }, under
+//   the columns shown), count?: what the header says
 //   while folded, actions?: at the right of the header, lead?: a line before its rows (a form), more?: a line after
 //   them, open?: kept open, className?, props?: more attributes of the header }], ``noun``: what a section counts): a header bar, the title then the chevron, the count
 //   only while folded, the rows in a box joined to the bar. Its header is a stop of ↑/↓: → unfolds it (unfolded: goes to
@@ -4719,38 +4735,170 @@ function NameCell({ content, chip, title, hint, depth = 0, toggle, onInfo, infoT
         ${chip}
       </span></td>`;
 }
-const passesFilter = (c, r, text) => {
-  if (!text) return true;
-  const v = c.value(r);
-  const m = c.kind === "num" && text.match(/^([<>]=?)\s*(-?[\d.eE+-]+)$/);
-  if (m) {
-    const x = Number(m[2]);
-    return { "<": v < x, "<=": v <= x, ">": v > x, ">=": v >= x }[m[1]];
-  }
-  return text.split(/\s+/).every((w) => String(v ?? "").toLowerCase().includes(w));
+// The columns of a list that can be hidden (right-click on the headers: ``ColumnMenu``): any but the first (the name),
+// but those with no header (buttons) and those ``optional: false``
+const choosable = (c, i) => i > 0 && c.optional !== false && c.kind !== "actions" && c.label !== "" && c.label != null;
+// The first words of a header that holds more than words (a unit)
+const wordsOf = (node) => (node == null || typeof node === "boolean" ? "" : typeof node === "string" || typeof node === "number" ? String(node).trim()
+  : Array.isArray(node) ? node.map(wordsOf).find(Boolean) || "" : wordsOf(node.props?.children));
+// The name of a column in words (the column menu, the fields of the conditions)
+const columnName = (c) => c.name ?? (typeof c.label === "string" ? c.label : wordsOf(c.label) || c.key);
+// The columns chosen in a list, kept in the browser under its ``columnsKey`` (none: while the list is drawn) as
+// { shown: [keys], hidden: [keys] }: a column that comes and goes (those of a product system) keeps its choice, and one
+// chosen in neither is shown unless it is ``hidden`` at first. An array is the columns shown, the others hidden (as the
+// Exchanges panel kept them before, ``exchangeColumns``).
+const NO_CHOICE = { shown: [], hidden: [] };
+function readColumnChoice(key) {
+  if (!key) return NO_CHOICE;
+  try {
+    const kept = JSON.parse(loadPreference(key, "null"));
+    if (Array.isArray(kept)) return { shown: kept, hidden: null };
+    if (Array.isArray(kept?.shown) && Array.isArray(kept?.hidden)) return kept;
+  } catch { /* not kept, or not readable */ }
+  return NO_CHOICE;
+}
+const columnShown = (choice, c) => (choice.shown.includes(c.key) ? true : choice.hidden === null || choice.hidden.includes(c.key) ? false : !c.hidden);
+// The choice after the column menu: ``keys`` shown among ``options`` (the columns there now), the others kept
+const chooseColumns = (choice, options, keys) => {
+  const all = options.map((c) => c.key);
+  const others = (list) => (list || []).filter((k) => !all.includes(k));
+  return { shown: [...others(choice.shown), ...keys], hidden: [...others(choice.hidden), ...all.filter((k) => !keys.includes(k))] };
 };
+// The columns a list draws, after its choice: ``ProcessRow`` draws its cells with them
+const ListColumnsContext = createContext(null);
+
+// The **filter** of a list: conditions on its columns, those of the search (``QueryBuilder``, ``Condition``). The first is
+// the filter box: at first on ``ANY_TEXT``, the words typed in all the text columns (``match``). Its button adds others,
+// on a column: a text column (contains, is, is one of…), a number column (<, >, =…; a share in %), the unit (is, is not,
+// is one of); the (i) of a column lists its values in the rows.
+const ANY_TEXT = "*";
+const UNIT_OPS = OPS.filter(([op]) => ["eq", "ne", "in"].includes(op));
+const isNumberColumn = (c) => c?.kind === "num" || c?.kind === "share";
+const listQuery = (text = "") => ({ combinator: "all", conditions: [newCondition(ANY_TEXT, "contains", text)] });
+// The fields of the conditions of a list (``databaseSchema`` for the search's): its columns ``fields``
+function listSchema(fields) {
+  const byKey = new Map(fields.map((c) => [c.key, c]));
+  const of = (f) => byKey.get(f);
+  const next = fields.find(isNumberColumn) || fields[1] || fields[0];
+  return {
+    label: (f) => (f === ANY_TEXT ? "any text column" : of(f) ? columnName(of(f)) : f),
+    ops: (f) => (f === ANY_TEXT ? [["contains", "contains"]] : isNumberColumn(of(f)) ? NUMBER_OPS : of(f)?.kind === "unit" ? UNIT_OPS : OPS),
+    number: (f) => isNumberColumn(of(f)),
+    short: (f) => of(f)?.kind === "unit",
+    classes: () => false,
+    help: (f) => !!of(f) && !isNumberColumn(of(f)),
+    next: () => (next ? newCondition(next.key, isNumberColumn(next) ? "gt" : next.kind === "unit" ? "eq" : "contains") : newCondition(ANY_TEXT)),
+    placeholder: (f) => (of(f)?.kind === "share" ? "%" : undefined),
+  };
+}
+// The values of a column in the rows (the (i) of a condition, the suggestions of its box): { items: [{ value, count }], total }
+function columnValues(rows, column, text, limit) {
+  const counts = new Map();
+  const t = text.trim().toLowerCase();
+  if (column && !isNumberColumn(column)) for (const r of rows) {
+    const v = column.value(r);
+    if (v == null || v === "" || typeof v === "object") continue;
+    const s = String(v);
+    if (!t || s.toLowerCase().includes(t)) counts.set(s, (counts.get(s) || 0) + 1);
+  }
+  const items = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value, n]) => ({ value, count: n }));
+  return { items: items.slice(0, limit), total: items.length, named: false };
+}
+// A condition as a test of the rows; null: it has no value yet (or none that reads) and keeps every row. "=" and "≠" on a
+// number are to the digits typed ("= 0.12": what shows as 0.12)
+function listTest({ field, op, value }, column, textOf) {
+  const typed = value.trim();
+  if (!typed) return null;
+  if (field === ANY_TEXT) {
+    const words = typed.toLowerCase().split(/\s+/);
+    return (r) => { const t = textOf(r).toLowerCase(); return words.every((w) => t.includes(w)); };
+  }
+  if (!column) return null;
+  if (isNumberColumn(column)) {
+    const x = Number(typed.replace(",", "."));
+    if (Number.isNaN(x)) return null;
+    const scale = column.kind === "share" ? 100 : 1;
+    const decimals = /e/i.test(typed) ? null : (typed.split(/[.,]/)[1] || "").length;
+    const same = (v) => (decimals === null ? Math.abs(v - x) <= Math.abs(x) * 1e-9 : Math.abs(v - x) < 0.5 * 10 ** -decimals);
+    return (r) => {
+      const raw = column.value(r);
+      if (raw == null || Number.isNaN(raw)) return op === "ne";
+      const v = raw * scale;
+      return { lt: v < x, le: v <= x, gt: v > x, ge: v >= x, eq: same(v), ne: !same(v) }[op] ?? true;
+    };
+  }
+  const t = typed.toLowerCase();
+  const text = (r) => String(column.value(r) ?? "").toLowerCase();
+  if (op === "regex") {
+    let re;
+    try { re = new RegExp(typed, "i"); } catch { return null; }
+    return (r) => re.test(String(column.value(r) ?? ""));
+  }
+  if (op === "in") { const list = t.split(",").map((v) => v.trim()).filter(Boolean); return (r) => list.includes(text(r)); }
+  if (op === "eq") return (r) => text(r) === t;
+  if (op === "ne") return (r) => text(r) !== t;
+  if (op === "startswith") return (r) => text(r).startsWith(t);
+  const words = t.split(/\s+/);
+  return (r) => { const s = text(r); return words.every((w) => s.includes(w)); };
+}
 const toggled = (set, k) => { const next = new Set(set); next.has(k) ? next.delete(k) : next.add(k); return next; };
-function ListView({ columns, rows, rowKey, rowClass, rowProps, pinned, match, query, setQuery, filter, filterLabel = "Filter…",
+function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, match, query, setQuery, filter, filterLabel = "Filter…",
   empty = "Nothing to list.", limit = null, more, foot, sections, noun = "row", renderRow, below, onOpen, onInfo, hasInfo = () => true,
-  onUse, tools, drag, initial, className = "", onHeaderMenu, mark, selected, onSelect, selectable = true,
+  onUse, tools, drag, initial, className = "", columnsKey, mark, selected, onSelect, selectable = true,
   isFolded, onFold, foldedAtFirst, nameWidth = 180, hint: rowTip }) {
   const [sort, setSort] = useState(initial || { key: null, desc: false });
-  const [own, setOwn] = useState("");
-  const [filters, setFilters] = useState(null);  // null: no row of filter boxes; else { key: text }
+  // The columns shown (right-click on the headers: ``ColumnMenu``), kept under ``columnsKey``
+  const [choice, setChoice] = useState(() => readColumnChoice(columnsKey));
+  const [columnMenu, setColumnMenu] = useState(null);  // where the column menu is open: { x, y }
+  const options = given.filter(choosable);
+  const visible = given.filter((c, i) => !choosable(c, i) || columnShown(choice, c));
+  const columns = visible.filter((c) => c.kind !== "chip");  // the table's columns; the chips go after the name
+  const chips = visible.filter((c) => c.kind === "chip");
+  const choose = (next) => { setChoice(next); if (columnsKey) savePreference(columnsKey, JSON.stringify(next)); };
+  // The filter: the box is the first condition (``query``/``setQuery``: its words, when the owner needs them too: a
+  // filter made by the server); the conditions under it (its button) narrow the rows here
+  const [filters, setFilters] = useState(() => listQuery(query ?? ""));
+  const [conditionsOpen, setConditionsOpen] = useState(false);
+  const first = filters.conditions[0];
+  const typed = first ? first.value : "";
+  const wordsFor = (q) => (q.conditions[0]?.field === ANY_TEXT ? q.conditions[0].value : "");
+  const update = (next) => {
+    setFilters(next);
+    if (setQuery && wordsFor(next) !== wordsFor(filters)) setQuery(wordsFor(next));
+  };
+  const setText = (value) => update(filters.conditions.length
+    ? { ...filters, conditions: filters.conditions.map((c, i) => (i === 0 ? { ...c, value } : c)) }
+    : listQuery(value));
+  // the owner's words changed (not by this list): they are the box's
+  useEffect(() => {
+    if (query !== undefined && query !== wordsFor(filters)) {
+      setFilters((q) => (q.conditions[0]?.field === ANY_TEXT
+        ? { ...q, conditions: q.conditions.map((c, i) => (i === 0 ? { ...c, value: query } : c)) }
+        : { ...q, conditions: [newCondition(ANY_TEXT, "contains", query), ...q.conditions] }));
+    }
+  }, [query]);
   const [all, setAll] = useState(false);
   const [flipped, setFlipped] = useState(new Set());  // the sections folded or unfolded by hand (from ``foldedAtFirst``)
   const [flippedInFilter, setFlippedInFilter] = useState(new Set());  // the sections folded during this filter
   const [ownSelected, setOwnSelected] = useState(null);
-  const typed = query ?? own;
-  const setText = setQuery ?? setOwn;
-  const words = typed.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const filtering = words.length > 0;
-  useEffect(() => setFlippedInFilter(new Set()), [typed.trim().toLowerCase()]);
-  const textOf = match || ((r) => columns.filter((c) => !c.kind || c.kind === "text").map((c) => String(c.value(r) ?? "")).join(" "));
+  const textOf = match || ((r) => visible.filter((c) => !c.kind || c.kind === "text" || c.kind === "chip").map((c) => String(c.value(r) ?? "")).join(" "));
+  const fields = visible.filter((c, i) => i === 0 || (c.kind !== "actions" && c.label !== "" && c.label != null));
+  const byKey = new Map(fields.map((c) => [c.key, c]));
+  const tests = filters.conditions.map((c) => listTest(c, byKey.get(c.field), textOf)).filter(Boolean);
+  const passes = (r) => (filters.combinator === "any" ? tests.some((t) => t(r)) : tests.every((t) => t(r)));
+  const filtering = tests.length > 0;
+  const filterStamp = JSON.stringify([filters.combinator, filters.conditions.map((c) => [c.field, c.op, c.value.trim().toLowerCase()])]);
+  useEffect(() => setFlippedInFilter(new Set()), [filterStamp]);
+  const extra = filters.conditions.slice(1).filter((c) => c.value.trim()).length + (first && first.field !== ANY_TEXT && first.value.trim() ? 1 : 0);
+  // the values of a column, for the (i) and the suggestions of a condition (from the rows of now: ``latest``)
+  const latest = useRef(null);
+  latest.current = { rows, byKey };
+  const source = useMemo(() => ({
+    options: (field, text, n) => Promise.resolve(columnValues(latest.current.rows, latest.current.byKey.get(field), text, n)),
+  }), []);
+  const schema = listSchema(fields);
   const top = pinned ? rows.filter(pinned) : [];
-  let shown = (pinned ? rows.filter((r) => !pinned(r)) : rows)
-    .filter((r) => words.every((w) => textOf(r).toLowerCase().includes(w)))
-    .filter((r) => columns.every((c) => passesFilter(c, r, (filters?.[c.key] || "").trim().toLowerCase())));
+  let shown = (pinned ? rows.filter((r) => !pinned(r)) : rows).filter(passes);
   const by = columns.find((c) => c.key === sort.key);
   if (by) {
     const cmp = (a, b) => {
@@ -4788,7 +4936,7 @@ function ListView({ columns, rows, rowKey, rowClass, rowProps, pinned, match, qu
   }
   const hidden = full() && shown.length > count;
   const click = (c) => c.sort !== false && setSort((s) => (s.key === c.key ? { key: c.key, desc: !s.desc } : { key: c.key, desc: c.kind === "num" || c.kind === "share" }));
-  const [first, ...rest] = columns;
+  const [firstColumn, ...rest] = columns;
   const width = columns.length + (mark ? 1 : 0);
   // The row selected: a click (the owner's, or here)
   const chosenKey = selected !== undefined ? selected : ownSelected;
@@ -4852,6 +5000,7 @@ function ListView({ columns, rows, rowKey, rowClass, rowProps, pinned, match, qu
     else if (groups && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { used(); if (e.key === "ArrowLeft") go(headerOf(e.currentTarget)); }
   };
   const hint = rowTip ?? rowHint(!!onOpen, !!onUse);
+  const chipsOf = (r) => html`${firstColumn.chip?.(r)}${chips.map((c) => html`<${Fragment} key=${c.key}>${c.cell ? c.cell(r) : c.value(r)}<//>`)}`;
   const plainRow = (r) => {
     const k = rowKey(r);
     const on = selectable && chosenKey !== null && chosenKey !== undefined && k === chosenKey;
@@ -4861,7 +5010,7 @@ function ListView({ columns, rows, rowKey, rowClass, rowProps, pinned, match, qu
         onContextMenu=${onOpen ? (e) => { e.preventDefault(); e.stopPropagation(); onOpen(r, e); } : undefined}
         ...${dblUse(onUse && ((inTab) => onUse(r, inTab)))}>
         ${mark && rowMark(r)}
-        <${NameCell} content=${first.cell ? first.cell(r) : first.value(r)} chip=${first.chip?.(r)} title=${first.tip?.(r)} hint=${hint}
+        <${NameCell} content=${firstColumn.cell ? firstColumn.cell(r) : firstColumn.value(r)} chip=${chipsOf(r)} title=${firstColumn.tip?.(r)} hint=${hint}
           onInfo=${onInfo && hasInfo(r) ? (e) => onInfo(r, e) : null} />
         ${rest.map((c) => listCell(c, r))}
       </tr>
@@ -4869,6 +5018,9 @@ function ListView({ columns, rows, rowKey, rowClass, rowProps, pinned, match, qu
     <//>`;
   };
   const row = (r) => (renderRow ? renderRow(r) : plainRow(r));
+  // the cells of a section's header under the columns shown: { [column key]: a cell } (or the cells as they are)
+  const sectionCells = (cells) => (!cells || Array.isArray(cells) || "props" in cells ? cells
+    : rest.map((c) => (cells[c.key] ? html`<${Fragment} key=${c.key}>${cells[c.key]}<//>` : html`<td key=${c.key}></td>`)));
   const header = (section) => {
     const open = !folded(section);
     const n = section.items.length;
@@ -4881,53 +5033,69 @@ function ListView({ columns, rows, rowKey, rowClass, rowProps, pinned, match, qu
           ${!open && html`<span class="muted section-count">${section.count ?? `${n} ${noun}${n === 1 ? "" : "s"}`}</span>`}
           ${section.actions && html`<span class="section-actions" onClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => e.stopPropagation()}>${section.actions}</span>`}
         </span></td>
-        ${section.cells}
+        ${sectionCells(section.cells)}
       </tr>`;
   };
-  const showFilter = filter ?? rows.length > 8;
-  const clear = () => { setText(""); setFilters(null); };
+  const showFilter = (filter ?? rows.length > 8) || (filter !== false && filters.conditions.length > 1);
+  const clear = () => { update(listQuery()); setConditionsOpen(false); };
   // In the filter box: ↓ goes to the first row; Enter does not send the form the list is in; Esc empties it
   const filterKeys = (e) => {
     if (e.key === "Escape" && typed) { e.stopPropagation(); setText(""); }
     else if (e.key === "Enter") e.preventDefault();
     else if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); go(table.current?.querySelector("tbody [data-nav]")); }
   };
+  // Its button: shows the conditions (the first time, with one on a column), or hides them (they still filter)
+  const toggleConditions = () => {
+    if (!conditionsOpen && filters.conditions.length < 2) update({ ...filters, conditions: [...(filters.conditions.length ? filters.conditions : listQuery().conditions), schema.next()] });
+    setConditionsOpen(!conditionsOpen);
+  };
+  const headerTitle = (c) => `${c.title ? `${c.title}. ` : ""}${c.sort === false ? "" : "Click: sort. "}${options.length ? "Right-click: choose the columns." : ""}`.trim();
+  const headerMenu = (e) => { if (!options.length) return; e.preventDefault(); setColumnMenu({ x: e.clientX, y: e.clientY }); };
+  const chosen = options.filter((c) => columnShown(choice, c)).map((c) => c.key);
   return html`
     <div class=${`list-view ${className}`}>
       ${(showFilter || tools) && html`<div class="list-tools">
-        ${showFilter && html`<input class="list-filter" type="search" placeholder=${filterLabel} value=${typed} aria-label="Filter the list"
-          onInput=${(e) => setText(e.target.value)} onKeyDown=${filterKeys} />`}
+        ${showFilter && html`<span class="list-filter-box">
+          <input class="list-filter" type="search" placeholder=${filterLabel} value=${typed} aria-label="Filter the list"
+            onInput=${(e) => setText(e.target.value)} onKeyDown=${filterKeys} />
+          <button type="button" class=${`list-conditions-toggle ${conditionsOpen ? "on" : ""}`} aria-expanded=${conditionsOpen}
+            title=${`Conditions on the columns (a column, an operator, a value), as in the search${extra && !conditionsOpen ? `: ${extra} in use` : ""}`}
+            onClick=${toggleConditions}>${conditionsOpen ? "Conditions ▴" : extra ? `Conditions · ${extra}` : "+ condition"}</button></span>`}
         ${tools}</div>`}
+      ${showFilter && conditionsOpen && html`<div class="list-conditions"
+          onKeyDown=${(e) => { if (e.key === "Enter" && e.target.matches("input")) e.preventDefault(); }}>
+        <${QueryBuilder} query=${filters} setQuery=${update} fields=${[ANY_TEXT, ...fields.map((c) => c.key)]} schema=${schema} source=${source} /></div>`}
       ${rows.length === 0 && !groups?.length ? (empty && html`<p class="list-empty">${empty}</p>`) : html`
         <div class="list-body">
         <table ref=${table} class=${`plist ${groups ? "sectioned" : ""} ${mark ? "marked" : ""}`}
           style=${{ minWidth: `${rest.reduce((n, c) => n + (c.width ?? LIST_WIDTHS[c.kind] ?? 110), 0) + nameWidth + (mark ? 26 : 0)}px` }}>
           <colgroup>${mark && html`<col class="mark-cell" style=${{ width: "26px" }} />`}<col />${rest.map((c) => html`<col key=${c.key} style=${{ width: `${c.width ?? LIST_WIDTHS[c.kind] ?? 110}px` }} />`)}</colgroup>
-          <thead>
+          <thead onContextMenu=${headerMenu}>
             <tr>${mark && html`<th class="mark-cell">${!groups && tickAll(shown, "the rows shown")}</th>`}${columns.map((c) => html`
-              <th key=${c.key} class=${`${c === first ? "name" : c.kind || "text"} ${sort.key === c.key ? "sorted" : ""}`}
-                title=${`${c.title ? `${c.title}. ` : ""}${c.sort === false ? "" : "Click: sort. "}${onHeaderMenu ? "Right-click: choose the columns." : "Right-click: filter by column."}`}
-                onClick=${() => click(c)} onContextMenu=${(e) => { e.preventDefault(); if (onHeaderMenu) onHeaderMenu(e); else setFilters((f) => (f ? null : {})); }}>
+              <th key=${c.key} class=${`${c === firstColumn ? "name" : c.kind || "text"} ${sort.key === c.key ? "sorted" : ""}`}
+                title=${headerTitle(c) || undefined} onClick=${() => click(c)}>
                 ${c.label}${sort.key === c.key ? (sort.desc ? " ↓" : " ↑") : ""}</th>`)}</tr>
-            ${filters && html`<tr class="filter-row">${mark && html`<th></th>`}${columns.map((c, i) => html`
-              <th key=${c.key}><input value=${filters[c.key] || ""} placeholder=${c.kind === "num" ? "> 0, < 10…" : "contains…"} aria-label=${`Filter by ${typeof c.label === "string" ? c.label : c.key}`}
-                ref=${i === 0 ? (el) => el && !el.dataset.done && (el.dataset.done = "1", el.focus()) : undefined}
-                onInput=${(e) => setFilters((f) => ({ ...f, [c.key]: e.target.value }))}
-                onKeyDown=${(e) => { if (e.key === "Escape") { e.stopPropagation(); setFilters(null); } else if (e.key === "Enter") e.preventDefault(); }} /></th>`)}</tr>`}
           </thead>
+          <${ListColumnsContext.Provider} value=${columns}>
           <tbody>
             ${top.map(row)}
             ${drawn.map(({ section, lead, note, r }) => (section ? header(section)
               : lead ? html`<tr key=${`l:${lead.key}`} class="section-lead"><td colspan=${width}>${lead.lead}</td></tr>`
               : note ? html`<tr key=${`m:${note.key}`} class="more"><td colspan=${width}>${note.more}</td></tr>` : row(r)))}
           </tbody>
-          ${foot && html`<tfoot>${foot}</tfoot>`}
+          <//>
+          ${foot && html`<tfoot>${typeof foot === "function" ? foot(columns) : foot}</tfoot>`}
         </table>
         ${shown.length === 0 && rows.length > 0 && html`<p class="list-empty">No ${noun} matching the filter · <button type="button" class="link" onClick=${clear}>clear it</button></p>`}
         ${shown.length > 0 && filtered && html`<p class="list-note">${shown.length} of ${rows.length - top.length} shown · <button type="button" class="link" onClick=${clear}>clear the filter</button></p>`}
         ${hidden && html`<p class="list-note"><button type="button" class="link" onClick=${() => setAll(true)}>Show all ${shown.length}</button></p>`}
         </div>`}
       ${more && html`<p class="list-note">${more}</p>`}
+      ${columnMenu && html`<${PagePortal}>
+        <${ColumnMenu} at=${columnMenu} columns=${chosen} options=${options.map((c) => ({ id: c.key, label: columnName(c), hint: c.title }))}
+          onChange=${(keys) => choose(chooseColumns(choice, options, keys))} onClose=${() => setColumnMenu(null)}
+          onReset=${choice.shown.length || choice.hidden?.length !== 0 ? () => choose(NO_CHOICE) : null} />
+      <//>`}
     </div>`;
 }
 
@@ -4953,7 +5121,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
       ${error && html`<div class="error">${error}</div>`}
       ${shown === "factors" && html`
         <section>
-          <${ListView} key=${`factors-${index}`} noun="model" empty="No method of this model characterises this flow."
+          <${ListView} key=${`factors-${index}`} columnsKey="flowFactorColumns" noun="model" empty="No method of this model characterises this flow."
             rows=${info.factors.map((f) => ({ ...f, label: methodTitle(methods[f.method]), unit: `${methods[f.method].unit} / ${u}` }))}
             rowKey=${(f) => f.method} rowClass=${(f) => (f.method === method ? "current" : "")}
             onOpen=${onModel ? (f, e) => onModel(f.method, e) : null} onUse=${use && ((f, inTab) => use.model(f.method, inTab))}
@@ -4967,7 +5135,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
       ${shown === "emitters" && html`
         <section>
           ${!emitters.data ? html`<${EmptyState} busy>Reading the exchanges…<//>` : html`
-            <${ListView} key=${`emitters-${index}`} noun="process" empty="No process of the database has an exchange of this flow."
+            <${ListView} key=${`emitters-${index}`} columnsKey="emittersColumns" noun="process" empty="No process of the database has an exchange of this flow."
               rows=${emitters.data.emitters} rowKey=${(p) => p.index} drag=${(p) => dragProcess(p.index)}
               onOpen=${(p, e) => onActivity(p.index, e)} onInfo=${onExchange ? (p, e) => onExchange(index, p, e) : null}
               onUse=${use && ((p, inTab) => use.process(p.index, inTab))}
@@ -4990,7 +5158,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
           ${!same.data ? html`<${EmptyState} busy>…<//>` : html`
             <p class="muted">${info.name} in each compartment of the model, with its factor in ${methodLabel(methods[method])}: a factor in one
               and none in another often means a method that does not cover a compartment.</p>
-            <${ListView} key=${`same-${index}`} noun="flow" rows=${same.data.flows} rowKey=${(f) => f.flow} rowClass=${(f) => (f.current ? "current" : "")}
+            <${ListView} key=${`same-${index}`} columnsKey="sameSubstanceColumns" noun="flow" rows=${same.data.flows} rowKey=${(f) => f.flow} rowClass=${(f) => (f.current ? "current" : "")}
               onOpen=${(f, e) => !f.current && onFlow(f.flow, e)} onUse=${use && ((f, inTab) => use.flow({ flow: f.flow }, inTab))}
               columns=${[
                 { key: "compartment", label: "Compartment", value: (f) => f.compartment || "–",
@@ -5132,7 +5300,7 @@ function UnlinkedFlows({ unlinked, both, a, b, open, setOpen, words }) {
   return html`
     <${Fold} className="model-unlinked" title="Unlinked flows" shown=${open} setShown=${setOpen} count=${summary}
       tip="Factors of the impact model on flows that no process of the database exchanges: the calculation drops them">
-        <${ListView} noun="factor" filter=${false} rows=${rows} rowKey=${(it) => `${it.side}:${it.name}:${it.compartment}`}
+        <${ListView} columnsKey="unlinkedColumns" noun="factor" filter=${false} rows=${rows} rowKey=${(it) => `${it.side}:${it.name}:${it.compartment}`}
           empty="No factor on a flow outside the model."
           columns=${[
             { key: "name", label: "Flow", value: (it) => `${it.name} ${it.compartment}`,
@@ -5216,8 +5384,8 @@ function ModelView({ info, method, initial = {}, onState, onFlow, frame }) {
   ];
   // a substance's header: the range of its factors under the factor columns
   const sectionCells = (s) => (by !== "name" ? null : both
-    ? html`<td class="num">${range(s.items, "a")}</td><td class="num">${range(s.items, "b")}</td><td></td><td class="unit">/ ${unit(s.unit)}</td><td></td>`
-    : html`<td class="num">${range(s.items, "a")}</td><td class="unit">${a.unit} / ${unit(s.unit)}</td><td></td><td></td>`);
+    ? { ref: html`<td class="num">${range(s.items, "a")}</td>`, comp: html`<td class="num">${range(s.items, "b")}</td>`, unit: html`<td class="unit">/ ${unit(s.unit)}</td>` }
+    : { factor: html`<td class="num">${range(s.items, "a")}</td>`, unit: html`<td class="unit">${a.unit} / ${unit(s.unit)}</td>` });
   const head = {
     mark: html`<span class="kind-mark model" title="Impact model: one indicator of an impact method, seen from its elementary flows"><${ModelIcon} /></span>`,
     name: html`${methodLabel(a)}${picked && html` <span class="role-tag ref" title="The reference: the impact model of this window">ref.</span>`}`,
@@ -5253,7 +5421,7 @@ function ModelView({ info, method, initial = {}, onState, onFlow, frame }) {
       <div class="info-body" ref=${body}>
         ${!data && !error && html`<${EmptyState} busy>Reading the factors…<//>`}
         ${data && html`
-          <${ListView} key=${`${method}-${both ? data.compare : ""}-${by}`} noun="flow" filter rows=${items} columns=${columns} limit=${CATEGORY_LIMIT}
+          <${ListView} key=${`${method}-${both ? data.compare : ""}-${by}`} columnsKey="modelColumns" noun="flow" filter rows=${items} columns=${columns} limit=${CATEGORY_LIMIT}
             rowKey=${(it) => it.flows[0]} rowClass=${(it) => `${by ? "in-section" : ""} ${it.only ? `only-${it.only}` : ""}`}
             match=${(it) => `${it.name} ${it.compartment} ${it.location || ""}`} query=${filter} setQuery=${setFilter}
             sections=${by ? (rows) => organizeFlows(rows, by).map((s) => ({ ...s, cells: sectionCells(s) })) : null}
@@ -5491,36 +5659,16 @@ function inputSection(e) {
   if (e.type === "production" || e.type === "generic production") return "product";  // a co-product
   return e.amount < 0 ? "avoided" : "technosphere";
 }
-// The columns of the Exchanges panel after the name (right-click their headers: ``ColumnMenu``; the choice is kept in the
-// browser, ``exchangeColumns``). ``place`` is the chip after the name (a process's location, a flow's compartment).
-const EXCHANGE_PANEL_COLUMNS = [
-  { id: "place", label: "Location / compartment", hint: "After the name: the location of a process, the compartment of a flow" },
-  { id: "amount", label: "Amount", hint: "As recorded in the dataset (waste and avoided products positive, as in the process form)" },
-  { id: "unit", label: "Unit" },
-  { id: "comment", label: "Comment", hint: "Comment on the exchange, on one line (hover it for all of it; i: the exchange window)" },
-  { id: "uncertainty", label: "Uncertainty", hint: "Uncertainty distribution recorded on the exchange" },
-  { id: "pedigree", label: "Pedigree", hint: "Pedigree scores of the exchange: reliability, completeness, time, geography, technology" },
-  { id: "formula", label: "Formula", hint: "Formula of the amount, as recorded" },
-];
-const DEFAULT_EXCHANGE_COLUMNS = ["place", "amount", "unit", "comment"];
-function loadExchangeColumns() {
-  try {
-    const kept = JSON.parse(loadPreference("exchangeColumns", "null"));
-    if (Array.isArray(kept)) return kept.filter((id) => EXCHANGE_PANEL_COLUMNS.some((c) => c.id === id));
-  } catch { /* not kept, or not readable */ }
-  return DEFAULT_EXCHANGE_COLUMNS;
-}
 const oneLine = (text) => (text || "").replace(/\s+/g, " ").trim();
 const pedigreeText = (e) => (e?.pedigree ? PEDIGREE.map(([k]) => e.pedigree[k] ?? "–").join(",") : "");
 const pedigreeTip = (e) => (e?.pedigree ? PEDIGREE.map(([k, label]) => `${label} ${e.pedigree[k] ?? "–"}`).join(" · ") : undefined);
 // ``onOpen(row, e)``: the window of its process or flow; ``onExchange(row, e)``: its exchange window; ``onUse(row, inTab)``:
 // Enter (double-click) on a process or a flow (Ctrl/⌘: in a new tab). Its keys are those of the lists of the windows (``windowKeys``, and in a
 // tab the docked window's). Nothing is edited here: Edit mode is the top bar's (the exchange window edits an amount).
+// Its columns after the name are chosen as in every list (right-click on the headers), kept in the browser under
+// ``exchangeColumns``: the location or compartment after the name (``place``), the amount, the unit, the comment; the
+// uncertainty, the pedigree and the formula are hidden at first.
 function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse }) {
-  const [chosen, setChosen] = useState(loadExchangeColumns);
-  const [menu, setMenu] = useState(null);  // where the columns menu is open: { x, y }
-  const choose = (ids) => { setChosen(ids); savePreference("exchangeColumns", JSON.stringify(ids)); };
-  const has = (id) => chosen.includes(id);
   const positive = (section, amount) => (section === "waste" || section === "avoided" ? Math.abs(amount) : amount);
   // A process named by the *Name display* (``processNames``: by default its product, the location as the chip); its
   // tooltip gives the activity and the product
@@ -5547,24 +5695,22 @@ function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse })
     : "This model has no exchanges recorded: build it again to see them."}</p>`;
   const columns = [
     { key: "name", label: "Exchange", title: "Its process or flow: right-click for its window, double-click to use it in the tab; (i): the exchange (comment, uncertainty, pedigree)",
-      value: (r) => r.name, tip: (r) => r.full,
-      chip: (r) => (!r.place || !has("place") ? "" : r.kind === "flow" ? html` <span class="muted small">${r.place}</span>` : html` <span class="loc-chip">${r.place}</span>`) },
-    has("amount") && { key: "amount", label: "Amount", kind: "num", format: fmtAmount, title: EXCHANGE_PANEL_COLUMNS[1].hint, value: (r) => r.shown },
-    has("unit") && { key: "unit", label: "Unit", kind: "unit", width: 60, value: (r) => unit(r.unit) },
-    has("comment") && { key: "comment", label: "Comment", width: 220, title: "Comment on the exchange (hover it for all of it)",
+      value: (r) => r.name, tip: (r) => r.full },
+    { key: "place", label: "Location / compartment", kind: "chip", title: "After the name: the location of a process, the compartment of a flow",
+      value: (r) => r.place || "", cell: (r) => (!r.place ? "" : r.kind === "flow" ? html` <span class="muted small">${r.place}</span>` : html` <span class="loc-chip">${r.place}</span>`) },
+    { key: "amount", label: "Amount", kind: "num", format: fmtAmount, title: "As recorded in the dataset (waste and avoided products positive, as in the process form)", value: (r) => r.shown },
+    { key: "unit", label: "Unit", kind: "unit", width: 60, value: (r) => unit(r.unit) },
+    { key: "comment", label: "Comment", width: 220, title: "Comment on the exchange, on one line (hover it for all of it; i: the exchange window)",
       value: (r) => oneLine(r.comment), tip: (r) => r.comment?.trim() || undefined },
-    has("uncertainty") && { key: "uncertainty", label: "Uncertainty", width: 200, value: (r) => uncertaintyText(r.ex) || "" },
-    has("pedigree") && { key: "pedigree", label: "Pedigree", width: 90, title: EXCHANGE_PANEL_COLUMNS[5].hint, value: (r) => pedigreeText(r.ex), tip: (r) => pedigreeTip(r.ex) },
-    has("formula") && { key: "formula", label: "Formula", width: 140, value: (r) => r.ex?.formula || "" },
-  ].filter(Boolean);
+    { key: "uncertainty", label: "Uncertainty", width: 200, hidden: true, title: "Uncertainty distribution recorded on the exchange", value: (r) => uncertaintyText(r.ex) || "" },
+    { key: "pedigree", label: "Pedigree", width: 90, hidden: true, title: "Pedigree scores of the exchange: reliability, completeness, time, geography, technology",
+      value: (r) => pedigreeText(r.ex), tip: (r) => pedigreeTip(r.ex) },
+    { key: "formula", label: "Formula", width: 140, hidden: true, title: "Formula of the amount, as recorded", value: (r) => r.ex?.formula || "" },
+  ];
   return html`
     <${ListView} key=${`dataset-${index}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
       className="exchange-list" empty="The dataset records no exchange." match=${(r) => `${r.name} ${r.full} ${r.comment || ""}`}
-      onOpen=${onOpen} onInfo=${onExchange} hasInfo=${(r) => !r.own} onUse=${onUse}
-      onHeaderMenu=${(e) => setMenu({ x: e.clientX, y: e.clientY })} columns=${columns} />
-    ${menu && html`<${PagePortal}>
-      <${ColumnMenu} at=${menu} columns=${chosen} options=${EXCHANGE_PANEL_COLUMNS} onChange=${choose} onClose=${() => setMenu(null)} />
-    <//>`}`;
+      onOpen=${onOpen} onInfo=${onExchange} hasInfo=${(r) => !r.own} onUse=${onUse} columns=${columns} columnsKey="exchangeColumns" />`;
 }
 
 // Two windows of a process: the **process window** (Space, right-click: its tree, exchanges, impacts, users,
@@ -5860,14 +6006,14 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
           ${shown === "contribution" && !idle && treePanels?.contribution(characterisationNode, totalMethods.length)}
           ${shown === "users" && users && info && html`
             <section>
-              <${ListView} key=${`users-${target.index}`} noun="process" rows=${users.users} rowKey=${(u) => u.index} columns=${usersPanel.columns}
+              <${ListView} key=${`users-${target.index}`} columnsKey="usedByColumns" noun="process" rows=${users.users} rowKey=${(u) => u.index} columns=${usersPanel.columns}
                 empty=${users.waste ? "No process in the database generates this waste." : "No process in the database uses this product."}
                 renderRow=${(u) => html`<${ProcessRow} key=${u.index} item=${u} above=${base} depth=${0} ancestors=${[target.index]} panel=${usersPanel} />`}
                 more=${users.count > users.users.length && html`<button class="link" onClick=${() => setAllUsers(true)}>Show all ${users.count}</button>`} />
             </section>`}
           ${shown === "alternatives" && alternatives && html`
             <section>
-              <${ListView} key=${`alternatives-${target.index}`} noun="process" columns=${alternativesPanel.columns}
+              <${ListView} key=${`alternatives-${target.index}`} columnsKey="alternativesColumns" noun="process" columns=${alternativesPanel.columns}
                 rows=${[{ ...alternatives.current, current: true, relative: null }, ...alternatives.alternatives]} rowKey=${(a) => a.index} pinned=${(a) => a.current}
                 renderRow=${(a) => html`<${ProcessRow} key=${a.index} item=${a} above=${null} depth=${0} ancestors=${a.current ? [] : [target.index]} panel=${alternativesPanel} />`}
                 more=${alternatives.count > alternatives.alternatives.length && `+ ${alternatives.count - alternatives.alternatives.length} more, not listed`} />
@@ -6405,17 +6551,20 @@ function ContributionList({ items, others, total, count, what, unitLabel, cut, s
     ...items.map((it) => [...csv.cells(it), ...columns.filter((c) => c.csv).map((c) => c.csv(it)), it.impact, total ? it.impact / total : 0]),
     ...(others.count > 0 ? [[`${others.count} more`, ...csv.header.slice(1).map(() => ""), ...columns.filter((c) => c.csv).map(() => ""),
       others.impact, total ? others.impact / total : 0]] : [])], [unitLabel]);
-  const blank = columns.map((c) => html`<td key=${c.head}></td>`);
-  // the others row and the total, under the rows (they are no rows of the list: not filtered, not sorted)
-  const foot = html`
-    ${others.count > 0 && html`<tr class="muted"><td>+ ${others.count} more ${what}</td>${blank}<td class="num">${fmt(others.impact)}</td><td class="num">${share(others.impact)}</td></tr>`}
-    <tr><th>Total · ${count} ${what}</th>${blank}<th class="num">${fmt(total)}</th><th class="num">100%</th></tr>`;
+  // the others row and the total, under the rows (they are no rows of the list: not filtered, not sorted), under the
+  // columns the list shows
+  const foot = (shown) => {
+    const under = (cells, Cell = "td") => shown.slice(1).map((c) => html`<${Cell} key=${c.key} class=${cells[c.key] !== undefined ? "num" : undefined}>${cells[c.key] ?? ""}<//>`);
+    return html`
+      ${others.count > 0 && html`<tr class="muted"><td>+ ${others.count} more ${what}</td>${under({ impact: fmt(others.impact), share: share(others.impact) })}</tr>`}
+      <tr><th>Total · ${count} ${what}</th>${under({ impact: fmt(total), share: "100%" }, "th")}</tr>`;
+  };
   return html`
     <div class="row">${controls}<${CutField} cut=${cut} setCut=${setCut} what=${what} /><${ExportMenu} chart=${chartRef} csv=${exportCsv} name=${exportName} /></div>
     <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(200, bars.length * 26 + 60)}
       onClick=${(e) => { const i = e.componentType === "yAxis" ? bars.findIndex(([n]) => n === e.value) : e.dataIndex; const it = bars[i]?.[2]; if (it) onChoose(it); }} />
     <div ref=${box}>
-      <${ListView} className=${`contribution-list ${tableClass}`} noun=${what.replace(/s$/, "")} rows=${items} rowKey=${keyOf} foot=${foot}
+      <${ListView} columnsKey=${`contributionColumns.${what}`} className=${`contribution-list ${tableClass}`} noun=${what.replace(/s$/, "")} rows=${items} rowKey=${keyOf} foot=${foot}
         selected=${chosen ?? null} onSelect=${onChoose} below=${(it, on) => on && below?.(it)} rowProps=${rowProps} onOpen=${onOpen}
         hint="Click: what it is made of · Right-click or Space: its window" filterLabel=${`Filter the ${what}`}
         columns=${[
@@ -6672,7 +6821,7 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
       <${Fold} id="active" title="Active rules" actions=${html`<${Popover} text=${RULES_TIP} label="How rules work" />
         ${rules.length > 1 && html`<button class="link" onClick=${() => { setRules([]); stopEdit(); }}>remove all</button>`}`}>
       ${rules.length > 0 && html`
-        <${ListView} className="rules-list" noun="rule" rows=${rules.map((r, i) => ({ r, i }))} rowKey=${({ i }) => i} nameWidth=${120}
+        <${ListView} columnsKey="rulesColumns" className="rules-list" noun="rule" rows=${rules.map((r, i) => ({ r, i }))} rowKey=${({ i }) => i} nameWidth=${120}
           filterLabel="Filter the rules" match=${({ r }) => ruleText(r)}
           onOpen=${({ i }) => startEdit(i)} onUse=${({ i }) => (editIndex === i ? stopEdit() : startEdit(i))}
           hint="Right-click, Space, double-click or Enter: edit it · Drag: reorder (rules apply in list order)"
@@ -7104,11 +7253,11 @@ function CoverageList({ groups, reference, info, query, setQuery, tools, onFlowI
   const sections = (shown) => groups.map((g) => ({
     key: g.unit, label: quantityLabel(g.unit), items: shown.filter((it) => it.group === g.unit), count: plural(g.count, "flow"),
     more: g.count > g.items.length && `+ ${count(g.count - g.items.length)} more: filter to find them`,
-    cells: html`<td class="num" title="Their total in the inventory">${g.total != null ? fmtAmount(g.total) : ""}</td><td class="unit">${unit(g.unit)}</td><td></td><td></td>
-      ${reference != null && html`<td class=${`num ${g.gaps ? "gap-count" : "muted"}`} title="Flows of this unit with a factor in the reference: likely gaps of the main model">${g.gaps ? plural(g.gaps, "gap") : "–"}</td>`}`,
+    cells: { amount: html`<td class="num" title="Their total in the inventory">${g.total != null ? fmtAmount(g.total) : ""}</td>`, unit: html`<td class="unit">${unit(g.unit)}</td>`,
+      reference: html`<td class=${`num ${g.gaps ? "gap-count" : "muted"}`} title="Flows of this unit with a factor in the reference: likely gaps of the main model">${g.gaps ? plural(g.gaps, "gap") : "–"}</td>` },
   })).filter((section) => section.items.length || !query);
   const target = (it) => ({ flow: it.flow, flows: [it.flow], labels: [it.compartment] });
-  return html`<${ListView} className="coverage-list" noun="flow" rows=${rows} rowKey=${(it) => it.flow} sections=${sections} filter
+  return html`<${ListView} columnsKey="coverageColumns" className="coverage-list" noun="flow" rows=${rows} rowKey=${(it) => it.flow} sections=${sections} filter
     query=${query} setQuery=${setQuery} filterLabel="Filter the flows" tools=${tools} isFolded=${isFolded} onFold=${fold}
     match=${(it) => `${it.name} ${it.compartment}`} rowClass=${(it) => (reference != null && it.reference_cf ? "gap" : "")}
     empty=${query ? "No uncharacterised flow matches the filter." : "No flow."}

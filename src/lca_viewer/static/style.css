@@ -614,6 +614,14 @@ table.results tr.selected td { background: var(--selected); }
 .list-view { margin-top: 4px; }
 .list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 6px; }
 .list-filter { width: 240px; max-width: 100%; }
+/* The filter box and its button, which shows the conditions on the columns (those of the search) under them */
+.list-filter-box { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
+.list-filter-box .list-filter { min-width: 0; }
+.list-conditions-toggle { flex: none; font-size: 12px; white-space: nowrap; }
+.list-conditions-toggle.on { border-color: var(--accent); color: var(--accent); }
+.list-conditions { margin: 0 0 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.list-conditions .query-builder .row { margin: 4px 0; }
+.list-conditions .condition select, .list-conditions .condition input { max-width: 160px; min-width: 0; }
 .list-summary { margin: 2px 0 6px; }
 /* The Exchanges panel of a process window: a comment on one line, all of it in its tooltip */
 .exchange-list table.plist td.text { color: var(--muted); font-size: 12px; }
@@ -650,8 +658,6 @@ table.results tr.selected td { background: var(--selected); }
 .list-view table.plist tbody tr:hover { background: var(--hover); }
 .list-view table.plist tr.current td { font-weight: 600; }
 .list-view table.plist tr.current td.name { color: var(--accent); }
-.list-view table.plist .filter-row th { padding: 2px 4px; cursor: default; border-bottom: 1px solid var(--border); }
-.list-view table.plist .filter-row input { width: 100%; box-sizing: border-box; font-size: 12px; padding: 2px 4px; }
 .list-view table.plist .chip { font-size: 11px; padding: 0 6px; border-radius: 9px; }
 .name-cell { display: flex; gap: 4px; align-items: center; min-width: 0; }
 .name-cell .loc-chip, .name-cell .info-btn, .name-cell .toggle { flex: none; }
@@ -1116,7 +1122,8 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .model-list { font-size: 12px; }
 .model-list .list-body { max-height: 46vh; overflow: auto; }
 .model-list table.plist thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
-.model-list .list-filter { width: 100%; box-sizing: border-box; }
+.model-list .list-filter-box { flex: 1; }
+.model-list .list-filter { flex: 1; width: auto; box-sizing: border-box; }
 .left-sidebar .methods-panel .sidebar-menu .model-list { flex: 1; min-height: 120px; display: flex; flex-direction: column; margin-top: 0; }
 .left-sidebar .methods-panel .sidebar-menu .model-list .list-body { flex: 1; min-height: 0; max-height: none; }
 .model-list .coverage-note { flex: none; font-size: 11px; color: var(--bar-negative); font-variant-numeric: tabular-nums; }

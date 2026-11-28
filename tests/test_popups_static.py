@@ -1,5 +1,6 @@
 """Checks of the pop-ups in the page's script (no browser here): what an API test cannot see."""
 
+import re
 import shutil
 import subprocess
 
@@ -136,25 +137,138 @@ def test_the_exchanges_panel_shows_comments_in_a_column():
     assert '{ key: "comment", label: "Comment"' in panel and "value: (r) => oneLine(r.comment)" in panel
     assert "tip: (r) => r.comment?.trim()" in panel  # all of it in the tooltip
     assert "comment-mark" not in panel
-    assert 'const DEFAULT_EXCHANGE_COLUMNS = ["place", "amount", "unit", "comment"];' in APP
+    # shown at first: the location (after the name), the amount, the unit, the comment; the others are hidden
+    for key in ("uncertainty", "pedigree", "formula"):
+        line = next(x for x in panel.splitlines() if f'{{ key: "{key}"' in x)
+        assert "hidden: true" in line, key
+    for key in ("place", "amount", "unit", "comment"):
+        line = next(x for x in panel.splitlines() if f'{{ key: "{key}"' in x)
+        assert "hidden" not in line, key
+    assert '{ key: "place", label: "Location / compartment", kind: "chip"' in panel
 
 
-def test_the_exchanges_panel_has_a_columns_menu():
-    panel = body("ProcessExchanges")
-    assert "onHeaderMenu=${" in panel and "<${ColumnMenu}" in panel and "options=${EXCHANGE_PANEL_COLUMNS}" in panel
-    assert 'savePreference("exchangeColumns"' in panel and 'loadPreference("exchangeColumns"' in body("loadExchangeColumns")
-    columns = APP[APP.index("const EXCHANGE_PANEL_COLUMNS = ["):]
-    columns = columns[:columns.index("];")]
-    for id_ in ("place", "amount", "unit", "comment", "uncertainty", "pedigree", "formula"):
-        assert f'{{ id: "{id_}"' in columns
-    # the menu takes other columns than the tree's; the tree's stays the default
-    assert "function ColumnMenu({ at, columns, onChange, onClose, options = COLUMNS })" in APP
-
-
-def test_popup_list_header_menu_replaces_the_filter_row_only_when_asked():
+def test_every_list_chooses_its_columns_on_a_right_click_of_its_headers():
     plist = body("ListView")
-    assert "if (onHeaderMenu) onHeaderMenu(e); else setFilters((f) => (f ? null : {}));" in plist
-    assert '"Right-click: filter by column."' in plist  # the default, elsewhere
+    # the right-click on the headers opens the column menu of the list (the tree's ColumnMenu), no row of filter boxes
+    assert "<thead onContextMenu=${headerMenu}>" in plist and "<${ColumnMenu} at=${columnMenu}" in plist
+    assert "filter-row" not in APP and "filter-row" not in CSS and "setFilters((f) => (f ? null : {}))" not in APP
+    assert "Right-click: filter" not in APP and '"Right-click: choose the columns."' in plist
+    assert "onHeaderMenu" not in APP and "EXCHANGE_PANEL_COLUMNS" not in APP
+    assert "function ColumnMenu({ at, columns, onChange, onClose, onReset, options = COLUMNS })" in APP
+    # kept in the browser, one key per list; the Exchanges panel keeps its key
+    assert "useState(() => readColumnChoice(columnsKey))" in plist and "savePreference(columnsKey, JSON.stringify(next))" in plist
+    assert 'columnsKey="exchangeColumns"' in body("ProcessExchanges")
+    keys = re.findall(r'columnsKey[=:] ?"([A-Za-z]+)"', APP)
+    assert len(keys) == len(set(keys)) and len(keys) >= 18, keys
+    # the rows that draw their own cells take the columns shown; section headers give their cells by column
+    assert "useContext(ListColumnsContext) || panel.columns" in body("ProcessRow")
+    assert "<${ListColumnsContext.Provider} value=${columns}>" in plist
+    assert "cells: html`" not in APP and "foot(columns)" in plist
+
+
+def test_the_filter_of_a_list_is_its_box_and_the_conditions_of_the_search():
+    plist = body("ListView")
+    # the box is the first condition, its button shows the others: the search's own builder, with the list's columns
+    assert ("<${QueryBuilder} query=${filters} setQuery=${update} fields=${[ANY_TEXT, ...fields.map((c) => c.key)]}"
+            " schema=${schema} source=${source} />") in plist
+    assert 'class="list-filter" type="search"' in plist and "onClick=${toggleConditions}" in plist
+    assert 'conditions: [newCondition(ANY_TEXT, "contains", text)]' in APP
+    # a filter made by the server (the coverage lists) still gets the words of the box
+    assert "if (setQuery && wordsFor(next) !== wordsFor(filters)) setQuery(wordsFor(next));" in plist
+    # the search's components take the fields of a list; the top bar's search keeps the database's
+    for name in ("Condition", "QueryBuilder", "FieldHelp"):
+        assert "schema = databaseSchema(flows)" in body(name), name
+    assert "schema.next()" in body("QueryBuilder") and "schema.ops(" in body("Condition")
+    assert "<${QueryBuilder} query=${filters} setQuery=${setFilters} fields=${fields} />" in body("ProcessSearch")
+    assert ".list-conditions {" in CSS and ".list-filter-box {" in CSS
+
+
+def list_block() -> str:
+    """The pieces of the lists' filter and columns, with what they use, to run in node."""
+    start = APP.index("// The columns of a list that can be hidden")
+    end = APP.index("\nfunction ListView(")
+    ops = APP[APP.index("const OPS = "):APP.index("const NUMBER_FIELDS = ")]
+    return f"""
+let conditionIds = 0;
+const newCondition = (field = "name", op = "contains", value = "") => ({{ id: ++conditionIds, field, op, value }});
+const createContext = () => ({{}});
+const store = {{}};
+const loadPreference = (k, fallback) => store[k] ?? fallback;
+{ops}
+{APP[start:end]}
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_conditions_of_a_list_test_its_rows():
+    script = list_block() + """
+const rows = [
+  { name: "carbon dioxide", unit: "kg", amount: 12.3, share: 0.6 },
+  { name: "methane", unit: "kg", amount: 0.12, share: 0.3 },
+  { name: "water", unit: "m3", amount: null, share: 0.1 },
+];
+const cols = {
+  name: { key: "name", label: "Flow", value: (r) => r.name },
+  unit: { key: "unit", label: "Unit", kind: "unit", value: (r) => r.unit },
+  amount: { key: "amount", label: "Amount", kind: "num", value: (r) => r.amount },
+  share: { key: "share", label: "Share", kind: "share", value: (r) => r.share },
+};
+const text = (r) => r.name;
+const names = (field, op, value) => { const t = listTest({ field, op, value }, cols[field], text); return t ? rows.filter(t).map((r) => r.name) : null; };
+const schema = listSchema(Object.values(cols));
+console.log(JSON.stringify({
+  words: names("*", "contains", "car diox"),
+  gt: names("amount", "gt", "10"), lt: names("amount", "lt", "1"), eq: names("amount", "eq", "0.12"), ne: names("amount", "ne", "12.3"),
+  share: names("share", "ge", "30"), unit: names("unit", "eq", "KG"), oneOf: names("unit", "in", "m3, t"),
+  starts: names("name", "startswith", "meth"), empty: names("amount", "gt", " "), bad: names("amount", "gt", "abc"),
+  ops: [schema.ops("*").map(([o]) => o), schema.ops("unit").map(([o]) => o), schema.ops("amount").map(([o]) => o)],
+  next: [schema.next().field, schema.next().op], help: [schema.help("unit"), schema.help("amount"), schema.help("*")],
+  label: [schema.label("*"), schema.label("amount")],
+  values: columnValues(rows, cols.unit, "", 10).items,
+}));
+"""
+    import json
+
+    got = json.loads(run_node(script))
+    assert got["words"] == ["carbon dioxide"]
+    assert got["gt"] == ["carbon dioxide"] and got["lt"] == ["methane"] and got["eq"] == ["methane"]
+    assert got["ne"] == ["methane", "water"]  # a row with no number is not equal to it
+    assert got["share"] == ["carbon dioxide", "methane"]  # shares in %
+    assert got["unit"] == ["carbon dioxide", "methane"] and got["oneOf"] == ["water"] and got["starts"] == ["methane"]
+    assert got["empty"] is None and got["bad"] is None  # no value: no test
+    assert got["ops"] == [["contains"], ["eq", "ne", "in"], ["lt", "le", "gt", "ge", "eq", "ne"]]
+    assert got["next"] == ["amount", "gt"] and got["help"] == [True, False, False]
+    assert got["label"] == ["any text column", "Amount"]
+    assert got["values"] == [{"value": "kg", "count": 2}, {"value": "m3", "count": 1}]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_columns_chosen_in_a_list_are_kept_and_read_back():
+    script = list_block() + """
+const cols = [
+  { key: "name", label: "Exchange" }, { key: "amount", label: "Amount" }, { key: "unit", label: "Unit" },
+  { key: "formula", label: "Formula", hidden: true }, { key: "actions", label: "", kind: "actions" },
+];
+const options = cols.filter(choosable);
+const shown = (choice) => options.filter((c) => columnShown(choice, c)).map((c) => c.key);
+store.exchangeColumns = JSON.stringify(["amount", "formula"]);  // as the Exchanges panel kept it before
+const legacy = readColumnChoice("exchangeColumns");
+const chosen = chooseColumns({ shown: ["inChain"], hidden: [] }, options, ["unit"]);
+store.other = "not json";
+console.log(JSON.stringify({
+  options: options.map((c) => c.key), first: shown(NO_CHOICE), legacy: shown(legacy),
+  chosen, after: shown(chosen), unreadable: readColumnChoice("other"), none: readColumnChoice(undefined),
+}));
+"""
+    import json
+
+    got = json.loads(run_node(script))
+    assert got["options"] == ["amount", "unit", "formula"]  # not the name, not the buttons
+    assert got["first"] == ["amount", "unit"]  # hidden at first: the formula
+    assert got["legacy"] == ["amount", "formula"]  # an array: the columns shown, the others hidden
+    assert got["chosen"] == {"shown": ["inChain", "unit"], "hidden": ["amount", "formula"]}  # one not there now keeps its choice
+    assert got["after"] == ["unit"]
+    assert got["unreadable"] == {"shown": [], "hidden": []} and got["none"] == {"shown": [], "hidden": []}
 
 
 def test_the_exchanges_panel_has_the_keys_of_the_popup_lists():
