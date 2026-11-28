@@ -110,7 +110,7 @@ header .fu { position: relative; flex: 1 1 300px; min-width: 240px; }
 }
 .query-builder .condition select:first-child { width: 130px; }
 select.method { max-width: 300px; }
-select.database { max-width: 220px; font-weight: 600; }
+.menu-select.database { max-width: 260px; font-weight: 600; }
 .amount { width: 80px; }
 .cutoff { width: 64px; }
 
@@ -198,9 +198,8 @@ body:has(.process-window:focus-within) .pane.window-focus .pane-tab.active { bor
 .sidebar-resizer:hover { background: var(--accent); }
 .sidebar-reopen { flex: none; display: flex; align-items: flex-start; border: none; border-left: 1px solid var(--border); border-radius: 0; padding: 8px 6px; color: var(--muted); }
 .sidebar-reopen:hover { color: var(--accent); }
-.tabs .spacer { flex: 1; }
-.tabs button.collapse-side, .edit-title button.collapse-side { display: inline-flex; align-items: center; color: var(--muted); padding: 4px 8px; background: none; border: none; }
-.tabs button.collapse-side:hover, .edit-title button.collapse-side:hover { color: var(--accent); }
+.panel-bar button.collapse-side, .edit-title button.collapse-side { display: inline-flex; align-items: center; color: var(--muted); padding: 4px 8px; background: none; border: none; flex: none; }
+.panel-bar button.collapse-side:hover, .edit-title button.collapse-side:hover { color: var(--accent); }
 .edit-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 @media (max-width: 900px) {
   .body { flex-direction: column; }
@@ -276,12 +275,21 @@ section { display: flex; flex-direction: column; min-height: 0; border-right: 1p
 .share .fill.neg { background: var(--bar-negative); }
 .share span { width: 52px; text-align: right; font-family: var(--mono); font-size: 12px; }
 
-.tabs { display: flex; gap: 2px; padding: 8px 12px 0; background: var(--panel); border-bottom: 1px solid var(--border); }
-.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 12px; }
-.tabs button.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 500; }
+/* The panel bar (PanelBar): the panels of a window, of a sidebar, of Compare, the sub-panels of a panel. One line; too
+   narrow for the names, it shows their icons (.narrow), and scrolls if even they do not fit */
+.panel-bar { display: flex; align-items: flex-end; gap: 4px; flex: none; min-width: 0; padding: 4px 10px 0; background: var(--panel); border-bottom: 1px solid var(--border); }
+.panel-bar-list { display: flex; gap: 2px; flex: 1; min-width: 0; overflow: hidden; }
+.panel-bar.narrow .panel-bar-list { overflow-x: auto; scrollbar-width: none; }
+.panel-bar-list button { flex: none; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 5px 9px; font-size: 12px; }
+.panel-bar-list button:hover { color: var(--accent); }
+.panel-bar-list button.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 500; }
+.panel-bar.narrow .panel-bar-list button { padding: 5px 7px; }
+.panel-icon { flex: none; display: block; }
+.panel-count { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.panel-bar-list button.active .panel-count { color: inherit; }
+.panel-bar.sidebar-bar { padding: 6px 2px 0 10px; }
+.panel-bar.sub-panel-bar { padding: 0; background: none; }
 /* A flow or model tab in focus: the Rules panel shows the last process tab (PanelsFollow) */
-.panels-follow { margin: 0; padding: 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); background: var(--panel); }
-.panels-follow-empty { padding: 16px 12px; color: var(--muted); }
 .panel { overflow: auto; flex: 1; padding: 12px 16px; background: var(--panel); }
 .panel h3 { font-size: 13px; margin: 16px 0 8px; }
 .panel h3:first-child { margin-top: 0; }
@@ -336,7 +344,12 @@ input.swatch::-moz-color-swatch { border: none; border-radius: 4px; }
 .rules li.drop-after { box-shadow: 0 3px 0 var(--accent); }
 .condition select, .condition input { max-width: 200px; }
 .error { color: var(--bar-negative); padding: 8px 12px; }
+/* The empty state (EmptyState): nothing to show, or waiting (.busy, an animated mark); .inline: a grey line at the top of a panel */
 .empty { color: var(--muted); padding: 24px; text-align: center; }
+.empty.busy { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.empty.inline { padding: 6px 12px; text-align: left; font-size: 12px; }
+.empty p { margin: 0 0 6px; text-align: left; }
+.groups-panel > .empty.inline { border-bottom: 1px solid var(--border); background: var(--panel); }
 table.results { border-collapse: collapse; width: 100%; margin-top: 8px; }
 table.results td, table.results th { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; }
 table.results td.num { text-align: right; font-family: var(--mono); }
@@ -442,11 +455,14 @@ table.results td.num { text-align: right; font-family: var(--mono); }
 .details-list td.num:last-child { width: 64px; }
 .details-list .loc { color: var(--muted); margin-left: 4px; }
 
-.notice {
-  display: flex; gap: 8px; align-items: center; padding: 6px 12px;
-  background: var(--accent-soft); border-bottom: 1px solid var(--border);
-}
-.notice span { flex: 1; }
+/* A notice (Notice): a message with an action (Undo) that goes away by itself; above the tree, or at the foot of the page */
+.notice { display: flex; gap: 8px; align-items: center; padding: 6px 12px; font-size: 12px; background: var(--accent-soft); }
+.notice.at-tree { border-bottom: 1px solid var(--border); }
+.notice.at-page { border-top: 1px solid var(--border); padding: 6px 14px; }
+.notice-text { flex: 1; min-width: 0; }
+.notice-action { flex: none; padding: 2px 10px; }
+.notice-close { flex: none; border: none; background: none; color: var(--muted); padding: 0 4px; font-size: 14px; }
+.notice-close:hover { color: var(--text); }
 button.link { border: none; background: none; padding: 0 4px; color: var(--accent); font-size: 12px; font-weight: 400; text-decoration: underline; }
 .toolbar input.cutoff { width: 56px; }
 
@@ -460,8 +476,6 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 }
 .info-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .info-title { font-weight: 600; font-size: 14px; }
-.panel-bar { flex-wrap: wrap; padding: 4px 10px 0; flex: none; }
-.panel-bar button { padding: 5px 8px; font-size: 12px; }
 .info-body { overflow: auto; padding: 4px 14px 10px; }
 .info-body section { margin-top: 10px; }
 .info-body h4 { margin: 0 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
@@ -524,10 +538,6 @@ header { gap: 10px; }
 .tree tr.section td { background-color: var(--bg); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .03em; padding: 2px 8px; }
 .tree tr.section:hover td { background-color: var(--bg); }
 /* Right-click on the list's headers: its columns */
-.column-menu { position: fixed; z-index: 90; min-width: 170px; padding: 4px 0; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); }
-.column-menu label { display: flex; align-items: center; gap: 8px; padding: 3px 12px; cursor: pointer; white-space: nowrap; }
-.column-menu label:hover { background: var(--hover); }
-.column-menu-head { padding: 4px 12px 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; border-top: 1px solid var(--border); margin-top: 4px; }
 .view-bar .color-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 4px; font-size: 11px; color: var(--muted); }
 .view-bar .color-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .view-bar .color-legend i { width: 3px; height: 12px; border-radius: 1px; }
@@ -540,14 +550,30 @@ header { gap: 10px; }
 /* Save split button */
 .split { position: relative; display: inline-flex; }
 .split > button:first-child { border-radius: 6px 0 0 6px; }
-.split > .split-arrow { border-radius: 0 6px 6px 0; border-left: none; padding: 4px 6px; }
+.split .split-arrow { border-radius: 0 6px 6px 0; border-left: none; padding: 4px 6px; }
+/* The menu (MenuList, from MenuButton, ContextMenu, MenuSelect): placed by the script, inside the page */
 .menu {
-  position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; min-width: 180px;
+  position: fixed; z-index: 40000; min-width: 190px; max-width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto;
   display: flex; flex-direction: column; padding: 4px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14);
 }
-.menu button { border: none; text-align: left; padding: 6px 10px; border-radius: 4px; }
-.menu button:hover:not(:disabled) { background: var(--hover); }
+.menu button { display: flex; align-items: baseline; gap: 8px; border: none; background: none; text-align: left; padding: 6px 10px; border-radius: 4px; color: var(--text); }
+.menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--hover); outline: none; }
+.menu button.danger:not(.link) { background: none; border: none; color: var(--bar-negative); }
+.menu button.danger:disabled { color: var(--muted); }
+.menu button.danger:hover:not(:disabled) { background: var(--hover); }
+.menu button:disabled { color: var(--muted); }
+.menu-check { flex: none; width: 12px; color: var(--accent); }
+.menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-hint { flex: none; font-size: 11px; color: var(--muted); }
+.menu-heading { padding: 4px 10px 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.menu-separator { height: 1px; margin: 4px 2px; background: var(--border); }
+/* A menu that chooses a value (MenuSelect): the value, then ▾ */
+.menu-select { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; }
+.menu-select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-caret { flex: none; font-size: 10px; color: var(--muted); }
+.menu-field { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.rule-set-bar { margin: 10px 0 6px; }
 
 /* Impact methods and group rules: the menus of the top bar, and the chips of a tab's header that follow them */
 .sidebar-menu .note { margin: 0 0 6px; }
@@ -573,11 +599,6 @@ header { gap: 10px; }
 .status-bar button.status-field:hover { color: var(--text); background: var(--hover); }
 .status-bar .status-label { flex: none; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
 .sidebar-menu .method-tree { max-height: 50vh; }
-.rule-sets { list-style: none; margin: 0 0 6px; padding: 0; max-height: 30vh; overflow: auto; }
-.rule-sets label { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
-.rule-sets label:hover { background: var(--hover); }
-.rule-sets .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rule-sets input { accent-color: var(--accent); }
 /* Whole product system: what a group is made of, and "Go to in tree" */
 table.results tr.clickable { cursor: pointer; }
 table.results tr.clickable:hover td { background: var(--hover); }
@@ -594,7 +615,6 @@ table.results tr.selected td { background: var(--selected); }
 .contributors-list tbody tr:hover td { background: var(--hover); }
 .contributors-list tr.more td { color: var(--muted); cursor: default; }
 .contributors-list .loc { color: var(--muted); margin-left: 6px; }
-.menu.context { position: fixed; top: auto; right: auto; z-index: 40000; }
 @keyframes focus-flash { 0%, 40% { background-color: var(--accent-soft); } 100% { background-color: transparent; } }
 .tree tr.focus td { animation: focus-flash 4s ease-out; }
 .tree tr.focus td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
@@ -762,18 +782,25 @@ table.results tr.muted td { color: var(--muted); }
   display: flex; flex-direction: column; width: min(820px, 100%); max-height: 88vh; overflow: hidden;
   background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.22);
 }
-.load-body { overflow: auto; padding: 4px 16px 12px; }
+/* The dialog (Modal): its header (DialogHeader), its body, its footer; .dialog-page: the welcome page, the Projects
+   dialog drawn as the page */
+.dialog:focus { outline: none; }
+.dialog-header { display: flex; flex: none; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.dialog-title { font-weight: 600; font-size: 14px; }
+.dialog-close { flex: none; }
+.dialog-body { overflow: auto; padding: 4px 16px 12px; }
+.dialog-footer { flex: none; border-top: 1px solid var(--border); padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
+.dialog-footer .load-job { margin-top: 0; }
+.dialog.dialog-page { width: auto; max-width: 820px; max-height: none; margin: 24px auto; overflow: visible; box-shadow: none; }
+.dialog-page > .dialog-body { overflow: visible; padding: 4px 20px 16px; }
 .dialog.shortcuts-dialog { width: min(640px, 100%); }
 table.shortcuts { border-collapse: collapse; width: 100%; }
 table.shortcuts td { padding: 3px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
 table.shortcuts td.keys { white-space: nowrap; font-family: var(--mono); font-size: 12px; width: 120px; padding-right: 16px; }
 .welcome { overflow: auto; }
-.load-page { max-width: 820px; margin: 24px auto; padding: 4px 20px 16px; background: var(--panel);
-  border: 1px solid var(--border); border-radius: 10px; }
-.load-page h2 { font-size: 16px; margin: 12px 0 4px; }
-.dialog section, .load-page section { display: block; margin-top: 14px; border-right: none; }
-.dialog h3, .load-page h3 { font-size: 13px; margin: 0 0 6px; }
-.dialog h3 .muted, .load-page h3 .muted { font-weight: 400; margin-left: 6px; }
+.dialog section { display: block; margin-top: 14px; border-right: none; }
+.dialog h3 { font-size: 13px; margin: 0 0 6px; }
+.dialog h3 .muted { font-weight: 400; margin-left: 6px; }
 .load-missing { background: var(--selected); padding: 8px 10px; border-radius: 6px; }
 .small { font-size: 12px; }
 table.load-table { width: 100%; border-collapse: collapse; }
@@ -924,8 +951,6 @@ input.short { width: 70px; }
 .node-picker { position: relative; }
 .node-picker input { width: 100%; }
 .node-picker .search-panel { width: 100%; min-width: min(520px, 90vw); }
-.dataset-footer { border-top: 1px solid var(--border); padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
-.dataset-footer .load-job { margin-top: 0; }
 @media (max-width: 640px) {
   table.dataset-table th:nth-child(4), table.dataset-table td:nth-child(4) { display: none; }
   table.dataset-table td.node { max-width: 140px; }
@@ -981,7 +1006,6 @@ input.editing, textarea.editing { font: inherit; color: var(--text); background:
 textarea.editing { width: 100%; box-sizing: border-box; }
 .chip.staged { background: var(--accent-soft); }
 .edit-warning { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin: 4px 0; background: var(--selected); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.error-inline { color: var(--danger, #c55); font-size: 12px; }
 .app.stale .impact, .app.stale .tree td:nth-child(3), .app.stale .tree td:nth-child(4), .app.stale .chart, .app.stale svg g .edge, .app.stale .share {
   opacity: 0.4; filter: grayscale(1); }
 .app.stale .impact:hover { opacity: 0.4; }
@@ -1050,8 +1074,6 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .pane-new { border: 2px dashed var(--border); border-radius: 8px; padding: 10px; text-align: center; color: var(--muted); margin-bottom: 10px; }
 .pane-new.drop-here { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .process-row[draggable="true"] { cursor: grab; }
-.toast { display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; }
-.toast span { flex: 1; }
 .tree tr[draggable="true"] { cursor: default; }
 
 
@@ -1065,16 +1087,12 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 
 /* A tab's process: its first line is the panels of the window, the tree being the first */
 .docked-panels { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.docked-panels > .panel-bar { padding: 0 6px; border-bottom: 1px solid var(--border); flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.docked-panels > .panel-bar button { white-space: nowrap; flex: none; }
+.docked-panels > .panel-bar { padding: 0 6px; }
 .docked-panels > .docked-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .docked-panels > .info-body { flex: 1; min-height: 0; }
 /* A process tab's window: the Explore panel's export at the foot of the tree, the Impacts panel's sub-panels
    (the right sidebar's of before, their own .panel without its padding and scroll), the multi indicator chart and table */
-.window-tools { display: inline-flex; align-items: center; flex: none; padding: 0 4px; }
 .impacts-panel { margin-top: 4px; }
-.tabs.sub-panel-bar { padding: 0; background: none; flex-wrap: wrap; }
-.tabs.sub-panel-bar button { padding: 5px 10px; font-size: 12px; }
 .impacts-panel > .panel { padding: 8px 0 0; overflow: visible; background: none; }
 .multi-indicator { margin-top: 16px; }
 .multi-table-box { overflow-x: auto; }
@@ -1096,8 +1114,6 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 /* An (i) tells on hover; a (?) does something when it is clicked: a square, not a circle */
 .help-btn.action { border-radius: 4px; font: 700 12px/16px system-ui, sans-serif; }
 .method-selection { font-size: 13px; margin: 8px 0 4px; display: flex; align-items: center; gap: 6px; }
-/* Waiting */
-.waiting { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
@@ -1176,8 +1192,9 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .name-display .name-display-foot button { flex: none; }
 /* The compare mark of a tab: a method's box (.method-mark), ✓ compared, ★ the baseline */
 .tab-row .compare-mark { margin-right: 1px; }
-/* What a database opened before its build ended does not have yet (its exchanges) */
-.arriving { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+/* A status of the top bar (Status): under way (.busy: its exchanges being read) or failed (.failed: a rebuild) */
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.status.failed { color: var(--bar-negative); }
 
 /* ------------------------------------------------------------------ kinds, folds, focus (docs/ui.md)
    The kind of a window (--kind): its tab, its window's header line, its pin while pinned, its frame while in focus */
@@ -1225,7 +1242,7 @@ section.fold.open > h3.fold-head { border-radius: 6px 6px 0 0; }
 .method-head .count { margin-left: auto; }
 .method-head .fold-caret { width: 18px; height: 18px; }
 /* The methods library (Projects): a bar as the folds', its list in a box joined to it */
-.load-page section.methods-library, .dialog section.methods-library { border: 1px solid var(--btn-border); border-radius: 6px; padding: 0 10px; }
+.dialog section.methods-library { border: 1px solid var(--btn-border); border-radius: 6px; padding: 0 10px; }
 .methods-library > .dialog-head { margin: 0 -10px; padding: 3px 6px 3px 10px; background: var(--btn-bg); border-radius: 5px; }
 .methods-library > .dialog-head:hover { background: var(--btn-hover); }
 .methods-library:has(> .dialog-head .fold-caret[aria-expanded="true"]) { padding-bottom: 8px; }
