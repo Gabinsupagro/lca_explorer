@@ -35,4 +35,4 @@ def test_the_style_has_no_name_links_nor_pin_mark():
 
     css = (STATIC / "style.css").read_text(encoding="utf-8")
     assert ".name-text a" not in css and ".pin-mark" not in css
-    assert ".info-head-actions button.pin.active" in css
+    assert ".window-header-icons button.pin.active" in css

@@ -20,9 +20,9 @@ def body(name: str) -> str:
 def test_a_flow_tab_opens_the_model_popup_of_the_methods_panel():
     # The Methods panel opens the model pop-up through the opener of the tab in focus: a flow tab had none, so the
     # pop-up did not open while a flow had the focus
-    assert "CATEGORY_OPENERS[focusedTab]" in APP
-    assert "CATEGORY_OPENERS[id] =" in body("FlowTab")
-    assert "CATEGORY_OPENERS[id] =" in body("TabTree")
+    assert "MODEL_WINDOW_OPENERS[focusedTab]" in APP
+    assert "MODEL_WINDOW_OPENERS[id] =" in body("FlowTab")
+    assert "MODEL_WINDOW_OPENERS[id] =" in body("TabTree")
 
 
 def test_flow_popup_opens_the_model_popup_of_its_characterisation():
@@ -37,12 +37,14 @@ def test_the_lists_of_the_popups_are_one_component():
     assert "SortableTable" not in APP
 
 
-def test_the_model_card_is_one_component_for_the_popup_and_the_tab():
-    # The pop-up and the tab draw the same card; each gives its own chrome (a window, a pane)
+def test_the_model_window_is_one_component_floating_and_docked():
+    # A model tab is the impact model window docked: the same component, in a docked window frame
     assert "<${ModelView}" in body("ModelWindow")
-    assert "<${ModelView}" in body("ModelTab")
+    assert "<${ModelWindow} docked" in body("ModelTab")
+    assert "<${ModelView}" not in body("ModelTab")
     assert "<${FloatingWindow}" not in body("ModelTab")
     assert "<${FloatingWindow}" not in body("ModelView")
+    assert "<${Window} docked=${docked}" in body("ModelWindow")
 
 
 def test_a_model_popup_docks_as_a_tab():
@@ -60,7 +62,7 @@ def test_a_model_tab_has_its_own_popups_and_answers_the_methods_panel():
     tab = body("ModelTab")
     assert "useWindowStack()" in tab
     assert "objectWindow(p," in tab
-    assert "CATEGORY_OPENERS[id] =" in tab
+    assert "MODEL_WINDOW_OPENERS[id] =" in tab
 
 
 def test_the_app_tells_model_tabs_apart():
@@ -163,14 +165,14 @@ def test_the_exchanges_panel_has_the_keys_of_the_popup_lists():
     assert "onUse=${onUse}" in body("ProcessExchanges")  # processes and flows (Row clicks)
     # its rows are named by the Name display, as the tree and the tabs are
     assert "processNames(m)" in body("ProcessExchanges") and "flowTitleNames(" in body("ProcessExchanges")
-    # in a tab (a docked card): the card has the keys of the pop-ups on its panels, ↑ on the first row goes back to the
-    # active panel tab, ↓ on the tabs enters the panel, and the tree leaves those keys to the card
+    # in a tab (a docked window): the window has the keys of the floating ones on its panels, ↑ on the first row goes
+    # back to the active panel of its panel bar, ↓ on the panel bar enters the panel, and the tree leaves those keys to it
     info = body("ProcessWindow")
     assert "onKeyDown=${docked ? dockedKeys : windowKeys(" in info and "toTabs: () => tabsBar.current" in info
     assert 'const first = body.current?.querySelector("[data-nav]");' in info
     assert "if (toTabs) toTabs(); else box.focus(" in body("windowKeys")
-    assert '<div class="docked-panels" onKeyDown=${onKeyDown}>' in body("ObjectWindow")
-    assert ".docked-panels > .info-body" in body("TabTree")
+    assert 'tabindex="-1" onKeyDown=${onKeyDown}>' in body("DockedWindow")
+    assert ".docked-window > .info-body" in body("TabTree")
 
 
 def test_information_names_the_unit_and_the_location():
@@ -180,10 +182,11 @@ def test_information_names_the_unit_and_the_location():
 
 
 def test_pin_is_an_icon_of_the_header_not_a_menu_item():
-    window = body("FloatingWindow")
-    assert "<${PinButton} pinned=${win.pinned} onPin=${win.onPin} />" in window
+    header = body("WindowHeader")
+    assert "${onPin && html`<${PinButton} pinned=${pinned} onPin=${onPin} />`}" in header
+    assert "pinned=${win.pinned} onPin=${win.onPin}" in body("FloatingWindow")
     assert 'label: win.pinned ? "Unpin" : "Pin"' not in APP and "pin-mark" not in APP
-    assert "menu.length > 0" in window  # no empty ⋯ menu once Pin left it
+    assert "menu.length > 0" in header  # no empty ⋯ menu once Pin left it
     assert "aria-pressed=${!!pinned}" in APP and "<${PinIcon} filled=${!!pinned} />" in APP
 
 
@@ -249,13 +252,13 @@ def test_view_mode_has_no_right_sidebar_its_panels_are_the_windows():
         assert gone not in APP, gone
     fu = body("TabTree")
     assert "slot=${`side-${id}`}" not in fu and "slot=${`groups-${id}`}" in fu
-    assert "<${TreeExport} data=${allData}" in fu.split("const treeNode")[1].split("</section>`;")[0] and "<${MultiIndicator}" in fu and "<${ImpactsPanels}" in fu and "card=${windowPanels}" in fu
+    assert "<${TreeExport} data=${allData}" in fu.split("const treeNode")[1].split("</section>`;")[0] and "<${MultiIndicator}" in fu and "<${ImpactsPanels}" in fu and "treePanels=${treePanels}" in fu
     info = body("ProcessWindow")
-    assert 'card?.contribution && { id: "contribution", label: "Impacts" }' in info
-    assert "${!idle && card?.characterisation}" in info
-    # in a tab's card, Characterisation is a sub-panel of Contribution (a pop-up keeps it as a panel of its own)
-    assert 'info && !card?.contribution && { id: "characterisation"' in info
-    assert "card?.contribution(characterisationNode," in info
+    assert 'treePanels?.contribution && { id: "contribution", label: "Impacts" }' in info
+    assert "${!idle && treePanels?.characterisation}" in info
+    # in a tab's window, Multi indicator is a sub-panel of Impacts (a floating window keeps it as a panel of its own)
+    assert 'info && !treePanels?.contribution && { id: "characterisation"' in info
+    assert "treePanels?.contribution(characterisationNode," in info
     assert 'useState("characterisation")' in fu and "panel=${contributionPanel ? contributionPanel() : characterisation}" in fu
 
 
@@ -282,7 +285,7 @@ def test_the_tree_names_its_first_column_product():
 def test_the_panels_are_fitted_to_the_window():
     # The workspace keeps its minimum; the left panel leaves the side panel its own, the side panel takes what is left
     assert "const WORKSPACE_MIN = 360;" in APP
-    assert "panelRoom(true, rightOpen) - (rightOpen ? PANEL_MIN.side : 0)" in APP
+    assert "panelRoom(true, rightOpen) - (rightOpen ? PANEL_MIN.right : 0)" in APP
     assert "panelRoom(left > 0, true) - left" in APP
     app = body("App")
     assert "rightWidthFor(rightWidth, leftOpen ? leftShown : 0)" in app
@@ -327,7 +330,7 @@ def test_name_display_is_a_setting_of_the_lens_not_of_the_tabs():
     assert "processTitle(info)" in body("ProcessWindow")
     assert "tabTitleNames(titles[id])" in body("PaneView")
     assert "processNames(t.state.root)" in body("compareLabels")
-    assert "flowTitleNames(info)" in body("FlowHead")
+    assert "flowTitleNames(info)" in body("flowHead")
 
 
 def run_node(script: str) -> str:
@@ -491,13 +494,13 @@ def test_the_focused_card_is_framed_and_its_tab_title_shown_in_full():
     assert '${focused ? "window-focus" : ""}' in pane
     assert ".pane.window-focus .pane-tab.active { flex-shrink: 0; max-width: 100%; border: 2px solid var(--kind)" in CSS
     assert ".pane.window-focus .pane-tab.active .pane-tab-title { white-space: normal;" in CSS
-    assert ".process-window:focus-within { border-color: var(--kind);" in CSS
-    assert "body:has(.process-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }" in CSS
+    assert ".floating-window:focus-within { border-color: var(--kind);" in CSS
+    assert "body:has(.floating-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }" in CSS
 
 
 def test_a_pinned_popup_shows_it_by_its_pin_only():
-    assert ".process-window.pinned" not in CSS
-    assert ".info-head-actions button.pin.active { color: var(--kind); border-color: var(--kind);" in CSS
+    assert ".process-window.pinned" not in CSS and ".floating-window.pinned" not in CSS
+    assert ".window-header-icons button.pin.active { color: var(--kind); border-color: var(--kind);" in CSS
 
 
 def test_the_list_has_a_mark_column_and_a_tick_on_its_section_headers():
@@ -596,3 +599,69 @@ def test_a_row_takes_no_keys_typed_in_its_fields_and_the_filter_sends_no_form():
 def test_list_rows_look_alike_outside_windows():
     # the list's look is the list's own, not that of the windows' bodies
     assert ".info-body table.plist" not in CSS and ".list-view table.plist tr.selected > td" in CSS
+
+
+
+
+def test_every_window_is_one_frame_floating_or_docked():
+    # One window (docs/glossary.md, U4): a process, flow or impact model window is one component, drawn floating or
+    # docked by ``Window``; a tab is that window docked, not a component of its own
+    assert "return docked ? h(DockedWindow, props) : h(FloatingWindow, props);" in body("Window")
+    for name in ["ProcessWindow", "FlowWindow", "ModelWindow"]:
+        assert "<${Window} docked=${docked}" in body(name), name
+    assert "<${ProcessWindow} docked" in body("TabTree")
+    assert "<${FlowWindow} docked" in body("FlowTab") and "<${FlowPanels}" not in body("FlowTab")
+    assert "<${ModelWindow} docked" in body("ModelTab")
+    # the frames of before: the process tab's, the flow tab's, the model tab's (its own frame and empty keys)
+    for gone in ["function ObjectWindow", "docked-panels", "flow-tab", "model-tab", "model-window-body", "function WindowFrame",
+                 "function OthersWindow", "function FlowHead"]:
+        assert gone not in APP, gone
+        assert gone not in CSS, gone
+    # a docked window: its kind's class (its colour), focusable for its keys; it does not dock again nor close itself
+    docked = body("DockedWindow")
+    assert 'class=${`window docked-window ${className}`}' in docked and 'tabindex="-1"' in docked
+    assert "<${WindowHeader} head=${head} menu=${menu} />" in docked
+    assert "const asTab = !docked && info && onOpenTab" in body("FlowWindow")
+    assert "const asTab = !docked && onOpenTab" in body("ModelWindow")
+    assert "onDock=${info && !exchange && !docked" in body("ProcessWindow")
+    # the keys of a docked flow or model window: those of the windows, nothing closes it
+    assert "onClose: docked ? () => {} : onClose" in body("FlowWindow") and "onClose: docked ? () => {} : onClose" in body("ModelWindow")
+    assert ".docked-window > .panel-bar { padding: 0 6px;" in CSS and ".docked-window > .info-body { flex: 1;" in CSS
+
+
+def test_every_window_has_one_header():
+    # One window header (U11): kind mark, name, subtitle, then ←, ⋯, pin, × where they apply, floating or docked
+    assert APP.count('class="window-header"') == 1
+    header = body("WindowHeader")
+    for part in ["${head.mark}${head.name}", "window-subtitle", "<${BackButton} onBack=${onBack} />", "<${MenuButton} items=${menu} />",
+                 "<${PinButton}", 'aria-label="Close"']:
+        assert part in header, part
+    assert "<${WindowHeader} head=${head} menu=${menu} onBack=${onBack} pinned=${win.pinned} onPin=${win.onPin} onClose=${onClose}" in body("FloatingWindow")
+    assert 'e.target.closest(".window-header")' in body("FloatingWindow")  # the header moves a floating window
+    assert ".floating-window > .window-header { cursor: move;" in CSS and ".info-head { cursor: move" not in CSS
+    # the heads of the kinds: data for the header, not markup of their own
+    assert "return {\n    mark: html`<${FlowIcon}" in body("flowHead")
+    assert 'mark: html`<span class="kind-mark model"' in body("ModelView")
+    assert "head=${{\n        name: html`${target.direct" in body("ProcessWindow")
+    assert 'class="info-head"' not in body("FloatingWindow") + body("DockedWindow") + body("ProcessWindow") + body("FlowWindow")
+
+
+def test_the_members_of_a_row_are_one_tool_window():
+    # The members of an others, group or merged row: one tool window (move, resize, pin; it does not dock)
+    tool = body("ToolWindow")
+    assert "<${FloatingWindow}" in tool and "onDock" not in tool and "className=${`tool-window ${className}`}" in tool
+    members = body("MembersWindow")
+    assert '<${ToolWindow} target=${target} win=${win} label="Members" className="members-window"' in members
+    assert 'row.kind === "others" ? othersMembers(' in members
+    windows = body("TabTree").split("function renderWindow(p)")[1].split("\n  }\n")[0]
+    assert windows.count("<${MembersWindow} ...${common}") == 2 and "win: stack.win(p)" in windows
+    assert "<${ToolWindow}" in body("ViewOptionsWindow")
+    assert ".tool-window { --kind: var(--muted); }" in CSS
+    assert ".members-window .details-list tr.member { cursor: pointer; }" in CSS
+
+
+def test_window_names_follow_the_glossary():
+    for gone in ["POPUP_OPENERS", "CATEGORY_OPENERS", "POPUP_MIN", "optionsPop", "card=${", "card?.", "treeSlot", "windowPanels",
+                 "dockAt(x, y, popup)", '"Activity information"', '"Exchange information"', "PANEL_MIN.side"]:
+        assert gone not in APP, gone
+    assert "WINDOW_OPENERS[t.id]" in body("TabsPanel") and "MODEL_WINDOW_OPENERS[focusedTab]" in body("App")
