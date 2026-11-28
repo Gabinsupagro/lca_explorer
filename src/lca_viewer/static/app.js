@@ -5772,27 +5772,22 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
     return () => { live = false; };
   }, [shown, treePanels?.contributionTab, target.index, method, idle]);
   const characterised = characterisation?.index === target.index && characterisation.method === method ? characterisation : null;
-  const totals = characterised && totalMethods.filter((k) => k < characterised.totals.direct.length)
-    .map((k) => ({ method: k, direct: characterised.totals.direct[k], cumulative: characterised.totals.cumulative[k] }));
+  const totals = characterised && totalMethods.filter((k) => k < characterised.totals.cumulative.length)
+    .map((k) => ({ method: k, cumulative: characterised.totals.cumulative[k] }));
   // Its total impacts in the methods (in a tab's window, the first sub-panel of Contribution; with, there, the multi
   // indicator chart and table of the tab's tree)
   const characterisationNode = info && html`
             <section>
               ${!characterised ? html`<${EmptyState} busy>Reading its impacts…<//>` : html`
-                <p class="muted list-summary">Per ${unit(info.unit)} of ${info.reference_product}, with its product system (<i>Total</i>) and
-                  from its own exchanges with nature (<i>Direct</i>), in the main model and the models shown together (ticked in the
-                  Methods panel).</p>
-                <${ListView} key=${`totals-${target.index}`} noun="method" rows=${totals} rowKey=${(t) => t.method}
+                <${ListView} key=${`totals-${target.index}`} noun="model" rows=${totals} rowKey=${(t) => t.method}
                   rowClass=${(t) => (t.method === method ? "current" : "")}
                   onOpen=${(t, e) => follow({ category: t.method }, e)} onUse=${use && ((t, inTab) => use.model(t.method, inTab))}
                   columns=${[
-                    { key: "method", label: "Model", title: "The main model and the models shown together: open one for its window",
-                      value: (t) => methodTitle(model.methods[t.method]), tip: (t) => `${model.methods[t.method].name.join(" | ")} [${model.methods[t.method].unit}]: its impact model window`,
+                    { key: "method", label: "Impact model", title: "The main model and the models shown together (Methods panel), per unit of the product: open one for its window",
+                      value: (t) => `${methodLabel(model.methods[t.method])} [${model.methods[t.method].unit} / ${unit(info.unit)}]`,
+                      tip: (t) => `${model.methods[t.method].name.join(" | ")} [${model.methods[t.method].unit}]: its impact model window`,
                       chip: (t) => (t.method === method ? html`<span class="muted">main</span>` : "") },
-                    { key: "cumulative", label: "Total", kind: "num", title: "With its product system (cumulative)", value: (t) => t.cumulative },
-                    { key: "direct", label: "Direct", kind: "num", title: "Its own exchanges with nature", value: (t) => t.direct },
-                    { key: "unit", label: "Unit", kind: "unit", width: 150, value: (t) => `${model.methods[t.method].unit} / ${unit(info.unit)}` },
-                    { key: "share", label: "Direct share", kind: "share", title: "Share of the total that is direct", value: (t) => (t.cumulative ? t.direct / t.cumulative : null) },
+                    { key: "cumulative", label: "Total", kind: "num", title: "Per unit of the product, its whole product system included", value: (t) => t.cumulative },
                   ]} />`}
             </section>
             ${!idle && treePanels?.characterisation}`;
@@ -6213,7 +6208,7 @@ const PANEL_TIPS = {
 };
 // The sub-panels of the Impacts panel of a process tab's window, in the order of its tab bar (they were the side
 // panel's, before the right sidebar left View mode), *Characterisation* first (it was a panel of the window)
-const IMPACTS_PANELS = [["characterisation", "Multi indicator"], ["chart", "By process"], ["flows", "By flow"], ["missing", "Uncharacterised"], ["global", "By rule"]];
+const IMPACTS_PANELS = [["characterisation", "Multi indicator"], ["chart", "By process"], ["flows", "By flow"], ["global", "By rule"], ["missing", "Uncharacterised"]];
 const IMPACTS_ICONS = { characterisation: "multi", chart: "process", flows: "flow", missing: "uncharacterised", global: "rule" };
 // The Impacts panel: its sub-panels' tab bar (← → switch them, the focus staying on the bar) and the one chosen.
 // ``panel``: the node of the sub-panel shown; ``counts``: the count of a sub-panel that has one
@@ -7435,13 +7430,14 @@ function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, no
           </div>`}
         <p class="note">${methodTitle(info.methods[method])}</p>
       <//>`}
-      <h3 class="fold-head method-selection">Impact models
-        <${Popover} text="Click a model's box in turn (or x): ✓ shown together, in the multi indicator charts and the matrix; ★ the main model, for the single indicator, the tree and the charts (the one before stays ticked); again to untick it (the first other ticked model becomes the main one). A double-click (or Enter) makes a model the main one; a right-click (or Space) opens its impact model window. The box of an impact method ticks or unticks all its models." label="Legend of the impact models" /></h3>
-      <${ImpactModelList} rows=${rows} mark=${mark} rowClass=${(r) => (r.key === method ? "current" : "")}
-        foldedAtFirst=${(family) => family !== familyKey(info.methods[method])} onUse=${(r) => makeMain(r.key)}
-        onOpen=${onModel ? (r, e) => { const [x, y] = pointOf(e); onModel(r.key, x, y); } : null}
-        hint=${`${onModel ? "Right-click or Space: its impact model window · " : ""}Double-click or Enter: make it the main model`} />
-      ${adder && html`<${AddMethods} info=${info} ...${adder} />`}
+      <${Fold} id="impactmodels" className="impact-models" title="Impact models" open=${true}
+        actions=${html`<${Popover} text="Click a model's box in turn (or x): ✓ shown together, in the multi indicator charts and the matrix; ★ the main model, for the single indicator, the tree and the charts (the one before stays ticked); again to untick it (the first other ticked model becomes the main one). A double-click (or Enter) makes a model the main one; a right-click (or Space) opens its impact model window. The box of an impact method ticks or unticks all its models." label="Legend of the impact models" />`}>
+        <${ImpactModelList} rows=${rows} mark=${mark} rowClass=${(r) => (r.key === method ? "current" : "")}
+          foldedAtFirst=${(family) => family !== familyKey(info.methods[method])} onUse=${(r) => makeMain(r.key)}
+          onOpen=${onModel ? (r, e) => { const [x, y] = pointOf(e); onModel(r.key, x, y); } : null}
+          hint=${`${onModel ? "Right-click or Space: its impact model window · " : ""}Double-click or Enter: make it the main model`} />
+        ${adder && html`<${AddMethods} info=${info} ...${adder} />`}
+      <//>
     </div>`;
 }
 

@@ -246,7 +246,7 @@ def test_view_mode_has_no_right_sidebar_its_panels_are_the_windows():
     # Characterisation first, then Process, Flow, Uncharacterised, Rules), its Explore chart's export is on the card's
     # Explore panel, its multi indicator chart and table are in Characterisation; the right panel is Edit mode's
     assert ('const IMPACTS_PANELS = [["characterisation", "Multi indicator"], ["chart", "By process"], ["flows", "By flow"], '
-            '["missing", "Uncharacterised"], ["global", "By rule"]];') in APP
+            '["global", "By rule"], ["missing", "Uncharacterised"]];') in APP
     for gone in ("SIDE_PANELS", "SidePanelTabs", "SidePanelTabIcon", "function ChartPanel", "onCollapseSide", "side-slot"):
         assert gone not in APP, gone
     fu = body("TabTree")
