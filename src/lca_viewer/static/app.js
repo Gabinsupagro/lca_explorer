@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { h, render, Fragment, createContext } from "preact";
-import { useState, useEffect, useMemo, useRef, useContext } from "preact/hooks";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useContext } from "preact/hooks";
 import htm from "htm";
 
 const html = htm.bind(h);
@@ -709,8 +709,33 @@ function Popover({ text, label = "What this is" }) {
   return html`<button class="help-btn" aria-label=${label} ...${tipProps}>i</button>${popup}`;
 }
 
-// What the page says while it waits: an animated mark and the text
-const Waiting = ({ text }) => html`<div class="empty waiting" role="status"><span class="spinner" aria-hidden="true"></span> ${text}</div>`;
+// ---------------------------------------------------------------- notices and states
+// The empty state: what a list, a panel or the page says when it has nothing to show, or while it waits (``busy``: an
+// animated mark before the text). ``inline``: a short grey line at the top of a panel, not a box in its middle.
+function EmptyState({ busy = false, inline = false, title, children }) {
+  return html`<div class=${`empty ${inline ? "inline" : ""} ${busy ? "busy" : ""}`} role=${busy ? "status" : "note"} title=${title}>
+    ${busy && html`<span class="spinner" aria-hidden="true"></span>`}${children}</div>`;
+}
+// A notice: a message, with an action (``action`` and ``onAction``: Undo), that goes away by itself (after ``timeout``
+// ms, paused while the pointer is on it) or with its ×. ``place``: "page" (at the bottom of the page: a tab or a pane
+// closed) or "tree" (above the tree: a cut-off change, Reset view). A new message starts its time again.
+const NOTICE_TIME = 12000;
+function Notice({ message, action, onAction, onDismiss, place = "page", timeout = NOTICE_TIME }) {
+  const timer = useRef(null);
+  const start = () => { clearTimeout(timer.current); timer.current = setTimeout(onDismiss, timeout); };
+  useEffect(() => { start(); return () => clearTimeout(timer.current); }, [message]);
+  return html`
+    <div class=${`notice at-${place}`} role="status" onMouseEnter=${() => clearTimeout(timer.current)} onMouseLeave=${start}>
+      <span class="notice-text">${message}</span>
+      ${action && html`<button class="notice-action" onClick=${() => { clearTimeout(timer.current); onAction(); }}>${action}</button>`}
+      <button class="notice-close" onClick=${onDismiss} aria-label="Dismiss" title="Dismiss">×</button>
+    </div>`;
+}
+// A status of the top bar: something under way (``kind`` "busy": an animated mark) or that failed ("failed"); the
+// details in its tooltip
+function Status({ kind = "busy", title, children }) {
+  return html`<span class=${`status ${kind}`} role="status" title=${title}>${kind === "busy" && html`<span class="spinner" aria-hidden="true"></span>`}${children}</span>`;
+}
 
 const SHORT_FIELDS = new Set(["unit", "activity_type", "flow_type", "database", "compartment", "exchange_type"]);
 // ISIC and CPC classes are written "code:name" in the data, so a code is matched on the start of it
@@ -990,10 +1015,8 @@ function DatabaseSelect({ databases }) {
   // The databases loaded in the server; switching reloads the page on the other one
   if (!databases || !databases.some((d) => d.key === DATABASE)) return null;
   if (databases.length < 2) return html`<span class="database-title">${databases[0].title}</span>`;
-  return html`
-    <select class="database" value=${DATABASE} aria-label="Database" onChange=${(e) => openDatabase(e.target.value)}>
-      ${databases.map((d) => html`<option value=${d.key}>${d.title}</option>`)}
-    </select>`;
+  return html`<${MenuSelect} className="database" label="Database" title="The database open: choose another one loaded in the server"
+    value=${DATABASE} options=${databases.map((d) => ({ value: d.key, label: d.title }))} onChange=${openDatabase} />`;
 }
 
 // A file chosen in the page, sent to the server (data/uploads) for an import: resolves to its path there
@@ -1083,7 +1106,7 @@ function EcoinventForm({ folder, project, existing, biosphere, unlinked, onJob, 
   const logout = () => serverRequest("/api/ecoinvent/logout", {}).then((s) => { setStatus(s); setVersions(null); setVersion(""); })
     .catch((e) => setError(e.message));
 
-  if (!status) return html`${head()}${error ? html`<div class="error">${error}</div>` : html`<${Waiting} text="Checking the account…" />`}`;
+  if (!status) return html`${head()}${error ? html`<div class="error">${error}</div>` : html`<${EmptyState} busy>Checking the account…<//>`}`;
   if (!status.installed) return html`
     ${head()}
     <p>The download needs <code>ecoinvent_interface</code> and <code>keyring</code> in the Python environment running
@@ -1239,7 +1262,7 @@ function BuildForm({ form, folder, onJob, actions }) {
       <h4>${verb} ${form.database}: impact methods <${Popover} label="About the impact methods"
         text="The impacts of the methods ticked are computed with the build, for every process: the fewer, the faster and the lighter (a large database with hundreds of methods takes gigabytes). The project has one list for all its databases: methods unticked are dropped from all of them (no computing), methods ticked are computed for all of them. More can be added later, in the Methods panel of the open database: only their impacts are computed then. The methods of the Methods library (below the projects) follow the project's, under the source 'library'." /></h4>
       ${error && html`<div class="error">${error}</div>`}
-      ${!listing ? !error && html`<${Waiting} text="Reading the impact methods of the project…" />` : html`
+      ${!listing ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>` : html`
         <div class="row">
           <button type="button" onClick=${() => setChosen(new Set(listing.methods.map((m) => methodKey(m.name))))}>All ${listing.methods.length}</button>
           <button type="button" onClick=${() => setChosen(new Set())}>None</button>
@@ -1650,7 +1673,7 @@ function DatabaseGraph({ folder, project, onClose }) {
     <div class="project-form graph-form">
       <h4>Databases of ${project.name} <${Popover} label="About the databases graph" text=${GRAPH_INFO} /></h4>
       <p class="muted small">${!links && !error ? html`<span class="spinner" aria-hidden="true"></span> Counting the exchanges between databases (once; seconds for ecoinvent)… `
-        : error ? html`<span class="error-inline">Exchanges not counted: ${error}</span> `
+        : error ? html`<${Status} kind="failed">Exchanges not counted: ${error}<//> `
         : missing ? "Dashed: links found in the exchanges that the project's metadata does not list. " : "Numbers on the arrows: exchanges. "}
         Colours: open (accent), built, outdated (red), not built (grey); a red ring: built together. Scroll to zoom, drag to move.</p>
       <${Chart} option=${option} height=${Math.max(220, levels * 110 + 60)} />
@@ -1723,8 +1746,8 @@ function StorageDialog({ onClose }) {
   return html`
     <${Modal} title="Storage" className="storage-dialog" onClose=${onClose}>
       ${error && html`<div class="error">${error}</div>`}
-      ${running && html`<${Waiting} text=${running} />`}
-      ${!listing ? (!error && html`<${Waiting} text="Measuring the folders…" />`) : html`
+      ${running && html`<${EmptyState} busy>${running}<//>`}
+      ${!listing ? (!error && html`<${EmptyState} busy>Measuring the folders…<//>`) : html`
         <p class="muted small">LCA Explorer: <b>${fmtBytes(listing.total)}</b> in <code>${listing.data}</code> and the download caches ·
           Brightway: <b>${fmtBytes(listing.brightway_total)}</b> in <code>${listing.brightway}</code>
           <${Popover} label="About storage" text="Each Brightway project has one cache, made of segments: one per database (databases that use each other are built together). A background database (ecoinvent) is stored once, and opening a database puts its segment and those it uses together. Results (G) are the cumulative impacts: dropped, they are solved again at the next build. A segment rebuilt is read again from its project, and the results of the segments that use it are solved again. Open databases must be closed first." /></p>
@@ -1858,7 +1881,6 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
     setUnfolded(next);
     savePreference("unfoldedProjects", JSON.stringify([...next]));
   };
-  const box = useRef(null);
 
   const refresh = () => serverRequest("/api/sources").then((s) => {
     projectsCache.sources = s;
@@ -1867,13 +1889,6 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
     if (!folder && s.brightway.length) setFolder(s.brightway[0].path);
   }).catch((e) => setError(e.message));
   useEffect(() => { refresh(); }, []);
-  useEffect(() => {
-    if (onClose && !storageOpen) {  // Escape closes the Storage dialog first
-      const onKey = (e) => e.key === "Escape" && onClose();
-      document.addEventListener("keydown", onKey);
-      return () => document.removeEventListener("keydown", onKey);
-    }
-  }, [onClose, storageOpen]);
 
   // The projects of a folder: those listed before are shown while they are read again. ``again``:
   // the server reads them again too (changes made outside the app), else it answers from what it keeps.
@@ -2039,7 +2054,7 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
     ${missing && html`<p class="load-missing">The database <b>${missing}</b> is not loaded (the server was restarted, or it was closed). Load it again below.</p>`}
     ${error && html`<div class="error">${error}</div>`}
     ${!listed(jobAt) && jobBox}
-    ${!sources ? (!error && html`<${Waiting} text="Looking for databases…" />`) : html`
+    ${!sources ? (!error && html`<${EmptyState} busy>Looking for databases…<//>`) : html`
       <div class="view-group load-folder" role="group" aria-label="Brightway data folder">
         <span class="view-group-label" title="The Brightway data folder: the one with projects.db">Folder</span>
         <select aria-label="Brightway data folder" value=${isKnown ? folder : "other"}
@@ -2069,7 +2084,7 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
           </span></h3>
         ${!listed(form?.project) && projectForm}
         ${projectsError && html`<div class="error">${projectsError}</div>`}
-        ${folder && !projects && !projectsError && html`<${Waiting} text="Reading the projects…" />`}
+        ${folder && !projects && !projectsError && html`<${EmptyState} busy>Reading the projects…<//>`}
         ${projects && html`
           <${ListView} className="projects-list" noun="database" rows=${projectRows} rowKey=${(r) => `${r.p.name}/${r.d.name}`} sections=${projectSections}
             isFolded=${(name) => !unfolded.has(name)} onFold=${toggleProject} filterLabel="Filter the projects and databases"
@@ -2105,18 +2120,8 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
         </section>`}`}`;
 
   const storage = storageOpen && html`<${StorageDialog} onClose=${() => setStorageOpen(false)} />`;
-  if (!onClose) return html`<div class="load-page"><h2>Projects</h2>${content}</div>${storage}`;
-  return html`
-    <div class="modal-backdrop" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>
-      <div class="dialog" ref=${box} role="dialog" aria-label="Projects">
-        <div class="info-head">
-          <div class="info-title">Projects</div>
-          <button onClick=${onClose} aria-label="Close">×</button>
-        </div>
-        <div class="load-body">${content}</div>
-      </div>
-    </div>
-    ${storage}`;
+  // Without ``onClose``: the welcome page, the same dialog drawn as the page
+  return html`<${Modal} title="Projects" className="projects-dialog" page=${!onClose} onClose=${onClose}>${content}<//>${storage}`;
 }
 
 // ---------------------------------------------------------------- methods library
@@ -2147,9 +2152,14 @@ function NameParts({ parts, setParts }) {
 }
 const cleanParts = (parts) => parts.map((p) => p.trim().replace(/\s+/g, " ")).filter(Boolean);
 
-// The project whose elementary flows a method's factors are matched to, and the search of a flow looks through
-function ProjectSelect({ projects, value, onChange, label = "Project" }) {
+// The project whose elementary flows a method's factors are matched to, and the search of a flow looks through: a menu,
+// a native list inside a form (``inForm``)
+function ProjectSelect({ projects, value, onChange, label = "Project", inForm = false }) {
   const listed = flowProjects(projects);
+  if (!inForm) return html`
+    <div class="menu-field"><span>${label}</span>
+      <${MenuSelect} label=${label} value=${value} placeholder="Choose a project" onChange=${onChange}
+        options=${listed.map((p) => ({ value: p.name, label: p.name }))} /></div>`;
   return html`
     <label>${label}
       <select value=${value} onChange=${(e) => onChange(e.target.value)}>
@@ -2213,7 +2223,7 @@ function MethodsLibrary({ folder, projects }) {
           { label: "Import CSV files…", title: "Factors by flow name, compartment, subcompartment, unit, matched to the flows of a project; one method per file, or several in a file with a method column", run: () => show("import") }]} />`}>
       ${error && html`<div class="error">${error}</div>`}
       ${form && !["duplicate", "delete"].includes(form.kind) && html`<${LibraryForm} key=${form.kind} form=${form} ...${props} />`}
-      ${!methods ? !error && html`<${Waiting} text="Reading the methods library…" />` : curating ? html`
+      ${!methods ? !error && html`<${EmptyState} busy>Reading the methods library…<//>` : curating ? html`
         <${CurateNames} methods=${methods} onClose=${() => setCurating(false)} onApplied=${setMethods} />` : !methods.length ? !form && html`
         <p class="muted">No method yet: <button class="link" onClick=${() => show("copy")}>copy methods of a project</button>,
           <button class="link" onClick=${() => show("new")}>make one</button> or <button class="link" onClick=${() => show("import")}>import CSV files</button>.</p>` : html`
@@ -2372,10 +2382,10 @@ function LibraryForm({ form, folder, projects, onCancel, onDone, onListed, onCur
     <form class="project-form" onSubmit=${submit}>
       <h4>${head}${form.kind === "import" ? html` <${Popover} label="About the CSV files" text="One factor per row: flow name, compartment, subcompartment, unit, factor (a header row with these names may give them in another order, and database and code columns, as the export writes them, find the flows by key). Comma, semicolon or tab separated; a decimal comma is read. A file of several methods names the method of each row: a 'method' column (its parts separated by '|', e.g. EF v3.1 | climate change | GWP100), or 'source', 'family', 'impact category' and 'indicator' columns, and a 'method unit' column its unit. Else a file is one method, named after the file. Each row is matched to an elementary flow of the project: by database and code, else by name and compartments (an 'unspecified' subcompartment is none), its unit checked. Rows of no flow are listed and left out. Curate names sets the names' parts afterwards." />`
         : form.kind === "copy" && html` <${Popover} label="About the copies" text="Each copy keeps the name of its method; an ecoinvent release first in the name (ecoinvent-3.10.1) becomes its source, so in the method lists a copy reads 'EF v3.1 · library/ecoinvent-3.10.1', apart from the project's. Curate names sets the names' parts afterwards, several at once. A method whose name the library has already is skipped, and can then be added with a suffix." />`}</h4>
-      ${(form.kind === "copy" || form.kind === "import") && html`<${ProjectSelect} projects=${projects} value=${project} onChange=${setProject}
+      ${(form.kind === "copy" || form.kind === "import") && html`<${ProjectSelect} inForm projects=${projects} value=${project} onChange=${setProject}
         label=${form.kind === "copy" ? "From the project" : "Match the flows of the project"} />`}
       ${form.kind === "copy" && (!project ? html`<p class="muted small">Choose a project (its list is still being read)</p>`
-        : !source ? !error && html`<${Waiting} text="Reading the impact methods of the project…" />` : html`
+        : !source ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>` : html`
         <div class="row">
           <button type="button" onClick=${() => setChosen(new Set(source.map((m) => methodKey(m.name))))}>All ${count(source.length)}</button>
           <button type="button" onClick=${() => setChosen(new Set())}>None</button>
@@ -2641,7 +2651,7 @@ function MethodEditor({ id, folder, projects, onClose, onChanged, onForm }) {
   };
   const importCsv = () => serverRequest(`${LIBRARY_API}/import`, { folder, project, path: csv, id })
     .then((r) => { setReport(r); setCsv(null); read(); onChanged(); }).catch((e) => setError(e.message));
-  if (!method) return error ? html`<div class="error">${error}</div>` : html`<${Waiting} text="Reading the method…" />`;
+  if (!method) return error ? html`<div class="error">${error}</div>` : html`<${EmptyState} busy>Reading the method…<//>`;
   const edited = parts && (cleanParts(parts).join("\u001f") !== method.name.join("\u001f") || unitText !== method.unit || description !== (method.description || ""));
   const coverage = method.coverage;
   const added = (n) => change({ set: [{ database: n.database, code: n.code, name: n.name, categories: n.categories, unit: n.unit, cf: Number(value.replace(",", ".")) }] });
@@ -2970,9 +2980,6 @@ function DatasetForm({ onClose, current, edit, initial, copyFrom: start, deleted
   useEffect(() => { if (fresh) try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* storage unavailable */ } }, [draft]);
   useEffect(() => {
     serverRequest(`/api/brightway?folder=${encodeURIComponent(folder)}`).then(setProjects).catch((e) => setError(e.message));
-    const onKey = (e) => e.key === "Escape" && !e.target.closest?.(".node-picker, .editing") && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   function copyFrom(node) {
@@ -3034,126 +3041,119 @@ function DatasetForm({ onClose, current, edit, initial, copyFrom: start, deleted
       .catch((e) => { setBusy(false); setError(e.message); });
   }
 
-  return html`
-    <div class="modal-backdrop" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>
-      <div class="dialog dataset-dialog" role="dialog" aria-label=${edit ? "Edit a dataset" : "New process"}>
-        <div class="info-head">
-          <div class="info-title">${edit ? `Edit ${original ? original.process.name : "a dataset"}` : "New process"}</div>
-          <button onClick=${onClose} aria-label="Close">×</button>
-        </div>
-        <div class="load-body">
-          ${error && html`<div class="error">${error}</div>`}
-          ${edit
-            ? null
-            : html`
-              <section>
-                <h3>Save into</h3>
-                <div class="dataset-target">
-                  <label>Database
-                    <select value=${draft.database} onChange=${(e) => set({ database: e.target.value })} disabled=${!project}>
-                      <option value="">Choose…</option>
-                      ${writable.map((d) => html`<option value=${d.name}>${d.name}${d.backend === "multifunctional" ? "" : " (single-output only)"}</option>`)}
-                      <option value="__new__">New database…</option>
-                    </select></label>
-                  ${draft.database === "__new__" && html`
-                    <label>Name of the new database <input value=${draft.newDatabase} placeholder="Name"
-                      onInput=${(e) => set({ newDatabase: e.target.value })} /></label>`}
-                </div>
-                <p class="muted small">Inputs and emissions are searched in project ${current.project}, in all its databases.</p>
-              </section>
-              <section>
-                <h3>Start from <span class="muted">an empty process, or a copy of a process of the project</span></h3>
-                <div class="dataset-template">
-                  <${NodePicker} folder=${folder} project=${current.project} kind="process"
-                    placeholder="Search a process to copy, ecoinvent included…" onPick=${copyFrom} />
-                </div>
-                ${template && html`
-                  <p class="muted small">Filled from <b>${template.name}</b> (${template.database}); that process is not changed, a new one is written.</p>
-                  ${template.warnings.length > 0 && html`<ul class="dataset-warnings">${template.warnings.map((w) => html`<li>${w}</li>`)}</ul>`}`}
-              </section>`}
-          <section>
-            <h3>Process</h3>
-            <div class="dataset-process">
-              <label class="grow">Name <input value=${draft.process.name} onInput=${(e) => setProcess({ name: e.target.value })}
-                placeholder="Name" /></label>
-              <label>Location <input class="short" value=${draft.process.location} onInput=${(e) => setProcess({ location: e.target.value })}
-                placeholder="GLO, FR, RER…" /></label>
-            </div>
-            <label>Comment <textarea rows="2" value=${draft.process.comment} onInput=${(e) => setProcess({ comment: e.target.value })}
-              placeholder="What the process covers, main assumptions"></textarea></label>
-            <details>
-              <summary>Documentation (${DOCUMENTATION_FIELDS.filter(([k]) => draft.process.documentation[k]).length} of ${DOCUMENTATION_FIELDS.length} filled)</summary>
-              <div class="dataset-doc">
-                ${DOCUMENTATION_FIELDS.map(([k, label]) => html`
-                  <label>${label} <textarea rows="2" value=${draft.process.documentation[k] || ""}
-                    onInput=${(e) => setProcess({ documentation: { ...draft.process.documentation, [k]: e.target.value } })}></textarea></label>`)}
-              </div>
-            </details>
-          </section>
-          <section>
-            <h3>Products <span class="muted">${several ? `co-products, allocated with these percentages (sum: ${shares} %)` : "the reference product"}</span>
-              <${Popover} text=${edit ? "Applying replaces the process in place: its products keep their identity, so what uses them stays linked. A product another process uses cannot be removed. A co-product can be added to a process with one product." : "The reference product, or co-products with allocation percentages."} label="About products" /></h3>
-            <table class="dataset-table">
-              <tr><th>Name</th><th class="num">Amount</th><th>Unit</th>${several && html`<th class="num">Allocation %</th>`}<th>Comment</th><th></th></tr>
-              ${draft.products.map((p, i) => html`
-                <tr key=${p.code || `new${i}`}>
-                  <td><input value=${p.name} onInput=${(e) => setProduct(i, { name: e.target.value })} placeholder=${i ? "Co-product" : "Product"} /></td>
-                  <td class="num"><input class="num" value=${p.amount} onInput=${(e) => setProduct(i, { amount: e.target.value })} /></td>
-                  <td><input list="bw-units" value=${p.unit} onInput=${(e) => setProduct(i, { unit: e.target.value })} /></td>
-                  ${several && html`<td class="num"><input class="num" value=${p.allocation} onInput=${(e) => setProduct(i, { allocation: e.target.value })} /></td>`}
-                  <td><input value=${p.comment} onInput=${(e) => setProduct(i, { comment: e.target.value })} /></td>
-                  <td>${several && html`<button class="link" disabled=${used(p)} aria-label="Remove"
-                    title=${used(p) ? "Another dataset uses this product: it cannot be removed" : "Remove this co-product"}
-                    onClick=${() => set({ products: draft.products.filter((_, k) => k !== i) })}>×</button>`}</td>
-                </tr>`)}
-            </table>
-            <datalist id="bw-units">${BW_UNITS.map((u) => html`<option value=${u} />`)}</datalist>
-            <button class="link" onClick=${() => set({ products: [...draft.products,
-              { name: "", amount: "1", unit: draft.products[0].unit, allocation: "0", comment: "" }] })}>+ Co-product</button>
-          </section>
-          ${DATASET_SECTIONS.map(([section, title, kind, placeholder]) => {
-            const rows = draft.exchanges.map((e, i) => [e, i]).filter(([e]) => e.section === section);
-            return html`
-              <section key=${section}>
-                <h3>${title} ${rows.length > 0 && html`<span class="muted">${rows.length}</span>`}</h3>
-                ${rows.length > 0 && html`
-                  <table class="dataset-table">
-                    <tr><th>${kind === "process" ? "Process" : "Flow"}</th><th class="num">Amount</th><th>Unit</th>
-                      <th class="num" title="Lognormal uncertainty: squared geometric standard deviation, as in SimaPro (empty: none)">SD²</th><th>Comment</th><th></th></tr>
-                    ${rows.map(([e, i]) => html`
-                      <tr key=${e.id || `n${i}`}>
-                        <td class=${`node ${replacing === i ? "picking" : ""}`} title=${`${e.node.name} | ${nodeLabel(e.node)} | ${e.node.database}`}>
-                          ${replacing === i
-                            ? html`<${NodePicker} folder=${folder} project=${current.project} kind=${kind}
-                                placeholder=${`Replace ${e.node.name} by…`}
-                                onPick=${(node) => { setExchange(i, { node }); setReplacing(null); }} />
-                              <button class="link" onClick=${() => setReplacing(null)}>cancel</button>`
-                            : html`${e.node.name} <span class="loc-chip">${nodeLabel(e.node)}</span>
-                              <button class="link replace" aria-label="Replace" onClick=${() => setReplacing(i)}
-                                title=${`Link this exchange to another ${kind === "process" ? "process" : "flow"}: its amount, comment and uncertainty stay`}>replace</button>`}</td>
-                        <td class="num"><input class="num" value=${e.amount} onInput=${(ev) => setExchange(i, { amount: ev.target.value })} /></td>
-                        <td class="muted">${unit(e.node.unit || "")}</td>
-                        <td class="num"><input class="num short" value=${e.sd2 || ""} placeholder="—" onInput=${(ev) => setExchange(i, { sd2: ev.target.value })} /></td>
-                        <td><input value=${e.comment || ""} onInput=${(ev) => setExchange(i, { comment: ev.target.value })} placeholder="Source, assumption…" /></td>
-                        <td><button class="link" aria-label="Remove" onClick=${() => set({ exchanges: draft.exchanges.filter((_, k) => k !== i) })}>×</button></td>
-                      </tr>`)}
-                  </table>`}
-                <${NodePicker} folder=${folder} project=${current.project} kind=${kind} placeholder=${placeholder}
-                  onPick=${(node) => set({ exchanges: [...draft.exchanges, { section, node, amount: "", comment: "", sd2: "" }] })} />
-              </section>`;
-          })}
-        </div>
-        <div class="dataset-footer">
-          <div class="form-actions">
-            <span class="muted small">${problems.length ? `To stage: ${problems.join(", ")}.` : ""}</span>
-            <span class="spacer"></span>
-            ${fresh && html`<button onClick=${() => { if (confirm("Clear this form?")) { setDraft({ ...emptyDraft(), project: current.project, database: draft.database }); setTemplate(null); } }}>Clear</button>`}
-            <button class="primary" disabled=${problems.length > 0 || busy} onClick=${stage}
-              title=${`Stage: nothing is written yet. Staged changes are made together by Apply, in project ${current.project}; the models of the databases they touch are then built again.`}>${edit || initial ? "Stage the change" : "Stage the new process"}</button>
-          </div>
-        </div>
-      </div>
+  const footer = html`
+    <div class="form-actions">
+      <span class="muted small">${problems.length ? `To stage: ${problems.join(", ")}.` : ""}</span>
+      <span class="spacer"></span>
+      ${fresh && html`<button onClick=${() => { if (confirm("Clear this form?")) { setDraft({ ...emptyDraft(), project: current.project, database: draft.database }); setTemplate(null); } }}>Clear</button>`}
+      <button class="primary" disabled=${problems.length > 0 || busy} onClick=${stage}
+        title=${`Stage: nothing is written yet. Staged changes are made together by Apply, in project ${current.project}; the models of the databases they touch are then built again.`}>${edit || initial ? "Stage the change" : "Stage the new process"}</button>
     </div>`;
+  // Esc closes the form, unless a picker or a field being edited inside takes it
+  return html`
+    <${Modal} title=${edit ? `Edit ${original ? original.process.name : "a dataset"}` : "New process"} className="dataset-dialog" onClose=${onClose}
+      footer=${footer} escapes=${(e) => !e.target.closest?.(".node-picker, .editing")}>
+      ${error && html`<div class="error">${error}</div>`}
+      ${edit
+        ? null
+        : html`
+          <section>
+            <h3>Save into</h3>
+            <div class="dataset-target">
+              <label>Database
+                <select value=${draft.database} onChange=${(e) => set({ database: e.target.value })} disabled=${!project}>
+                  <option value="">Choose…</option>
+                  ${writable.map((d) => html`<option value=${d.name}>${d.name}${d.backend === "multifunctional" ? "" : " (single-output only)"}</option>`)}
+                  <option value="__new__">New database…</option>
+                </select></label>
+              ${draft.database === "__new__" && html`
+                <label>Name of the new database <input value=${draft.newDatabase} placeholder="Name"
+                  onInput=${(e) => set({ newDatabase: e.target.value })} /></label>`}
+            </div>
+            <p class="muted small">Inputs and emissions are searched in project ${current.project}, in all its databases.</p>
+          </section>
+          <section>
+            <h3>Start from <span class="muted">an empty process, or a copy of a process of the project</span></h3>
+            <div class="dataset-template">
+              <${NodePicker} folder=${folder} project=${current.project} kind="process"
+                placeholder="Search a process to copy, ecoinvent included…" onPick=${copyFrom} />
+            </div>
+            ${template && html`
+              <p class="muted small">Filled from <b>${template.name}</b> (${template.database}); that process is not changed, a new one is written.</p>
+              ${template.warnings.length > 0 && html`<ul class="dataset-warnings">${template.warnings.map((w) => html`<li>${w}</li>`)}</ul>`}`}
+          </section>`}
+      <section>
+        <h3>Process</h3>
+        <div class="dataset-process">
+          <label class="grow">Name <input value=${draft.process.name} onInput=${(e) => setProcess({ name: e.target.value })}
+            placeholder="Name" /></label>
+          <label>Location <input class="short" value=${draft.process.location} onInput=${(e) => setProcess({ location: e.target.value })}
+            placeholder="GLO, FR, RER…" /></label>
+        </div>
+        <label>Comment <textarea rows="2" value=${draft.process.comment} onInput=${(e) => setProcess({ comment: e.target.value })}
+          placeholder="What the process covers, main assumptions"></textarea></label>
+        <details>
+          <summary>Documentation (${DOCUMENTATION_FIELDS.filter(([k]) => draft.process.documentation[k]).length} of ${DOCUMENTATION_FIELDS.length} filled)</summary>
+          <div class="dataset-doc">
+            ${DOCUMENTATION_FIELDS.map(([k, label]) => html`
+              <label>${label} <textarea rows="2" value=${draft.process.documentation[k] || ""}
+                onInput=${(e) => setProcess({ documentation: { ...draft.process.documentation, [k]: e.target.value } })}></textarea></label>`)}
+          </div>
+        </details>
+      </section>
+      <section>
+        <h3>Products <span class="muted">${several ? `co-products, allocated with these percentages (sum: ${shares} %)` : "the reference product"}</span>
+          <${Popover} text=${edit ? "Applying replaces the process in place: its products keep their identity, so what uses them stays linked. A product another process uses cannot be removed. A co-product can be added to a process with one product." : "The reference product, or co-products with allocation percentages."} label="About products" /></h3>
+        <table class="dataset-table">
+          <tr><th>Name</th><th class="num">Amount</th><th>Unit</th>${several && html`<th class="num">Allocation %</th>`}<th>Comment</th><th></th></tr>
+          ${draft.products.map((p, i) => html`
+            <tr key=${p.code || `new${i}`}>
+              <td><input value=${p.name} onInput=${(e) => setProduct(i, { name: e.target.value })} placeholder=${i ? "Co-product" : "Product"} /></td>
+              <td class="num"><input class="num" value=${p.amount} onInput=${(e) => setProduct(i, { amount: e.target.value })} /></td>
+              <td><input list="bw-units" value=${p.unit} onInput=${(e) => setProduct(i, { unit: e.target.value })} /></td>
+              ${several && html`<td class="num"><input class="num" value=${p.allocation} onInput=${(e) => setProduct(i, { allocation: e.target.value })} /></td>`}
+              <td><input value=${p.comment} onInput=${(e) => setProduct(i, { comment: e.target.value })} /></td>
+              <td>${several && html`<button class="link" disabled=${used(p)} aria-label="Remove"
+                title=${used(p) ? "Another dataset uses this product: it cannot be removed" : "Remove this co-product"}
+                onClick=${() => set({ products: draft.products.filter((_, k) => k !== i) })}>×</button>`}</td>
+            </tr>`)}
+        </table>
+        <datalist id="bw-units">${BW_UNITS.map((u) => html`<option value=${u} />`)}</datalist>
+        <button class="link" onClick=${() => set({ products: [...draft.products,
+          { name: "", amount: "1", unit: draft.products[0].unit, allocation: "0", comment: "" }] })}>+ Co-product</button>
+      </section>
+      ${DATASET_SECTIONS.map(([section, title, kind, placeholder]) => {
+        const rows = draft.exchanges.map((e, i) => [e, i]).filter(([e]) => e.section === section);
+        return html`
+          <section key=${section}>
+            <h3>${title} ${rows.length > 0 && html`<span class="muted">${rows.length}</span>`}</h3>
+            ${rows.length > 0 && html`
+              <table class="dataset-table">
+                <tr><th>${kind === "process" ? "Process" : "Flow"}</th><th class="num">Amount</th><th>Unit</th>
+                  <th class="num" title="Lognormal uncertainty: squared geometric standard deviation, as in SimaPro (empty: none)">SD²</th><th>Comment</th><th></th></tr>
+                ${rows.map(([e, i]) => html`
+                  <tr key=${e.id || `n${i}`}>
+                    <td class=${`node ${replacing === i ? "picking" : ""}`} title=${`${e.node.name} | ${nodeLabel(e.node)} | ${e.node.database}`}>
+                      ${replacing === i
+                        ? html`<${NodePicker} folder=${folder} project=${current.project} kind=${kind}
+                            placeholder=${`Replace ${e.node.name} by…`}
+                            onPick=${(node) => { setExchange(i, { node }); setReplacing(null); }} />
+                          <button class="link" onClick=${() => setReplacing(null)}>cancel</button>`
+                        : html`${e.node.name} <span class="loc-chip">${nodeLabel(e.node)}</span>
+                          <button class="link replace" aria-label="Replace" onClick=${() => setReplacing(i)}
+                            title=${`Link this exchange to another ${kind === "process" ? "process" : "flow"}: its amount, comment and uncertainty stay`}>replace</button>`}</td>
+                    <td class="num"><input class="num" value=${e.amount} onInput=${(ev) => setExchange(i, { amount: ev.target.value })} /></td>
+                    <td class="muted">${unit(e.node.unit || "")}</td>
+                    <td class="num"><input class="num short" value=${e.sd2 || ""} placeholder="—" onInput=${(ev) => setExchange(i, { sd2: ev.target.value })} /></td>
+                    <td><input value=${e.comment || ""} onInput=${(ev) => setExchange(i, { comment: ev.target.value })} placeholder="Source, assumption…" /></td>
+                    <td><button class="link" aria-label="Remove" onClick=${() => set({ exchanges: draft.exchanges.filter((_, k) => k !== i) })}>×</button></td>
+                  </tr>`)}
+              </table>`}
+            <${NodePicker} folder=${folder} project=${current.project} kind=${kind} placeholder=${placeholder}
+              onPick=${(node) => set({ exchanges: [...draft.exchanges, { section, node, amount: "", comment: "", sd2: "" }] })} />
+          </section>`;
+      })}
+    <//>`;
 }
 
 // The right sidebar in edit mode: the focused process (edit, copy, delete), the staged changes, and
@@ -3325,24 +3325,12 @@ function EditSidebar({ origin, dataset, stagedChanges, affected, locked, outdate
 // Right-click on the headers of the list: choose its columns (the process is always there)
 // ``options``: the columns to choose from (the tree's by default; the Exchanges panel has its own)
 function ColumnMenu({ at, columns, onChange, onClose, options = COLUMNS }) {
-  const box = useRef(null);
-  useEffect(() => {
-    const down = (e) => !box.current?.contains(e.target) && onClose();
-    const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key, true);
-    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key, true); };
-  }, []);
   const toggle = (id) => onChange(options.map((c) => c.id).filter((x) => (x === id) !== columns.includes(x)));
-  const left = Math.max(4, Math.min(at.x, window.innerWidth - 220)), top = Math.max(4, Math.min(at.y, window.innerHeight - 290));
-  return html`
-    <div class="column-menu" ref=${box} style=${{ left: `${left}px`, top: `${top}px` }} role="menu" aria-label="Columns">
-      ${options.map((c, i) => html`
-        <${Fragment} key=${c.id}>
-          ${c.exchange && !options[i - 1]?.exchange && html`<div class="column-menu-head">Exchange data</div>`}
-          <label title=${c.hint}><input type="checkbox" checked=${columns.includes(c.id)} onChange=${() => toggle(c.id)} /> ${c.label}</label>
-        <//>`)}
-    </div>`;
+  const items = options.flatMap((c, i) => [
+    ...(c.exchange && !options[i - 1]?.exchange ? [{ separator: true }, { heading: "Exchange data" }] : []),
+    { key: c.id, label: c.label, title: c.hint, checked: columns.includes(c.id), keep: true, run: () => toggle(c.id) },
+  ]);
+  return html`<${ContextMenu} at=${at} items=${items} label="Columns" onClose=${onClose} />`;
 }
 
 const GROUP_LOCKED = "Grouped by a rule (Rules panel): the group stays while the rule is active. Disable or remove the rule to ungroup.";
@@ -3365,7 +3353,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
     const el = focus && focus !== scrolledTo.current && box.current?.querySelector(`[data-id="${CSS.escape(focus)}"]`);
     if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); scrolledTo.current = focus; }
   }, [focus, rows]);
-  if (!rows.length) return html`<div class="empty">Choose a process to start.</div>`;
+  if (!rows.length) return html`<${EmptyState}>Choose a process to start.<//>`;
   return html`
     <div class="tree" ref=${box}>
       <table style=${{ minWidth: `${Math.max(460, 300 + COLUMNS.filter((c) => shown.has(c.id)).reduce((sum, c) => sum + c.width, 0))}px` }}>
@@ -3786,7 +3774,7 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
   }
   const onPointerUp = () => { drag.current = null; };
 
-  if (!rows.length) return html`<div class="empty">Choose a process to start.</div>`;
+  if (!rows.length) return html`<${EmptyState}>Choose a process to start.<//>`;
   const edgeTitle = ({ from, to, rows: links, share: s, back }) =>
     `${rowNames(to.row, byId, view).main} → ${rowNames(from.row, byId, view).main}${back ? " (loop)" : ""}\n`
     + `${pct(s)} of the total${links.length > 1 ? ` · ${links.length} places in the tree` : ""}`;
@@ -4035,19 +4023,23 @@ function DownloadIcon() {
       <path d="M8 2v8M4.8 7.2 8 10.4l3.2-3.2" /><path d="M2.5 11.5v2h11v-2" />
     </svg>`;
 }
-// The export of a panel, one icon: the chart as a PNG (legend included) and the table as a CSV file
+// The export menu of a chart or a list, one icon: the chart as a PNG (legend included) and the table as a CSV file.
+// ``chart``: a ref to the chart drawn (``Chart``'s ``exportRef``), or a function that draws the image (its options to
+// ``getDataURL``) and returns it, for a chart not on the page (the tree's); ``csv``: the function that saves the table
 function ExportMenu({ chart, csv, name = "chart" }) {
+  const image = (opts) => (typeof chart === "function" ? chart(opts) : chart?.current?.getDataURL(opts));
   const items = [
     ...(chart ? [{ key: "png", label: "Chart as PNG", title: "The chart as an image, with its legend", run: () => {
-      if (!chart.current) return;
+      const url = image({ type: "png", pixelRatio: 2, backgroundColor: cssVar("--panel") });
+      if (!url) return;
       const a = document.createElement("a");
-      a.href = chart.current.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: cssVar("--panel") });
+      a.href = url;
       a.download = `${name}.png`;
       a.click();
     } }] : []),
     ...(csv ? [{ key: "csv", label: "Table as CSV", title: "The table as a file", run: csv }] : []),
   ];
-  return html`<${MenuButton} label=${html`<${DownloadIcon} />`} className="icon-plain" title="Export" items=${items} />`;
+  return html`<${MenuButton} label=${html`<${DownloadIcon} />`} className="icon-plain export-menu" title="Export" menuLabel="Export" items=${items} />`;
 }
 function DiskIcon() {
   return html`
@@ -4056,26 +4048,16 @@ function DiskIcon() {
     </svg>`;
 }
 function SaveMenu({ disabled, onSave, onLoad, onCopy, onDefaults, icon }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef(null);
   const file = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e) => box.current && !box.current.contains(e.target) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
   return html`
-    <span class="split" ref=${box}>
+    <span class="split">
       <button disabled=${disabled} onClick=${onSave} aria-label="Save the view" title="Save the view: process, tree, settings, rules, methods">${icon ? html`<${DiskIcon} />` : "Save"}</button>
-      <button class="split-arrow" onClick=${() => setOpen(!open)} aria-label="Load or copy a view" title="Load a view, copy it" aria-expanded=${open}>▾</button>
-      ${open && html`
-        <div class="menu" role="menu">
-          <button role="menuitem" onClick=${() => { setOpen(false); file.current.click(); }}>Load view…</button>
-          <button role="menuitem" disabled=${disabled} onClick=${() => { setOpen(false); onCopy(); }}>Copy view as JSON</button>
-          ${onDefaults && html`<button role="menuitem" title="As at a first start: list, no cut-off, nothing grouped, direct emissions organised by compartment, full names, no colours, three columns; climate change as method, its family shown together, the default rules; the left sidebar closed, the sidebars' widths fitted to the window"
-            onClick=${() => { setOpen(false); onDefaults(); }}>Default settings</button>`}
-        </div>`}
+      <${MenuButton} className="split-arrow" label="▾" title="Load a view, copy it" menuLabel="View" items=${[
+        { label: "Load view…", run: () => file.current.click() },
+        { label: "Copy view as JSON", disabled, run: onCopy },
+        ...(onDefaults ? [{ separator: true }, { label: "Default settings", run: onDefaults,
+          title: "As at a first start: list, no cut-off, nothing grouped, direct emissions organised by compartment, full names, no colours, three columns; climate change as method, its family shown together, the default rules; the left sidebar closed, the sidebars' widths fitted to the window" }] : []),
+      ]} />
       <input type="file" accept=".json,application/json" ref=${file} style="display:none" aria-label="View file"
              onChange=${(e) => { const f = e.target.files[0]; e.target.value = ""; if (f) onLoad(f); }} />
     </span>`;
@@ -4343,30 +4325,101 @@ function GearIcon() {
       <circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" />
     </svg>`;
 }
-function MenuButton({ items, label = "⋯", title = "Actions of this window", className = "menu-btn" }) {
+// ---------------------------------------------------------------- menus
+// The one menu: a list of actions that opens from a button (``MenuButton``: ▾, ⋯) or at the pointer (``ContextMenu``: a
+// right-click). Items: { label, run, title, hint, disabled, danger, checked, keep }, { separator: true }, { heading }.
+// ``checked`` (true or false) draws a tick or none: a choice or a toggle; ``keep``: the menu stays open after it (toggles);
+// ``hint``: a grey note at the right. ↑ ↓ Home End move through the items, Enter or Space runs one, Esc or a press
+// elsewhere closes it (the focus goes back to where it was).
+const MENU_EDGE = 8;  // px kept between a menu and the edge of the page
+function MenuList({ items, anchor, align = "end", label, owner, onClose }) {
+  const box = useRef(null);
+  const back = useRef(document.activeElement);
+  const [place, setPlace] = useState(null);
+  const close = (refocus) => { onClose(); if (refocus) back.current?.focus?.({ preventScroll: true }); };
+  // Under its anchor (a button: its right edge, the pointer: at it), above it when there is no room below, inside the page
+  useLayoutEffect(() => {
+    const { width: w, height: h } = box.current.getBoundingClientRect();
+    const gap = anchor.bottom > anchor.top ? 4 : 0;
+    let left = align === "end" ? anchor.right - w : anchor.left;
+    if (left + w > window.innerWidth - MENU_EDGE) left = align === "end" ? window.innerWidth - MENU_EDGE - w : anchor.left - w;
+    let top = anchor.bottom + gap;
+    if (top + h > window.innerHeight - MENU_EDGE) top = anchor.top - gap - h >= MENU_EDGE ? anchor.top - gap - h : window.innerHeight - MENU_EDGE - h;
+    setPlace({ left: Math.max(MENU_EDGE, left), top: Math.max(MENU_EDGE, top) });
+  }, []);
+  // The first item takes the focus once the menu shows (a hidden one cannot)
+  useEffect(() => { if (place) box.current.querySelector("[role^=menuitem]:not(:disabled)")?.focus({ preventScroll: true }); }, [!!place]);
+  // A press elsewhere closes it; Esc closes it wherever the focus is, and goes no further (not to the dialog or window under it)
+  useEffect(() => {
+    const away = (e) => !box.current?.contains(e.target) && !owner?.current?.contains(e.target) && close(false);
+    const esc = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); } };
+    document.addEventListener("mousedown", away, true);
+    document.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("mousedown", away, true); document.removeEventListener("keydown", esc, true); };
+  }, []);
+  const keys = (e) => {
+    const all = [...box.current.querySelectorAll("[role^=menuitem]:not(:disabled)")];
+    const at = all.indexOf(document.activeElement);
+    const go = (i) => { e.preventDefault(); all[(i + all.length) % all.length]?.focus({ preventScroll: true }); };
+    if (e.key === "ArrowDown") go(at + 1);
+    else if (e.key === "ArrowUp") go(at < 0 ? all.length - 1 : at - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(all.length - 1);
+    else if (e.key === "Tab") close(false);
+    else return;
+    e.stopPropagation();
+  };
+  const checks = items.some((it) => it.checked !== undefined);
+  return html`
+    <div class="menu" role="menu" aria-label=${label} ref=${box} onKeyDown=${keys} onMouseDown=${(e) => e.stopPropagation()}
+      style=${place ? { left: `${place.left}px`, top: `${place.top}px` } : { left: 0, top: 0, visibility: "hidden" }}>
+      ${items.map((it, i) => (it.separator ? html`<div key=${`s${i}`} class="menu-separator" role="separator"></div>`
+        : it.heading ? html`<div key=${`h${i}`} class="menu-heading" role="presentation">${it.heading}</div>`
+        : html`<button key=${it.key ?? (typeof it.label === "string" ? it.label : i)} role=${it.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            aria-checked=${it.checked === undefined ? undefined : String(!!it.checked)} class=${it.danger ? "danger" : ""} disabled=${it.disabled} title=${it.title}
+            onClick=${() => { if (!it.keep) close(true); it.run(anchor); }}>
+            ${checks && html`<span class="menu-check" aria-hidden="true">${it.checked ? "✓" : ""}</span>`}
+            <span class="menu-label">${it.label}</span>${it.hint !== undefined && html`<span class="menu-hint">${it.hint}</span>`}
+          </button>`))}
+    </div>`;
+}
+// A button that opens a menu under it (↓ on the button opens it too). ``ariaLabel``: what a reader says of the button
+// (its ``title`` by default)
+function MenuButton({ items, label = "⋯", title = "Actions of this window", className = "menu-btn", disabled, ariaLabel, menuLabel }) {
   const [at, setAt] = useState(null);
   const box = useRef(null);
-  useEffect(() => {
-    if (!at) return;
-    const away = (e) => !box.current?.contains(e.target) && setAt(null);
-    document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
-  }, [at]);
-  // Below the button, or above it when the window has no room for the items below (a button at the foot of a panel)
-  const open = (e) => {
+  const toggle = (e) => {
+    if (at) { setAt(null); return; }
     const r = e.currentTarget.getBoundingClientRect();
-    const up = window.innerHeight - r.bottom < items.length * 32 + 16 && r.top > window.innerHeight - r.bottom;
-    setAt(at ? null : { ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }), left: Math.max(8, r.right - 190) });
+    setAt({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
   };
   return html`
     <span class="menu-button" ref=${box}>
-      <button class=${className} onClick=${open} aria-label=${title} aria-expanded=${!!at} title=${title}>${label}</button>
-      ${at && html`<div class="menu" role="menu" style=${{ position: "fixed", ...(at.bottom !== undefined ? { top: "auto", bottom: `${at.bottom}px` } : { top: `${at.top}px` }),
-        left: `${at.left}px`, right: "auto", minWidth: "190px" }}>
-        ${items.map((it) => html`<button role="menuitem" key=${it.key ?? it.label} class=${it.danger ? "danger" : ""} disabled=${it.disabled} title=${it.title}
-          onClick=${() => { setAt(null); it.run(); }}>${it.label}</button>`)}
-      </div>`}
+      <button class=${className} disabled=${disabled} onClick=${toggle} aria-haspopup="menu" aria-label=${ariaLabel ?? title} aria-expanded=${!!at} title=${title}
+        onKeyDown=${(e) => { if (e.key === "ArrowDown" && !at) { e.preventDefault(); e.stopPropagation(); toggle(e); } }}>${label}</button>
+      ${at && html`<${MenuList} items=${items} anchor=${at} label=${menuLabel ?? ariaLabel ?? title} owner=${box} onClose=${() => setAt(null)} />`}
     </span>`;
+}
+// The menu at the pointer (a right-click): ``at`` { x, y }; an item's ``run`` is given ``at``
+function ContextMenu({ at, items, label = "Actions", onClose }) {
+  return html`<${MenuList} items=${items} anchor=${{ left: at.x, right: at.x, top: at.y, bottom: at.y }} align="start" label=${label} onClose=${onClose} />`;
+}
+// A right-click menu: ``open(e, items)``, and the ``element`` to draw
+function useContextMenu() {
+  const [menu, setMenu] = useState(null);
+  const open = (e, items) => { e.preventDefault(); e.stopPropagation?.(); setMenu({ x: e.clientX, y: e.clientY, items }); };
+  const element = menu && html`<${ContextMenu} at=${menu} items=${menu.items.map((it) => ({ ...it, run: () => it.run(menu) }))} onClose=${() => setMenu(null)} />`;
+  return { open, element };
+}
+// A menu that chooses one value (a native list stays only inside forms): its button shows the value chosen, the menu
+// ticks it. ``options``: { value, label, title, hint }; ``extra``: items after them (a separator, "Add…")
+function MenuSelect({ value, options, onChange, label, title, className = "", placeholder = "Choose…", extra = [], display }) {
+  const current = options.find((o) => o.value === value);
+  const shown = display ?? current?.label ?? placeholder;
+  return html`<${MenuButton} className=${`menu-select ${className}`} title=${title ?? label} ariaLabel=${`${label}: ${typeof shown === "string" ? shown : current?.value ?? ""}`}
+    menuLabel=${label} label=${html`<span class="menu-select-value">${shown}</span><span class="menu-caret" aria-hidden="true">▾</span>`}
+    items=${[...options.map((o) => ({ key: o.value, label: o.label, title: o.title, hint: o.hint, checked: o.value === value,
+      run: () => { if (o.value !== value) onChange(o.value); } })), ...extra]} />`;
 }
 
 // The window header, the same on every window, floating or docked: its title lines (``head``: { mark: the kind mark
@@ -4563,10 +4616,10 @@ function useFlowInfo(index, method) {
 }
 
 const flowPanelsOf = (info) => (info ? [
-  { id: "factors", label: `Factors · ${info.factors.length}` },
-  { id: "emitters", label: `${info.resource ? "Taken by" : "Emitted by"} · ${info.emitters}` },
-  info.same_substance > 0 && { id: "same", label: `Same substance · ${info.same_substance}` },
-  { id: "metadata", label: "Information" },
+  { id: "factors", label: "Factors", count: info.factors.length, icon: "factors" },
+  { id: "emitters", label: info.resource ? "Taken by" : "Emitted by", count: info.emitters, icon: "emitters" },
+  info.same_substance > 0 && { id: "same", label: "Same substance", count: info.same_substance, icon: "same" },
+  { id: "metadata", label: "Information", icon: "information" },
 ].filter(Boolean) : []);
 
 // The title of a flow: its icon, name and compartment (what the flow is, as the name: plain text) and, if it carries
@@ -4908,7 +4961,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
         </section>`}
       ${shown === "emitters" && html`
         <section>
-          ${!emitters.data ? html`<${Waiting} text="Reading the exchanges…" />` : html`
+          ${!emitters.data ? html`<${EmptyState} busy>Reading the exchanges…<//>` : html`
             <${ListView} key=${`emitters-${index}`} noun="process" empty="No process of the database has an exchange of this flow."
               rows=${emitters.data.emitters} rowKey=${(p) => p.index} drag=${(p) => dragProcess(p.index)}
               onOpen=${(p, e) => onActivity(p.index, e)} onInfo=${onExchange ? (p, e) => onExchange(index, p, e) : null}
@@ -4929,7 +4982,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
         </section>`}
       ${shown === "same" && html`
         <section>
-          ${!same.data ? html`<${Waiting} text="…" />` : html`
+          ${!same.data ? html`<${EmptyState} busy>…<//>` : html`
             <p class="muted">${info.name} in each compartment of the model, with its factor in ${methodLabel(methods[method])}: a factor in one
               and none in another often means a method that does not cover a compartment.</p>
             <${ListView} key=${`same-${index}`} noun="flow" rows=${same.data.flows} rowKey=${(f) => f.flow} rowClass=${(f) => (f.current ? "current" : "")}
@@ -4964,13 +5017,6 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
             built before they were kept and is not opened from its Brightway project (rebuild it, or open it from <i>Projects</i>).</p>`}
         </section>`}
     </div>`;
-}
-
-function FlowPanelBar({ tabs, shown, setTab }) {
-  return html`<div class="tabs panel-bar" role="tablist" onKeyDown=${tabKeys(tabs.map((t) => t.id), shown, setTab)}>
-    ${tabs.map((t) => html`
-      <button role="tab" aria-selected=${t.id === shown} class=${t.id === shown ? "active" : ""} onClick=${() => setTab(t.id)}>${t.label}</button>`)}
-  </div>`;
 }
 
 // The flow window (Space on a flow; no exchange data: that is i), floating or ``docked`` (a flow tab, ``FlowTab``,
@@ -5013,7 +5059,7 @@ function FlowWindow({ target, win, docked, current: keptFlow, setCurrent: setKep
           <button class=${`chip ${f === current ? "active" : ""}`} onClick=${() => setCurrent(f)}>${target.labels?.[i] || `flow ${i + 1}`}</button>`)}</div>` }}>
       ${error && html`<div class="error">${error}</div>`}
       ${info && html`
-        <${FlowPanelBar} tabs=${tabs} shown=${shown} setTab=${setTab} />
+        <${PanelBar} panels=${tabs} current=${shown} setCurrent=${setTab} label="Panels of the flow" />
         <${FlowPanels} info=${info} shown=${shown} method=${method} methods=${methods} chartMethods=${chartMethods} scope=${scope} scoped=${scoped}
           onActivity=${onOpen} onFlow=${onFlow || setCurrent} onModel=${onModel} body=${body}
           onExchange=${(f, p, e) => onExchange({ flow: f, activities: [p.index], exchange: true }, e)} />`}
@@ -5200,7 +5246,7 @@ function ModelView({ info, method, initial = {}, onState, onFlow, frame }) {
       </div>
       ${error && html`<div class="error">${error}</div>`}
       <div class="info-body" ref=${body}>
-        ${!data && !error && html`<${Waiting} text="Reading the factors…" />`}
+        ${!data && !error && html`<${EmptyState} busy>Reading the factors…<//>`}
         ${data && html`
           <${ListView} key=${`${method}-${both ? data.compare : ""}-${by}`} noun="flow" filter rows=${items} columns=${columns} limit=${CATEGORY_LIMIT}
             rowKey=${(it) => it.flows[0]} rowClass=${(it) => `${by ? "in-section" : ""} ${it.only ? `only-${it.only}` : ""}`}
@@ -5412,7 +5458,7 @@ function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTa
   return html`
     <${TabUseContext.Provider} value=${use}>
     <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
-      ${!m ? html`<div class="empty">This model is not in this database.</div>` : html`
+      ${!m ? html`<${EmptyState}>This model is not in this database.<//>` : html`
         <${ModelWindow} docked target=${{ category: method }} info=${model} initial=${kept.current}
           onState=${(state) => { kept.current = state; save(); }}
           onFlow=${(target, e) => stack.open({ ...target, ...at(e) })} />`}
@@ -5708,13 +5754,13 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   // makes its score (a tab's window only: the Impacts panel, of the tab's process and amount), users, alternatives,
   // information (what the process is, and its description)
   const tabs = (info || docked) && !exchange ? [
-    docked ? { id: "explore", label: "Explore" } : exchanges?.available && { id: "explore", label: "Explore" },
-    info && exchanges && { id: "exchanges", label: exchanges.available ? `Exchanges · ${(production ? 1 : 0) + exchanges.inputs.length + exchanges.flows.length}` : "Exchanges" },
-    info && !treePanels?.contribution && { id: "characterisation", label: `Impacts · ${totalMethods.length}` },
-    treePanels?.contribution && { id: "contribution", label: "Impacts" },
-    info && { id: "users", label: `${users?.waste ? "Treats" : "Used by"}${users ? ` · ${users.count}` : ""}` },
-    alternatives && !target.direct && { id: "alternatives", label: `Alternatives · ${alternatives.count}` },
-    info && { id: "information", label: "Information" },
+    (docked || exchanges?.available) && { id: "explore", label: "Explore", icon: "explore" },
+    info && exchanges && { id: "exchanges", label: "Exchanges", count: exchanges.available ? (production ? 1 : 0) + exchanges.inputs.length + exchanges.flows.length : null, icon: "exchanges" },
+    info && !treePanels?.contribution && { id: "characterisation", label: "Impacts", count: totalMethods.length, icon: "impacts" },
+    treePanels?.contribution && { id: "contribution", label: "Impacts", icon: "impacts" },
+    info && { id: "users", label: users?.waste ? "Treats" : "Used by", count: users?.count, icon: "users" },
+    alternatives && !target.direct && { id: "alternatives", label: "Alternatives", count: alternatives.count, icon: "alternatives" },
+    info && { id: "information", label: "Information", icon: "information" },
   ].filter(Boolean) : [];
   const shown = exchange ? "tree" : tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   useEffect(() => { body.current?.scrollTo(0, 0); }, [shown]);
@@ -5739,7 +5785,7 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   // indicator chart and table of the tab's tree)
   const characterisationNode = info && html`
             <section>
-              ${!characterised ? html`<${Waiting} text="Reading its impacts…" />` : html`
+              ${!characterised ? html`<${EmptyState} busy>Reading its impacts…<//>` : html`
                 <p class="muted list-summary">Per ${unit(info.unit)} of ${info.reference_product}, with its product system (<i>Total</i>) and
                   from its own exchanges with nature (<i>Direct</i>), in the main model and the models shown together (ticked in the
                   Methods panel).</p>
@@ -5779,18 +5825,15 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
         extra: info && renamed && html`<div class="window-subtitle muted">renamed in this view · ${info.name}</div>` }}>
       ${error && html`<div class="error">${error}</div>`}
       ${(info || docked) && html`
-        ${!exchange && html`<div class="tabs panel-bar" role="tablist" ref=${tabsBar} onKeyDown=${docked ? ((e) => {
-          if (e.key !== "ArrowDown") { tabKeys(tabs.map((t) => t.id), shown, setTab)(e); return; }
-          // ↓: into the panel, on its first row (the tree: ``onDown``)
-          e.preventDefault(); e.stopPropagation();
-          if (shown === "explore") { onDown?.(); return; }
-          const first = body.current?.querySelector("[data-nav]");
-          if (first) { first.focus({ preventScroll: true }); first.scrollIntoView({ block: "nearest" }); } else body.current?.scrollBy(0, 48);
-        }) : undefined}>
-          ${tabs.map((t) => html`
-            <button role="tab" aria-selected=${t.id === shown} class=${t.id === shown ? "active" : ""}
-              onClick=${() => setTab(t.id)}>${t.label}</button>`)}
-        </div>`}
+        ${!exchange && html`<${PanelBar} panels=${tabs} current=${shown} setCurrent=${setTab} barRef=${tabsBar} label="Panels of the process"
+          onKeyDown=${docked ? ((e) => {
+            if (e.key !== "ArrowDown") return;
+            // ↓: into the panel, on its first row (the tree: ``onDown``)
+            e.preventDefault(); e.stopPropagation();
+            if (shown === "explore") { onDown?.(); return; }
+            const first = body.current?.querySelector("[data-nav]");
+            if (first) { first.focus({ preventScroll: true }); first.scrollIntoView({ block: "nearest" }); } else body.current?.scrollBy(0, 48);
+          }) : undefined} />`}
         ${docked && html`<div class="docked-tree" style=${{ display: shown === "explore" ? "" : "none" }}>${tree}</div>`}
         <div class="info-body" ref=${body} style=${docked && shown === "explore" ? { display: "none" } : null}>
           ${shown === "tree" && html`
@@ -5824,7 +5867,7 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
                 onUse=${(r, inTab) => (r.kind === "flow" ? use?.flow({ flow: r.index }, inTab) : useAsRoot(r, inTab))} />
             </section>`}
           ${shown === "characterisation" && characterisationNode}
-          ${shown === "contribution" && !idle && treePanels?.contribution(characterisationNode, `Multi indicator · ${totalMethods.length}`)}
+          ${shown === "contribution" && !idle && treePanels?.contribution(characterisationNode, totalMethods.length)}
           ${shown === "users" && users && info && html`
             <section>
               <${ListView} key=${`users-${target.index}`} noun="process" rows=${users.users} rowKey=${(u) => u.index} columns=${usersPanel.columns}
@@ -6181,16 +6224,14 @@ const PANEL_TIPS = {
 // The sub-panels of the Impacts panel of a process tab's window, in the order of its tab bar (they were the side
 // panel's, before the right sidebar left View mode), *Characterisation* first (it was a panel of the window)
 const IMPACTS_PANELS = [["characterisation", "Multi indicator"], ["chart", "By process"], ["flows", "By flow"], ["missing", "Uncharacterised"], ["global", "By rule"]];
+const IMPACTS_ICONS = { characterisation: "multi", chart: "process", flows: "flow", missing: "uncharacterised", global: "rule" };
 // The Impacts panel: its sub-panels' tab bar (← → switch them, the focus staying on the bar) and the one chosen.
-// ``panel``: the node of the sub-panel shown; ``labels``: a sub-panel's label when it has one of its own (a count)
-function ImpactsPanels({ tab, setTab, panel, labels = {} }) {
+// ``panel``: the node of the sub-panel shown; ``counts``: the count of a sub-panel that has one
+function ImpactsPanels({ tab, setTab, panel, counts = {} }) {
   return html`
     <section class="impacts-panel">
-      <div class="tabs sub-panel-bar" role="tablist" onKeyDown=${tabKeys(IMPACTS_PANELS.map(([key]) => key), tab, setTab)}>
-        ${IMPACTS_PANELS.map(([key, label]) => html`
-          <${TabButton} key=${key} role="tab" class=${tab === key ? "active" : ""} aria-selected=${tab === key} onClick=${() => setTab(key)}
-            tip=${PANEL_TIPS[key]}>${labels[key] || label}<//>`)}
-      </div>
+      <${PanelBar} sub label="Sub-panels of Impacts" current=${tab} setCurrent=${setTab}
+        panels=${IMPACTS_PANELS.map(([key, label]) => ({ id: key, label, icon: IMPACTS_ICONS[key], tip: PANEL_TIPS[key], count: counts[key] }))} />
       ${panel}
     </section>`;
 }
@@ -6255,15 +6296,15 @@ function offscreenImage({ option, height }, opts, width = 800) {
     return chart.getDataURL(opts);
   } finally { chart.dispose(); box.remove(); }
 }
-// The export of the Explore panel (at the right of the tree's foot, by its total): the tree's rows as a CSV file
+// The export menu of the Explore panel (at the right of the tree's foot, by its total): the tree's rows as a CSV file
 // (every method of the rows), and the single indicator chart of them as an image, drawn for it (the chart is not on the
 // page any more: it was the right sidebar's)
 function TreeExport({ data, info, method, view }) {
   const { byId, parts } = useTreeParts(data, view);
-  const image = { get current() { return { getDataURL: (opts) => offscreenImage(singleChartOption({ parts, byId, data, info, method, view }), opts) }; } };
+  const image = (opts) => offscreenImage(singleChartOption({ parts, byId, data, info, method, view }), opts);
   const csv = () => downloadCsv("contributions.csv", ["row", "kind", "merged rows", ...data.methods.map((m) => methodTitle(info.methods[m]))],
     parts.map((p) => [p.label, p.kind, p.rows.length, ...p.impacts]));
-  return html`<span class="window-tools"><${ExportMenu} chart=${image} csv=${csv} name="contributions" /></span>`;
+  return html`<${ExportMenu} chart=${image} csv=${csv} name="contributions" />`;
 }
 // The tree's rows in the models shown together (the Methods panel), each method as 100 %: the chart, the table of the
 // same shares (the total of each method in its unit at the foot) and their export. In the Characterisation panel of a
@@ -6308,8 +6349,8 @@ function MultiIndicator({ data, info, chartMethods, view, onPickMethods }) {
         <span class="spacer" style="flex:1"></span>
         ${positions.length > 0 && segments.length > 0 && html`<${ExportMenu} chart=${chartRef} csv=${exportCsv} name="multi-indicator" />`}
       </div>
-      ${!positions.length ? html`<div class="empty">Select methods to compare (tick them in the Methods panel).</div>`
-        : !segments.length ? html`<div class="empty">The chart of the tree's rows, once a process is shown.</div>`
+      ${!positions.length ? html`<${EmptyState}>Select methods to compare (tick them in the Methods panel).<//>`
+        : !segments.length ? html`<${EmptyState}>The chart of the tree's rows, once a process is shown.<//>`
         : html`
           <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(300, chartMethods.length * 28 + 120) + Math.max(0, option.grid.bottom - 40)} />
           <div class="multi-table-box">
@@ -6408,9 +6449,9 @@ function ProcessContributions({ info, root, amount, method, onInfo }) {
   // the flows of the process chosen: its contribution, reversed
   const inner = useRequest("/api/flows/of-process", chosen === null ? null : { root: root.index, amount, method, activity: chosen, cut: { mode: "top", value: 12 } });
   if (error) return html`<div class="error">${error}</div>`;
-  if (!found) return html`<${Waiting} text="Computing…" />`;
+  if (!found) return html`<${EmptyState} busy>Computing…<//>`;
   const flowsOf = (c) => (inner.error ? html`<tr class="sub"><td colspan="3" class="error">${inner.error}</td></tr>`
-    : !inner.data ? html`<tr class="sub"><td colspan="3"><${Waiting} text="Computing…" /></td></tr>`
+    : !inner.data ? html`<tr class="sub"><td colspan="3"><${EmptyState} busy>Computing…<//></td></tr>`
     : html`${inner.data.flows.map((f) => html`
         <tr class="sub" key=${f.flow}><td>${(({ main, qual }) => html`${main} <span class="muted">${qual}</span>`)(flowTitleNames({ name: f.name, place: f.compartment }))}</td>
           <td class="num">${fmt(f.impact)}</td><td class="num muted" title="Of this process's contribution">${pct(inner.data.total ? f.impact / inner.data.total : 0)}</td></tr>`)}
@@ -6719,46 +6760,15 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
 }
 
 // ---------------------------------------------------------------- global grouping panel
-// Right-click menu of a process listed in a contribution panel: go to it in the tree, or its details
-// A small right-click menu: ``open(e, items)``, items { label, run, title? }; ``element`` to render
-function useContextMenu() {
-  const [menu, setMenu] = useState(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const onKey = (e) => e.key === "Escape" && close();
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", onKey); };
-  }, [menu]);
-  const open = (e, items) => { e.preventDefault(); e.stopPropagation?.(); setMenu({ x: e.clientX, y: e.clientY, items }); };
-  const element = menu && html`
-    <div class="menu context" style=${{ left: `${Math.min(menu.x, window.innerWidth - 200)}px`, top: `${Math.min(menu.y, window.innerHeight - 90)}px` }}
-         onMouseDown=${(e) => e.stopPropagation()}>
-      ${menu.items.map((it) => html`<button title=${it.title || ""} onClick=${() => { setMenu(null); it.run(menu); }}>${it.label}</button>`)}
-    </div>`;
-  return { open, element };
-}
-
+// The right-click menu of a process listed in a contribution: go to it in the tree, its window, its exchange of the flow
 function useProcessMenu(goTo, onInfo, onExchange) {
-  const [menu, setMenu] = useState(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const onKey = (e) => e.key === "Escape" && close();
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", onKey); };
-  }, [menu]);
-  const open = (e, item) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, item }); };
-  const element = menu && html`
-    <div class="menu context" style=${{ left: `${Math.min(menu.x, window.innerWidth - 200)}px`, top: `${Math.min(menu.y, window.innerHeight - 90)}px` }}
-         onMouseDown=${(e) => e.stopPropagation()}>
-      <button onClick=${() => { goTo(menu.item); setMenu(null); }}>Go to in tree</button>
-      <button onClick=${() => { onInfo(menu.item.index, menu.x, menu.y); setMenu(null); }}>Details…</button>
-      ${onExchange && html`<button onClick=${() => { onExchange(menu.item, menu); setMenu(null); }}>Exchange…</button>`}
-    </div>`;
-  return { open, element };
+  const menu = useContextMenu();
+  const open = (e, item) => menu.open(e, [
+    { label: "Go to in tree", run: () => goTo(item) },
+    { label: "Details…", run: (at) => onInfo(item.index, at.x, at.y) },
+    ...(onExchange ? [{ label: "Exchange…", run: (at) => onExchange(item, at) }] : []),
+  ]);
+  return { open, element: menu.element };
 }
 
 // The key of a rule: its name, or the field of a group-by rule (its colour goes by it)
@@ -6778,7 +6788,7 @@ function namedGroups(rules) {
   return { groups, flowGroups, flowOwners, order: active.map(nameOf), ruleOf: Object.fromEntries(active.map((r) => [nameOf(r), ruleKey(r)])) };
 }
 
-// The palette of the colours of the rules: a menu, with the first colours of the one chosen. A colour picked on a rule makes
+// The palette of the colours of the rules: a menu (``MenuSelect``), with the first colours of the one chosen. A colour picked on a rule makes
 // the palette "Custom" (choosing a palette again clears the colours picked); "Add palette…" makes one of the user's own.
 function PaletteSwitch({ palette, setPalette, palettes, addPalette, customized }) {
   const all = { ...RULE_PALETTES, ...Object.fromEntries(Object.entries(palettes).map(([n, colors]) => [n, { label: n, hint: "Your palette", colors }])) };
@@ -6792,11 +6802,11 @@ function PaletteSwitch({ palette, setPalette, palettes, addPalette, customized }
   return html`
     <div class="view-group" role="group" aria-label="Palette of the rules">
       <span class="view-group-label">Colours</span>
-      <select value=${customized ? "__custom__" : palette} onChange=${(e) => choose(e.target.value)} aria-label="Palette of the rules" title=${customized ? "Colours picked on rules" : current.hint}>
-        ${customized && html`<option value="__custom__">Custom</option>`}
-        ${Object.entries(all).map(([key, q]) => html`<option value=${key} title=${q.hint}>${q.label}</option>`)}
-        <option value="__add__">Add palette…</option>
-      </select>
+      <${MenuSelect} className="palette-menu" label="Palette of the rules" title=${customized ? "Colours picked on rules" : current.hint}
+        value=${customized ? "__custom__" : palette} onChange=${choose}
+        options=${[...(customized ? [{ value: "__custom__", label: "Custom", title: "Colours picked on rules" }] : []),
+          ...Object.entries(all).map(([key, q]) => ({ value: key, label: q.label, title: q.hint }))]}
+        extra=${[{ separator: true }, { label: "Add palette…", title: "A palette of your own colours", run: () => choose("__add__") }]} />
       <span class="palette-strip" aria-hidden="true">${strip(current.colors).map((c) => html`<i style=${{ background: c }}></i>`)}</span>
     </div>
     ${adding && html`
@@ -6814,9 +6824,9 @@ function PaletteSwitch({ palette, setPalette, palettes, addPalette, customized }
 const ruleExtras = (picks) => ({
   pickColor: picks.pickColor,
   attribution: html`<${AttributionSwitch} rule=${picks.attribution} setRule=${picks.setAttribution} />`,
-  ruleSet: html`<${Fold} id="ruleset" title=${`Rule set · ${picks.set}`} open=${false} actions=${html`<${Popover} text=${RULE_SET_TIP} label="What a rule set is" />`}>
-    <${SetMenu} picks=${picks} />
-  <//>`,
+  ruleSet: html`<div class="view-group rule-set-bar" role="group" aria-label="Rule set">
+    <span class="view-group-label">Rule set</span><${SetMenu} picks=${picks} /><${Popover} text=${RULE_SET_TIP} label="What a rule set is" />
+  </div>`,
 });
 // A small product system, attributed to the rules both ways, side by side: direct (each process's own emissions go to its own
 // rule) and first match (the first process of a rule on a path takes its whole product system)
@@ -6879,21 +6889,9 @@ function AttributionPicture() {
 // The (i) that opens the picture, big, in a dialog
 function AttributionHelp() {
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const esc = (e) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", esc);
-    return () => document.removeEventListener("keydown", esc);
-  }, [open]);
   return html`
     <button class="help-btn action" aria-label="How attribution works" title="Click for a picture" onClick=${() => setOpen(true)}>?</button>
-    ${open && html`
-      <div class="modal-backdrop" onMouseDown=${(e) => e.target === e.currentTarget && setOpen(false)}>
-        <div class="dialog attribution-dialog" role="dialog" aria-label="Attribution of impacts to the rules">
-          <div class="info-head"><div class="info-title">Attribution</div><button onClick=${() => setOpen(false)} aria-label="Close">×</button></div>
-          <div class="load-body"><${AttributionPicture} /></div>
-        </div>
-      </div>`}`;
+    ${open && html`<${Modal} title="Attribution" className="attribution-dialog" onClose=${() => setOpen(false)}><${AttributionPicture} /><//>`}`;
 }
 
 // How the impacts go to the rules, one choice for the Rules contribution (a tab's Impacts panel) and for Compare (``rule``: "first_match" or "direct")
@@ -7161,7 +7159,7 @@ function UncharacterisedPanel({ info, root, amount, method, chartMethods, onFlow
   return html`
     <div class="panel coverage">
       ${error && html`<div class="error">${error}</div>`}
-      ${!data && !error && html`<${Waiting} text="Reading the inventory…" />`}
+      ${!data && !error && html`<${EmptyState} busy>Reading the inventory…<//>`}
       ${data && html`
         <p class="coverage-summary">
           <b>${data.count}</b> of the ${data.inventory} flows of the inventory have no factor in <i>${methodLabel(info.methods[method])}</i>
@@ -7169,7 +7167,7 @@ function UncharacterisedPanel({ info, root, amount, method, chartMethods, onFlow
           ${data.query && html`; <b>${data.matched}</b> match the filter`}
           <${Popover} label="About the uncharacterised flows" text="The elementary flows of this process's whole inventory (its product system included) that the main model gives no factor to: the score leaves them out. Amounts in different units do not add up, so there is one section per unit, the largest amount first. Processes: how many processes of the product system emit it; models: how many impact models of the database characterise it. Compare with: one of the models ticked in the Methods panel; a flow it characterises (highlighted) is likely a gap of the main model. Right-click a flow (or Space) for its window." />
         </p>
-        ${data.count === 0 ? html`<div class="empty">Every flow of the inventory has a factor in this impact model.</div>`
+        ${data.count === 0 ? html`<${EmptyState}>Every flow of the inventory has a factor in this impact model.<//>`
           : html`<${CoverageList} groups=${data.units} reference=${ref} info=${info} onFlowInfo=${onFlowInfo} query=${text} setQuery=${setText} tools=${tools}
               emittersHead="Processes of the product system emitting it" />`}`}
     </div>`;
@@ -7299,13 +7297,13 @@ function Portal({ slot, children }) {
 // undefined), what it is for
 function PanelsFollow({ title }) {
   if (title === undefined) return html`
-    <div class="panels-follow-empty" role="note">
+    <${EmptyState}>
       <p>This panel follows a process tab: the rules of its tree. A flow or model tab has none.</p>
       <p>Open a process in a tab (the search of the top bar, or <em>Open in new tab</em> on a process) to see them here.</p>
-    </div>`;
+    <//>`;
   const name = title ? `${title.name}${title.location ? ` (${title.location})` : ""}` : "an empty tab";
-  return html`<p class="panels-follow" role="note" title="A flow or model tab is in focus: this panel is that of a process tab">
-    Showing <strong>${name}</strong>, the last process in focus</p>`;
+  return html`<${EmptyState} inline title="A flow or model tab is in focus: this panel is that of a process tab">
+    Showing <strong>${name}</strong>, the last process in focus<//>`;
 }
 
 // ---------------------------------------------------------------- picks: impact methods and group rules
@@ -7499,7 +7497,7 @@ function AddMethods({ info, origin, onAdded }) {
       <${Popover} label="About adding methods" text=${`The methods of the project ${origin.project} and of the Methods library (Projects) that this database was not built with. Only their impacts are computed (the model is not built again): seconds, plus a few for each method on a large database. They are added for all the databases of the project.`} />
       <button class="link" onClick=${() => setOpen(false)} aria-label="Close">×</button></h3>
     ${error && html`<div class="error">${error}</div>`}
-    ${!listing ? !error && html`<${Waiting} text="Reading the impact methods of the project…" />`
+    ${!listing ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>`
       : !listing.length ? html`<p class="muted small">The database has all the impact methods of ${origin.project} and of the methods library.</p>` : html`
         <${ImpactModelList} methods=${listing} chosen=${chosen} setChosen=${setChosen} />
         <${LibraryCoverage} methods=${listing} chosen=${chosen} biosphere=${biosphere} />
@@ -7516,21 +7514,18 @@ function AddMethods({ info, origin, onAdded }) {
 function SetMenu({ picks, onEdit }) {
   const names = Object.keys(picks.sets);
   const ask = (text, value = "") => { const name = window.prompt(text, value); return name && name.trim() ? name.trim() : null; };
-  return html`
-    <div class="sidebar-menu">
-      <ul class="rule-sets">
-        ${names.map((name) => html`
-          <li key=${name}><label><input type="radio" name="rule-set" checked=${name === picks.set} onChange=${() => picks.chooseSet(name)} />
-            <span class="name">${name}</span> <span class="muted">${picks.sets[name].length} ${picks.sets[name].length === 1 ? "rule" : "rules"}</span></label></li>`)}
-      </ul>
-      <div class="row">
-        <button onClick=${() => { const n = ask("Name of the new rule set"); if (n) picks.addSet(n, false); }}>New</button>
-        <button onClick=${() => { const n = ask("Name of the copy", `${picks.set} copy`); if (n) picks.addSet(n, true); }}>Copy</button>
-        <button onClick=${() => { const n = ask("New name of the rule set", picks.set); if (n && n !== picks.set) picks.renameSet(n); }}>Rename</button>
-        <button disabled=${names.length < 2} onClick=${() => window.confirm(`Delete the rule set ${picks.set}? The tabs that follow it move to another set.`) && picks.deleteSet()}>Delete</button>
-      </div>
-      ${onEdit && html`<p class="note"><button class="link" data-close onClick=${onEdit}>Edit the rules of ${picks.set}…</button></p>`}
-    </div>`;
+  const rules = (n) => `${n} ${n === 1 ? "rule" : "rules"}`;
+  return html`<${MenuSelect} className="rule-set-menu" label="Rule set" title=${RULE_SET_TIP} value=${picks.set}
+    options=${names.map((name) => ({ value: name, label: name, hint: rules(picks.sets[name].length) }))} onChange=${(name) => picks.chooseSet(name)}
+    extra=${[
+      { separator: true },
+      { label: "New…", title: "A new rule set, empty", run: () => { const n = ask("Name of the new rule set"); if (n) picks.addSet(n, false); } },
+      { label: "Copy…", title: "A new rule set with the rules of this one", run: () => { const n = ask("Name of the copy", `${picks.set} copy`); if (n) picks.addSet(n, true); } },
+      { label: "Rename…", run: () => { const n = ask("New name of the rule set", picks.set); if (n && n !== picks.set) picks.renameSet(n); } },
+      { label: "Delete…", danger: true, disabled: names.length < 2, title: names.length < 2 ? "The only rule set: make another first" : "Delete this rule set",
+        run: () => window.confirm(`Delete the rule set ${picks.set}? The tabs that follow it move to another set.`) && picks.deleteSet() },
+      ...(onEdit ? [{ separator: true }, { label: `Edit the rules of ${picks.set}…`, run: onEdit }] : []),
+    ]} />`;
 }
 
 // A label with the letter of its shortcut ``k`` underlined while the pointer is on its button (``.has-key``)
@@ -7538,7 +7533,79 @@ const KeyedLabel = ({ label, k }) => {
   const i = label.toLowerCase().indexOf(k);
   return i < 0 ? label : html`${label.slice(0, i)}<u class="key-hint">${label[i]}</u>${label.slice(i + 1)}`;
 };
-// ←/→ on the tab bar of a side pane: the previous or the next panel, the focus staying on the bar
+// ---------------------------------------------------------------- panel bars
+// The icons of the panels, which a panel bar shows in place of their names when it is too narrow for them (16 × 16
+// paths, drawn with the current colour)
+const CIRCLE = (x, y, r) => `M${x + r} ${y}a${r} ${r} 0 1 1 ${-2 * r} 0a${r} ${r} 0 1 1 ${2 * r} 0`;
+const DROP = "M8 2.2c2.4 2.9 4 5.1 4 7.1a4 4 0 0 1-8 0c0-2 1.6-4.2 4-7.1z";
+const PANEL_ICONS = {
+  explore: "M2.5 2.5h4v3h-4zM9.5 7h4v3h-4zM9.5 11.5h4v2.5h-4zM4.5 5.5v7h5M4.5 8.5h5",
+  exchanges: "M2.5 5h10M10 2.5 12.5 5 10 7.5M13.5 11h-10M6 8.5 3.5 11 6 13.5",
+  impacts: "M2.5 13.5h11M4.5 13V8M7.5 13V3.5M10.5 13V9.5M13.5 13V6.5",
+  users: "M8 13.5V5.5M5 8.5l3-3 3 3M3 2.5h10",
+  alternatives: "M2.5 5.5h10l-2.5-2.5M13.5 10.5h-10l2.5 2.5",
+  information: `${CIRCLE(8, 8, 5.8)}M8 7.2v4M8 4.9v.2`,
+  factors: "M3 3.5h10M3 8h7M3 12.5h4",
+  emitters: "M2.5 13.5V7.5l3.5 2v-2l3.5 2V3h3.5v10.5z",
+  same: `${CIRCLE(5.8, 9, 3.3)}${CIRCLE(10.2, 7, 3.3)}`,
+  multi: "M3 13.5V2.5h3.5v11zM9.5 13.5V2.5H13v11zM3 6.5h3.5M3 10h3.5M9.5 5h3.5M9.5 9h3.5",
+  process: "M2.5 3.5h11M2.5 8h7.5M2.5 12.5h4",
+  flow: DROP,
+  uncharacterised: `${DROP}M2.5 13.5l11-11`,
+  rule: "M2.5 3h11l-4.3 5.2v4.6l-2.4 1.4v-6z",
+  tabs: "M2.5 4.5h11v9h-11zM2.5 7h11M6.5 4.5V7",
+  methods: "M2.5 12a5.5 5.5 0 0 1 11 0M8 12l2.8-3.8",
+  cascade: "M2.5 13.5V4h2.5v9.5zM6.2 4h2.5v3.5H6.2zM9.9 7.5h2.5v2.5H9.9zM2.5 13.5h11",
+  matrix: "M2.5 2.5h11v11h-11zM2.5 6.2h11M2.5 9.8h11M6.2 2.5v11M9.8 2.5v11",
+};
+function PanelIcon({ name }) {
+  return html`<svg class="panel-icon" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor"
+    stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d=${PANEL_ICONS[name] || PANEL_ICONS.information} /></svg>`;
+}
+// The one panel bar: the panels of a window, a sidebar or Compare, or the sub-panels of a panel. ``panels``: { id, label,
+// count, icon, tip }; ← → choose the previous or the next panel, the focus staying on the bar (``onKeyDown``: keys of the
+// bar's own, before those: ↓ into the panel). Too narrow for the names, it shows the icons (each name in its tooltip).
+// ``tools``: buttons at its right end (the left sidebar's hide button); ``barRef``: the bar's element.
+function PanelBar({ panels, current, setCurrent, label = "Panels", className = "", sub = false, barRef, onKeyDown, tools }) {
+  const own = useRef(null);
+  const bar = barRef || own;
+  const [narrow, setNarrow] = useState(false);
+  const need = useRef(0);  // the width the names take, measured while they show
+  const names = panels.map((p) => `${p.label}${p.count ?? ""}`).join("|");
+  useLayoutEffect(() => { setNarrow(false); }, [names]);  // other names: measured again
+  useLayoutEffect(() => {
+    const list = bar.current?.querySelector(".panel-bar-list");
+    if (!list) return;
+    const fit = () => {
+      if (!narrow) { need.current = list.scrollWidth; if (list.scrollWidth > list.clientWidth + 1) setNarrow(true); }
+      else if (list.clientWidth >= need.current) setNarrow(false);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [narrow, names]);
+  const keys = (e) => {
+    onKeyDown?.(e);
+    if (!e.defaultPrevented) tabKeys(panels.map((p) => p.id), current, setCurrent)(e);
+  };
+  return html`
+    <div class=${`panel-bar ${sub ? "sub-panel-bar" : ""} ${narrow ? "narrow" : ""} ${className}`} ref=${bar}>
+      <div class="panel-bar-list" role="tablist" aria-label=${label} onKeyDown=${keys}>
+        ${panels.map((p) => {
+          const active = p.id === current;
+          const name = p.count !== undefined && p.count !== null ? `${p.label} · ${p.count}` : p.label;
+          const props = { key: p.id, role: "tab", "aria-selected": active, tabindex: active ? 0 : -1, class: active ? "active" : "",
+            "aria-label": narrow ? name : undefined, onClick: () => setCurrent(p.id) };
+          const content = narrow ? html`<${PanelIcon} name=${p.icon} />${p.count !== undefined && p.count !== null && html`<span class="panel-count">${p.count}</span>`}` : name;
+          return p.tip ? html`<${TabButton} ...${props} tip=${narrow ? `${name}: ${p.tip}` : p.tip}>${content}<//>`
+            : html`<button ...${props} title=${narrow ? name : undefined}>${content}</button>`;
+        })}
+      </div>
+      ${tools}
+    </div>`;
+}
+// ←/→ on a panel bar: the previous or the next panel, the focus staying on the bar
 const tabKeys = (ids, current, setCurrent) => (e) => {
   if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   e.preventDefault();
@@ -7556,12 +7623,9 @@ const tabKeys = (ids, current, setCurrent) => (e) => {
 function LeftSidebar({ info, picks, tab, setTab, tabs, focusedTab, follow, comparing, view, compareTabs, flowTabs = [], compare, setCompare, paneApi, onCollapse, adder, onModel }) {
   const methods = picks.method < info.methods.length;
   return html`
-    <div class="tabs" role="tablist" onKeyDown=${tabKeys(["processes", "methods", "groups"], tab, setTab)}>
-      ${[["processes", "Tabs"], ["methods", "Methods"], ["groups", "Rules"]].map(([key, label]) => html`
-        <${TabButton} role="tab" class=${tab === key ? "active" : ""} onClick=${() => setTab(key)} tip=${PANEL_TIPS[key]}>${label}<//>`)}
-      <span class="spacer"></span>
-      <button class="collapse-side" onClick=${onCollapse} title="Hide the left sidebar (Ctrl/⌘ + ←)" aria-label="Hide the left sidebar"><${SidebarIcon} open left /></button>
-    </div>
+    <${PanelBar} className="sidebar-bar" label="Panels of the left sidebar" current=${tab} setCurrent=${setTab}
+      panels=${[["processes", "Tabs", "tabs"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"]].map(([id, label, icon]) => ({ id, label, icon, tip: PANEL_TIPS[id] }))}
+      tools=${html`<button class="collapse-side" onClick=${onCollapse} title="Hide the left sidebar (Ctrl/⌘ + ←)" aria-label="Hide the left sidebar"><${SidebarIcon} open left /></button>`} />
     <div class="panel" style=${{ display: tab === "processes" ? "" : "none" }}>
       <${TabsPanel} tabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} paneApi=${paneApi}
         naming=${picks.naming} setNaming=${picks.setNaming} />
@@ -7821,7 +7885,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const describeCustom = (p, o) => [p.size && `${plural(p.size, "pinned row")}`, o.size && `${plural(o.size, "row")} moved to others`].filter(Boolean).join(" and ");
   function changeCutoff(next, basis = cutoffBasis) {
     if (pinned.size || others.size) {
-      setUndo({ message: `Cut-off changed: ${describeCustom(pinned, others)} reset.` });
+      setUndo({ message: `Cut-off changed: ${describeCustom(pinned, others)} reset.`, undoable: true });
       setPinned(new Set());
       setOthers(new Set());
     }
@@ -7842,7 +7906,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       merges.length && plural(merges.length, "merge"), view.groupProducts && "group by product",
       Object.keys(substitutions).length && plural(Object.keys(substitutions).length, "replaced input"),
       Object.keys(labels).length && plural(Object.keys(labels).length, "custom name")].filter(Boolean).join(", ");
-    setUndo({ message: `View reset${removed ? ` (${removed} removed)` : ""}${!embedded && picks.rules.length ? `; the rule set ${picks.set} of the workspace stays (Rules panel)` : ""}.` });
+    setUndo({ message: `View reset${removed ? ` (${removed} removed)` : ""}${!embedded && picks.rules.length ? `; the rule set ${picks.set} of the workspace stays (Rules panel)` : ""}.`,
+      undoable: !!removed });  // folding alone is no step to undo
     setExpanded(new Set([String(root.index)]));
     setPinned(new Set());
     setOthers(new Set());
@@ -7975,7 +8040,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   function revertInput(row) {
     const rest = { ...substitutions };
     delete rest[row.replaced];
-    setUndo({ message: `Supplier of ${rowNames(row, rowsById, view).main} back to the original.` });
+    setUndo({ message: `Supplier of ${rowNames(row, rowsById, view).main} back to the original.`, undoable: true });
     setSubstitutions(rest);
   }
 
@@ -8428,11 +8493,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // The tree, the first panel of the process of the tab (its window's panels are the others)
   const treeNode = html`
     <section class="tree-section" ref=${treeSection} onMouseDown=${() => { if (!embedded) keyboardOwner = id; }}>
-          ${undo && html`
-            <div class="notice" role="status">
-              <span>${undo.message}</span>
-              <button onClick=${() => setUndo(null)} aria-label="Dismiss">×</button>
-            </div>`}
+          ${undo && html`<${Notice} place="tree" message=${undo.message} action=${undo.undoable ? "Undo" : null}
+            onAction=${() => { setUndo(null); undoLast(); }} onDismiss=${() => setUndo(null)} />`}
           ${error && html`<div class="error">${error}</div>`}
           ${display === "list"
             ? html`<${Tree} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
@@ -8483,8 +8545,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     characterisation: html`<${MultiIndicator} key=${editing ? "edit" : "view"} data=${allData} info=${info} chartMethods=${chartMethods}
       view=${view} onPickMethods=${() => picks.show("methods")} />`,
     contributionTab,
-    contribution: root && ((characterisation, label) => html`<${ImpactsPanels} tab=${contributionTab} setTab=${setContributionTab}
-      labels=${{ characterisation: label }} panel=${contributionPanel ? contributionPanel() : characterisation} />`),
+    contribution: root && ((characterisation, count) => html`<${ImpactsPanels} tab=${contributionTab} setTab=${setContributionTab}
+      counts=${{ characterisation: count }} panel=${contributionPanel ? contributionPanel() : characterisation} />`),
   };
   return html`
     <${TabUseContext.Provider} value=${tabUse}>
@@ -8522,7 +8584,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
 // makes the difference between two of them (waterfall) and every impact category at once (heat
 // map). All three come from /api/compare, computed on the matrices: the cut-off, expansion,
 // merges and substitutions of a tab do not enter into it, only its process and amount.
-const COMPARE_PANELS = [["groups", "Compare contributions"], ["difference", "Cascade"], ["methods", "Multi indicator matrix"]];
+const COMPARE_PANELS = [["groups", "Compare contributions", "process"], ["difference", "Cascade", "cascade"], ["methods", "Multi indicator matrix", "matrix"]];
 // What the bars of the first two panels are split into: the groups (rules and quick groups), the rows of each
 // tab's displayed tree (View mode), or the elementary flows
 const compareColor = (i) => PALETTE[i % PALETTE.length];
@@ -8830,7 +8892,7 @@ function CompareMethods({ results, base, info, methods, sorted, setSorted }) {
       <${ExportMenu} chart=${chartRef} csv=${exportCsv} name="multi-indicator-matrix" />
     </div>
     ${methods.length === 0
-      ? html`<div class="empty">Tick the methods to show in the <i>Methods</i> panel, by family or one by one.</div>`
+      ? html`<${EmptyState}>Tick the methods to show in the <i>Methods</i> panel, by family or one by one.<//>`
       : html`
         <${Popover} text="Each process's score in the chosen impact categories, as a change against the baseline: orange higher, green lower, to ±100 %. Values in the tooltip and the CSV." label="About the heat map" />
         <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(240, rows.length * 28 + 130)} />`}`;
@@ -9056,24 +9118,23 @@ function ComparisonView({ info, tabs, compare, setCompare }) {
   const substituted = chosen.filter((t) => Object.keys(t.state.substitutions || {}).length);
 
   if (tabs.length < 2) {
-    return html`<div class="compare"><div class="empty">
+    return html`<div class="compare"><${EmptyState}>
       Comparison needs two tabs with a process. Open another process in a new tab (Ctrl/⌘ + Enter in the search), then come back.
-    </div></div>`;
+    <//></div>`;
   }
   return html`
     <div class="compare">
       <div class="compare-main">
-        <div class="tabs" role="tablist">
-          ${COMPARE_PANELS.map(([k, label]) => html`<button role="tab" class=${panel === k ? "active" : ""} onClick=${() => set({ panel: k })}>${label}</button>`)}
-        </div>
+        <${PanelBar} className="compare-bar" label="Panels of Compare" current=${panel} setCurrent=${(k) => set({ panel: k })}
+          panels=${COMPARE_PANELS.map(([id, label, icon]) => ({ id, label, icon }))} />
         ${(units.length > 1 || (substituted.length > 0 && basis !== "tree")) && html`<div class="compare-info">
           ${units.length > 1 && html`<p class="warning">The processes are in ${units.join(", ")}: compare them only if they deliver an equivalent function.</p>`}
           ${substituted.length > 0 && basis !== "tree" && html`<p class="warning">Substitutions made in ${substituted.map((t) => labels[t.id]).join(", ")} are not applied here, only in the Explore view.</p>`}
         </div>`}
         <div class="panel">
-          ${chosen.length < 2 ? html`<div class="empty">Tick at least two tabs to compare.</div>`
+          ${chosen.length < 2 ? html`<${EmptyState}>Tick at least two tabs to compare.<//>`
             : error ? html`<div class="error">${error}</div>`
-            : !results ? html`<${Waiting} text="Computing…" />`
+            : !results ? html`<${EmptyState} busy>Computing…<//>`
             : panel === "groups" ? html`<${CompareBars} results=${results} base=${base} unitLabel=${unitLabel} names=${names} groupColor=${groupColor}
                 mode=${compare.mode || "absolute"} setMode=${(mode) => set({ mode })} basis=${basis} setBasis=${(b) => set({ basis: b })}
                 cut=${cut} setCut=${(c) => set({ cut: c })} />`
@@ -9331,23 +9392,52 @@ const SHORTCUTS = [
   ]],
 ];
 
-// A window over the page, closed with Esc, ×, or a click beside it
-function Modal({ title, className = "", onClose, children }) {
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
+// ---------------------------------------------------------------- dialogs
+// The dialogs open, the last on top: Esc closes the top one only (Storage over Projects)
+const dialogStack = [];
+// The dialog header: its title, then ×
+function DialogHeader({ title, onClose }) {
   return html`
-    <div class="modal-backdrop" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>
-      <div class=${`dialog ${className}`} role="dialog" aria-label=${title}>
-        <div class="info-head">
-          <div class="info-title">${title}</div>
-          <button onClick=${onClose} aria-label="Close">×</button>
-        </div>
-        <div class="load-body">${children}</div>
-      </div>
+    <div class="dialog-header">
+      <div class="dialog-title">${title}</div>
+      ${onClose && html`<button class="dialog-close" onClick=${onClose} aria-label="Close" title="Close (Esc)">×</button>`}
     </div>`;
+}
+// The one dialog: a window over the page that blocks it until it is closed (Esc, ×, a press beside it); the focus goes
+// into it, and back where it was once it closes. ``footer``: a strip under its body, always in sight (the process
+// form's buttons). ``escapes(e)``: whether an Esc pressed in it closes it (not while a field inside uses Esc).
+// ``page``: drawn as the page itself, with no backdrop and no × (the welcome page shows the Projects dialog's content).
+function Modal({ title, className = "", onClose, footer, escapes, page = false, children }) {
+  const box = useRef(null);
+  const latest = useRef({});
+  latest.current = { onClose, escapes };
+  useEffect(() => {
+    if (page) return;
+    const token = {};
+    dialogStack.push(token);
+    const before = document.activeElement;
+    if (!box.current.contains(document.activeElement)) box.current.focus({ preventScroll: true });
+    const onKey = (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented || dialogStack[dialogStack.length - 1] !== token) return;
+      if (latest.current.escapes && !latest.current.escapes(e)) return;
+      latest.current.onClose?.();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      dialogStack.splice(dialogStack.indexOf(token), 1);
+      if (before?.isConnected) before.focus?.({ preventScroll: true });
+    };
+  }, [page]);
+  const dialog = html`
+    <div class=${`dialog ${page ? "dialog-page" : ""} ${className}`} role=${page ? "region" : "dialog"} aria-modal=${page ? undefined : "true"}
+      aria-label=${title} tabindex="-1" ref=${box}>
+      <${DialogHeader} title=${title} onClose=${page ? null : onClose} />
+      <div class="dialog-body">${children}</div>
+      ${footer && html`<div class="dialog-footer">${footer}</div>`}
+    </div>`;
+  if (page) return dialog;
+  return html`<div class="modal-backdrop" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>${dialog}</div>`;
 }
 
 function ShortcutsDialog({ onClose }) {
@@ -9691,21 +9781,18 @@ function App() {
   }
   // What was closed, the last first: a notice offers to bring it back, and the Tabs panel while any is kept
   const closedStack = useRef([]);
-  const [toast, setToast] = useState(null);
-  const toastTimer = useRef(null);
+  const [notice, setNotice] = useState(null);  // the notice at the bottom of the page: { message }
   const [closedCount, setClosedCount] = useState(0);
   function remember(list, message) {
     closedStack.current = [...closedStack.current.slice(-19), list];
     setClosedCount(closedStack.current.length);
-    setToast({ message });
-    clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 12000);
+    setNotice({ message });
   }
   // ``at``: which of the closed ones (the last by default)
   function reopenClosed(at = closedStack.current.length - 1) {
     const [list] = closedStack.current.splice(at, 1);
     setClosedCount(closedStack.current.length);
-    setToast(null);
+    setNotice(null);
     if (!list) return;
     setLayout((l) => {
       let next = l, made = null;
@@ -9842,10 +9929,10 @@ function App() {
       ${outdated && html`<button class="primary" disabled=${rebuilding?.status === "running"} onClick=${rebuild}
         title=${`${outdated}: the database has to be built again, and its impacts are greyed out until then`}>
         ${rebuilding?.status === "running" ? "Rebuilding…" : "Rebuild required"}</button>`}
-      ${rebuilding?.status === "failed" && html`<span class="error-inline" title=${rebuilding.error}>Rebuild failed</span>`}
-      ${arriving.parts.length ? html`<span class="arriving" role="status"
-        title="The tree and the impacts are ready. The build is still reading the exchanges of the processes (their comments, uncertainty and pedigree): they show in the tree and the windows once read."><span class="spinner"></span>Reading exchanges…</span>`
-        : arriving.error && html`<span class="error-inline" title=${arriving.error}>Exchanges not read</span>`}
+      ${rebuilding?.status === "failed" && html`<${Status} kind="failed" title=${rebuilding.error}>Rebuild failed<//>`}
+      ${arriving.parts.length ? html`<${Status} kind="busy"
+        title="The tree and the impacts are ready. The build is still reading the exchanges of the processes (their comments, uncertainty and pedigree): they show in the tree and the windows once read.">Reading exchanges…<//>`
+        : arriving.error && html`<${Status} kind="failed" title=${arriving.error}>Exchanges not read<//>`}
       </div>
       <div class="top-centre">${centre}</div>
       <div class="top-right">
@@ -9875,7 +9962,7 @@ function App() {
         <div class="welcome"><${ProjectsDialog} missing=${DATABASE && decodeURIComponent(DATABASE)} /></div>
       </div>`;
   }
-  if (!info || !layout || !picks) return error ? html`<div class="empty">${error}</div>` : html`<${Waiting} text="Opening the database…" />`;
+  if (!info || !layout || !picks) return error ? html`<${EmptyState}>${error}<//>` : html`<${EmptyState} busy>Opening the database…<//>`;
   const allTabs = panesOf(layout).flatMap((p) => p.tabs);
   const showStaged = !editing && !!origin && stagedChanges.length > 0;
   const focusedTab = activeTabOf(focus);
@@ -9968,11 +10055,7 @@ function App() {
         </aside>`}
       </div>
       <div class="bottom">
-      ${toast && html`<div class="toast" role="status">
-        <span>${toast.message}</span>
-        <button onClick=${reopenClosed}>Undo</button>
-        <button class="link" onClick=${() => setToast(null)} aria-label="Dismiss">×</button>
-      </div>`}
+      ${notice && html`<${Notice} place="page" message=${notice.message} action="Undo" onAction=${() => reopenClosed()} onDismiss=${() => setNotice(null)} />`}
       <footer class="status-bar">
         <${FocusField} info=${info} title=${titles[focusedTab]} />
         <button class="status-field" onClick=${() => picksApi.show("methods")} title=${methodLabel(info.methods[picks.method])}>

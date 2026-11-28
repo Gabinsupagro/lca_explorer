@@ -102,8 +102,8 @@ def test_view_options_open_from_each_process_of_the_processes_panel():
 def test_a_process_card_has_explore_then_exchanges():
     # The tree (a tab) and the explorer (a pop-up) are the Explore panel; the dataset's exchanges come second
     info = body("ProcessWindow")
-    assert 'label: "Process" }' not in info and "`Exchanges · ${" in info
-    assert info.index('{ id: "explore", label: "Explore" }') < info.index('{ id: "exchanges", label:')
+    assert '{ id: "process", label:' not in info and '{ id: "exchanges", label: "Exchanges", count: exchanges.available ?' in info
+    assert info.index('{ id: "explore", label: "Explore", icon: "explore" }') < info.index('{ id: "exchanges", label:')
     assert "<${ProcessExchanges}" in info
 
 
@@ -254,7 +254,7 @@ def test_view_mode_has_no_right_sidebar_its_panels_are_the_windows():
     assert "slot=${`side-${id}`}" not in fu and "slot=${`groups-${id}`}" in fu
     assert "<${TreeExport} data=${allData}" in fu.split("const treeNode")[1].split("</section>`;")[0] and "<${MultiIndicator}" in fu and "<${ImpactsPanels}" in fu and "treePanels=${treePanels}" in fu
     info = body("ProcessWindow")
-    assert 'treePanels?.contribution && { id: "contribution", label: "Impacts" }' in info
+    assert 'treePanels?.contribution && { id: "contribution", label: "Impacts", icon: "impacts" }' in info
     assert "${!idle && treePanels?.characterisation}" in info
     # in a tab's window, Multi indicator is a sub-panel of Impacts (a floating window keeps it as a panel of its own)
     assert 'info && !treePanels?.contribution && { id: "characterisation"' in info
