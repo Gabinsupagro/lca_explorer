@@ -177,7 +177,7 @@ builds do: the server itself never imports bw2data.
 
 ## Datasets created in the app
 
-`editing.write_dataset` writes a dataset entered in the edit panel:
+`editing.write_dataset` writes a dataset entered in the right sidebar:
 
 - **Single output**: a process with a production exchange to itself (as
   ecoinvent), in any database of the project.
@@ -196,7 +196,7 @@ builds do: the server itself never imports bw2data.
   Each carries its comment, and SimaPro's lognormal SD² becomes
   `uncertainty type` 2 with `scale = ln(SD²)/2`.
 - **Documentation**: the fields go to `documentation` (a dict) and, after the
-  comment, into `comment`, which the process pop-up shows (the comment as
+  comment, into `comment`, which the process window shows (the comment as
   typed is kept in `lca_viewer["comment"]`, with the creation date: that mark
   is also what tells the app a dataset is its own, so only those can be edited
   or deleted).
@@ -387,7 +387,7 @@ added later.
 6. **Unlinked exchanges** are listed in `data/import-<database>-unlinked.csv`
    (type, name, compartment, unit, count, an example process). By default
    nothing is written: a matrix with dangling inputs would silently miss part
-   of the supply chain. `--unlinked drop` writes the database without them
+   of the product system. `--unlinked drop` writes the database without them
    (and lists them); the app asks which one before importing, so that a large
    export is not read twice.
 7. **Names**: the `{FR} U` suffix of Agribalyse names moves into `location`
