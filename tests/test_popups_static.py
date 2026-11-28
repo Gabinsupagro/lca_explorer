@@ -214,7 +214,12 @@ def test_each_tab_says_what_a_double_click_does_there():
 
 
 def test_a_right_click_on_a_method_opens_its_model_card():
-    assert "onContextMenu=${onModel ? (e) => { e.preventDefault(); onModel(i, e.clientX, e.clientY); }" in body("MethodTree")
+    # the impact models are a list: right-click or Space opens the impact model window, double-click or Enter makes
+    # the model the main one; no list icon of its own
+    menu = body("MethodMenu")
+    assert "onOpen=${onModel ? (r, e) => { const [x, y] = pointOf(e); onModel(r.key, x, y); } : null}" in menu
+    assert "onUse=${(r) => makeMain(r.key)}" in menu
+    assert "model-open" not in APP and "function MethodTree(" not in APP and "function MethodPicker(" not in APP
 
 
 def test_the_flow_characterisation_has_no_rank_column():
@@ -302,11 +307,13 @@ def test_app_js_parses(tmp_path):
 
 
 def test_the_processes_panel_marks_compare_and_baseline_in_one_box():
-    # One box per tab, as the methods of the Methods panel: ✓ compared, ★ the baseline (no tick and radio any more)
+    # The Tabs panel is a list (sections: the panes) whose process tabs have the cycle mark, as the impact models:
+    # ✓ compared, ★ the baseline; a pane's header ticks all its tabs
     panel = body("TabsPanel")
-    assert "<${CompareMark}" in panel and "compareStep(tabs, compare, t.id)" in panel
+    assert "<${ListView}" in panel and 'kind: "cycle"' in panel and "compareStep(tabs, compare, r.t.id)" in panel
+    assert "compareAll(tabs, compare, list.map((r) => r.t.id), on)" in panel
     assert 'type="radio"' not in panel and 'type="checkbox"' not in panel
-    assert "method-mark compare-mark" in body("CompareMark")
+    assert "function CompareMark(" not in APP and "method-mark" not in APP
 
 
 def test_name_display_is_a_setting_of_the_lens_not_of_the_tabs():
@@ -423,15 +430,14 @@ def test_the_build_forms_tell_the_factors_library_methods_lose():
         assert "<${LibraryCoverage}" in body(name)
     coverage = body("LibraryCoverage")
     assert "are dropped" in coverage and "biosphere" in coverage
-    assert "m.matched < m.factors" in body("MethodPicker")
+    assert "m.matched < m.factors" in body("ImpactModelList")
 
 
 def test_the_sections_of_a_popup_list_fold_with_the_side_arrows():
     # Exchanges (and any list with sections): a section's header is a stop of up/down, right unfolds it (unfolded: goes
     # to its first row), left folds it; left on a row goes to its header; the shortcuts say so
     src = body("ListView")
-    assert 'class="list-section" ...${headerNav(section.key)}' in src
-    assert '"data-nav": true' in src and "sectionKeys(k)" in src
+    assert 'class=${`list-section ${section.className || ""}`} data-nav' in src and "onKeyDown=${sectionKeys(section)}" in src
     assert 'groups && (e.key === "ArrowLeft" || e.key === "ArrowRight")' in src and "go(headerOf(e.currentTarget))" in src
     assert "fold their section" in APP.split("const SHORTCUTS")[1].split("];")[0]
 
@@ -458,14 +464,16 @@ def test_every_fold_has_its_title_then_a_chevron():
     assert "${title}<${Chevron} open=${shown} />" in fold and '<div class="fold-body">' in fold
     assert '<span class="caret">' not in APP  # the ▸/▾ before the title
     section = body("ListView")
-    assert "${section.label}<${Chevron} open=${!folded.has(section.key)} />" in section
-    assert ".fold-caret::before" in CSS and '.fold-caret[aria-expanded="true"]::before' in CSS  # the other fold buttons
+    assert '<span class="section-title">${section.label}</span><${Chevron} open=${open} />' in section
+    # no other fold button: the impact methods, the projects and the methods library are sections too
+    assert "fold-caret" not in APP and "fold-caret" not in CSS
     assert ".fold-body {" in CSS and "--btn-bg" in CSS and "--btn-border" in CSS
 
 
 def test_a_section_of_a_list_counts_its_rows_only_while_folded():
     section = body("ListView")
-    assert "${folded.has(section.key) && html`<span class=\"muted section-count\">${section.items.length} ${noun}" in section
+    assert "${!open && html`<span class=\"muted section-count\">${section.count ?? `${n} ${noun}" in section
+    assert "${!shown && count != null" in body("Fold")
 
 
 def test_one_colour_per_kind_of_window():
@@ -490,3 +498,101 @@ def test_the_focused_card_is_framed_and_its_tab_title_shown_in_full():
 def test_a_pinned_popup_shows_it_by_its_pin_only():
     assert ".process-window.pinned" not in CSS
     assert ".info-head-actions button.pin.active { color: var(--kind); border-color: var(--kind);" in CSS
+
+
+def test_the_list_has_a_mark_column_and_a_tick_on_its_section_headers():
+    # U1, U6: the mark is a tick (on, off; partly ticked: –) or a cycle (off, ✓, ★); a section header ticks all its rows
+    src = body("ListView")
+    assert "${mark && rowMark(r)}" in src and "tickAll(section.items" in src
+    assert 'e.key === "x" && mark' in src  # x steps the mark of a row, or ticks a section
+    assert 'const MARK_SIGNS = { off: "", on: "✓", some: "–", ticked: "✓", main: "★" };' in APP
+    assert "row-mark ${kind} ${state}" in body("Mark")
+    assert ".row-mark.on, .row-mark.some, .row-mark.ticked" in CSS
+
+
+def test_the_impact_models_are_one_list_everywhere():
+    # the Methods panel (cycle) and the models chosen at a build, a copy or an addition (tick)
+    assert "<${ImpactModelList} rows=${rows} mark=${mark}" in body("MethodMenu")
+    for name in ("BuildForm", "LibraryForm", "AddMethods"):
+        assert "<${ImpactModelList} methods=" in body(name), name
+    models = body("ImpactModelList")
+    assert "<${ListView}" in models and "sections=${sections}" in models and 'kind: "unit"' in models
+    assert "picking ? tickMark(chosen, setChosen) : cycle" in models
+
+
+def test_sections_fold_by_their_header_everywhere():
+    # U2: the projects table and the methods library are sections; the unlinked flows are a Fold
+    dialog = body("ProjectsDialog")
+    assert "isFolded=${(name) => !unfolded.has(name)} onFold=${toggleProject}" in dialog
+    assert 'savePreference("unfoldedProjects"' in dialog
+    assert '<${Fold} className="methods-library"' in body("MethodsLibrary")
+    assert 'savePreference("methodsLibraryOpen"' in body("MethodsLibrary")
+    assert '<${Fold} className="model-unlinked"' in body("UnlinkedFlows")
+    assert "model-unlinked > .fold-toggle" not in CSS
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_tick_of_a_section_and_the_cycle_of_the_models():
+    import json
+
+    script = "const html = () => null;\n" + APP[APP.index("const tickOf = "):APP.index("// A cell after the name")] + body("modelCycle") + """
+const methodLabel = (m) => m.name.join(" | ");
+const out = [tickOf([1, 2], () => "on"), tickOf([1, 2], (r) => (r === 1 ? "ticked" : "off")), tickOf([1, 2], () => "off")];
+let main = 0, selected = [0, 1];
+const cycle = () => modelCycle({ main, setMain: (i) => { main = i; }, selected, setSelected: (s) => { selected = s; } });
+cycle().mark.step({ key: 2 }); out.push([main, selected]);          // off -> shown together
+cycle().mark.step({ key: 1 }); out.push([main, selected]);          // ticked -> main, the main before stays ticked
+cycle().makeMain(2); out.push([main, [...selected].sort()]);        // a double-click: the main model
+cycle().mark.setAll([{ key: 0 }, { key: 1 }, { key: 2 }], false); out.push([main, selected]);  // the main stays ticked
+console.log(JSON.stringify(out));
+"""
+    assert json.loads(run_node(script)) == ["on", "some", "off", [0, [0, 1, 2]], [1, [0, 1, 2]], [2, [0, 1, 2]], [2, [2]]]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_pane_ticks_all_its_tabs_and_keeps_a_baseline():
+    import json
+
+    script = body("compareSelection") + body("compareStep") + body("compareAll") + """
+const compareLabels = () => ({ short: {}, full: {}, common: null });
+const tabs = [{ id: "a" }, { id: "b" }, { id: "c" }];
+console.log(JSON.stringify([
+  compareAll(tabs, { chosen: ["a"], baseline: "a" }, ["b", "c"], true),
+  compareAll(tabs, { chosen: ["a", "b", "c"], baseline: "b" }, ["b", "c"], false),
+  compareAll(tabs, { chosen: ["b"], baseline: "b" }, ["b"], false),
+]));
+"""
+    assert json.loads(run_node(script)) == [
+        {"chosen": ["a", "b", "c"], "baseline": "a"},
+        {"chosen": ["a"], "baseline": "a"},
+        {"chosen": ["b"], "baseline": "b"},
+    ]
+
+
+def test_the_lists_built_apart_are_lists():
+    # U3: the coverage lists, the contributions, the Tabs panel, the rules, the projects, the storage, the library
+    for name in ("CoverageList", "ContributionList", "TabsPanel", "GroupPanel", "ProjectsDialog", "StorageDialog",
+                 "MethodsLibrary", "CurateNames", "MethodEditor"):
+        assert "<${ListView}" in body(name) or "${list({" in body(name), name
+    for gone in ("function CoverageTable(", "function FlowSearch(", "function MethodSelect(", '<ul class="rules">',
+                 "storage-table", "coverage-tree", 'class="process-row', "pane-group", "method-filter", "method-tree"):
+        assert gone not in APP, gone
+    assert "selectable=${false}" in body("StorageDialog")  # no rows of objects: no selection, no gestures
+    # the coverage filter box is the server's search, its sections are kept folded in the browser as before
+    coverage = body("CoverageList")
+    assert "query=${query} setQuery=${setQuery}" in coverage and "isFolded=${isFolded} onFold=${fold}" in coverage
+    assert 'loadPreference("foldedUnits"' in body("useFoldedUnits")
+    # Compare with (not in a form): a menu, not a native list
+    assert "<${MenuButton}" in body("ReferenceMenu") and "<select" not in body("ReferenceMenu")
+
+
+def test_a_row_takes_no_keys_typed_in_its_fields_and_the_filter_sends_no_form():
+    src = body("ListView")
+    assert 'e.target.closest("input, textarea, select, [contenteditable]")' in src
+    assert 'else if (e.key === "Enter") e.preventDefault();' in src  # in a form (the build's picker)
+    assert 'type="button" class="link"' in src
+
+
+def test_list_rows_look_alike_outside_windows():
+    # the list's look is the list's own, not that of the windows' bodies
+    assert ".info-body table.plist" not in CSS and ".list-view table.plist tr.selected > td" in CSS
