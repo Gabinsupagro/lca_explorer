@@ -4323,6 +4323,24 @@ function dockAt(x, y, windowBox) {
     width: across ? r.width / 2 : r.width, height: across ? r.height : r.height / 2 };
 }
 
+// The reverse: a tab dropped where it would not dock again (see ``PaneView``) is undocked, a floating window of this
+// size whose header is under the pointer, as if it were held by it (``grip``: the pointer's place in the window)
+const UNDOCKED = { width: 640, height: 460, grip: { x: 48, y: 14 } };
+// The rect of a tab undocked at (x, y), inside the page
+function undockedRect(x, y) {
+  const width = Math.min(UNDOCKED.width, window.innerWidth - 24), height = Math.min(UNDOCKED.height, window.innerHeight - 24);
+  return { left: Math.max(12, Math.min(x - UNDOCKED.grip.x, window.innerWidth - width - 12)),
+           top: Math.max(12, Math.min(y - UNDOCKED.grip.y, window.innerHeight - height - 12)), width, height };
+}
+// Where the dragged tab is: its hint (``.window-undock``, drawn by ``App``) follows the pointer without drawing the page again
+let undockPoint = { x: 0, y: 0 };
+const undockStyle = (r) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+function showUndock(x, y) {
+  undockPoint = { x, y };
+  const hint = document.querySelector(".window-undock");
+  if (hint) Object.assign(hint.style, undockStyle(undockedRect(x, y)));
+}
+
 // The ⋯ menu at the top right of a window: ``items``: [{ label, run, title, disabled }]
 // The icon of an options menu (three dots)
 function GearIcon() {
@@ -4458,8 +4476,12 @@ function WindowHeader({ head, menu = [], onBack, pinned, onPin, onClose, title }
 function FloatingWindow({ target, win, label, className = "", head, width = 560, menu = [], onClose, onBack, onDock, onKeyDown, children }) {
   const box = useRef(null);
   useWindowKeys(box, onClose, onBack, win.pinned);
-  // A window that opens takes the keyboard (arrows, Space, c: see windowKeys)
-  useEffect(() => { if (!win.pinned) box.current?.focus({ preventScroll: true }); }, []);
+  // A window that opens takes the keyboard (arrows, Space, c: see windowKeys); a tab undocked by hand (``win.raise``,
+  // pinned) also rises above the other windows
+  useEffect(() => {
+    if (win.raise && box.current) { box.current.style.zIndex = ++windowZ; win.onRaised?.(); }
+    if (!win.pinned || win.raise) box.current?.focus({ preventScroll: true });
+  }, []);
   const [live, setLive] = useState(null);  // the geometry while it is dragged or resized
   const [dock, setDock] = useState(null);  // where it would dock, while it is dragged over a pane
   const w = Math.min(width, window.innerWidth - 24);
@@ -9225,13 +9247,6 @@ function resizeSplit(node, splitId, sizes) {
 }
 const paneOfTab = (layout, tabId) => panesOf(layout).find((p) => p.tabs.includes(tabId));
 
-function SplitIcon({ dir }) {
-  return html`<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
-    <rect x="1.5" y="1.5" width="11" height="11" rx="1.5" />
-    ${dir === "row" ? html`<line x1="7" y1="1.5" x2="7" y2="12.5" />` : html`<line x1="1.5" y1="7" x2="12.5" y2="7" />`}
-  </svg>`;
-}
-
 // The title of a process tab: its name, location and index, and what the Name display may ask for (the product…)
 const processTitleOf = (root) => ({ ...pick(root, ["reference_product", "unit", "activity_type", "isic", "cpc", "database"]),
   name: root.name, location: root.location, index: root.index });
@@ -9244,29 +9259,34 @@ function tabTitleNames(title) {
 }
 // The kind of the object of a tab, from its title: its colour (--kind-process, --kind-flow, --kind-model of style.css)
 const kindOfTitle = (title) => (title?.model !== undefined ? "model" : title?.flow !== undefined ? "flow" : "process");
+// A tab dragged (``dragging``) docks on a tab bar (there, before the tab under the pointer) or on a quarter at a pane's
+// edge (a new pane on that side); anywhere else in the pane, or at an edge of its own pane when it is that pane's only
+// tab (it would land back where it is), it is undocked: a floating window there (zone "float", ``actions.float``). An
+// empty tab (no process chosen yet: no title) has no window to float: it moves as before. A process dragged from a row
+// opens as a tab of the pane ("center") or in a new pane at its edge.
 function PaneView({ pane, focused, multiple, titles, dragging, drop, setDrop, actions, children }) {
   const body = useRef(null);
   function zoneAt(e) {
     const r = body.current.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    if (x < 0.25) return "left";
-    if (x > 0.75) return "right";
-    if (y < 0.25) return "top";
-    if (y > 0.75) return "bottom";
-    return "center";
+    const edge = x < 0.25 ? "left" : x > 0.75 ? "right" : y < 0.25 ? "top" : y > 0.75 ? "bottom" : null;
+    if (!dragging || !titles[dragging]) return edge || "center";
+    return edge && !(pane.tabs.length === 1 && pane.tabs[0] === dragging) ? edge : "float";
   }
   const over = (zone, before = null) => (e) => {
     if (!dragging && !processDrag) return;
     e.preventDefault();
     e.stopPropagation();
     const z = typeof zone === "function" ? zone(e) : zone;
+    if (z === "float") showUndock(e.clientX, e.clientY);
     if (drop?.pane !== pane.id || drop.zone !== z || drop.before !== before) setDrop({ pane: pane.id, zone: z, before });
   };
   const dropHere = (e) => {
     if ((!dragging && !processDrag) || !drop) return;
     e.preventDefault();
     if (processDrag) { const { index } = processDrag; processDrag = null; setDrop(null); actions.openProcess(index, pane.id, drop.zone); return; }
-    actions.move(dragging, pane.id, drop.zone, drop.before);
+    if (drop.zone === "float") actions.float(dragging, e.clientX, e.clientY);
+    else actions.move(dragging, pane.id, drop.zone, drop.before);
   };
   const title = (id) => tabTitleNames(titles[id]).main;
   // ``focused``: the pane in focus, whose active tab is the focused window: the focus frame, in its kind's colour, round
@@ -9292,16 +9312,11 @@ function PaneView({ pane, focused, multiple, titles, dragging, drop, setDrop, ac
               onClick=${(e) => { e.stopPropagation(); actions.close(id); }}>×</button>
           </div>`)}
         <button class="new-tab" onClick=${() => actions.add(pane.id)} title="New tab (t)" aria-label="New tab">+</button>
-        <span class="spacer"></span>
-        <button class="icon" onClick=${() => actions.split(pane.id, "right")} title="Split right: open a copy of this tab on the right"
-          aria-label="Split right"><${SplitIcon} dir="row" /></button>
-        <button class="icon" onClick=${() => actions.split(pane.id, "bottom")} title="Split down: open a copy of this tab below"
-          aria-label="Split down"><${SplitIcon} dir="column" /></button>
       </div>
       <div class="pane-body" ref=${body} data-pane=${pane.id} onDragOver=${over(zoneAt)} onDrop=${dropHere}
            onDragLeave=${(e) => !body.current.contains(e.relatedTarget) && drop?.pane === pane.id && setDrop(null)}>
         ${children}
-        ${(dragging || processDrag) && drop?.pane === pane.id && !drop.before && html`<div class="drop-zone ${drop.zone}"></div>`}
+        ${(dragging || processDrag) && drop?.pane === pane.id && !drop.before && drop.zone !== "float" && html`<div class="drop-zone ${drop.zone}"></div>`}
       </div>
     </div>`;
 }
@@ -9902,34 +9917,32 @@ function App() {
     document.addEventListener("lca-dragend", clear);
     return () => document.removeEventListener("lca-dragend", clear);
   }, []);
+  // The key of the window just undocked: it rises above the others and takes the keys as it is drawn, though pinned
+  const raised = useRef(null);
+  // The layout once tabs left it (closed, undocked): a pane left empty closes and the focus goes to a pane still there;
+  // with no tab left (``next`` null), the workspace starts again from an empty tab
+  function layoutAfter(next) {
+    if (next) {
+      setFocus((f) => (panesOf(next).some((q) => q.id === f) ? f : panesOf(next)[0].id));
+      return next;
+    }
+    const fresh = newId("t");
+    starts.current[fresh] = { inherit: null };
+    const empty = { type: "pane", id: newId("p"), tabs: [fresh], active: fresh };
+    setFocus(empty.id);
+    return empty;
+  }
   const actions = {
     focus: (paneId) => { setFloatFocus(null); if (paneId !== focus) setFocus(paneId); },
     select: (paneId, id) => setLayout((l) => mapPanes(l, (p) => (p.id === paneId ? { ...p, active: id } : p))),
     add: (paneId) => openTab(paneId, { inherit: treeless(activeTabOf(paneId)) ? null : states.current[activeTabOf(paneId)] }),
-    // Split = a copy of the active tab in a new pane (same process, to compare settings)
-    split: (paneId, zone) => {
-      const source = activeTabOf(paneId);
-      openTab(paneId, states.current[source] ? { state: structuredClone(states.current[source]) } : { inherit: null }, zone);
-    },
     close: (id) => {
       const pane = paneOfTab(current.current.layout, id);
       remember([{ id, state: states.current[id], start: starts.current[id], pane: pane.id, before: pane.tabs[pane.tabs.indexOf(id) + 1] ?? null }],
         `Closed ${titles[id] ? titles[id].name : "a tab"}`);
       delete states.current[id];
       delete starts.current[id];
-      setLayout((l) => {
-        const next = removeFromPane(l, paneOfTab(l, id).id, id);
-        if (next) {
-          setFocus((f) => (panesOf(next).some((p) => p.id === f) ? f : panesOf(next)[0].id));
-          return next;
-        }
-        // Last tab closed: start again from an empty tab
-        const fresh = newId("t");
-        starts.current[fresh] = { inherit: null };
-        const pane = { type: "pane", id: newId("p"), tabs: [fresh], active: fresh };
-        setFocus(pane.id);
-        return pane;
-      });
+      setLayout((l) => layoutAfter(removeFromPane(l, paneOfTab(l, id).id, id)));
     },
     // A window (a pane) with its tabs
     closePane: (paneId) => {
@@ -9938,18 +9951,20 @@ function App() {
       remember(pane.tabs.map((id) => ({ id, state: states.current[id], start: starts.current[id], pane: paneId, before: null })),
         `Closed a pane of ${pane.tabs.length} ${pane.tabs.length === 1 ? "tab" : "tabs"}`);
       pane.tabs.forEach((id) => { delete states.current[id]; delete starts.current[id]; });
-      setLayout((l) => {
-        const next = mapPanes(l, (q) => (q.id === paneId ? null : q));
-        if (next) {
-          setFocus((f) => (panesOf(next).some((q) => q.id === f) ? f : panesOf(next)[0].id));
-          return next;
-        }
-        const fresh = newId("t");
-        starts.current[fresh] = { inherit: null };
-        const empty = { type: "pane", id: newId("p"), tabs: [fresh], active: fresh };
-        setFocus(empty.id);
-        return empty;
-      });
+      setLayout((l) => layoutAfter(mapPanes(l, (q) => (q.id === paneId ? null : q))));
+    },
+    // Undocked: tab ``id`` dropped at (x, y) where it would not dock again becomes a floating window there, the same
+    // window with its state (the reverse of ``dockWindow``), in focus. It is pinned: a window placed by hand should
+    // not close on the next click elsewhere or when another window opens, and it is kept with the workspace.
+    float: (id, x, y) => {
+      setDragging(null);
+      setDrop(null);
+      if (!titles[id] || !paneOfTab(current.current.layout, id)) return;
+      const key = newId("w");
+      setFloating((list) => [...list, { key, id, back: [], pinned: true, rect: undockedRect(x, y), at: { x, y } }]);
+      setFloatFocus(key);
+      setLayout((l) => layoutAfter(removeFromPane(l, paneOfTab(l, id).id, id)));
+      raised.current = key;  // on top, with the keys, once it is drawn (``win.raise``)
     },
     // A process opened in a new tab of a window (``zone``: "center", or an edge: a new pane there)
     openProcess: async (index, paneId, zone = "center") => {
@@ -10102,7 +10117,7 @@ function App() {
   // One floating window: a window with a state of its own (``TabTree``, ``FlowTab``, ``ModelTab``, floating), or an exchange
   function renderFloating(w) {
     const win = { rect: w.rect, pinned: w.pinned, onPin: () => pinWindow(w.key), onRect: (rect) => moveWindow(w.key, rect),
-      onFocus: () => setFloatFocus(w.key) };
+      onFocus: () => setFloatFocus(w.key), raise: raised.current === w.key, onRaised: () => { raised.current = null; } };
     const float = { key: w.key, win, target: w.at, onClose: () => closeWindow(w.key), onBack: w.back.length ? () => backWindow(w.key) : null,
       onDock: w.id ? (place) => dockWindow(w.key, place) : null, follow: (next) => followWindow(w.key, next),
       openTab: (found) => openTab(focus, startFrom(null, found)),
@@ -10114,6 +10129,18 @@ function App() {
     return flowOf(id) ? h(FlowTab, props) : modelOf(id) ? h(ModelTab, props)
       : h(TabTree, { ...props, onNewTab: () => actions.add(focus), onCloseTab: () => closeWindow(w.key) });
   }
+  // A tab dragged over a floating window is undocked there when dropped (see PaneView; not an empty tab)
+  const undocking = dragging && titles[dragging];
+  const undockOver = {
+    onDragOver: (e) => {
+      if (!undocking) return;
+      e.preventDefault();
+      showUndock(e.clientX, e.clientY);
+      if (drop?.zone !== "float" || drop.pane !== null) setDrop({ pane: null, zone: "float", before: null });
+    },
+    onDragLeave: (e) => { if (drop?.pane === null && !e.currentTarget.contains(e.relatedTarget)) setDrop(null); },
+    onDrop: (e) => { if (!undocking) return; e.preventDefault(); actions.float(dragging, e.clientX, e.clientY); },
+  };
   const renderPane = (pane) => html`
     <${PaneView} key=${pane.id} pane=${pane} focused=${pane.id === focus} multiple=${allTabs.length > 1 && panesOf(layout).length > 1}
       titles=${titles} dragging=${dragging} drop=${drop} setDrop=${setDrop} actions=${actions}>
@@ -10158,7 +10185,8 @@ function App() {
         ${leftOpen && html`<div class="sidebar-resizer" onPointerDown=${startLeftResize} title="Drag to resize"></div>`}
         <div class="workspace" style=${{ display: comparing ? "none" : "" }}><${LayoutView} node=${layout} renderPane=${renderPane}
           onResize=${(id, sizes) => setLayout((l) => resizeSplit(l, id, sizes))} /></div>
-        <div class="floating-layer" style=${{ display: comparing ? "none" : "" }}>${floating.map(renderFloating)}</div>
+        <div class="floating-layer" style=${{ display: comparing ? "none" : "" }} ...${undockOver}>${floating.map(renderFloating)}</div>
+        ${dragging && drop?.zone === "float" && html`<div class="window-dock window-undock" style=${undockStyle(undockedRect(undockPoint.x, undockPoint.y))}><span>Float here</span></div>`}
         ${comparing && html`<${ComparisonView} info=${info} compare=${compare} setCompare=${setCompare}
           tabs=${compareTabs} />`}
         ${editing && (rightOpen

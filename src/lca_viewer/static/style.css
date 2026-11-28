@@ -175,12 +175,11 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .pane-tab .close { border: none; background: none; padding: 0 4px; line-height: 1; color: var(--muted); visibility: hidden; }
 .pane-tab:hover .close, .pane-tab.active .close { visibility: visible; }
 .pane-tab .close:hover { color: var(--bar-negative); }
-.pane-tabs .new-tab, .pane-tabs .icon {
+.pane-tabs .new-tab {
   flex: none; border: none; background: none; padding: 4px 6px; margin-bottom: 2px; color: var(--muted); line-height: 1; display: inline-flex;
 }
 .pane-tabs .new-tab { font-size: 16px; }
-.pane-tabs .new-tab:hover, .pane-tabs .icon:hover { color: var(--accent); }
-.pane-tabs .spacer { flex: 1; }
+.pane-tabs .new-tab:hover { color: var(--accent); }
 .pane-body { position: relative; flex: 1; display: flex; min-height: 0; min-width: 0; }
 .drop-zone { position: absolute; z-index: 25; pointer-events: none; background: var(--accent); opacity: .18; border-radius: 4px; }
 .drop-zone.center { inset: 0; }
@@ -758,7 +757,8 @@ table.results tr.muted td { color: var(--muted); }
 .window-resize.sw { bottom: 0; left: 0; cursor: nesw-resize; }
 .window-resize.nw { top: 0; left: 0; cursor: nwse-resize; }
 .window-resize.se { bottom: 0; right: 0; cursor: nwse-resize; }
-/* Where a dragged window would open as a tab (a tab list) or in a new pane (an edge) */
+/* Where a dragged window would open as a tab (a tab list) or in a new pane (an edge); where a dragged tab would float
+   (.window-undock: the place and size it would take, following the pointer) */
 .window-dock {
   position: fixed; z-index: 100000; pointer-events: none; display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--accent) 20%, transparent); border: 2px dashed var(--accent); border-radius: 4px;
