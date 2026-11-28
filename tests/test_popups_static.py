@@ -567,3 +567,32 @@ console.log(JSON.stringify([
         {"chosen": ["a"], "baseline": "a"},
         {"chosen": ["b"], "baseline": "b"},
     ]
+
+
+def test_the_lists_built_apart_are_lists():
+    # U3: the coverage lists, the contributions, the Tabs panel, the rules, the projects, the storage, the library
+    for name in ("CoverageList", "ContributionList", "TabsPanel", "GroupPanel", "ProjectsDialog", "StorageDialog",
+                 "MethodsLibrary", "CurateNames", "MethodEditor"):
+        assert "<${ListView}" in body(name) or "${list({" in body(name), name
+    for gone in ("function CoverageTable(", "function FlowSearch(", "function MethodSelect(", '<ul class="rules">',
+                 "storage-table", "coverage-tree", 'class="process-row', "pane-group", "method-filter", "method-tree"):
+        assert gone not in APP, gone
+    assert "selectable=${false}" in body("StorageDialog")  # no rows of objects: no selection, no gestures
+    # the coverage filter box is the server's search, its sections are kept folded in the browser as before
+    coverage = body("CoverageList")
+    assert "query=${query} setQuery=${setQuery}" in coverage and "isFolded=${isFolded} onFold=${fold}" in coverage
+    assert 'loadPreference("foldedUnits"' in body("useFoldedUnits")
+    # Compare with (not in a form): a menu, not a native list
+    assert "<${MenuButton}" in body("ReferenceMenu") and "<select" not in body("ReferenceMenu")
+
+
+def test_a_row_takes_no_keys_typed_in_its_fields_and_the_filter_sends_no_form():
+    src = body("ListView")
+    assert 'e.target.closest("input, textarea, select, [contenteditable]")' in src
+    assert 'else if (e.key === "Enter") e.preventDefault();' in src  # in a form (the build's picker)
+    assert 'type="button" class="link"' in src
+
+
+def test_list_rows_look_alike_outside_windows():
+    # the list's look is the list's own, not that of the windows' bodies
+    assert ".info-body table.plist" not in CSS and ".list-view table.plist tr.selected > td" in CSS

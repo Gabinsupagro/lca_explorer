@@ -1704,6 +1704,22 @@ function StorageDialog({ onClose }) {
   const segments = Object.fromEntries(of("segment").map((s) => [s.path, s]));
   const sum = (list) => list.reduce((a, i) => a + i.size, 0);
   const anyOpen = [...projects, ...models, ...obsolete].some((i) => i.open);
+  // The tables of the dialog are lists (their filter, their sorting) whose rows are no objects: no selection, no
+  // row gestures; their buttons act. Sizes sort as numbers.
+  const list = (props) => html`<${ListView} className="storage-list" selectable=${false} nameWidth=${160} ...${props} />`;
+  const size = (key, label, value, title) => ({ key, label, kind: "num", format: fmtBytes, width: 84, title, value });
+  const openChip = (i) => (i.open ? html` <span class="loc-chip">open</span>` : "");
+  // the project caches: a section per project (its size and its Delete), its segments as rows
+  const segmentRows = projects.flatMap((p) => p.segments.map((path) => segments[path]).filter(Boolean).map((seg) => ({ ...seg, project: p.path })));
+  const projectSections = (shown) => projects.map((p) => ({
+    key: p.path, items: shown.filter((seg) => seg.project === p.path), count: `${p.segments.length} ${p.segments.length === 1 ? "segment" : "segments"}`,
+    label: html`<b title=${p.path}>${p.title}</b> <span class="muted small">· ${p.methods} impact methods · project files ${fmtBytes(p.files)}</span>${p.orphan && html` <span class="small">· ${p.orphan}</span>`}`,
+    className: p.orphan ? "muted" : "",
+    cells: html`<td class="num">${fmtBytes(p.size)}</td><td></td><td class="actions" onClick=${(e) => e.stopPropagation()}>
+      <button class="link danger" disabled=${busy || p.open} title=${p.open ? "Close its databases first" : "Delete the cache of the project: its databases are built again when next opened"}
+        onClick=${() => ask("project", p.path, `Delete the cache of ${p.title} (${fmtBytes(p.size)})?`)}>Delete</button>
+      ${confirmRow("project", p.path)}</td>`,
+  })).filter((section) => section.items.length || shown.length === segmentRows.length);
   return html`
     <${Modal} title="Storage" className="storage-dialog" onClose=${onClose}>
       ${error && html`<div class="error">${error}</div>`}
@@ -1713,72 +1729,61 @@ function StorageDialog({ onClose }) {
           Brightway: <b>${fmtBytes(listing.brightway_total)}</b> in <code>${listing.brightway}</code>
           <${Popover} label="About storage" text="Each Brightway project has one cache, made of segments: one per database (databases that use each other are built together). A background database (ecoinvent) is stored once, and opening a database puts its segment and those it uses together. Results (G) are the cumulative impacts: dropped, they are solved again at the next build. A segment rebuilt is read again from its project, and the results of the segments that use it are solved again. Open databases must be closed first." /></p>
         <h3 class="dialog-head">Project caches <span class="muted small">${fmtBytes(sum(projects))}</span></h3>
-        <table class="load-table storage-table">
-          <tr><th>Database</th><th class="num">Size</th><th class="num">Results</th><th></th></tr>
-          ${projects.map((p) => html`
-            <tr key=${p.path} class=${"storage-project" + (p.orphan ? " muted" : "")}>
-              <td title=${p.path}><b>${p.title}</b> <span class="muted small">· ${p.methods} impact methods · project files ${fmtBytes(p.files)}</span>
-                ${p.orphan && html` <span class="small">· ${p.orphan}</span>`}</td>
-              <td class="num">${fmtBytes(p.size)}</td><td></td>
-              <td class="actions">
-                <button class="link danger" disabled=${busy || p.open} title=${p.open ? "Close its databases first" : "Delete the cache of the project: its databases are built again when next opened"}
-                  onClick=${() => ask("project", p.path, `Delete the cache of ${p.title} (${fmtBytes(p.size)})?`)}>Delete</button>
-                ${confirmRow("project", p.path)}
-              </td>
-            </tr>
-            ${p.segments.map((path) => segments[path]).filter(Boolean).map((s) => html`
-              <tr key=${s.path} class=${"storage-segment" + (s.orphan ? " muted" : "")}>
-                <td title=${s.path}>${s.title}${s.databases.length > 1 ? html` <span class="muted small" title="These databases use each other's products">· built together</span>` : ""}
-                  ${s.open ? html` <span class="loc-chip">open</span>` : ""}
-                  ${s.orphan && html` <span class="small" title="It cannot be built again from its project">· ${s.orphan}</span>`}</td>
-                <td class="num">${fmtBytes(s.size)}</td><td class="num">${s.results ? fmtBytes(s.results) : "–"}</td>
-                <td class="actions">
-                  <button class="link" disabled=${busy || s.open || !!s.orphan} title=${s.open ? "Close it first" : "Read it again from its project; the results of the databases that use it are solved again"}
-                    onClick=${() => rebuild(s)}>Rebuild</button>
-                  <button class="link" disabled=${busy || !s.results} title="Delete its results (G): solved again at its next build"
-                    onClick=${() => ask("results", s.path, `Drop the results of ${s.title} (${fmtBytes(s.results)})?`)}>Drop results</button>
-                  <button class="link danger" disabled=${busy || s.open} title=${s.open ? "Close it first" : "Delete it: built again when a database that needs it is next opened"}
-                    onClick=${() => ask("segment", s.path, `Delete ${s.title} (${fmtBytes(s.size)})?${s.users.length ? ` The databases that use it are deleted too: ${s.users.join("; ")}.` : ""}`)}>Delete</button>
-                  ${confirmRow("results", s.path)}${confirmRow("segment", s.path)}
-                </td>
-              </tr>`)}`)}
-        </table>
+        ${list({ noun: "segment", rows: segmentRows, rowKey: (seg) => seg.path, sections: projectSections, empty: "No project cache.",
+          rowClass: (seg) => (seg.orphan ? "muted" : ""), filterLabel: "Filter the caches",
+          columns: [
+            { key: "title", label: "Database", value: (seg) => seg.title, tip: (seg) => seg.path,
+              chip: (seg) => html`${seg.databases.length > 1 ? html` <span class="muted small" title="These databases use each other's products">· built together</span>` : ""}${openChip(seg)}
+                ${seg.orphan && html` <span class="small" title="It cannot be built again from its project">· ${seg.orphan}</span>`}` },
+            size("size", "Size", (seg) => seg.size),
+            size("results", "Results", (seg) => seg.results || null, "Its results (G): the cumulative impacts"),
+            { key: "actions", label: "", kind: "actions", sort: false, width: 220, value: () => "", cell: (seg) => html`
+              <button class="link" disabled=${busy || seg.open || !!seg.orphan} title=${seg.open ? "Close it first" : "Read it again from its project; the results of the databases that use it are solved again"}
+                onClick=${() => rebuild(seg)}>Rebuild</button>
+              <button class="link" disabled=${busy || !seg.results} title="Delete its results (G): solved again at its next build"
+                onClick=${() => ask("results", seg.path, `Drop the results of ${seg.title} (${fmtBytes(seg.results)})?`)}>Drop results</button>
+              <button class="link danger" disabled=${busy || seg.open} title=${seg.open ? "Close it first" : "Delete it: built again when a database that needs it is next opened"}
+                onClick=${() => ask("segment", seg.path, `Delete ${seg.title} (${fmtBytes(seg.size)})?${seg.users.length ? ` The databases that use it are deleted too: ${seg.users.join("; ")}.` : ""}`)}>Delete</button>
+              ${confirmRow("results", seg.path)}${confirmRow("segment", seg.path)}` },
+          ] })}
         ${models.length > 0 && html`
           <h3 class="dialog-head">Models made from files <span class="muted small">${fmtBytes(sum(models))}</span></h3>
-          <table class="load-table storage-table">
-            <tr><th>Model</th><th class="num">Size</th><th class="num">Results</th><th></th></tr>
-            ${models.map((m) => html`
-              <tr key=${m.path} class=${m.orphan ? "muted" : ""}>
-                <td title=${m.path}>${m.title}${m.open ? html` <span class="loc-chip">open</span>` : ""}${m.orphan && html` <span class="small">· ${m.orphan}</span>`}</td>
-                <td class="num">${fmtBytes(m.size)}</td><td class="num">${m.results ? fmtBytes(m.results) : "–"}</td>
-                <td class="actions">
-                  <button class="link" disabled=${busy || m.open || !m.results} title=${m.open ? "Close it first" : "Delete its results (G): computed again when it is next opened"}
-                    onClick=${() => ask("results", m.path, `Drop the results of ${m.title} (${fmtBytes(m.results)})?`)}>Drop results</button>
-                  <button class="link danger" disabled=${busy || m.open} title=${m.open ? "Close it first" : "Delete the model: it is made again from its files only"}
-                    onClick=${() => ask("model", m.path, `Delete the model ${m.title} (${fmtBytes(m.size)})?`)}>Delete</button>
-                  ${confirmRow("results", m.path)}${confirmRow("model", m.path)}
-                </td>
-              </tr>`)}
-          </table>`}
+          ${list({ noun: "model", rows: models, rowKey: (m) => m.path, rowClass: (m) => (m.orphan ? "muted" : ""),
+            columns: [
+              { key: "title", label: "Model", value: (m) => m.title, tip: (m) => m.path, chip: (m) => html`${openChip(m)}${m.orphan && html` <span class="small">· ${m.orphan}</span>`}` },
+              size("size", "Size", (m) => m.size),
+              size("results", "Results", (m) => m.results || null),
+              { key: "actions", label: "", kind: "actions", sort: false, width: 170, value: () => "", cell: (m) => html`
+                <button class="link" disabled=${busy || m.open || !m.results} title=${m.open ? "Close it first" : "Delete its results (G): computed again when it is next opened"}
+                  onClick=${() => ask("results", m.path, `Drop the results of ${m.title} (${fmtBytes(m.results)})?`)}>Drop results</button>
+                <button class="link danger" disabled=${busy || m.open} title=${m.open ? "Close it first" : "Delete the model: it is made again from its files only"}
+                  onClick=${() => ask("model", m.path, `Delete the model ${m.title} (${fmtBytes(m.size)})?`)}>Delete</button>
+                ${confirmRow("results", m.path)}${confirmRow("model", m.path)}` },
+            ] })}`}
         ${obsolete.length > 0 && html`
           <h3 class="dialog-head">Obsolete caches <span class="muted small">${fmtBytes(sum(obsolete))}</span>
             <${Popover} label="About obsolete caches" text="Models of one database and all it uses, built before the project cache, and caches of another version of LCA Explorer. They are not opened any more: their databases are built again in the project cache." /></h3>
-          <table class="load-table storage-table">
-            ${obsolete.map((o) => html`<tr key=${o.path}><td title=${o.path}>${o.title}${o.open ? html` <span class="loc-chip">open</span>` : ""}</td>
-              <td class="muted small">${o.reason}</td><td class="num">${fmtBytes(o.size)}</td></tr>`)}
-          </table>
+          ${list({ noun: "cache", rows: obsolete, rowKey: (o) => o.path,
+            columns: [
+              { key: "title", label: "Cache", value: (o) => o.title, tip: (o) => o.path, chip: openChip },
+              { key: "reason", label: "Why", kind: "text", width: 220, value: (o) => o.reason },
+              size("size", "Size", (o) => o.size),
+            ] })}
           <div class="storage-bulk"><button class="link danger" disabled=${busy || obsolete.some((o) => o.open)}
             onClick=${() => ask("obsolete", null, `Delete the ${obsolete.length} obsolete caches (${fmtBytes(sum(obsolete))})?`)}>Delete all</button>
             ${confirmRow("obsolete", null)}</div>`}
         ${leftovers.length > 0 && html`
           <h3 class="dialog-head">Left-overs <span class="muted small">${fmtBytes(sum(leftovers))}</span></h3>
-          <table class="load-table storage-table">
-            ${leftovers.map((l) => html`<tr key=${l.path}><td title=${l.path}>${l.title}${l.open ? html` <span class="loc-chip">open</span>` : ""}</td><td class="muted">${l.reason}</td>
-              <td class="num">${fmtBytes(l.size)}</td>
-              <td class="actions"><button class="link danger" disabled=${busy || l.open} title=${l.open ? "An open database still reads it" : ""}
-                onClick=${() => ask("leftover", l.path, `Delete ${l.title} (${fmtBytes(l.size)})?`)}>Delete</button>
-                ${confirmRow("leftover", l.path)}</td></tr>`)}
-          </table>
+          ${list({ noun: "left-over", rows: leftovers, rowKey: (l) => l.path,
+            columns: [
+              { key: "title", label: "Folder or file", value: (l) => l.title, tip: (l) => l.path, chip: openChip },
+              { key: "reason", label: "Why", kind: "text", width: 200, value: (l) => l.reason },
+              size("size", "Size", (l) => l.size),
+              { key: "actions", label: "", kind: "actions", sort: false, width: 90, value: () => "", cell: (l) => html`
+                <button class="link danger" disabled=${busy || l.open} title=${l.open ? "An open database still reads it" : ""}
+                  onClick=${() => ask("leftover", l.path, `Delete ${l.title} (${fmtBytes(l.size)})?`)}>Delete</button>
+                ${confirmRow("leftover", l.path)}` },
+            ] })}
           ${leftovers.some((l) => l.bulk) && html`<div class="storage-bulk"><button class="link danger" disabled=${busy}
             onClick=${() => ask("leftovers", null, `Delete what unfinished builds and rebuilds left (${fmtBytes(sum(leftovers.filter((l) => l.bulk)))})?`)}>Delete what builds left</button>
             ${confirmRow("leftovers", null)}</div>`}`}
@@ -1788,18 +1793,22 @@ function StorageDialog({ onClose }) {
           ${confirmRow("all", null)}</div>`}
         ${downloads.length > 0 && html`
           <h3 class="dialog-head">Downloads</h3>
-          <table class="load-table storage-table">
-            ${downloads.map((d) => html`<tr key=${d.path}><td title=${d.path}>${d.title}</td><td class="num">${fmtBytes(d.size)}</td>
-              <td class="actions"><button class="link danger" disabled=${busy || !d.size} title="Downloaded again when needed"
-                onClick=${() => ask("download", d.path, `Delete ${d.title} (${fmtBytes(d.size)})? Downloaded again when needed.`)}>Delete</button>
-                ${confirmRow("download", d.path)}</td></tr>`)}
-          </table>`}
+          ${list({ noun: "download", rows: downloads, rowKey: (d) => d.path,
+            columns: [
+              { key: "title", label: "Download", value: (d) => d.title, tip: (d) => d.path },
+              size("size", "Size", (d) => d.size),
+              { key: "actions", label: "", kind: "actions", sort: false, width: 90, value: () => "", cell: (d) => html`
+                <button class="link danger" disabled=${busy || !d.size} title="Downloaded again when needed"
+                  onClick=${() => ask("download", d.path, `Delete ${d.title} (${fmtBytes(d.size)})? Downloaded again when needed.`)}>Delete</button>
+                ${confirmRow("download", d.path)}` },
+            ] })}`}
         <h3 class="dialog-head">Brightway projects <span class="muted small">${fmtBytes(sum(listing.projects))}</span>
           <${Popover} label="About Brightway projects" text="The projects themselves (their databases, impact methods, search index, backups), for Activity Browser too. Delete one with Delete project… in Projects." /></h3>
-        <table class="load-table storage-table">
-          ${[...listing.projects].sort((a, b) => b.size - a.size).map((p) => html`<tr key=${p.path}><td title=${p.path}>${p.name}${p.twofive ? "" : html` <span class="muted small">· Brightway 2</span>`}</td>
-            <td class="num">${fmtBytes(p.size)}</td></tr>`)}
-        </table>`}
+        ${list({ noun: "project", rows: listing.projects, rowKey: (p) => p.path, initial: { key: "size", desc: true },
+          columns: [
+            { key: "name", label: "Project", value: (p) => p.name, tip: (p) => p.path, chip: (p) => (p.twofive ? "" : html` <span class="muted small">· Brightway 2</span>`) },
+            size("size", "Size", (p) => p.size),
+          ] })}`}
     <//>`;
 }
 
@@ -2465,8 +2474,6 @@ const withParts = (d, all) => { const full = Array.from(all, (p) => p ?? ""); re
 function CurateNames({ methods, onClose, onApplied }) {
   const [drafts, setDrafts] = useState(() => methods.map(draftOf));
   const [selected, setSelected] = useState(() => new Set());
-  const [text, setText] = useState("");
-  const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
@@ -2486,9 +2493,6 @@ function CurateNames({ methods, onClose, onApplied }) {
     return n.source !== (m.source || "") || n.name.join("\u001f") !== m.name.join("\u001f") || n.unit !== (m.unit || "");
   };
   const width = Math.max(3, ...drafts.map((d) => d.parts.length));  // the name parts drawn: family, category, indicator, more
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = drafts.filter((d) => words.every((w) => `${d.source} ${d.parts.join(" ")} ${d.unit}`.toLowerCase().includes(w)));
-  const drawn = all ? shown : shown.slice(0, CURATE_LIMIT);
   const edits = drafts.filter(changed);
   // What is wrong with the names as they will be: a method with no name, a name starting with "library", two of a name
   const problems = useMemo(() => {
@@ -2505,9 +2509,10 @@ function CurateNames({ methods, onClose, onApplied }) {
   }, [drafts]);
   const update = (fn, ids = selected) => { setDrafts((now) => now.map((d) => (ids.has(d.id) ? fn(d) : d))); setMessage(null); };
   const setCell = (id, k, value) => update((d) => (k === "unit" ? { ...d, unit: value } : withParts(d, Object.assign([...partsOf(d)], { [k]: value }))), new Set([id]));
-  const toggle = (id, on) => setSelected((s) => { const next = new Set(s); on ? next.add(id) : next.delete(id); return next; });
-  const allShown = shown.length > 0 && shown.every((d) => selected.has(d.id));
-  const tick = (on) => setSelected((s) => { const next = new Set(s); shown.forEach((d) => (on ? next.add(d.id) : next.delete(d.id))); return next; });
+  // The tick of the rows to change together (the list's mark; its header ticks all the rows shown)
+  const tickAll = (list, on) => setSelected((s) => { const next = new Set(s); list.forEach((d) => (on ? next.add(d.id) : next.delete(d.id))); return next; });
+  const mark = { kind: "tick", state: (d) => (selected.has(d.id) ? "on" : "off"), step: (d) => tickAll([d], !selected.has(d.id)), setAll: tickAll,
+    label: (d) => `Tick ${d.parts.join(" | ")}` };
   // The bulk changes, on the rows ticked
   const bulkSet = () => update((d) => withParts(d, Object.assign([...partsOf(d)], { [setPart]: setValue })));
   const bulkReplace = () => find && update((d) => withParts(d, partsOf(d).map((p, k) => (findPart < 0 || k === findPart ? (p || "").split(find).join(replace) : p))));
@@ -2534,18 +2539,12 @@ function CurateNames({ methods, onClose, onApplied }) {
   };
   const partOptions = (from = 0, last = width) => Array.from({ length: last + 1 - from }, (_, k) => html`<option value=${k + from}>${partLabel(k + from)}</option>`);
   const none = !selected.size && "Tick the methods to change first";
-  // The preview: the methods as the lists will group and name them, families sorted as the library lists them
-  const preview = useMemo(() => {
-    const groups = new Map();
-    [...drafts].sort((a, b) => draftKey(a).toLowerCase().localeCompare(draftKey(b).toLowerCase())).forEach((d) => {
-      const n = draftName(d);
-      if (!n.name.length) return;
-      const m = { name: libraryModelName(n.name, n.source), unit: n.unit };
-      const key = familyKey(m);
-      groups.set(key, [...(groups.get(key) || []), { d, m }]);
-    });
-    return [...groups];
-  }, [drafts]);
+  // The preview: the models as the impact model lists will group and name them, sorted as the library lists them
+  const preview = useMemo(() => [...drafts].sort((a, b) => draftKey(a).toLowerCase().localeCompare(draftKey(b).toLowerCase()))
+    .filter((d) => draftName(d).name.length)
+    .map((d) => { const n = draftName(d); return { key: d.id, d, model: { name: libraryModelName(n.name, n.source), unit: n.unit } }; }), [drafts]);
+  const partCell = (k) => (d) => html`<input value=${partsOf(d)[k] || ""} onInput=${(e) => setCell(d.id, k, e.target.value)}
+    aria-label=${`${partLabel(k)} of ${d.parts.join(" | ")}`} placeholder=${k === 0 ? "none" : ""} />`;
   return html`
     <div class="project-form curate-names">
       <h4>Curate names <${Popover} label="About the names" text="A method is named by parts: its source (the release it came from, or none), its family (e.g. EF v3.1), its category (climate change), its indicator (GWP100), and more parts if need be. In a model and in the method lists, a library method's source is 'library', or 'library/<source>': the lists group the methods by family and source ('EF v3.1 · library/ecoinvent-3.10.1'). Edit a part in place, or tick rows and change them together; the preview shows the names as the lists will read them. Nothing is written until Apply. A method renamed keeps its former name: databases built with it find it and are shown as to rebuild." />
@@ -2565,36 +2564,20 @@ function CurateNames({ methods, onClose, onApplied }) {
           <span>with the next part, joined by</span><input class="sep-input" value=${mergeWith} onInput=${(e) => setMergeWith(e.target.value)} aria-label="Text joining the two parts" />
           <button disabled=${!!none} title=${none || "The two parts become one; the parts after move left"} onClick=${bulkMerge}>Merge</button></div>
       </div>
-      <div class="row">
-        <input class="method-filter" placeholder="Filter the models" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Filter the methods to curate" />
-        <span class="muted small">${selected.size ? `${count(selected.size)} ticked` : "Tick rows to change them together"}</span>
-      </div>
-      <div class="curate-list"><table class="load-table curate-table">
-        <tr><th><input type="checkbox" checked=${allShown} ref=${(el) => el && (el.indeterminate = !allShown && shown.some((d) => selected.has(d.id)))}
-            onChange=${(e) => tick(e.target.checked)} aria-label="Tick all the methods shown" /></th>
-          ${Array.from({ length: width + 1 }, (_, k) => html`<th key=${k}>${partLabel(k)}</th>`)}<th>Unit</th><th></th></tr>
-        ${drawn.map((d) => {
-          const parts = partsOf(d), problem = problems.get(d.id), edited = changed(d);
-          return html`<tr key=${d.id} class=${`${edited ? "edited" : ""}${problem ? " problem" : ""}`} title=${problem || ""}>
-            <td><input type="checkbox" checked=${selected.has(d.id)} onChange=${(e) => toggle(d.id, e.target.checked)} aria-label=${`Tick ${d.parts.join(" | ")}`} /></td>
-            ${Array.from({ length: width + 1 }, (_, k) => html`<td key=${k}><input value=${parts[k] || ""} onInput=${(e) => setCell(d.id, k, e.target.value)}
-              aria-label=${`${partLabel(k)} of ${d.parts.join(" | ")}`} placeholder=${k === 0 ? "none" : ""} /></td>`)}
-            <td><input class="unit-input" value=${d.unit} onInput=${(e) => setCell(d.id, "unit", e.target.value)} aria-label=${`Unit of ${d.parts.join(" | ")}`} /></td>
-            <td>${edited && html`<button class="link" title="Undo the changes of this method" aria-label="Undo" onClick=${() => update(() => draftOf(original.get(d.id)), new Set([d.id]))}>↺</button>`}</td>
-          </tr>`;
-        })}
-      </table>
-      ${!all && shown.length > CURATE_LIMIT && html`<button class="link" onClick=${() => setAll(true)}>Show all ${count(shown.length)}</button>`}</div>
+      <p class="muted small">${selected.size ? `${count(selected.size)} ticked` : "Tick rows to change them together"}</p>
+      <${ListView} className="curate-list" noun="model" rows=${drafts} rowKey=${(d) => d.id} mark=${mark} limit=${CURATE_LIMIT} filter
+        filterLabel="Filter the models" match=${(d) => `${d.source} ${d.parts.join(" ")} ${d.unit}`} nameWidth=${110}
+        rowClass=${(d) => `${changed(d) ? "edited" : ""}${problems.get(d.id) ? " problem" : ""}`} rowProps=${(d) => ({ title: problems.get(d.id) || undefined })}
+        columns=${[
+          { key: "p0", label: partLabel(0), value: (d) => partsOf(d)[0] || "", cell: partCell(0) },
+          ...Array.from({ length: width }, (_, j) => ({ key: `p${j + 1}`, label: partLabel(j + 1), width: 130, value: (d) => partsOf(d)[j + 1] || "", cell: partCell(j + 1) })),
+          { key: "unit", label: "Unit", width: 110, value: (d) => d.unit, cell: (d) => html`<input class="unit-input" value=${d.unit} onInput=${(e) => setCell(d.id, "unit", e.target.value)} aria-label=${`Unit of ${d.parts.join(" | ")}`} />` },
+          { key: "undo", label: "", kind: "actions", sort: false, width: 30, value: () => "", cell: (d) => changed(d) && html`<button class="link" title="Undo the changes of this method" aria-label="Undo"
+            onClick=${(e) => { e.stopPropagation(); update(() => draftOf(original.get(d.id)), new Set([d.id])); }}>↺</button>` },
+        ]} />
       <details class="curate-preview" open>
-        <summary>Preview: the names as the method lists will read them <span class="muted small">(grouped by family and source)</span></summary>
-        <div class="method-tree">
-          ${preview.map(([family, list]) => html`
-            <div class="method-family" key=${family}>
-              <div class="method-head"><span class="name">${family}</span><span class="muted count">${list.length}</span></div>
-              ${list.map(({ d, m }) => html`<div class=${`method-row${changed(d) ? " edited" : ""}`} key=${d.id}>
-                <span class="name" title=${m.name.join(" | ")}>${methodParts(m).main}${methodParts(m).qual && html` <span class="muted">${methodParts(m).qual}</span>`}${m.unit && html` <span class="muted small">${unit(m.unit)}</span>`}</span></div>`)}
-            </div>`)}
-        </div>
+        <summary>Preview: the names as the impact model lists will read them <span class="muted small">(grouped by impact method and source)</span></summary>
+        <${ImpactModelList} rows=${preview} foldedAtFirst=${() => false} rowClass=${(r) => (changed(r.d) ? "edited" : "")} />
       </details>
       ${error && html`<div class="error">${error}</div>`}
       ${message && html`<p class="muted small">${message}</p>`}
@@ -2635,8 +2618,6 @@ function MethodEditor({ id, folder, projects, onClose, onChanged, onForm }) {
   const [project, setProject] = useState(null);
   const [kind, setKind] = useState("emission");
   const [value, setValue] = useState("1");
-  const [filter, setFilter] = useState("");
-  const [all, setAll] = useState(false);
   const [csv, setCsv] = useState(null);  // the path of a CSV file to import into the method (null: closed)
   const [report, setReport] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -2662,9 +2643,6 @@ function MethodEditor({ id, folder, projects, onClose, onChanged, onForm }) {
     .then((r) => { setReport(r); setCsv(null); read(); onChanged(); }).catch((e) => setError(e.message));
   if (!method) return error ? html`<div class="error">${error}</div>` : html`<${Waiting} text="Reading the method…" />`;
   const edited = parts && (cleanParts(parts).join("\u001f") !== method.name.join("\u001f") || unitText !== method.unit || description !== (method.description || ""));
-  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-  const rows = method.factors.filter((f) => words.every((w) => `${f.name} ${f.categories.join(" ")} ${f.database} ${f.unit}`.toLowerCase().includes(w)));
-  const shownRows = all ? rows : rows.slice(0, FACTOR_LIMIT);
   const coverage = method.coverage;
   const added = (n) => change({ set: [{ database: n.database, code: n.code, name: n.name, categories: n.categories, unit: n.unit, cf: Number(value.replace(",", ".")) }] });
   return html`
@@ -2694,18 +2672,20 @@ function MethodEditor({ id, folder, projects, onClose, onChanged, onForm }) {
             <${NodePicker} key=${`${project}:${kind}`} folder=${folder} project=${project} kind=${kind}
               placeholder=${`Add a factor: search the ${kind === "resource" ? "resources" : "emissions"} of ${project}`} onPick=${added} />
           </div>`}
-        ${method.factors.length > 10 && html`<input class="method-filter" placeholder="Filter the factors" value=${filter} onInput=${(e) => setFilter(e.target.value)} aria-label="Filter the factors" />`}
         ${!method.factors.length ? html`<p class="muted small">No factor yet: search a flow above to add one, or import a CSV file.</p>` : html`
-          <div class="factor-list"><table class="load-table factor-table">
-            <tr><th>Flow</th><th>Compartment</th><th>Unit</th><th>Database</th><th class="num">Factor</th><th></th></tr>
-            ${shownRows.map((f) => html`
-              <tr key=${`${f.database}/${f.code}`} class=${f.reason ? "muted" : ""} title=${f.reason ? `Not in ${project}: ${f.reason}` : ""}>
-                <td>${f.name || f.code}</td><td>${f.categories.join(", ")}</td><td>${unit(f.unit)}</td><td class="muted small">${f.database}</td>
-                <td class="num"><${FactorInput} value=${f.cf} label=${`Factor of ${f.name}`} onCommit=${(cf) => change({ set: [{ database: f.database, code: f.code, cf }] })} /></td>
-                <td><button class="link" aria-label=${`Remove the factor of ${f.name}`} title="Remove this factor" onClick=${() => change({ remove: [[f.database, f.code]] })}>×</button></td>
-              </tr>`)}
-          </table>
-          ${!all && rows.length > FACTOR_LIMIT && html`<button class="link" onClick=${() => setAll(true)}>Show all ${count(rows.length)}</button>`}</div>`}
+          <${ListView} className="factor-list" noun="factor" rows=${method.factors} rowKey=${(f) => `${f.database}/${f.code}`} limit=${FACTOR_LIMIT}
+            filter=${method.factors.length > 10} filterLabel="Filter the factors" match=${(f) => `${f.name} ${f.categories.join(" ")} ${f.database} ${f.unit}`}
+            rowClass=${(f) => (f.reason ? "muted" : "")} rowProps=${(f) => ({ title: f.reason ? `Not in ${project}: ${f.reason}` : undefined })}
+            columns=${[
+              { key: "name", label: "Flow", value: (f) => f.name || f.code },
+              { key: "compartment", label: "Compartment", value: (f) => f.categories.join(", ") },
+              { key: "unit", label: "Unit", kind: "unit", width: 60, value: (f) => unit(f.unit) },
+              { key: "database", label: "Database", kind: "text", width: 120, value: (f) => f.database },
+              { key: "cf", label: "Factor", kind: "num", width: 96, value: (f) => f.cf,
+                cell: (f) => html`<${FactorInput} value=${f.cf} label=${`Factor of ${f.name}`} onCommit=${(cf) => change({ set: [{ database: f.database, code: f.code, cf }] })} />` },
+              { key: "remove", label: "", kind: "actions", sort: false, width: 30, value: () => "", cell: (f) => html`<button class="link" aria-label=${`Remove the factor of ${f.name}`} title="Remove this factor"
+                onClick=${(e) => { e.stopPropagation(); change({ remove: [[f.database, f.code]] }); }}>×</button>` },
+            ]} />`}
       </fieldset>
       ${csv !== null && html`
         <div class="library-csv">
@@ -4730,8 +4710,9 @@ function ListView({ columns, rows, rowKey, rowClass, rowProps, pinned, match, qu
     return true;
   };
   const headerOf = (tr) => { let h = tr.previousElementSibling; while (h && !h.matches("tr.list-section")) h = h.previousElementSibling; return h; };
+  const typing = (e) => e.target !== e.currentTarget && e.target.closest("input, textarea, select, [contenteditable]");
   const sectionKeys = (section) => (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || arrows(e)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || typing(e) || arrows(e)) return;
     const used = () => { e.preventDefault(); e.stopPropagation(); };
     const open = !folded(section);
     if (e.key === "ArrowRight") {
@@ -4748,7 +4729,7 @@ function ListView({ columns, rows, rowKey, rowClass, rowProps, pinned, match, qu
   };
   const keys = (r) => (e) => {
     const inTab = (e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter";  // Ctrl/⌘+Enter: in a new tab
-    if ((e.ctrlKey || e.metaKey || e.altKey) && !inTab) return;
+    if (((e.ctrlKey || e.metaKey || e.altKey) && !inTab) || typing(e)) return;
     if (arrows(e)) return;
     const used = () => { e.preventDefault(); e.stopPropagation(); };
     if (e.key === " " && onOpen) { used(); onOpen(r, e); }
@@ -6313,16 +6294,17 @@ function CutField({ cut, setCut, what }) {
   </span>`;
 }
 
-// A list of contributions, largest first, the rest in one *others* row, as a chart and as the table of the same rows, with
-// its filter (``cut``) and its export: a click on a bar or a row chooses it in both (the others fade). ``items``: the rows
-// the server listed, ``others`` ({ count, impact }) the rest, ``total`` the score the shares are of, ``what`` the rows in
-// words; a row: ``name`` its first cell, ``columns`` ({ head, cell, csv }) more before the impact, ``below`` the rows opened
-// under it when chosen; ``controls``: more of the panel's buttons, before the filter
+// A list of contributions, largest first, the rest in one *others* row, as a chart and as a list of the same rows
+// (``ListView``), with its filter (``cut``) and its export: a click on a bar or a row chooses it in both (the others
+// fade). ``items``: the rows the server listed, ``others`` ({ count, impact }) the rest, ``total`` the score the shares
+// are of, ``what`` the rows in words; a row: ``name`` its first cell, ``columns`` ({ head, cell, csv }) more before the
+// impact, ``below`` the rows opened under it when chosen; ``onOpen(row, event)``: its right-click (Space); ``rowProps``:
+// more attributes of a row (what it drags, its title); ``controls``: more of the panel's buttons, before the filter
 function ContributionList({ items, others, total, count, what, unitLabel, cut, setCut, keyOf, label, name, chosen, onChoose,
-                            head, columns = [], rowProps = () => ({}), below, csv, exportName, tableClass = "", controls }) {
+                            head, columns = [], rowProps, onOpen, below, csv, exportName, tableClass = "", controls }) {
   const chartRef = useRef(null);
-  const chosenRow = useRef(null);
-  useEffect(() => { chosenRow.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [chosen]);
+  const box = useRef(null);
+  useEffect(() => { box.current?.querySelector("tr.selected")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [chosen]);
   const share = (v) => pct(total ? v / total : 0);
   const bars = [...items.map((it) => [label(it), it.impact, it]),
     ...(others.count > 0 ? [[`others (${others.count} ${what})`, others.impact, null]] : [])];
@@ -6342,27 +6324,25 @@ function ContributionList({ items, others, total, count, what, unitLabel, cut, s
     ...(others.count > 0 ? [[`${others.count} more`, ...csv.header.slice(1).map(() => ""), ...columns.filter((c) => c.csv).map(() => ""),
       others.impact, total ? others.impact / total : 0]] : [])], [unitLabel]);
   const blank = columns.map((c) => html`<td key=${c.head}></td>`);
+  // the others row and the total, under the rows (they are no rows of the list: not filtered, not sorted)
+  const foot = html`
+    ${others.count > 0 && html`<tr class="muted"><td>+ ${others.count} more ${what}</td>${blank}<td class="num">${fmt(others.impact)}</td><td class="num">${share(others.impact)}</td></tr>`}
+    <tr><th>Total · ${count} ${what}</th>${blank}<th class="num">${fmt(total)}</th><th class="num">100%</th></tr>`;
   return html`
     <div class="row">${controls}<${CutField} cut=${cut} setCut=${setCut} what=${what} /><${ExportMenu} chart=${chartRef} csv=${exportCsv} name=${exportName} /></div>
     <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(200, bars.length * 26 + 60)}
       onClick=${(e) => { const i = e.componentType === "yAxis" ? bars.findIndex(([n]) => n === e.value) : e.dataIndex; const it = bars[i]?.[2]; if (it) onChoose(it); }} />
-    <table class=${`results chart-results ${tableClass}`}>
-      <thead><tr><th>${head}</th>${columns.map((c) => html`<th class="num" key=${c.head}>${c.head}</th>`)}<th class="num">${unitLabel}</th><th class="num">Share</th></tr></thead>
-      <tbody>${items.map((it) => {
-        const on = keyOf(it) === chosen;
-        return html`<${Fragment} key=${keyOf(it)}>
-          <tr class=${`clickable ${on ? "selected" : ""}`} ref=${on ? chosenRow : null} ...${rowProps(it)} onClick=${() => onChoose(it)}>
-            <td>${on ? "▾" : "▸"} ${name(it)}</td>
-            ${columns.map((c) => html`<td class="num" key=${c.head}>${c.cell(it)}</td>`)}
-            <td class="num">${fmt(it.impact)}</td><td class="num">${share(it.impact)}</td>
-          </tr>
-          ${on && below?.(it)}
-        <//>`;
-      })}
-        ${others.count > 0 && html`<tr class="muted"><td>+ ${others.count} more ${what}</td>${blank}<td class="num">${fmt(others.impact)}</td><td class="num">${share(others.impact)}</td></tr>`}
-      </tbody>
-      <tfoot><tr><th>Total · ${count} ${what}</th>${blank}<th class="num">${fmt(total)}</th><th class="num">100%</th></tr></tfoot>
-    </table>`;
+    <div ref=${box}>
+      <${ListView} className=${`contribution-list ${tableClass}`} noun=${what.replace(/s$/, "")} rows=${items} rowKey=${keyOf} foot=${foot}
+        selected=${chosen ?? null} onSelect=${onChoose} below=${(it, on) => on && below?.(it)} rowProps=${rowProps} onOpen=${onOpen}
+        hint="Click: what it is made of · Right-click or Space: its window" filterLabel=${`Filter the ${what}`}
+        columns=${[
+          { key: "name", label: head, value: label, cell: name },
+          ...columns.map((c) => ({ key: c.head, label: c.head, kind: "num", value: (it) => (c.csv ? c.csv(it) : null), cell: c.cell })),
+          { key: "impact", label: unitLabel, kind: "num", title: "Its impact", value: (it) => it.impact },
+          { key: "share", label: "Share", kind: "share", title: "Of the score", value: (it) => (total ? it.impact / total : 0) },
+        ]} />
+    </div>`;
 }
 
 // What each process of the product system contributes by its own emissions (the direct contributions, wherever it is in the
@@ -6392,8 +6372,8 @@ function ProcessContributions({ info, root, amount, method, onInfo }) {
         onChoose=${(c) => setChosen(chosen === c.index ? null : c.index)}
         head=${html`Process <span class="muted">· direct contributions</span>`}
         name=${(c) => processCell(c, "loc-chip")}
-        rowProps=${(c) => ({ ...dragProcess(c.index), title: `${c.reference_product ?? ""} | ${c.name} | ${c.location}: click for the flows it is made of, right-click for its details`,
-          onContextMenu: (e) => { e.preventDefault(); onInfo?.(c.index, e.clientX, e.clientY); } })}
+        rowProps=${(c) => ({ ...dragProcess(c.index), title: `${c.reference_product ?? ""} | ${c.name} | ${c.location}: click for the flows it is made of, right-click for its details` })}
+        onOpen=${onInfo && ((c, e) => { const [x, y] = pointOf(e); onInfo(c.index, x, y); })}
         below=${flowsOf} csv=${{ header: ["process", "location"], cells: (c) => [c.name, c.location] }} />
     </div>`;
 }
@@ -6609,34 +6589,34 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
       ${extras?.attribution}
       <${Fold} id="active" title="Active rules" actions=${html`<${Popover} text=${RULES_TIP} label="How rules work" />
         ${rules.length > 1 && html`<button class="link" onClick=${() => { setRules([]); stopEdit(); }}>remove all</button>`}`}>
-      ${rules.length === 0 ? null : html`
-        <ul class="rules">
-          ${rules.map((r, i) => html`
-            <li class=${[r.disabled && "disabled", dragging === i && "dragging",
-                dropAt === i && "drop-before", dropAt === i + 1 && i === rules.length - 1 && "drop-after"].filter(Boolean).join(" ")}
-              draggable=${rules.length > 1}
-              onDragStart=${(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); setDragging(i); }}
-              onDragOver=${(e) => onDragOver(e, i)} onDrop=${onDrop}
-              onDragEnd=${() => { setDragging(null); setDropAt(null); }}
-              onContextMenu=${(e) => { e.preventDefault(); startEdit(i); }}>
-              ${rules.length > 1 && html`<span class="grip" title="Drag to reorder (rules apply in list order)" aria-hidden="true">⠿</span>`}
+      ${rules.length > 0 && html`
+        <${ListView} className="rules-list" noun="rule" rows=${rules.map((r, i) => ({ r, i }))} rowKey=${({ i }) => i} nameWidth=${120}
+          filterLabel="Filter the rules" match=${({ r }) => ruleText(r)}
+          onOpen=${({ i }) => startEdit(i)} onUse=${({ i }) => (editIndex === i ? stopEdit() : startEdit(i))}
+          hint="Right-click, Space, double-click or Enter: edit it · Drag: reorder (rules apply in list order)"
+          rowClass=${({ r, i }) => [r.disabled && "disabled", dragging === i && "dragging", dropAt === i && "drop-before",
+            dropAt === i + 1 && i === rules.length - 1 && "drop-after"].filter(Boolean).join(" ")}
+          drag=${({ i }) => ({ draggable: rules.length > 1 ? "true" : "false",
+            onDragStart: (e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); setDragging(i); },
+            onDragOver: (e) => onDragOver(e, i), onDrop, onDragEnd: () => { setDragging(null); setDropAt(null); } })}
+          columns=${[
+            { key: "rule", label: "Rule", sort: false, value: ({ r }) => ruleText(r), tip: ({ r }) => ruleText(r),
+              cell: ({ r }) => html`${rules.length > 1 && html`<span class="grip" aria-hidden="true">⠿</span>`}${r.target === "flows" && "flows: "}${r.by
+                ? html`<b>group by ${r.by === "name" && r.target === "flows" ? "substance" : r.by}</b>` : html`<b>${r.name}</b> <small class="muted">← ${describePredicate(r.predicate)}</small>`}`,
+              chip: ({ r }) => r.scope !== "*" && html`<span class="loc-chip" title=${`Under ${r.scope}: this tab only`}>this tab</span>` },
+            { key: "actions", label: "", kind: "actions", sort: false, width: 112, value: () => "", cell: ({ r, i }) => html`
               ${!(r.target === "flows" && r.by) && colorModeOf(view) === "group" && html`
-                <input type="color" class="swatch" value=${colorHex(colorOf(ruleKey(r)))}
+                <input type="color" class="swatch" value=${colorHex(colorOf(ruleKey(r)))} onClick=${(e) => e.stopPropagation()}
                   onInput=${(e) => pickColor(ruleKey(r), e.target.value)}
                   onContextMenu=${(e) => { e.preventDefault(); e.stopPropagation(); pickColor(ruleKey(r), null); }}
                   title="Colour of this rule's groups in the tree and the charts: click to change, right-click to reset" />`}
-              <span class="desc" title=${ruleText(r)}>
-                <span class="line">${r.target === "flows" && "flows: "}${r.by ? html`<b>group by ${r.by === "name" && r.target === "flows" ? "substance" : r.by}</b>` : html`<b>${r.name}</b> <small>← ${describePredicate(r.predicate)}</small>`}</span>
-                <span class="line"><small>${r.owner ? `of processes ${describePredicate(r.owner)} · ` : ""}${r.scope === "*" ? "everywhere in the tree" : `under ${r.scope} · this tab only`}${r.disabled ? " · disabled" : ""}</small></span>
-              </span>
-              <button class=${editIndex === i ? "primary" : ""} onClick=${() => (editIndex === i ? stopEdit() : startEdit(i))}
+              <button class=${`icon-btn ${editIndex === i ? "primary" : ""}`} onClick=${(e) => { e.stopPropagation(); editIndex === i ? stopEdit() : startEdit(i); }}
                 aria-label="Edit rule" title="Edit this rule (or right-click it); Esc leaves it">✎</button>
-              <button class="icon-btn" onClick=${() => toggle(i, "disabled")} aria-pressed=${!!r.disabled}
+              <button class="icon-btn" onClick=${(e) => { e.stopPropagation(); toggle(i, "disabled"); }} aria-pressed=${!!r.disabled}
                 aria-label=${r.disabled ? "Enable rule" : "Disable rule"}
                 title=${r.disabled ? "Disabled: apply this rule again" : "Stop applying this rule, keeping it in the list"}><${EyeIcon} off=${!!r.disabled} /></button>
-              <button onClick=${() => { setRules(rules.filter((_, j) => j !== i)); if (editIndex !== null) stopEdit(); }} aria-label="Remove rule">×</button>
-            </li>`)}
-        </ul>`}
+              <button class="icon-btn" onClick=${(e) => { e.stopPropagation(); setRules(rules.filter((_, j) => j !== i)); if (editIndex !== null) stopEdit(); }} aria-label="Remove rule" title="Remove this rule">×</button>` },
+          ]} />`}
       <//>
       ${extras?.ruleSet}
 
@@ -7048,111 +7028,71 @@ function useReferenceMethod(info, choices) {
   return [k >= 0 && choices.includes(k) ? k : null, choose];
 }
 
-// The methods ticked in the Methods panel (but the active one), by family
-function MethodSelect({ info, value, onChange, choices, exclude, label = "Compare with" }) {
-  const families = useMemo(() => {
-    const map = new Map();
-    [...choices].sort((a, b) => a - b).filter((i) => i !== exclude)
-      .forEach((i) => map.set(familyKey(info.methods[i]), [...(map.get(familyKey(info.methods[i])) || []), i]));
-    return [...map];
-  }, [info, choices, exclude]);
-  const none = families.length === 0;
+// The model a coverage list is compared with: a menu of the impact models ticked in the Methods panel (but the main
+// one), "none" first; the one chosen is ticked
+function ReferenceMenu({ info, value, onChange, choices, exclude }) {
+  const listed = [...choices].sort((x, y) => x - y).filter((i) => i !== exclude);
+  const name = (i) => `${familyKey(info.methods[i])} · ${methodPath(info.methods[i]).rest.slice(1).join(" | ") || familyKey(info.methods[i])}`;
   return html`
-    <label class="method-select" title=${none ? "Tick methods in the Methods panel to compare with them"
-      : "Its factors are shown next to the flows: a flow it characterises and the main model does not is likely a gap. The models ticked in the Methods panel."}>
-      <span class="view-group-label">${label}</span>
-      <select value=${value ?? ""} disabled=${none} onChange=${(e) => onChange(e.target.value === "" ? -1 : Number(e.target.value))} aria-label=${label}>
-        <option value="">${none ? "no other method ticked" : "no other method"}</option>
-        ${families.map(([family, indices]) => html`
-          <optgroup key=${family} label=${family}>
-            ${indices.map((i) => html`<option key=${i} value=${i}>${methodPath(info.methods[i]).rest.slice(1).join(" | ") || family}</option>`)}
-          </optgroup>`)}
-      </select>
-    </label>`;
+    <span class="reference-menu" title=${listed.length ? "Its factors are shown next to the flows: a flow it characterises and the main model does not is likely a gap. The models ticked in the Methods panel."
+      : "Tick impact models in the Methods panel to compare with them"}>
+      <span class="view-group-label">Compare with</span>
+      <${MenuButton} className="" title="Compare with another impact model" label=${html`${value == null ? "none" : truncate(name(value), 48)} ▾`}
+        items=${[{ key: "none", label: `${value == null ? "✓ " : ""}None`, run: () => onChange(-1) },
+          ...listed.map((i) => ({ key: `m${i}`, label: `${value === i ? "✓ " : ""}${name(i)}`, title: info.methods[i].name.join(" | "), run: () => onChange(i) }))]} />
+    </span>`;
 }
 
-// A search of the flows by name and compartment, for the lists of the coverage
-function FlowSearch({ value, onChange }) {
-  return html`
-    <input type="search" class="flow-search" placeholder="Search the flows" value=${value} onInput=${(e) => onChange(e.target.value)}
-      aria-label="Search the flows by name and compartment" title="Only the flows whose name or compartment has all these words" />`;
-}
-
-// The units of a list that are folded: kept between processes; while searching, every unit is open but those folded
-// during this search
-function useFoldedUnits(query) {
+// The units of a coverage list that are folded (sections of the list), kept between processes in ``foldedUnits``
+function useFoldedUnits() {
   const [folded, setFolded] = useState(() => { try { return new Set(JSON.parse(loadPreference("foldedUnits", "[]"))); } catch { return new Set(); } });
-  const [foldedInSearch, setFoldedInSearch] = useState(new Set());
-  useEffect(() => setFoldedInSearch(new Set()), [query]);
-  const isOpen = (u) => !(query ? foldedInSearch : folded).has(u);
   const toggle = (u) => {
-    if (query) { setFoldedInSearch((s) => { const next = new Set(s); next.has(u) ? next.delete(u) : next.add(u); return next; }); return; }
-    const next = new Set(folded);
-    next.has(u) ? next.delete(u) : next.add(u);
+    const next = toggled(folded, u);
     setFolded(next);
     savePreference("foldedUnits", JSON.stringify([...next]));
   };
-  return [isOpen, toggle];
+  return [(u) => folded.has(u), toggle];
 }
 
-// The flows of a list as a table like the tree's: one foldable row per unit (amounts in different units do not add up),
-// the flows under it, with the factor of the reference method
-function CoverageTable({ groups, reference, info, amount = false, onFlowInfo, emittersHead, isOpen, toggle }) {
+// The flows of a coverage list as a list: one section per unit (amounts in different units do not add up), the flows
+// under it, with the factor of the reference model. The filter box is the search of the server (``query``): the
+// server sends the largest flows of each unit, and finds the others by name and compartment.
+function CoverageList({ groups, reference, info, query, setQuery, tools, onFlowInfo, emittersHead }) {
+  const use = useContext(TabUseContext);  // a double-click (Enter) on a flow
+  const [isFolded, fold] = useFoldedUnits();
   const refUnit = reference != null ? info.methods[reference].unit : "";
-  const columns = 3 + (amount ? 1 : 0) + (reference != null ? 1 : 0);
-  return html`
-    <div class="tree coverage-tree">
-      <table>
-        <colgroup><col />${amount && html`<col style="width: 100px" />`}<col style="width: 76px" /><col style="width: 66px" />${reference != null && html`<col style="width: 84px" />`}</colgroup>
-        <thead><tr>
-          <th>Flow</th>
-          ${amount && html`<th class="num" title="Amount in the inventory of the process, its product system included">Amount</th>`}
-          <th class="num" title=${emittersHead}>Processes</th>
-          <th class="num" title="Methods of the model with a factor on it">Methods</th>
-          ${reference != null && html`<th class="num" title=${`Factor in ${methodLabel(info.methods[reference])}, ${refUnit} per unit of the flow`}>Reference</th>`}
-        </tr></thead>
-        ${groups.map((g) => {
-          const open = isOpen(g.unit);
-          return html`
-            <tbody key=${g.unit}>
-              <tr class="unit-row" onClick=${() => toggle(g.unit)}>
-                <td style="--depth: 0"><div class="name">
-                  <button class="toggle" aria-expanded=${open} aria-label=${`${open ? "Fold" : "Unfold"} ${quantityLabel(g.unit)}`}
-                    onClick=${(e) => { e.stopPropagation(); toggle(g.unit); }}>${open ? "▾" : "▸"}</button>
-                  <span class="label">${quantityLabel(g.unit)}</span>
-                  <span class="loc">${g.count} ${g.count === 1 ? "flow" : "flows"}</span>
-                </div></td>
-                ${amount && html`<td class="num" title="Their total in the inventory">${g.total != null ? `${fmtAmount(g.total)} ${unit(g.unit)}` : ""}</td>`}
-                <td></td><td></td>
-                ${reference != null && html`<td class=${`num ${g.gaps ? "gap-count" : "muted"}`} title="Flows of this unit with a factor in the reference: likely gaps of the main model">${g.gaps ? `${g.gaps} ${g.gaps === 1 ? "gap" : "gaps"}` : "–"}</td>`}
-              </tr>
-              ${open && g.items.map((it) => html`
-                <tr key=${it.flow} class=${reference != null && it.reference_cf ? "gap" : ""}
-                    title=${onFlowInfo ? "Right-click for its details: its factors in every method, its metadata" : ""}
-                    onContextMenu=${onFlowInfo && ((e) => onFlowInfo({ flow: it.flow, flows: [it.flow], labels: [it.compartment] }, e))}>
-                  <td style="--depth: 1"><div class="name" style="padding-left: 16px">
-                    <span class="toggle"></span>
-                    <span class="label" title=${`${it.name} · ${it.compartment}`}>${it.name} <span class="loc">${it.compartment}</span></span>
-                  </div></td>
-                  ${amount && html`<td class="num" title=${`${it.amount} ${it.unit}`}>${fmtAmount(it.amount)} ${unit(it.unit)}</td>`}
-                  <td class="num">${it.emitters}</td>
-                  <td class="num">${it.methods}</td>
-                  ${reference != null && html`<td class="num" title=${it.reference_cf ? `${it.reference_cf} ${refUnit}/${unit(it.unit)}` : "No factor in the reference"}>${it.reference_cf ? fmt(it.reference_cf) : html`<span class="muted">–</span>`}</td>`}
-                </tr>`)}
-              ${open && g.count > g.items.length && html`<tr class="more"><td colspan=${columns}>+ ${g.count - g.items.length} more: search to find them</td></tr>`}
-            </tbody>`;
-        })}
-      </table>
-    </div>`;
+  const rows = groups.flatMap((g) => g.items.map((it) => ({ ...it, group: g.unit })));
+  const sections = (shown) => groups.map((g) => ({
+    key: g.unit, label: quantityLabel(g.unit), items: shown.filter((it) => it.group === g.unit), count: plural(g.count, "flow"),
+    more: g.count > g.items.length && `+ ${count(g.count - g.items.length)} more: filter to find them`,
+    cells: html`<td class="num" title="Their total in the inventory">${g.total != null ? fmtAmount(g.total) : ""}</td><td class="unit">${unit(g.unit)}</td><td></td><td></td>
+      ${reference != null && html`<td class=${`num ${g.gaps ? "gap-count" : "muted"}`} title="Flows of this unit with a factor in the reference: likely gaps of the main model">${g.gaps ? plural(g.gaps, "gap") : "–"}</td>`}`,
+  })).filter((section) => section.items.length || !query);
+  const target = (it) => ({ flow: it.flow, flows: [it.flow], labels: [it.compartment] });
+  return html`<${ListView} className="coverage-list" noun="flow" rows=${rows} rowKey=${(it) => it.flow} sections=${sections} filter
+    query=${query} setQuery=${setQuery} filterLabel="Filter the flows" tools=${tools} isFolded=${isFolded} onFold=${fold}
+    match=${(it) => `${it.name} ${it.compartment}`} rowClass=${(it) => (reference != null && it.reference_cf ? "gap" : "")}
+    empty=${query ? "No uncharacterised flow matches the filter." : "No flow."}
+    onOpen=${onFlowInfo && ((it, e) => { const [x, y] = pointOf(e); onFlowInfo(target(it), { preventDefault() {}, clientX: x, clientY: y }); })}
+    onUse=${use && ((it, inTab) => use.flow({ flow: it.flow }, inTab))}
+    columns=${[
+      { key: "name", label: "Flow", value: (it) => `${it.name} ${it.compartment}`, cell: (it) => html`${it.name} <span class="muted">${it.compartment}</span>`,
+        tip: (it) => `${it.name} · ${it.compartment}` },
+      { key: "amount", label: "Amount", kind: "num", format: fmtAmount, title: "Amount in the inventory of the process, its product system included", value: (it) => it.amount },
+      { key: "unit", label: "Unit", kind: "unit", width: 60, value: (it) => unit(it.unit) },
+      { key: "emitters", label: "Processes", kind: "num", format: String, width: 76, title: emittersHead, value: (it) => it.emitters },
+      { key: "methods", label: "Models", kind: "num", format: String, width: 66, title: "Impact models of the database with a factor on it", value: (it) => it.methods },
+      ...(reference != null ? [{ key: "reference", label: "Reference", kind: "num", title: `Factor in ${methodLabel(info.methods[reference])}, ${refUnit} per unit of the flow`,
+        value: (it) => it.reference_cf || null, tip: (it) => (it.reference_cf ? `${it.reference_cf} ${refUnit}/${unit(it.unit)}` : "No factor in the reference") }] : []),
+    ]} />`;
 }
 
-// The right pane's *Uncharacterised* tab: the flows of the inventory that the main model has no factor for
+// The *Uncharacterised* sub-panel: the flows of the inventory that the main model has no factor for
 function UncharacterisedPanel({ info, root, amount, method, chartMethods, onFlowInfo }) {
   const [reference, setReference] = useReferenceMethod(info, chartMethods);
   const ref = reference === method ? null : reference;
   const [text, setText] = useState("");
   const query = useSettled(text.trim());
-  const [isOpen, toggle] = useFoldedUnits(query);
   const { data: answer, error } = useRequest("/api/flows/uncharacterised",
     { root: root.index, amount, method, ...(ref != null ? { reference: ref } : {}), ...(query ? { query } : {}) });
   // The last answer stays while the next one comes: not one for another method or reference, read as this one's
@@ -7163,27 +7103,24 @@ function UncharacterisedPanel({ info, root, amount, method, chartMethods, onFlow
     data.units.flatMap((g) => g.items.map((it) => [it.name, it.compartment, it.unit, it.amount, it.emitters, it.methods,
       ...(ref != null ? [it.reference_cf] : [])])),
     [`Flows of the inventory of ${root.name ?? `process ${root.index}`} with no factor in ${methodLabel(info.methods[method])}${data.query ? `, matching "${data.query}"` : ""}`]);
+  const tools = html`
+    <${ReferenceMenu} info=${info} value=${ref} exclude=${method} choices=${chartMethods} onChange=${setReference} />
+    <span style="flex:1"></span>
+    ${data?.matched > 0 && html`<button onClick=${exportCsv} title="The flows listed as a CSV file">CSV</button>`}`;
   return html`
     <div class="panel coverage">
-      <div class="row">
-        <${MethodSelect} info=${info} value=${ref} exclude=${method} choices=${chartMethods} onChange=${setReference} />
-        <${FlowSearch} value=${text} onChange=${setText} />
-        <span style="flex:1"></span>
-        ${data?.matched > 0 && html`<button onClick=${exportCsv} title="The flows listed as a CSV file">CSV</button>`}
-      </div>
       ${error && html`<div class="error">${error}</div>`}
       ${!data && !error && html`<${Waiting} text="Reading the inventory…" />`}
       ${data && html`
         <p class="coverage-summary">
           <b>${data.count}</b> of the ${data.inventory} flows of the inventory have no factor in <i>${methodLabel(info.methods[method])}</i>
           ${ref != null && data.count > 0 && html`; <b class=${gaps ? "gap-count" : ""}>${gaps}</b> of them have one in the reference`}
-          ${data.query && html`; <b>${data.matched}</b> match the search`}
-          <${Popover} label="About the uncharacterised flows" text="The elementary flows of this process's whole inventory (its product system included) that the main model gives no factor to: the score leaves them out. Amounts in different units do not add up, so there is one foldable list per unit, the largest amount first. Processes: how many processes of the supply chain emit it; methods: how many methods of the model characterise it. Compare with: one of the methods ticked in the Methods panel; a flow it characterises (highlighted, listed first) is likely a gap of the active method. Right-click a flow for its details." />
+          ${data.query && html`; <b>${data.matched}</b> match the filter`}
+          <${Popover} label="About the uncharacterised flows" text="The elementary flows of this process's whole inventory (its product system included) that the main model gives no factor to: the score leaves them out. Amounts in different units do not add up, so there is one section per unit, the largest amount first. Processes: how many processes of the product system emit it; models: how many impact models of the database characterise it. Compare with: one of the models ticked in the Methods panel; a flow it characterises (highlighted) is likely a gap of the main model. Right-click a flow (or Space) for its window." />
         </p>
-        ${data.count === 0 ? html`<div class="empty">Every flow of the inventory has a factor in this method.</div>`
-          : data.matched === 0 ? html`<div class="empty">No uncharacterised flow matches the search.</div>`
-          : html`<${CoverageTable} groups=${data.units} reference=${ref} info=${info} amount=${true} onFlowInfo=${onFlowInfo}
-              emittersHead="Processes of the product system emitting it" isOpen=${isOpen} toggle=${toggle} />`}`}
+        ${data.count === 0 ? html`<div class="empty">Every flow of the inventory has a factor in this impact model.</div>`
+          : html`<${CoverageList} groups=${data.units} reference=${ref} info=${info} onFlowInfo=${onFlowInfo} query=${text} setQuery=${setText} tools=${tools}
+              emittersHead="Processes of the product system emitting it" />`}`}
     </div>`;
 }
 
@@ -7237,12 +7174,12 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
           head=${html`${!keys.length ? "Flow" : withName ? "Substance" : keys.join(", ")} <span class="muted">· click for the processes emitting it</span>`}
           name=${(it) => html`${it.name} <span class="muted">${it.compartment}</span>`}
           columns=${[{ head: "amount", cell: (it) => (it.unit ? `${fmtAmount(it.amount)} ${unit(it.unit)}` : ""), csv: (it) => it.amount }]}
-          rowProps=${(it) => ({ title: "Click for the processes emitting it, right-click: the flow, or who emits it in this product system",
-            onContextMenu: (e) => rowMenu.open(e, [
+          rowProps=${() => ({ title: "Click for the processes emitting it, right-click: the flow, or who emits it in this product system" })}
+          onOpen=${(it, e) => { const [x, y] = pointOf(e); rowMenu.open({ preventDefault() {}, clientX: x, clientY: y }, [
               { label: "Flow…", title: "The flow: its factors, who emits it, its intensity (Space)", run: (m) => onFlowInfo(flowTarget(it), { preventDefault() {}, clientX: m.x, clientY: m.y }) },
               { label: "Emitted by…", title: "The processes with an exchange of it, in the product system of this process (i)",
                 run: (m) => onFlowInfo({ ...flowTarget(it), tab: "emitters" }, { preventDefault() {}, clientX: m.x, clientY: m.y }) },
-            ]) })}
+            ]); }}
           csv=${{ header: ["name", "compartment", "unit"], cells: (it) => [it.name, it.compartment, it.unit] }} />`}
       ${flow && html`
         <div class="contributors" ref=${contributorsBox}>
