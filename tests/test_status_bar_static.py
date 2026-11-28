@@ -47,7 +47,7 @@ def test_storage_opens_from_the_projects_dialog():
 
 def test_the_status_bar_names_the_focused_card_and_has_no_left_panel_button():
     # the focused card is plain text: it no longer opens the pop-up of the tab (its row of the Processes panel does)
-    assert "<${FocusField}" in status_bar() and "POPUP_OPENERS[focusedTab]" not in status_bar()
+    assert "<${FocusField}" in status_bar() and "WINDOW_OPENERS[focusedTab]" not in status_bar()
     assert "SidebarIcon" not in status_bar()
     label = body("focusLabel")
     for kind in ["Model ·", "methodTitle(method)", '"Flow"', '"Process"', "tabTitleNames(title)"]:  # named as the tab is

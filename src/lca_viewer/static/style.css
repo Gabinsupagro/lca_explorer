@@ -168,9 +168,9 @@ select.database { max-width: 220px; font-weight: 600; }
 .pane.window-focus .pane-tabs { border-bottom-color: var(--kind); }
 .pane.window-focus > .pane-body::after { content: ""; position: absolute; inset: 0; z-index: 24; pointer-events: none; border: 2px solid var(--kind); border-top-width: 0; }
 /* A window in focus is the focused window: the window keeps a plain frame meanwhile (its tab still in full) */
-body:has(.process-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }
-body:has(.process-window:focus-within) .pane.window-focus .pane-tabs { border-bottom-color: var(--border); }
-body:has(.process-window:focus-within) .pane.window-focus .pane-tab.active { border-color: var(--border); box-shadow: inset 0 2px 0 var(--kind); }
+body:has(.floating-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }
+body:has(.floating-window:focus-within) .pane.window-focus .pane-tabs { border-bottom-color: var(--border); }
+body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { border-color: var(--border); box-shadow: inset 0 2px 0 var(--kind); }
 .pane-tab .loc { color: var(--muted); font-size: 11px; flex: none; }
 .pane-tab .close { border: none; background: none; padding: 0 4px; line-height: 1; color: var(--muted); visibility: hidden; }
 .pane-tab:hover .close, .pane-tab.active .close { visibility: visible; }
@@ -452,14 +452,17 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 
 
 
-/* Activity info window (right click) */
-.process-window {
+/* Windows (docs/glossary.md): floating over the page, or docked in a pane. One header for both (.window-header) */
+.floating-window {
   position: fixed; z-index: 30; display: flex; flex-direction: column; overflow: hidden;
   background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 12px 40px rgba(0,0,0,.22);
 }
 .info-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .info-title { font-weight: 600; font-size: 14px; }
+.window-header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
+.window-title-lines { min-width: 0; }
+.window-name { font-weight: 600; font-size: 14px; }
 .panel-bar { flex-wrap: wrap; padding: 4px 10px 0; flex: none; }
 .panel-bar button { padding: 5px 8px; font-size: 12px; }
 .info-body { overflow: auto; padding: 4px 14px 10px; }
@@ -474,7 +477,7 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 .info-body .num { text-align: right; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
 .info-actions { display: flex; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--border); }
 /* Rows of a window panel that ↑/↓ move through (Space, c act on the focused one) */
-.process-window:focus { outline: none; }
+.window:focus { outline: none; }
 .info-body tr[data-nav] { cursor: pointer; }
 .info-body tr[data-nav]:hover { background: var(--hover); }
 .info-body tr[data-nav]:focus { outline: none; background: var(--hover); box-shadow: inset 3px 0 0 var(--accent); }
@@ -654,14 +657,12 @@ table.results tr.selected td { background: var(--selected); }
 .info-body table.plist .toggle { flex: none; width: 14px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .info-body table.plist .toggle.muted { cursor: default; }
 .info-body table.plist tr.more td { font-size: 12px; }
-/* Merged / group panel: members with their amounts and impacts */
-.bundle-details .details-list td:first-child, .bundle-details .details-list th:first-child { width: auto; }
-.bundle-details .details-list th { padding: 3px 6px; color: var(--muted); font-weight: 400; text-align: left; border-bottom: 1px solid var(--border); }
-.bundle-details .details-list th.num { text-align: right; width: 110px; }
-.bundle-details .details-list .num.pct, .bundle-details .details-list td.num:last-child { width: 64px; }
-.bundle-details tr.part { cursor: pointer; }
-.bundle-details tr.part:hover { background: var(--hover); }
-.bundle-details tfoot td { font-weight: 600; border-bottom: none; }
+/* The members window of a merged or group row: its members with their amounts and impacts */
+.members-window .details-list.parts td:first-child, .members-window .details-list.parts th:first-child { width: auto; }
+.members-window .details-list.parts th { padding: 3px 6px; color: var(--muted); font-weight: 400; text-align: left; border-bottom: 1px solid var(--border); }
+.members-window .details-list.parts th.num { text-align: right; width: 110px; }
+.members-window .details-list.parts .num.pct, .members-window .details-list.parts td.num:last-child { width: 64px; }
+.members-window tfoot td { font-weight: 600; border-bottom: none; }
 /* Flow contribution table */
 table.flow-results th.num { text-align: right; }
 table.flow-results td.num { white-space: nowrap; }
@@ -720,14 +721,14 @@ table.results tr.muted td { color: var(--muted); }
 .tree .row-actions { align-items: center; }
 .info-body tr.exchange .info-btn { visibility: hidden; margin-right: 4px; vertical-align: middle; }
 .info-body tr.exchange:hover .info-btn, .info-body tr.exchange:focus .info-btn, .info-body tr.exchange .info-btn:focus-visible { visibility: visible; }
-/* Window header: pin, back (after following a link) and close. The header moves the window. */
-.info-head { cursor: move; user-select: none; }
-.info-head button, .info-head a { cursor: pointer; }
-.info-head-actions { display: flex; gap: 4px; flex: none; }
-.info-head-actions button.back { font-size: 14px; }
-.info-head-actions button.pin { display: inline-flex; align-items: center; color: var(--muted); }
-.info-head-actions button.pin.active { color: var(--kind); border-color: var(--kind); background: color-mix(in srgb, var(--kind) 14%, var(--panel)); }
-.process-window.moving { user-select: none; opacity: .92; }
+/* The window header's icons: back (after following a link), ⋯, pin and close. A floating window's header moves it */
+.floating-window > .window-header { cursor: move; user-select: none; }
+.window-header button, .window-header a { cursor: pointer; }
+.window-header-icons { display: flex; gap: 4px; flex: none; }
+.window-header-icons button.back { font-size: 14px; }
+.window-header-icons button.pin { display: inline-flex; align-items: center; color: var(--muted); }
+.window-header-icons button.pin.active { color: var(--kind); border-color: var(--kind); background: color-mix(in srgb, var(--kind) 14%, var(--panel)); }
+.floating-window.moving { user-select: none; opacity: .92; }
 /* Edges and corners that resize a window */
 .window-resize { position: absolute; z-index: 2; }
 .window-resize.n, .window-resize.s { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
@@ -747,10 +748,10 @@ table.results tr.muted td { color: var(--muted); }
   background: color-mix(in srgb, var(--accent) 20%, transparent); border: 2px dashed var(--accent); border-radius: 4px;
   color: var(--accent); font-weight: 600; font-size: 12px;
 }
-/* Bundle windows (others, merged, group): members open their own window */
+/* The members window (others, merged, group rows): a member opens its own window */
 .info-body p.note { color: var(--muted); margin: 6px 0; }
-.others-window .details-list tr.member { cursor: pointer; }
-.others-window .details-list tr.member:hover td { background: var(--hover); }
+.members-window .details-list tr.member { cursor: pointer; }
+.members-window .details-list tr.member:hover td { background: var(--hover); }
 
 /* Load database: dialog over the app, or the start page when nothing is loaded */
 .database-title { font-weight: 600; }
@@ -1021,12 +1022,12 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .tab-row .view-options-btn { border: none; background: none; padding: 0 3px; color: var(--muted); display: inline-flex; align-items: center; }
 .tab-row .view-options-btn:hover { color: var(--accent); }
 /* The window of a tab's view options: Reset and Save ▾ above the options */
-.view-options-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 14px 0; flex: none; }
+.window-toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 14px 0; flex: none; }
 .view-options-window .info-body { padding-top: 2px; }
 
 /* The ⋯ menu of a window */
 .menu-button { display: inline-flex; }
-.info-head-actions button.menu-btn { font-size: 15px; line-height: 1; padding: 2px 8px; }
+.window-header-icons button.menu-btn { font-size: 15px; line-height: 1; padding: 2px 8px; }
 
 /* The view options in groups */
 .view-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0; }
@@ -1063,12 +1064,15 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .palette-strip i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .history-row { margin-bottom: 6px; }
 
-/* A tab's process: its first line is the panels of the window, the tree being the first */
-.docked-panels { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.docked-panels > .panel-bar { padding: 0 6px; border-bottom: 1px solid var(--border); flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.docked-panels > .panel-bar button { white-space: nowrap; flex: none; }
-.docked-panels > .docked-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
-.docked-panels > .info-body { flex: 1; min-height: 0; }
+/* A docked window (a tab): it fills its pane, its header and panel bar on top, its panel scrolling under them; the
+   tree is the first panel of a process window */
+.tab-view { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.docked-window { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; background: var(--panel); }
+.docked-window > .window-header { padding: 8px 12px 6px; border-bottom: none; }
+.docked-window > .panel-bar { padding: 0 6px; border-bottom: 1px solid var(--border); flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.docked-window > .panel-bar button { white-space: nowrap; flex: none; }
+.docked-window > .docked-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.docked-window > .info-body { flex: 1; min-height: 0; overflow: auto; max-height: none; }
 /* A process tab's window: the Explore panel's export at the foot of the tree, the Impacts panel's sub-panels
    (the right sidebar's of before, their own .panel without its padding and scroll), the multi indicator chart and table */
 .window-tools { display: inline-flex; align-items: center; flex: none; padding: 0 4px; }
@@ -1147,15 +1151,9 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .flow-title { border-left: 3px solid var(--kind-flow); padding-left: 6px; }
 .process-row.flow-row .tab-row { gap: 6px; }
 .process-row.flow-row .name .loc { margin-left: 4px; }
-.flow-tab { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
-.flow-tab-head { padding: 10px 12px 4px; }
-.flow-tab .info-body { flex: 1; overflow: auto; max-height: none; }
 .flow-title a { color: var(--accent); }
-/* Model tabs: the impact model window in a pane, with the amber of models (a top border, the list icon on its tab and row) */
+/* Impact models: the amber of models (the list icon on its tab and row) */
 .model-mark { display: inline-flex; align-items: center; color: var(--kind-model); flex: none; }
-.model-window-body { flex: 1; display: flex; flex-direction: column; min-height: 0; outline: none; }
-.model-tab-head { display: flex; align-items: flex-start; gap: 8px; }
-.model-tab-title { flex: 1; min-width: 0; }
 .flow-title .flow-compartment { color: var(--muted); font-weight: normal; }
 
 /* Storage dialog and databases graph */
@@ -1182,13 +1180,13 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 /* ------------------------------------------------------------------ kinds, folds, focus (docs/ui.md)
    The kind of a window (--kind): its tab, its window's header line, its pin while pinned, its frame while in focus */
 .kind-process, .process-window { --kind: var(--kind-process); }
-.kind-flow, .process-window.flow-window, .flow-tab { --kind: var(--kind-flow); }
-.kind-model, .process-window.model-window, .flow-tab.model-tab { --kind: var(--kind-model); }
-.process-window.view-options-window { --kind: var(--muted); }
-.process-window { border-top: 3px solid var(--kind); }
+.kind-flow, .flow-window { --kind: var(--kind-flow); }
+.kind-model, .model-window { --kind: var(--kind-model); }
+.tool-window { --kind: var(--muted); }
+.floating-window { border-top: 3px solid var(--kind); }
 /* The window in focus (it takes the keyboard when it opens or is clicked): framed in its kind's colour. A pinned
    window has no frame of its own: its pin shows it (filled, in the kind's colour) */
-.process-window:focus-within { border-color: var(--kind); box-shadow: 0 0 0 1px var(--kind), 0 12px 40px rgba(0,0,0,.22); }
+.floating-window:focus-within { border-color: var(--kind); box-shadow: 0 0 0 1px var(--kind), 0 12px 40px rgba(0,0,0,.22); }
 
 /* One disclosure style for every section that folds (Fold, the sections of the lists, the fold buttons): a bar like a
    button, the title then a chevron (down: open, right: folded), the open content in a box joined to the bar */

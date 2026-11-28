@@ -3893,14 +3893,29 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
     </div>`;
 }
 
-// ---------------------------------------------------------------- bundle windows (others, merged, group)
-// Opened like a process's window (right-click, (i), Space). Clicking a member opens its
-// own window (← comes back).
-
-// What an "others" row contains (below the cut-off, or moved there by the user);
-// ticking a member brings it back into the tree and the chart (pins it).
-function OthersWindow({ target, win, rest, rows, rootImpact, cutoff, cutoffBasis, pinned, setPinned, others, setOthers, onMember, view, onClose, onBack }) {
+// ---------------------------------------------------------------- members (others, merged, group rows)
+// The **members** tool window of an others, group or merged row: opened like a process's window (right-click, (i),
+// Space); a click on a member opens its own window in its place (← comes back). One window for the three kinds of rows,
+// whose content differs: an others row lists what it holds (below the cut-off, or moved there by the user), with a
+// tick that brings a member back into the tree and the chart (pins it); a merged or group row lists its members (its
+// processes, or flows for a group of flows) with their own amounts and impacts, absolute and as a share of the row.
+// ``onMember(member)``: a member's window. For an others row: ``rows`` (the tree's), ``cutoff``, ``cutoffBasis``,
+// ``pinned`` / ``setPinned``, ``others`` / ``setOthers``, ``view``; for a merged or group row: ``methodInfo``,
+// ``actions`` (Merge, Unmerge, Ungroup).
+function MembersWindow({ target, win, row, rows = [], rootImpact, onMember, onClose, onBack, ...more }) {
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
+  const { head, footer, help, list } = row.kind === "others" ? othersMembers(row, byId, rows, rootImpact, onMember, more)
+    : rowMembers(row, rootImpact, onMember, more);
+  return html`
+    <${ToolWindow} target=${target} win=${win} label="Members" className="members-window" onClose=${onClose} onBack=${onBack}
+      head=${head} footer=${footer}>
+      <${Popover} text=${help} label="About the members" />
+      ${list}
+    <//>`;
+}
+
+// The members of an others row: the rows it holds, and the rows of the same parent restored from it (pinned)
+function othersMembers(rest, byId, rows, rootImpact, onMember, { cutoff, cutoffBasis, pinned, setPinned, others, setOthers, view }) {
   const parent = byId.get(rest.parent);
   const shownPins = rows.filter((r) => r.parent === rest.parent && r.pinned);
   const items = [...shownPins, ...rest.members].sort((a, b) => Math.abs(b.impacts[0]) - Math.abs(a.impacts[0]));
@@ -3920,15 +3935,15 @@ function OthersWindow({ target, win, rest, rows, rootImpact, cutoff, cutoffBasis
   const reasons = [nCut && `${nCut} ${cutoffReason(cutoff, cutoffBasis)}`,
     nZero && `${nZero} without impact for this method`, nMoved && `${nMoved} moved here by you`].filter(Boolean).join(", ");
   const things = rest.label.includes("flow") ? "flow" : "process";
-  return html`
-    <${WindowFrame} target=${target} win=${win} label="Others" className="others-window" onClose=${onClose} onBack=${onBack}
-      title=${html`Others${parent ? html` <span class="muted">under ${shortLabel(parent, byId)}</span>` : ""}`}
-      subtitle=${`${reasons} · ${fmt(rest.impacts[0])} (${pct(share(rest))})`}
-      footer=${html`
-        <button onClick=${() => setShown(rest.members.map((m) => m.id), true)}>Show all</button>
-        <button disabled=${!shownPins.length} onClick=${() => setShown(shownPins.map((m) => m.id), false)}>Hide restored</button>`}>
-      <${Popover} text=${`Tick a ${things} to restore it in the tree and the chart; untick to put it back in others. Click one for its details.`} label="About others" />
-      <div class="details-list">
+  return {
+    head: { name: html`Others${parent ? html` <span class="muted">under ${shortLabel(parent, byId)}</span>` : ""}`,
+      subtitle: `${reasons} · ${fmt(rest.impacts[0])} (${pct(share(rest))})` },
+    footer: html`
+      <button onClick=${() => setShown(rest.members.map((m) => m.id), true)}>Show all</button>
+      <button disabled=${!shownPins.length} onClick=${() => setShown(shownPins.map((m) => m.id), false)}>Hide restored</button>`,
+    help: `Tick a ${things} to restore it in the tree and the chart; untick to put it back in others. Click one for its details.`,
+    list: html`
+      <div class="details-list others">
         <table>
           <tbody>
             ${items.map((r) => {
@@ -3949,13 +3964,13 @@ function OthersWindow({ target, win, rest, rows, rootImpact, cutoff, cutoffBasis
             })}
           </tbody>
         </table>
-      </div>
-    <//>`;
+      </div>`,
+  };
 }
 
-// The members of a merged or group row (processes, or flows for a group of flows) with
-// their own amounts and impacts, absolute and as a share of the row.
-function MembersWindow({ target, win, row, methodInfo, rootImpact, actions, onPart, onClose, onBack }) {
+// The members of a merged or group row (processes, or flows for a group of flows): their amounts and impacts, and their
+// shares of the row
+function rowMembers(row, rootImpact, onMember, { methodInfo, actions }) {
   const parts = [...row.parts].sort((a, b) => Math.abs(b.impacts[0]) - Math.abs(a.impacts[0]));
   // Amounts only add up (and have a share) when every member delivers the same product
   const sameUnit = !!row.unit;
@@ -3963,13 +3978,13 @@ function MembersWindow({ target, win, row, methodInfo, rootImpact, actions, onPa
   const amountOf = (p) => `${fmtAmount(Math.abs(p.amount))} ${unit(p.unit)}${p.waste ? " treated" : ""}`;
   const things = parts.some((p) => p.index === undefined) ? "flows" : "processes";
   const kind = row.kind === "merged" ? "Merged" : "Group";
-  return html`
-    <${WindowFrame} target=${target} win=${win} label=${`${kind} row`} className="bundle-details" onClose=${onClose} onBack=${onBack}
-      title=${html`${row.custom || row.label} <span class="loc-chip">${kind.toLowerCase()}</span>`}
-      subtitle=${`${parts.length} ${things} · ${fmt(total)} ${methodInfo.unit} (${pct(rootImpact ? total / rootImpact : 0)} of the total)`}
-      footer=${actions}>
-      <${Popover} text=${`Each member's amount and impact, and its share of the ${kind.toLowerCase()} row.${sameUnit ? "" : ` The ${things} differ in kind: amounts do not add up.`} Click one for its details.`} label="About the members" />
-      <div class="details-list">
+  return {
+    head: { name: html`${row.custom || row.label} <span class="loc-chip">${kind.toLowerCase()}</span>`,
+      subtitle: `${parts.length} ${things} · ${fmt(total)} ${methodInfo.unit} (${pct(rootImpact ? total / rootImpact : 0)} of the total)` },
+    footer: actions,
+    help: `Each member's amount and impact, and its share of the ${kind.toLowerCase()} row.${sameUnit ? "" : ` The ${things} differ in kind: amounts do not add up.`} Click one for its details.`,
+    list: html`
+      <div class="details-list parts">
         <table>
           <thead><tr>
             <th>${things === "processes" ? "Process" : "Flow"}</th><th class="num">amount</th><th class="num pct">share</th>
@@ -3977,8 +3992,8 @@ function MembersWindow({ target, win, row, methodInfo, rootImpact, actions, onPa
           </tr></thead>
           <tbody>
             ${parts.map((p) => html`
-              <tr key=${p.index ?? `f${p.flow}`} class="part" onClick=${() => onPart(p)}
-                  onContextMenu=${(e) => { e.preventDefault(); onPart(p); }}
+              <tr key=${p.index ?? `f${p.flow}`} class="member" onClick=${() => onMember(p)}
+                  onContextMenu=${(e) => { e.preventDefault(); onMember(p); }}
                   title=${p.flow !== undefined ? `${p.name} | ${p.location}` : `${p.reference_product} | ${p.name} | ${p.location}`}>
                 <td class="name-cell">${p.name} <span class="loc">${p.location}</span></td>
                 <td class="num">${amountOf(p)}</td>
@@ -3993,8 +4008,8 @@ function MembersWindow({ target, win, row, methodInfo, rootImpact, actions, onPa
             <td class="num">${fmt(total)}</td><td class="num pct">100%</td>
           </tr></tfoot>
         </table>
-      </div>
-    <//>`;
+      </div>`,
+  };
 }
 
 // ---------------------------------------------------------------- save / load menu
@@ -4298,18 +4313,23 @@ const PinButton = ({ pinned, onPin }) => html`
   <button class=${`pin ${pinned ? "active" : ""}`} onClick=${onPin} aria-pressed=${!!pinned} aria-label=${pinned ? "Unpin" : "Pin"}
     title=${pinned ? "Pinned: Esc or a click outside does not close it. Click to unpin" : "Pin: keep it open, to have several windows at once"}><${PinIcon} filled=${!!pinned} /></button>`;
 
-// Floating windows: dragged by the header, resized by the edges and corners, pinned to stay open
-// beside others. Dropped on a pane's tab list, or on the edge of a pane, a window that can
-// (an activity's) opens as a tab there, or in a new pane on that side.
-const POPUP_MIN = { width: 300, height: 140 };
+// ---------------------------------------------------------------- windows
+// One window for every kind (docs/glossary.md): an **object window** (process, flow, impact model, exchange) or a **tool
+// window** (view options, members). A window is **floating** (``FloatingWindow``: over the page, dragged by its header,
+// resized by its edges and corners, pinned to stay open beside others, closed) or **docked** (``DockedWindow``: in a
+// pane, as a tab; object windows only). Both draw the same **window header** (``WindowHeader``) above their content and
+// take the same props (``Window`` picks one by ``docked``), so a process, flow or impact model window is one component
+// floating or docked. Dropped on a pane's tab bar, or on the edge of a pane, a floating window that can (``onDock``)
+// opens as a tab there, or in a new pane on that side.
+const WINDOW_MIN = { width: 300, height: 140 };
 const DOCK_EDGE = 56;  // px from the edge of a pane where a dragged window docks
 const RESIZE_EDGES = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 let windowZ = 30;  // raised on each click, so that the window last used is on top
 
-// The place a window dropped at (x, y) would open its activity at: { pane, zone, left, top, width,
-// height } (the last four: the part of the screen it would take, for the hint), or null
-function dockAt(x, y, popup) {
-  const under = document.elementsFromPoint(x, y).find((el) => !popup.contains(el));
+// The place a floating window (``windowBox``, its element) dropped at (x, y) would dock at: { pane, zone, left, top,
+// width, height } (the last four: the part of the screen it would take, for the hint), or null
+function dockAt(x, y, windowBox) {
+  const under = document.elementsFromPoint(x, y).find((el) => !windowBox.contains(el));
   const tabs = under?.closest(".pane-tabs");
   const body = under?.closest(".pane-body");
   const r = (tabs || body)?.getBoundingClientRect();
@@ -4358,9 +4378,33 @@ function MenuButton({ items, label = "⋯", title = "Actions of this window", cl
     </span>`;
 }
 
-// ``win``: { rect, pinned, onPin, onRect } (kept by the view, so that a window keeps its place and
-// size when a link inside it opens another kind of window); ``head``: the title lines; the children
-// follow the header. ``onDock(place)``: given when the window can open as a tab.
+// The window header, the same on every window, floating or docked: its title lines (``head``: { mark: the kind mark
+// (``FlowIcon``, ``ModelMark``; a process has none), name, nameClass?, subtitle, extra?: a line under them }) and its icons, each where it applies: ← (the window history,
+// ``onBack``), ⋯ (``menu``: [{ label, run, title, disabled }]), the pin (``onPin``), × (``onClose``). A docked window has
+// ⋯ only: it is not pinned, and the × of its tab closes it.
+function WindowHeader({ head, menu = [], onBack, pinned, onPin, onClose, title }) {
+  return html`
+    <div class="window-header" title=${title}>
+      <div class="window-title-lines">
+        <div class=${`window-name ${head.nameClass || ""}`}>${head.mark}${head.name}</div>
+        ${head.subtitle && html`<div class="window-subtitle muted">${head.subtitle}</div>`}
+        ${head.extra}
+      </div>
+      <span class="window-header-icons">
+        <${BackButton} onBack=${onBack} />
+        ${menu.length > 0 && html`<${MenuButton} items=${menu} />`}
+        ${onPin && html`<${PinButton} pinned=${pinned} onPin=${onPin} />`}
+        ${onClose && html`<button onClick=${onClose} aria-label="Close" title="Close (Esc)">×</button>`}
+      </span>
+    </div>`;
+}
+
+// The props of every window, floating or docked: ``label`` (its kind, for screen readers), ``className`` (its kind's
+// class: ``process-window``, ``flow-window``, ``model-window``, ``exchange-window``, ``members-window``,
+// ``view-options-window``: its colour), ``head`` (see ``WindowHeader``), ``menu``, ``onKeyDown`` (``windowKeys``), the
+// content as children. A floating window has more: ``target`` ({ x, y }: where it opens), ``win``: { rect, pinned,
+// onPin, onRect } (kept by its tab, so that a window keeps its place and size when a link inside it opens another kind
+// of window), ``width``, ``onClose``, ``onBack``, ``onDock(place)``: given when the window can dock (object windows).
 function FloatingWindow({ target, win, label, className = "", head, width = 560, menu = [], onClose, onBack, onDock, onKeyDown, children }) {
   const box = useRef(null);
   useWindowKeys(box, onClose, onBack, win.pinned);
@@ -4389,10 +4433,10 @@ function FloatingWindow({ target, win, label, className = "", head, width = 560,
         next.left += dx;
         next.top += dy;
       } else {
-        if (mode.includes("e")) next.width = Math.max(POPUP_MIN.width, from.width + dx);
-        if (mode.includes("w")) { next.width = Math.max(POPUP_MIN.width, from.width - dx); next.left = from.left + from.width - next.width; }
-        if (mode.includes("s")) next.height = Math.max(POPUP_MIN.height, from.height + dy);
-        if (mode.includes("n")) { next.height = Math.max(POPUP_MIN.height, from.height - dy); next.top = from.top + from.height - next.height; }
+        if (mode.includes("e")) next.width = Math.max(WINDOW_MIN.width, from.width + dx);
+        if (mode.includes("w")) { next.width = Math.max(WINDOW_MIN.width, from.width - dx); next.left = from.left + from.width - next.width; }
+        if (mode.includes("s")) next.height = Math.max(WINDOW_MIN.height, from.height + dy);
+        if (mode.includes("n")) { next.height = Math.max(WINDOW_MIN.height, from.height - dy); next.top = from.top + from.height - next.height; }
       }
       last = next;
       setLive(next);
@@ -4413,27 +4457,36 @@ function FloatingWindow({ target, win, label, className = "", head, width = 560,
 
   return html`
     <${Fragment}>
-      <div class=${`process-window ${className} ${win.pinned ? "pinned" : ""} ${live ? "moving" : ""}`} ref=${box} role="dialog" aria-label=${label}
+      <div class=${`window floating-window ${className} ${win.pinned ? "pinned" : ""} ${live ? "moving" : ""}`} ref=${box} role="dialog" aria-label=${label}
            tabindex="-1" onKeyDown=${onKeyDown}
            style=${{ left: `${left}px`, top: `${top}px`, width: `${rect.width}px`, height: rect.height ? `${rect.height}px` : undefined,
              maxHeight: `max(160px, calc(100vh - ${top + 12}px))` }}
            onPointerDownCapture=${() => { box.current.style.zIndex = ++windowZ; }}
-           onPointerDown=${(e) => e.button === 0 && e.target.closest(".info-head") && !e.target.closest("button, a, input, select, textarea") && begin(e, "move")}>
-        <div class="info-head" title="Drag to move">
-          <div>${head}</div>
-          <span class="info-head-actions">
-            <${BackButton} onBack=${onBack} />
-            ${menu.length > 0 && html`<${MenuButton} items=${menu} />`}
-            ${win.onPin && html`<${PinButton} pinned=${win.pinned} onPin=${win.onPin} />`}
-            <button onClick=${onClose} aria-label="Close" title="Close (Esc)">×</button>
-          </span>
-        </div>
+           onPointerDown=${(e) => e.button === 0 && e.target.closest(".window-header") && !e.target.closest("button, a, input, select, textarea") && begin(e, "move")}>
+        <${WindowHeader} head=${head} menu=${menu} onBack=${onBack} pinned=${win.pinned} onPin=${win.onPin} onClose=${onClose} title="Drag to move" />
         ${children}
         ${RESIZE_EDGES.map((edge) => html`<div key=${edge} class=${`window-resize ${edge}`} onPointerDown=${(e) => e.button === 0 && begin(e, edge)}></div>`)}
       </div>
       ${dock && html`<div class="window-dock" style=${{ left: `${dock.left}px`, top: `${dock.top}px`, width: `${dock.width}px`, height: `${dock.height}px` }}>
         <span>${dock.zone === "center" ? "Open as a tab here" : "Open in a new pane here"}</span></div>`}
     <//>`;
+}
+
+// A docked window: the same header and content as a floating one, filling its pane (a tab). It takes the keyboard
+// when clicked (``onKeyDown``: ``windowKeys``); its frame while it is the focused window is the pane's (``PaneView``).
+// The props of a floating window that a docked one has no use for (``target``, ``win``, ``onClose``, ``onBack``,
+// ``onDock``, ``width``) are ignored.
+function DockedWindow({ label, className = "", head, menu = [], onKeyDown, children }) {
+  return html`
+    <div class=${`window docked-window ${className}`} role="region" aria-label=${label} tabindex="-1" onKeyDown=${onKeyDown}>
+      <${WindowHeader} head=${head} menu=${menu} />
+      ${children}
+    </div>`;
+}
+
+// A window, floating or ``docked``: what an object window draws itself in, so that it is one component in both forms
+function Window({ docked, ...props }) {
+  return docked ? h(DockedWindow, props) : h(FloatingWindow, props);
 }
 
 // Keys inside a window that has the focus (the main view's keys do not reach it): ←/→ switch
@@ -4471,13 +4524,12 @@ function windowKeys({ tabs, shown, setTab, body, onClose, exchange, explorerKeys
   };
 }
 
-// Window chrome: header (title, pin, ←, ×), scrolling body, actions
-function WindowFrame({ target, win, label, className = "", title, subtitle, footer, onClose, onBack, children, maxWidth = 620 }) {
+// A tool window (view options, members): a floating window of settings or of a part of a row, not of an object, so it
+// does not dock. Its content scrolls between ``tools`` (a line of buttons above it) and ``footer`` (its actions).
+function ToolWindow({ target, win, label, className = "", head, tools, footer, onClose, onBack, width = 620, children }) {
   return html`
-    <${FloatingWindow} target=${target} win=${win} label=${label} className=${className} width=${maxWidth} onClose=${onClose} onBack=${onBack}
-      head=${html`
-        <div class="info-title">${title}</div>
-        ${subtitle && html`<div class="muted">${subtitle}</div>`}`}>
+    <${FloatingWindow} target=${target} win=${win} label=${label} className=${`tool-window ${className}`} width=${width} onClose=${onClose} onBack=${onBack} head=${head}>
+      ${tools && html`<div class="window-toolbar">${tools}</div>`}
       <div class="info-body">${children}</div>
       ${footer && html`<div class="info-actions">${footer}</div>`}
     <//>`;
@@ -4528,13 +4580,16 @@ const flowPanelsOf = (info) => (info ? [
 
 // The title of a flow: its icon, name and compartment (what the flow is, as the name: plain text) and, if it carries
 // one, its location (a chip, as a process's); under it, its kind and unit
-function FlowHead({ info, kind = "Flow" }) {
-  if (!info) return html`<div class="info-title">…</div>`;
-  return html`
-    <div class="info-title flow-title">
-      <${FlowIcon} resource=${info.resource} size=${13} /> ${flowTitleNames(info).main}${flowTitleNames(info).qual && html`<span class="flow-compartment">, ${flowTitleNames(info).qual}</span>`}
-      ${info.location && html` <span class="loc-chip" title="Location of the flow">${info.location}</span>`}</div>
-    <div class="muted">${kind} · ${info.resource ? "resource" : "emission"} · ${unit(info.unit)}</div>`;
+// (the ``head`` of its window header: see ``WindowHeader``)
+function flowHead(info) {
+  if (!info) return { name: "…" };
+  const names = flowTitleNames(info);
+  return {
+    mark: html`<${FlowIcon} resource=${info.resource} size=${13} /> `, nameClass: "flow-title",
+    name: html`${names.main}${names.qual && html`<span class="flow-compartment">, ${names.qual}</span>`}
+      ${info.location && html` <span class="loc-chip" title="Location of the flow">${info.location}</span>`}`,
+    subtitle: `Flow · ${info.resource ? "resource" : "emission"} · ${unit(info.unit)}`,
+  };
 }
 
 // ---------------------------------------------------------------- the lists of the windows
@@ -4814,38 +4869,50 @@ function FlowPanelBar({ tabs, shown, setTab }) {
   </div>`;
 }
 
-// Space on a flow: the flow window (no exchange data: that is i). ``target.flows``: several flows of one substance
-// (compartment chips). Drag it to a tab list (or *Open in new tab*) to make it a tab.
-function FlowWindow({ target, win, method, methods, chartMethods, scope, onClose, onOpen, onExchange, onModel, onOpenTab, onBack }) {
-  const [current, setCurrent] = useState(target.flow);
-  const [tab, setTab] = useState(target.tab || null);
+// The flow window (Space on a flow; no exchange data: that is i), floating or ``docked`` (a flow tab, ``FlowTab``,
+// which keeps its flow and panel: ``current`` / ``setCurrent``, ``panel`` / ``setPanel``). ``target.flows``: several
+// flows of one substance (compartment chips). Floating, it docks: *Open in new tab*, Ctrl/⌘+Enter, or dragged by its
+// header to a tab bar or the edge of a pane (``onOpenTab``). Its panels open: a process (``onOpen(index, e)``), an
+// exchange (``onExchange(target, e)``), an impact model (``onModel(method, e)``), another flow of the same substance
+// (``onFlow(index, e)``; by default it replaces this one, in place). ``onInfo(info)``: the flow, once read.
+function FlowWindow({ target, win, docked, current: keptFlow, setCurrent: setKeptFlow, panel, setPanel, onInfo, method, methods, chartMethods, scope,
+  onClose, onOpen, onExchange, onModel, onFlow, onOpenTab, onBack }) {
+  const [ownFlow, setOwnFlow] = useState(target.flow);
+  const [ownPanel, setOwnPanel] = useState(target.tab || null);
+  const [current, setCurrent] = setKeptFlow ? [keptFlow, setKeptFlow] : [ownFlow, setOwnFlow];
+  const [tab, setTab] = setPanel ? [panel, setPanel] : [ownPanel, setOwnPanel];
   const scoped = !!scope;  // opened from a process tab: its panels are in that product system
-  useEffect(() => { setCurrent(target.flow); setTab(target.tab || null); }, [target.flow, target.x, target.y]);
+  useEffect(() => { setOwnFlow(target.flow); setOwnPanel(target.tab || null); }, [target.flow, target.x, target.y]);
   const { info, error } = useFlowInfo(current, method);
+  useEffect(() => { if (info) onInfo?.(info); }, [info]);
   const tabs = flowPanelsOf(info);
   const shown = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   const body = useRef(null);
-  const asTab = (place) => { onOpenTab({ flow: current, name: info.name, place: info.place, unit: info.unit, resource: info.resource, scope: scoped ? scope : null }, place); onClose(); };
+  const asTab = !docked && info && onOpenTab ? (place) => {
+    onOpenTab({ flow: current, name: info.name, place: info.place, unit: info.unit, resource: info.resource, scope: scoped ? scope : null }, place);
+    onClose();
+  } : null;
+  // Docked: ↑ on the first row goes back to the active panel of its panel bar, and nothing closes it
+  const keys = windowKeys({ tabs, shown, setTab, body, onClose: docked ? () => {} : onClose,
+    toTabs: docked ? () => body.current?.closest(".window")?.querySelector(".panel-bar button.active")?.focus() : undefined });
   return html`
-    <${FloatingWindow} target=${target} win=${win} label="Flow" className="flow-window" width=${720} onClose=${onClose} onBack=${onBack}
-      onDock=${info && onOpenTab ? asTab : null}
-      menu=${info && onOpenTab ? [{ label: "Open in new tab", title: "Open the flow in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => asTab() }] : []}
+    <${Window} docked=${docked} target=${target} win=${win} label="Flow" className="flow-window" width=${720} onClose=${onClose} onBack=${onBack}
+      onDock=${asTab}
+      menu=${asTab ? [{ label: "Open in new tab", title: "Open the flow in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => asTab() }] : []}
       onKeyDown=${(e) => {
         // Ctrl/⌘+Enter: the flow in a new tab
-        if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && info && onOpenTab) { e.preventDefault(); e.stopPropagation(); asTab(); return; }
-        windowKeys({ tabs, shown, setTab, body, onClose })(e);
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && asTab) { e.preventDefault(); e.stopPropagation(); asTab(); return; }
+        keys(e);
       }}
-      head=${html`
-        <${FlowHead} info=${info} />
-        ${target.flows?.length > 1 && html`
-          <div class="flow-compartments" role="group" aria-label="Compartment">${target.flows.map((f, i) => html`
-            <button class=${`chip ${f === current ? "active" : ""}`} onClick=${() => setCurrent(f)}>${target.labels?.[i] || `flow ${i + 1}`}</button>`)}</div>`}`}>
+      head=${{ ...flowHead(info), extra: target.flows?.length > 1 && html`
+        <div class="flow-compartments" role="group" aria-label="Compartment">${target.flows.map((f, i) => html`
+          <button class=${`chip ${f === current ? "active" : ""}`} onClick=${() => setCurrent(f)}>${target.labels?.[i] || `flow ${i + 1}`}</button>`)}</div>` }}>
       ${error && html`<div class="error">${error}</div>`}
       ${info && html`
         <${FlowPanelBar} tabs=${tabs} shown=${shown} setTab=${setTab} />
         <${FlowPanels} info=${info} shown=${shown} method=${method} methods=${methods} chartMethods=${chartMethods} scope=${scope} scoped=${scoped}
-          onActivity=${onOpen} onFlow=${setCurrent} onModel=${onModel} body=${body}
-          onExchange=${(f, p) => onExchange({ flow: f, activities: [p.index], exchange: true })} />`}
+          onActivity=${onOpen} onFlow=${onFlow || setCurrent} onModel=${onModel} body=${body}
+          onExchange=${(f, p, e) => onExchange({ flow: f, activities: [p.index], exchange: true }, e)} />`}
     <//>`;
 }
 
@@ -4931,8 +4998,8 @@ function UnlinkedFlows({ unlinked, both, a, b, open, setOpen, words }) {
 // relative to the largest one of the same unit and how many processes emit them directly. *Organize by* arranges them in
 // sections (substance, compartment, location). *Compare with* lines it up with another method (the factors of both,
 // their ratio, the flows only one of them characterises). A flow's right-click (Space): its window (``onFlow(target,
-// event)``); its double-click (Enter): its flow tab (``TabUseContext``). Shown as a window (``ModelWindow``) or as a tab (``ModelTab``): ``frame({ head, menu,
-// body, state, children })`` draws the chrome around it (``body``: the ref of the scrolling list, for the keys; ``state``:
+// event)``); its double-click (Enter): its flow tab (``TabUseContext``). Drawn in its window (``ModelWindow``, floating
+// or docked in a model tab): ``frame({ head, menu, body, state, children })`` draws the window around it (``body``: the ref of the scrolling list, for the keys; ``state``:
 // { method, compare, organize }, what a tab keeps). ``initial``: { compare, organize } it starts with; ``onState``: they
 // changed. Not in the product system of the process of the tab, for now: a pinned window would follow the focus of the tab.
 function ModelView({ info, method, initial = {}, onState, onFlow, frame }) {
@@ -4999,10 +5066,10 @@ function ModelView({ info, method, initial = {}, onState, onFlow, frame }) {
   const sectionCells = (s) => (by !== "name" ? null : both
     ? html`<td class="num">${range(s.items, "a")}</td><td class="num">${range(s.items, "b")}</td><td></td><td class="unit">/ ${unit(s.unit)}</td><td></td>`
     : html`<td class="num">${range(s.items, "a")}</td><td class="unit">${a.unit} / ${unit(s.unit)}</td><td></td><td></td>`);
-  const head = html`
-    <div class="info-title"><span class="kind-mark model" title="Impact model: one indicator of an impact method, seen from its elementary flows"><${ModelIcon} /></span>
-      ${methodLabel(a)}${picked && html` <span class="role-tag ref" title="The reference: the impact model of this window">ref.</span>`}</div>
-    <div class="muted">Model · ${familyKey(a)} · ${a.unit}</div>`;
+  const head = {
+    mark: html`<span class="kind-mark model" title="Impact model: one indicator of an impact method, seen from its elementary flows"><${ModelIcon} /></span>`,
+    name: html`${methodLabel(a)}${picked && html` <span class="role-tag ref" title="The reference: the impact model of this window">ref.</span>`}`,
+    subtitle: `Model · ${familyKey(a)} · ${a.unit}` };
   return frame({ head, body, state: { method, compare, organize },
     menu: [{ label: "Export CSV", run: csv, title: "The rows of the table (all of them, filtered)" }],
     children: html`
@@ -5044,18 +5111,19 @@ function ModelView({ info, method, initial = {}, onState, onFlow, frame }) {
       </div>` });
 }
 
-// The **impact model window**: the impact model window in a floating window (the Methods panel: the list icon of a method; a model of the
-// flow window's *Characterisation*). ``target.category``: the method (``compare``, ``organize``: how it starts).
-// ``onOpenTab(root, place)``: it becomes a model tab (*Open in new tab*, Ctrl/⌘+Enter, or dragged by its header to a
-// tab list or the edge of a pane), ``root``: { model: { method, compare, organize } }.
-function ModelWindow({ target, win, info, onClose, onBack, onFlow, onOpenTab }) {
-  return html`<${ModelView} info=${info} method=${target.category} initial=${{ compare: target.compare, organize: target.organize }}
-    onFlow=${(next) => onFlow(next)}
+// The **impact model window** (``ModelView`` in a window), floating (the Methods panel: the list icon of a model, or its
+// right-click; a model of the flow window's *Factors*) or ``docked`` (a model tab, ``ModelTab``, which keeps its state:
+// ``initial``, ``onState``). ``target.category``: the model (``compare``, ``organize``: how it starts). Floating,
+// ``onOpenTab(root, place)``: it docks (*Open in new tab*, Ctrl/⌘+Enter, or dragged by its header to a tab bar or the
+// edge of a pane), ``root``: { model: { method, compare, organize } }. ``onFlow(target, e)``: a flow of its list.
+function ModelWindow({ target, win, docked, info, initial, onState, onClose, onBack, onFlow, onOpenTab }) {
+  return html`<${ModelView} info=${info} method=${target.category} initial=${initial || { compare: target.compare, organize: target.organize }}
+    onState=${onState} onFlow=${onFlow}
     frame=${({ head, menu, body, state, children }) => {
-      const asTab = onOpenTab ? (place) => { onOpenTab({ model: state }, place); onClose(); } : null;
-      const keys = windowKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose });
+      const asTab = !docked && onOpenTab ? (place) => { onOpenTab({ model: state }, place); onClose(); } : null;
+      const keys = windowKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose: docked ? () => {} : onClose });
       return html`
-        <${FloatingWindow} target=${target} win=${win} label="Impact model" className="model-window" width=${780} onClose=${onClose} onBack=${onBack}
+        <${Window} docked=${docked} target=${target} win=${win} label="Impact model" className="model-window" width=${780} onClose=${onClose} onBack=${onBack}
           onDock=${asTab}
           menu=${[...(asTab ? [{ label: "Open in new tab", title: "Open the impact model in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => asTab() }] : []), ...menu]}
           onKeyDown=${(e) => {
@@ -5085,14 +5153,13 @@ function FlowExchangeWindow({ target, win, method, methods, onClose, onOpen, onF
   const sections = (found || []).flatMap((f) => f.exchanges.filter((x) => x.amount !== 0 || x.exchanges.length).map((x) => ({ flow: f, ...x })));
   const single = sections.length === 1 ? sections[0] : null;
   return html`
-    <${FloatingWindow} target=${target} win=${win} label="Exchange information" className="flow-window exchange-window" onClose=${onClose} onBack=${onBack}
+    <${FloatingWindow} target=${target} win=${win} label="Exchange" className="flow-window exchange-window" onClose=${onClose} onBack=${onBack}
       onKeyDown=${windowKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose, exchange: true })}
-      head=${html`
-        <div class="info-title flow-title">${first ? html`<${FlowIcon} resource=${first.resource} size=${13} />` : ""}
-          ${single ? html`Exchange of <a href="#" title="The flow (Space)" onClick=${(e) => { e.preventDefault(); onFlow({ flow: single.flow.index }); }}>${single.flow.name}</a>
+      head=${{ nameClass: "flow-title", mark: first && html`<${FlowIcon} resource=${first.resource} size=${13} /> `,
+        name: single ? html`Exchange of <a href="#" title="The flow (Space)" onClick=${(e) => { e.preventDefault(); onFlow({ flow: single.flow.index }); }}>${single.flow.name}</a>
             in ${single.activity.name} <span class="loc-chip">${single.activity.location}</span>`
-            : first ? html`Exchanges of <a href="#" title="The flow (Space)" onClick=${(e) => { e.preventDefault(); onFlow({ flow: first.index, flows: target.flows, labels: target.labels }); }}>${first.name}</a>` : "…"}</div>
-        ${first && html`<div class="muted">Exchange · ${single ? single.flow.place || "no compartment" : `${sections.length} exchanges`} · ${unit(first.unit)}</div>`}`}>
+          : first ? html`Exchanges of <a href="#" title="The flow (Space)" onClick=${(e) => { e.preventDefault(); onFlow({ flow: first.index, flows: target.flows, labels: target.labels }); }}>${first.name}</a>` : "…",
+        subtitle: first && `Exchange · ${single ? single.flow.place || "no compartment" : `${sections.length} exchanges`} · ${unit(first.unit)}` }}>
       ${error && html`<div class="error">${error}</div>`}
       <div class="info-body" ref=${body}>
         ${found && sections.length === 0 && html`<p class="text muted">No exchange of this flow in these datasets.</p>`}
@@ -5154,9 +5221,10 @@ function objectWindow(p, { stack, model, method, chartMethods, follow, scope, on
       onFollow=${follow} onGoTo=${process.onGoTo} />`;
 }
 
-// A flow as a tab: the flow's panels in the pane, no tree. Its state: { flow: { flow, name, place, unit, resource, scope } }.
-// It has windows of its own, as a process tab: a process, an exchange or a model opened from its panels (and the model
-// window of the Methods panel while it has the focus), followed from one to the next in one history.
+// A flow as a tab: its flow window docked in the pane (no tree). Its state: { flow: { flow, name, place, unit, resource,
+// scope, tab } }. It has floating windows of its own, as a process tab: a process, an exchange or a model opened from
+// its panels (and the impact model window of the Methods panel while it has the focus), followed from one to the next
+// in one history.
 function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab }) {
   const picks = useContext(PicksContext);
   const start = initial?.state?.flow || initial?.flow;
@@ -5164,7 +5232,7 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
   const [scope] = useState(start.scope || null);
   const scoped = !!start.scope;
   const [tab, setTab] = useState(start.tab || null);
-  const { info, error } = useFlowInfo(current, picks.method);
+  const [info, setInfo] = useState(null);  // the flow, as its window read it (``onInfo``)
   const stack = useWindowStack();
   useEffect(() => {
     if (!info) return;
@@ -5174,10 +5242,8 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
   }, [info, scoped, tab]);
   // The Methods panel opens the impact model window of the tab in focus, the Tabs panel the window of the tab's object:
   // a flow tab answers both (the impact model window could not open while a flow tab had the focus)
-  CATEGORY_OPENERS[id] = (category, x, y) => stack.open({ category, x, y });
-  POPUP_OPENERS[id] = (x, y) => stack.open({ flow: current, x, y });
-  const tabs = flowPanelsOf(info);
-  const shown = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
+  MODEL_WINDOW_OPENERS[id] = (category, x, y) => stack.open({ category, x, y });
+  WINDOW_OPENERS[id] = (x, y) => stack.open({ flow: current, x, y });
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
   const process = {
     rowsById: new Map(), rootImpact: 0, root: null, amount: 1, onUseAsRoot: null, onGoTo: () => {},
@@ -5195,16 +5261,13 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
   };
   return html`
     <${TabUseContext.Provider} value=${use}>
-    <div class="flow-tab" style=${{ display: visible ? "" : "none" }}>
-      <div class="flow-tab-head"><${FlowHead} info=${info} /></div>
-      ${error && html`<div class="error">${error}</div>`}
-      ${info && html`
-        <${FlowPanelBar} tabs=${tabs} shown=${shown} setTab=${setTab} />
-        <${FlowPanels} info=${info} shown=${shown} method=${picks.method} methods=${model.methods} chartMethods=${picks.chartMethods}
-          scope=${scope} scoped=${scoped} onFlow=${(flow, e) => stack.open({ flow, ...at(e) })}
-          onActivity=${(index, e) => stack.open({ index, row: null, ...at(e) })}
-          onExchange=${(flow, p, e) => stack.open({ flow, activities: [p.index], exchange: true, ...at(e) })}
-          onModel=${(category, e) => stack.open({ category, ...at(e) })} />`}
+    <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
+      <${FlowWindow} docked target=${{ flow: start.flow }} current=${current} setCurrent=${setCurrent} panel=${tab} setPanel=${setTab} onInfo=${setInfo}
+        method=${picks.method} methods=${model.methods} chartMethods=${picks.chartMethods} scope=${scope}
+        onFlow=${(flow, e) => stack.open({ flow, ...at(e) })}
+        onOpen=${(index, e) => stack.open({ index, row: null, ...at(e) })}
+        onExchange=${(target, e) => stack.open({ ...target, ...at(e) })}
+        onModel=${(category, e) => stack.open({ category, ...at(e) })} />
       ${stack.floating.map((p) => objectWindow(p, { stack, model, method: picks.method, chartMethods: picks.chartMethods, scope,
         follow: (next) => stack.follow(p.key, next), process,
         onOpenFlowTab: (f, place) => onOpenTab(id, f, place), onOpenModelTab: (m, place) => onOpenTab(id, m, place) }))}
@@ -5215,9 +5278,9 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
 // The title of a model tab: { name, model } (a method no longer in the database: "Model")
 const modelTitle = (info, method) => ({ name: info.methods[method] ? methodTitle(info.methods[method]) : "Model", model: method });
 
-// A model as a tab: the impact model window in the pane, without the window chrome. Its state: { model: { method, compare,
-// organize } } (``method``: an index of ``info.methods``). It has windows of its own, as a flow tab: a flow opened from
-// its rows opens its window there, then the flow's processes, models… in one history (and the impact model window of the
+// A model as a tab: its impact model window docked in the pane. Its state: { model: { method, compare, organize } }
+// (``method``: an index of ``info.methods``). It has floating windows of its own, as a flow tab: a flow opened from its
+// rows opens its window there, then the flow's processes, models… in one history (and the impact model window of the
 // Methods panel while it has the focus). Its title: { name, model: method } (the status bar shows "Model · ‹title›").
 function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab }) {
   const picks = useContext(PicksContext);
@@ -5239,7 +5302,7 @@ function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTa
       else if (next !== method) { kept.current = { ...kept.current, compare: null }; setMethod(next); save(next); }
     },
   };
-  CATEGORY_OPENERS[id] = (category, x, y) => stack.open({ category, x, y });
+  MODEL_WINDOW_OPENERS[id] = (category, x, y) => stack.open({ category, x, y });
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
   const process = {
     rowsById: new Map(), rootImpact: 0, root: null, amount: 1, onUseAsRoot: null, onGoTo: () => {},
@@ -5247,19 +5310,11 @@ function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTa
   };
   return html`
     <${TabUseContext.Provider} value=${use}>
-    <div class="flow-tab model-tab model-window" style=${{ display: visible ? "" : "none" }}>
+    <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
       ${!m ? html`<div class="empty">This model is not in this database.</div>` : html`
-        <${ModelView} info=${model} method=${method} initial=${kept.current}
+        <${ModelWindow} docked target=${{ category: method }} info=${model} initial=${kept.current}
           onState=${(state) => { kept.current = state; save(); }}
-          onFlow=${(target, e) => stack.open({ ...target, ...at(e) })}
-          frame=${({ head, menu, body, children }) => html`
-            <div class="model-window-body" tabindex="-1" onKeyDown=${windowKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose: () => {} })}>
-              <div class="flow-tab-head model-tab-head">
-                <div class="model-tab-title">${head}</div>
-                <${MenuButton} items=${menu} title="Actions of this impact model" />
-              </div>
-              ${children}
-            </div>`} />`}
+          onFlow=${(target, e) => stack.open({ ...target, ...at(e) })} />`}
       ${stack.floating.map((p) => objectWindow(p, { stack, model, method: picks.method, chartMethods: picks.chartMethods, scope: null,
         follow: (next) => stack.follow(p.key, next), process,
         onOpenFlowTab: (f, place) => onOpenTab(id, f, place), onOpenModelTab: (mt, place) => onOpenTab(id, mt, place) }))}
@@ -5375,21 +5430,16 @@ function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse })
     <//>`}`;
 }
 
-// ``target.parents``: for a process opened from a bundle window (no row of its own), the
-// processes it is an input of, for its exchange tab
-
-// Two windows of a process: the activity's (Space, right-click: its exchanges, users, alternatives,
-// description, metadata) and the exchange's (i, (i): the amount in this tree and the comment and
-// uncertainty of the input, ``target.exchange``). ``onFollow(target)`` opens another in place.
-// ``docked``: the same panels in a tab, under its first line: the tree (``treeSlot``) is the first panel, the window's the
-// others; ``active``: the tab is the one shown (a hidden tab loads nothing). ``window``: what a tab's window has more than a
-// window, from its tree: { characterisation: the multi indicator chart and table under the totals, contribution(node,
-// label): the Impacts panel, its first sub-panel *Characterisation* the window's own (``node``), contributionTab: the
-// sub-panel shown }
-function ObjectWindow({ children, onKeyDown }) {
-  return html`<div class="docked-panels" onKeyDown=${onKeyDown}>${children}</div>`;
-}
-function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, rowsById, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, treeSlot, onDown, card }) {
+// Two windows of a process: the **process window** (Space, right-click: its tree, exchanges, impacts, users,
+// alternatives, information) and the **exchange window** of a tree row (i, (i): the amount in this tree and the comment
+// and uncertainty of the input, ``target.exchange``). ``onFollow(target)`` opens another in place. ``target.parents``:
+// for a process opened from a members window (no row of its own), the processes it is an input of, for its exchange.
+// ``docked``: the process window of a process tab (``TabTree``), the same panels with the tab's own: the tree (``tree``)
+// is its first panel, *Explore*; ``active``: the tab is the one shown (a hidden tab loads nothing); ``treePanels``: what
+// the tab's tree adds: { characterisation: the multi indicator chart and table under the totals, contribution(node,
+// label): the Impacts panel, its first sub-panel *Multi indicator* the window's own (``node``), contributionTab: the
+// sub-panel shown }; ``onDown``: ↓ on the panel bar while *Explore* is shown (into the tree).
+function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, rowsById, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, tree, onDown, treePanels }) {
   const idle = !!docked && !active;
   const exchange = !!target.exchange;
   const use = useContext(TabUseContext);  // a double-click (Enter) on a flow or a model of its lists
@@ -5460,6 +5510,7 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   const own = (patch) => quickEdit(ctx, info.database, info.code, patch);
   const inDataset = (meta) => ({ locked: ctx.locked.includes(meta.database), change: (patch) => quickEdit(ctx, meta.database, meta.code, patch) });
   const row = target.row;
+  const renamed = target.direct ? rowsById.get(row?.parent)?.custom : row?.custom;  // a name given to its row (✎)
   const path = [];
   for (let r = row; r; r = rowsById.get(r.parent)) if (r.meta && r.kind === "process") path.unshift(r.meta.name);
   const d = info?.details || {};
@@ -5468,7 +5519,7 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   // Following a row replaces the panel, and the row that had the focus: the window takes it, to keep the keys
   // (``e``: the click, where a docked panel opens the window; a window keeps its place)
   const follow = (next, e) => {
-    body.current?.closest(".process-window")?.focus({ preventScroll: true });
+    body.current?.closest(".floating-window")?.focus({ preventScroll: true });
     onFollow(e?.clientX !== undefined ? { ...next, x: e.clientX, y: e.clientY } : next);
   };
   const openActivity = (index, e) => follow({ index, row: null }, e);
@@ -5558,28 +5609,28 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   const tabs = (info || docked) && !exchange ? [
     docked ? { id: "explore", label: "Explore" } : exchanges?.available && { id: "explore", label: "Explore" },
     info && exchanges && { id: "exchanges", label: exchanges.available ? `Exchanges · ${(production ? 1 : 0) + exchanges.inputs.length + exchanges.flows.length}` : "Exchanges" },
-    info && !card?.contribution && { id: "characterisation", label: `Impacts · ${totalMethods.length}` },
-    card?.contribution && { id: "contribution", label: "Impacts" },
+    info && !treePanels?.contribution && { id: "characterisation", label: `Impacts · ${totalMethods.length}` },
+    treePanels?.contribution && { id: "contribution", label: "Impacts" },
     info && { id: "users", label: `${users?.waste ? "Treats" : "Used by"}${users ? ` · ${users.count}` : ""}` },
     alternatives && !target.direct && { id: "alternatives", label: `Alternatives · ${alternatives.count}` },
     info && { id: "information", label: "Information" },
   ].filter(Boolean) : [];
   const shown = exchange ? "tree" : tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   useEffect(() => { body.current?.scrollTo(0, 0); }, [shown]);
-  // A docked window (a tab): the keys of the windows in the rows of its panels (↑ on the first row: back to its active
-  // panel tab); the tree has its own keys, and its tab bar ``tabKeys``
+  // Docked (a tab): the keys of the windows in the rows of its panels (↑ on the first row: back to its active panel in
+  // the panel bar); the tree has its own keys, and the panel bar ``tabKeys``
   const tabsBar = useRef(null);
   const dockedKeys = (e) => {
     if (!body.current?.contains(e.target)) return;
     windowKeys({ tabs, shown, setTab, body, onClose, toTabs: () => tabsBar.current?.querySelector("button.active")?.focus() })(e);
   };
   useEffect(() => {
-    if (!(shown === "characterisation" || (shown === "contribution" && card?.contributionTab === "characterisation")) || idle) return;
+    if (!(shown === "characterisation" || (shown === "contribution" && treePanels?.contributionTab === "characterisation")) || idle) return;
     let live = true;
     request(`/api/activity/${target.index}/characterisation?method=${method}`)
       .then((c) => live && setCharacterisation({ ...c, index: target.index })).catch((e) => live && setError(e.message));
     return () => { live = false; };
-  }, [shown, card?.contributionTab, target.index, method, idle]);
+  }, [shown, treePanels?.contributionTab, target.index, method, idle]);
   const characterised = characterisation?.index === target.index && characterisation.method === method ? characterisation : null;
   const totals = characterised && totalMethods.filter((k) => k < characterised.totals.direct.length)
     .map((k) => ({ method: k, direct: characterised.totals.direct[k], cumulative: characterised.totals.cumulative[k] }));
@@ -5604,27 +5655,27 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
                     { key: "share", label: "Direct share", kind: "share", title: "Share of the total that is direct", value: (t) => (t.cumulative ? t.direct / t.cumulative : null) },
                   ]} />`}
             </section>
-            ${!idle && card?.characterisation}`;
+            ${!idle && treePanels?.characterisation}`;
   return html`
-    <${docked ? ObjectWindow : FloatingWindow} target=${target} win=${win} label=${exchange ? "Exchange information" : "Activity information"} onClose=${onClose} onBack=${onBack}
-      onDock=${info && !exchange ? (place) => { onOpenTab(info, place); onClose(); } : null}
+    <${Window} docked=${docked} target=${target} win=${win} label=${exchange ? "Exchange" : "Process"}
+      className=${exchange ? "process-window exchange-window" : "process-window"} onClose=${onClose} onBack=${onBack}
+      onDock=${info && !exchange && !docked ? (place) => { onOpenTab(info, place); onClose(); } : null}
       menu=${info && !exchange ? [
-        ...(onUseAsRoot ? [{ label: "Use in this tab", title: "Show this process in the tab in focus", run: () => { onUseAsRoot(info); onClose(); } }] : []),
-        { label: "Open in new tab", title: "Open it in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => { onOpenTab(info); onClose(); } },
+        // (docked: the process of the tab, already in a tab)
+        ...(onUseAsRoot && !docked ? [{ label: "Use in this tab", title: "Show this process in the tab in focus", run: () => { onUseAsRoot(info); onClose(); } }] : []),
+        ...(docked ? [] : [{ label: "Open in new tab", title: "Open it in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => { onOpenTab(info); onClose(); } }]),
         ...(ctx.editing && ctx.origin ? [{ label: "Edit…", disabled: locked,
           title: locked ? "Its database is locked: unlock it in the Projects dialog" : "Open the form of this process: the change is staged, then applied with the others",
           run: () => { ctx.openForm({ edit: { database: info.database, code: info.code } }); onClose(); } }] : []),
       ] : []}
       onKeyDown=${docked ? dockedKeys : windowKeys({ tabs, shown, setTab, body, onClose, exchange, explorerKeys })}
-      head=${html`
-        <div class="info-title">${target.direct ? "Direct emissions of " : ""}${(target.direct ? rowsById.get(row?.parent)?.custom : row?.custom)
-          || (info ? processTitle(info) : "…")}${" "}
+      head=${{
+        name: html`${target.direct ? "Direct emissions of " : ""}${renamed || (info ? processTitle(info) : "…")}${" "}
           ${info && html`<span class="loc-chip">${info.location}</span>`}
           ${stagedHere && html` <span class="chip staged" title="A change of this process is staged: the values below are those of the last build">changes staged</span>`}
-          ${ctx.editing && locked && html` <span class="chip" title="Its database is locked">🔒 locked</span>`}</div>
-        ${info && (target.direct ? rowsById.get(row?.parent)?.custom : row?.custom) && html`<div class="muted">renamed in this view · ${info.name}</div>`}
-        ${info && (exchange ? html`<div class="muted">Exchange · ${info.reference_product} · ${unit(info.unit)}</div>`
-          : html`<div class="muted">${info.activity_type} · ${info.reference_product} · ${unit(info.unit)}</div>`)}`}>
+          ${ctx.editing && locked && html` <span class="chip" title="Its database is locked">🔒 locked</span>`}`,
+        subtitle: info && (exchange ? `Exchange · ${info.reference_product} · ${unit(info.unit)}` : `${info.activity_type} · ${info.reference_product} · ${unit(info.unit)}`),
+        extra: info && renamed && html`<div class="window-subtitle muted">renamed in this view · ${info.name}</div>` }}>
       ${error && html`<div class="error">${error}</div>`}
       ${(info || docked) && html`
         ${!exchange && html`<div class="tabs panel-bar" role="tablist" ref=${tabsBar} onKeyDown=${docked ? ((e) => {
@@ -5639,7 +5690,7 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
             <button role="tab" aria-selected=${t.id === shown} class=${t.id === shown ? "active" : ""}
               onClick=${() => setTab(t.id)}>${t.label}</button>`)}
         </div>`}
-        ${docked && html`<div class="docked-tree" style=${{ display: shown === "explore" ? "" : "none" }}>${treeSlot}</div>`}
+        ${docked && html`<div class="docked-tree" style=${{ display: shown === "explore" ? "" : "none" }}>${tree}</div>`}
         <div class="info-body" ref=${body} style=${docked && shown === "explore" ? { display: "none" } : null}>
           ${shown === "tree" && html`
             <section>
@@ -5672,7 +5723,7 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
                 onUse=${(r, inTab) => (r.kind === "flow" ? use?.flow({ flow: r.index }, inTab) : useAsRoot(r, inTab))} />
             </section>`}
           ${shown === "characterisation" && characterisationNode}
-          ${shown === "contribution" && !idle && card?.contribution(characterisationNode, `Multi indicator · ${totalMethods.length}`)}
+          ${shown === "contribution" && !idle && treePanels?.contribution(characterisationNode, `Multi indicator · ${totalMethods.length}`)}
           ${shown === "users" && users && info && html`
             <section>
               <${ListView} key=${`users-${target.index}`} noun="process" rows=${users.users} rowKey=${(u) => u.index} columns=${usersPanel.columns}
@@ -7163,8 +7214,8 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
 }
 
 // ---------------------------------------------------------------- portal
-// Renders children into a DOM element elsewhere in the page (the shared right-sidebar slot of
-// a tab), as a separate Preact root that keeps its state across re-renders
+// Renders children into a DOM element elsewhere in the page (a tab's slot in the Rules panel, ``groups-<tab id>``), as a
+// separate Preact root that keeps its state across re-renders
 function Portal({ slot, children }) {
   useEffect(() => {
     const el = document.getElementById(slot);
@@ -7457,19 +7508,16 @@ function viewOptionsPlace(id) {
 // Save ▾. Drawn by the tab (``TabTree``), which gives the options (``children``) and the buttons (``actions``).
 function ViewOptionsWindow({ target, win, title, actions, onClose, children }) {
   return html`
-    <${FloatingWindow} target=${target} win=${win} label="View options" className="view-options-window" width=${430} onClose=${onClose} onBack=${null}
-      head=${html`<div class="info-title">View options</div><div class="muted">${title}</div>`}>
-      <div class="view-options-actions">${actions}</div>
-      <div class="info-body">${children}</div>
-    <//>`;
+    <${ToolWindow} target=${target} win=${win} label="View options" className="view-options-window" width=${430} onClose=${onClose} onBack=${null}
+      head=${{ name: "View options", subtitle: title }} tools=${actions}>${children}<//>`;
 }
 
 // ---------------------------------------------------------------- process view (one tab)
 // The tree that takes keyboard navigation: the one clicked last (several can be visible in pane)
 let keyboardOwner = null;
 const TAB_API = {};  // tab id -> { view, setView } of the tab: the comparison's group rules take their colours from a view
-const POPUP_OPENERS = {};  // tab id -> the function that opens the window of the process of the tab at (x, y): the Tabs panel
-const CATEGORY_OPENERS = {};  // tab id (process, flow or model tab) -> the function that opens the impact model window of a method (the Methods panel)
+const WINDOW_OPENERS = {};  // tab id -> the function that opens the window of the object of the tab (a process, a flow) at (x, y): the Tabs panel
+const MODEL_WINDOW_OPENERS = {};  // tab id (process, flow or model tab) -> the function that opens the impact model window of a method (the Methods panel)
 const ROOT_SETTERS = {};  // tab id -> the function that makes a process the process of the tab (the search in the top bar)
 const VIEW_OPTIONS_OPENERS = {};  // process tab id -> the function that opens the window of the tab's view options at (x, y): the Tabs panel, key v
 // ``initial``: { state } a saved view, { inherit, root? } settings taken from another tab,
@@ -7573,8 +7621,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // The sub-panel of the window's Impacts panel (Process, Flow, Uncharacterised, Rules), kept by the tab
   const [contributionTab, setContributionTab] = useState("characterisation");
   // The window of the view options (the Tabs panel's button, key v): { x, y, rect, pinned }, or null
-  const [optionsPop, setOptionsPop] = useState(null);
-  const openViewOptions = (x, y) => setOptionsPop((p) => ({ x, y, rect: p?.rect ?? null, pinned: p?.pinned ?? false }));
+  const [optionsWindow, setOptionsWindow] = useState(null);
+  const openViewOptions = (x, y) => setOptionsWindow((p) => ({ x, y, rect: p?.rect ?? null, pinned: p?.pinned ?? false }));
   useEffect(() => {
     if (embedded) return;
     // key v: the tab in focus (``detail.id``), else the tree clicked last
@@ -7647,8 +7695,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
 
   if (!embedded) {
     ROOT_SETTERS[id] = (r) => { keyboardOwner = id; selectRoot(r); };
-    POPUP_OPENERS[id] = (x, y) => root && openInfo({ index: root.index, row: null, x, y });
-    CATEGORY_OPENERS[id] = (category, x, y) => openInfo({ category, x, y });
+    WINDOW_OPENERS[id] = (x, y) => root && openInfo({ index: root.index, row: null, x, y });
+    MODEL_WINDOW_OPENERS[id] = (category, x, y) => openInfo({ category, x, y });
     VIEW_OPTIONS_OPENERS[id] = openViewOptions;
     TAB_API[id] = { view, setView };
   }
@@ -8101,7 +8149,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
         if (next) moveTo(next);
         else if (key === "ArrowUp" && !embedded) {  // above the top row: the panel selection (Process, Used by…)
           setSelection(new Set());
-          treeSection.current?.closest(".docked-panels")?.querySelector(".panel-bar button.active")?.focus();
+          treeSection.current?.closest(".docked-window")?.querySelector(".panel-bar button.active")?.focus();
         }
         return true;
       }
@@ -8182,7 +8230,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     const onKey = (e) => {
       // A window that has the focus has its own keys
       // (and a row of a panel of the tab's window: the window's keys, ``dockedKeys``)
-      if (keyboardOwner !== id || e.target.closest?.("input, textarea, select, [contenteditable], .process-window, .docked-panels > .panel-bar, .docked-panels > .info-body")) return;
+      if (keyboardOwner !== id || e.target.closest?.("input, textarea, select, [contenteditable], .floating-window, .docked-window > .window-header, .docked-window > .panel-bar, .docked-window > .info-body")) return;
       // A tree button clicked last (▸, a chip) would also react to Space
       if (document.activeElement?.tagName === "BUTTON" && treeSection.current?.contains(document.activeElement)) document.activeElement.blur();
       if (treeKey.current(e)) e.preventDefault();
@@ -8219,13 +8267,13 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     },
     model: (m) => { closeInfo(); onOpenTab(id, { model: { method: m } }); },
   };
-  // One window: of a bundle (others, merged, group), an elementary flow, or a process
+  // One floating window: the members of an others, merged or group row, or an object window (``objectWindow``)
   function renderWindow(p) {
     const t = p.target;
     const bundle = t.bundle ? findRow(t.bundle) : null;
     const follow = (next) => (embedded ? handOver(next) : stack.follow(p.key, next));
     const common = { key: p.key, target: t, win: stack.win(p), onClose: () => closeInfo(p.key), onBack: stack.back(p) };
-    if (bundle?.kind === "others") return html`<${OthersWindow} ...${common} rest=${bundle} rows=${data.rows} rootImpact=${rootImpact}
+    if (bundle?.kind === "others") return html`<${MembersWindow} ...${common} row=${bundle} rows=${data.rows} rootImpact=${rootImpact}
         cutoff=${cutoff} cutoffBasis=${cutoffBasis} pinned=${pinned} setPinned=${setPinned} others=${others} setOthers=${setOthers} view=${view}
         onMember=${(r) => { const next = infoTargetOf(r); if (next) follow(next); }} />`;
     if (bundle?.parts) return html`<${MembersWindow} ...${common} row=${bundle} methodInfo=${methodInfo} rootImpact=${rootImpact}
@@ -8235,7 +8283,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
             ${bundle.products && !editing && html`<button onClick=${() => mergeRows([bundle])} title="Merge into one process whose inventory is the union of the members'">Merge</button>`}
             ${ungroupable(bundle) && html`<button onClick=${() => ungroup(bundle)}>Ungroup</button>`}
             ${groupLocked(bundle) && html`<button disabled title=${GROUP_LOCKED}>Ungroup</button>`}`}
-        onPart=${(part) => follow(part.flow !== undefined
+        onMember=${(part) => follow(part.flow !== undefined
           ? { flow: part.flow, activities: (bundle.emitters || []).map((m) => m.index) }
           : { index: part.index, row: null, parents: suppliedTo(bundle, rowsById) })} />`;
     if (t.bundle) return null;
@@ -8315,7 +8363,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
               <${TreeExport} data=${allData} info=${info} method=${method} view=${view} />`}
           </div>
         </section>`;
-  // What the window of the tab has more than a window (see ProcessWindow's ``window``; the tree's export is at the foot of its
+  // What the docked process window of the tab has more than a floating one (``treePanels`` of ProcessWindow; the tree's export is at the foot of its
   // Explore panel, above): the multi indicator chart and table in Characterisation, and the Impacts panel (what
   // the right sidebar of View mode held: the process, flow, uncharacterised and rules contributions of the tab's process
   // and amount)
@@ -8329,7 +8377,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     global: () => html`<${GlobalPanel} info=${info} root=${root} amount=${amount} method=${method} rules=${rules} view=${view}
       rule=${picks.attribution} setRule=${picks.setAttribution} onLocate=${goTo} onInfo=${openProcessInfo} />`,
   }[contributionTab];
-  const windowPanels = !embedded && {
+  const treePanels = !embedded && {
     characterisation: html`<${MultiIndicator} key=${editing ? "edit" : "view"} data=${allData} info=${info} chartMethods=${chartMethods}
       view=${view} onPickMethods=${() => picks.show("methods")} />`,
     contributionTab,
@@ -8340,7 +8388,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     <${TabUseContext.Provider} value=${tabUse}>
     <div class=${`fu-view ${embedded ? "embedded" : ""}`} ref=${box} style=${{ display: visible ? "" : "none" }}>
       ${!embedded && root
-        ? html`<${ProcessWindow} docked active=${visible} treeSlot=${treeNode} target=${{ index: root.index, row: null }} win=${{}} model=${info}
+        ? html`<${ProcessWindow} docked active=${visible} tree=${treeNode} target=${{ index: root.index, row: null }} win=${{}} model=${info}
             method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${() => {}} onBack=${null}
             onUseAsRoot=${selectRoot} onOpenTab=${(r, place) => onOpenTab(id, r, place)} root=${root} amount=${amount}
             onFollow=${(next) => openInfo(next)} onGoTo=${(index) => goTo(index)}
@@ -8349,14 +8397,14 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
               document.activeElement?.blur();
               const top = data.rows[0];
               if (top) { cursor.current = { id: top.id, index: 0 }; anchor.current = top.id; setSelection(new Set([top.id])); }
-            }} card=${windowPanels} />`
+            }} treePanels=${treePanels} />`
         : treeNode}
       ${floating.map(renderWindow)}
-      ${!embedded && optionsPop && html`<${PagePortal}>
-        <${ViewOptionsWindow} target=${optionsPop} title=${root ? `${root.name} (${root.location})` : "No process yet"}
-          win=${{ rect: optionsPop.rect, pinned: optionsPop.pinned,
-            onPin: () => setOptionsPop((p) => p && { ...p, pinned: !p.pinned }), onRect: (rect) => setOptionsPop((p) => p && { ...p, rect }) }}
-          actions=${viewOptionsActions} onClose=${() => setOptionsPop(null)}>${viewOptions}<//>
+      ${!embedded && optionsWindow && html`<${PagePortal}>
+        <${ViewOptionsWindow} target=${optionsWindow} title=${root ? `${root.name} (${root.location})` : "No process yet"}
+          win=${{ rect: optionsWindow.rect, pinned: optionsWindow.pinned,
+            onPin: () => setOptionsWindow((p) => p && { ...p, pinned: !p.pinned }), onRect: (rect) => setOptionsWindow((p) => p && { ...p, rect }) }}
+          actions=${viewOptionsActions} onClose=${() => setOptionsWindow(null)}>${viewOptions}<//>
       <//>`}
       ${!embedded && html`<${Portal} slot=${`groups-${id}`}>
         <${GroupPanel} info=${info} rules=${rules} setRules=${setRules} view=${view} setView=${setView}
@@ -8824,7 +8872,7 @@ function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, naming, 
     e.preventDefault();
     const { clientX: x, clientY: y } = e;
     showTab(pane, t);
-    setTimeout(() => POPUP_OPENERS[t.id]?.(x, y), 60);
+    setTimeout(() => WINDOW_OPENERS[t.id]?.(x, y), 60);
   };
   // The view options of the tab: the tab shown first, as a click on its name, then its window beside the button
   const openViewOptions = (e, pane, t) => {
@@ -9133,8 +9181,9 @@ function PaneView({ pane, focused, multiple, titles, dragging, drop, setDrop, ac
     actions.move(dragging, pane.id, drop.zone, drop.before);
   };
   const title = (id) => tabTitleNames(titles[id]).main;
-  // ``focused``: the window in focus, whose active tab is the focused window (a coloured frame, its title in full; a
-  // window in focus takes the frame, see style.css)
+  // ``focused``: the pane in focus, whose active tab is the focused window: the focus frame, in its kind's colour, round
+  // its tab and its docked window, and its title in full (a floating window that has the focus takes the frame: see
+  // style.css)
   return html`
     <div class="pane ${focused && multiple ? "focused" : ""} ${focused ? "window-focus" : ""} kind-${kindOfTitle(titles[pane.active])}" onMouseDownCapture=${() => actions.focus(pane.id)}>
       <div class="pane-tabs" role="tablist" data-pane=${pane.id} onDragOver=${over("center")} onDrop=${dropHere}>
@@ -9324,12 +9373,12 @@ function SettingsDialog({ picks, onClose }) {
 }
 
 // The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left sidebar (processes, methods, rules)
-// opens with its icon, the method or rule set of the status bar, or Ctrl/⌘ + ←. The right sidebar on the right is Edit
-// mode's (the right sidebar), open when Edit mode starts; Ctrl/⌘ + → hides or shows it there. Until a panel is resized by
+// opens with its icon, the method or rule set of the status bar, or Ctrl/⌘ + ←. The right sidebar is Edit mode's (View
+// mode has none), open when Edit mode starts (``rightOpen``); Ctrl/⌘ + → hides or shows it there. Until a panel is resized by
 // hand its width follows the window: the right sidebar 42 % of it, leaving the tree at least 720 px (its three columns and
 // names); a width dragged is kept, and fitted to a smaller window.
 const FIRST_PANELS = { leftOpen: false, rightOpen: true, leftWidth: 340 };
-const PANEL_MIN = { left: 260, side: 280 };
+const PANEL_MIN = { left: 260, right: 280 };
 // The panels never push the page wider than the window: the workspace between them keeps WORKSPACE_MIN, the rest
 // (less the resizers, or the buttons that reopen a closed panel) is what the two panels can share. The left sidebar is
 // fitted first (leaving the right sidebar its minimum), the right sidebar takes at most what is left; a window too small
@@ -9342,12 +9391,12 @@ const panelRoom = (leftOpen, rightOpen) => viewportWidth() - WORKSPACE_MIN
 const clampWidth = (width, min, max) => Math.max(min, Math.min(width, max));
 // The left sidebar's width shown (``width``: as dragged, or null), the right sidebar open or not
 const leftWidthFor = (width, rightOpen) => clampWidth(width ?? FIRST_PANELS.leftWidth, PANEL_MIN.left,
-  panelRoom(true, rightOpen) - (rightOpen ? PANEL_MIN.side : 0));
+  panelRoom(true, rightOpen) - (rightOpen ? PANEL_MIN.right : 0));
 // The right sidebar's width shown (``width``: as dragged, or null: 42 % of the window, the tree keeping 720 px), next to
 // the left sidebar's ``left`` px (0: closed)
 const rightWidthFor = (width, left) => {
   const wanted = width || Math.min(Math.round(viewportWidth() * 0.42), viewportWidth() - 720);
-  return clampWidth(wanted, PANEL_MIN.side, panelRoom(left > 0, true) - left);
+  return clampWidth(wanted, PANEL_MIN.right, panelRoom(left > 0, true) - left);
 };
 const keptWidth = (name) => Number(loadPreference(name, "")) || null;
 // Keeps ``value`` as the preference ``name`` when it changes (not at the first render: a default that was never chosen is
@@ -9442,14 +9491,14 @@ function App() {
   }, []);
   watchStates.current = comparing || (leftOpen && leftTab === "processes");
   // A side pane that is opened takes the focus (its panel's tab: ← and → switch panel)
-  const opened = useRef({ left: leftOpen, side: rightOpen, mounted: false });
+  const opened = useRef({ left: leftOpen, right: rightOpen, mounted: false });
   useEffect(() => {
     const was = opened.current;
-    opened.current = { left: leftOpen, side: rightOpen, mounted: true };
+    opened.current = { left: leftOpen, right: rightOpen, mounted: true };
     if (!was.mounted) return;
     const focusOn = (selector) => setTimeout(() => document.querySelector(selector)?.focus({ preventScroll: true }), 40);
     if (leftOpen && !was.left) focusOn(".left-sidebar .tabs button.active");
-    if (rightOpen && !was.side) focusOn(".right-sidebar .edit-title button");
+    if (rightOpen && !was.right) focusOn(".right-sidebar .edit-title button");
   }, [leftOpen, rightOpen]);
   const processFocus = useRef([]);  // the process tabs, last in focus first (what the side and Rules panels show for a flow or model tab)
   const states = useRef({});  // tab id → its saved view (what a remounted tab starts from)
@@ -9464,7 +9513,7 @@ function App() {
   useEffect(() => {
     const onKey = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
-      if (e.target.closest?.("input, textarea, select, [contenteditable], .process-window") || document.querySelector(".modal-backdrop")) return;
+      if (e.target.closest?.("input, textarea, select, [contenteditable], .floating-window") || document.querySelector(".modal-backdrop")) return;
       if (e.key === "v") {
         // the window of the view options of the tab in focus (View mode)
         if (mode !== "view") setMode("view");
@@ -9867,7 +9916,7 @@ function App() {
           <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote} comparing=${comparing}
             view=${TAB_API[focusedTab] || Object.values(TAB_API)[0]} compareTabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} onCollapse=${() => setLeftOpen(false)}
             adder=${origin && DATABASE ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null}
-            onModel=${(category, x, y) => CATEGORY_OPENERS[focusedTab]?.(category, x, y)}
+            onModel=${(category, x, y) => MODEL_WINDOW_OPENERS[focusedTab]?.(category, x, y)}
             paneApi=${{ panes: panesOf(layout), current: focus, select: actions.select, focus: actions.focus, close: actions.close, drag: actions.drag, move: actions.move,
               closePane: actions.closePane, openProcess: actions.openProcess, reopen: actions.reopen, dragging,
               history: closedStack.current.map((list, at) => {
