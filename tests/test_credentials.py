@@ -74,11 +74,11 @@ def test_insecure_backend_refused(monkeypatch):
 def test_api_never_returns_the_password(store, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     monkeypatch.setattr(credentials, "check", lambda u, p: ["3.11", "3.10.1"] if p == "good" else (_ for _ in ()).throw(
         ValueError("ecoinvent refused this user name and password")))
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     assert client.get("/api/ecoinvent").json()["username"] is None
     r = client.post("/api/ecoinvent/login", json={"username": "me", "password": "bad"})
     assert r.status_code == 400 and "refused" in r.json()["detail"]
@@ -102,7 +102,7 @@ def test_import_passes_credentials_in_the_environment(store, tmp_path, monkeypat
 
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     credentials.save("me", "s3cret")
     seen = {}
@@ -119,7 +119,7 @@ def test_import_passes_credentials_in_the_environment(store, tmp_path, monkeypat
     monkeypatch.setattr(subprocess, "Popen", Done)
     monkeypatch.setattr(sources, "brightway_projects", lambda folder, counts_cache=None: [{"name": "ei", "databases": []}])
     monkeypatch.setattr(sources, "project_names", lambda folder: ["ei"])
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     folder = str(tmp_path / "bw")
     assert client.post("/api/ecoinvent/import", json={"folder": folder, "project": "new", "version": "3.11"}).status_code == 404
 

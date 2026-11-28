@@ -6,8 +6,8 @@ import pytest
 import scipy.sparse as sp
 from fastapi.testclient import TestClient
 
-from lca_viewer.analysis import category_flows, compare_methods
-from lca_viewer.model import LCAModel, Method
+from lca_viewer.analysis import model_flows, compare_methods
+from lca_viewer.model import BuiltDatabase, Method
 from lca_viewer.server import create_app
 
 
@@ -45,11 +45,11 @@ def category_model():
         Method(("A", "climate change", "GWP100"), "kg CO2-eq", np.array([1.0, 1.0, 273.0, 29.7, 0.0])),
         Method(("B", "climate change", "GWP100"), "kg CO2-eq", np.array([1.0, 0.0, 265.0, 0.0, 0.5])),
     ]
-    return LCAModel(A, B, activities, flows, methods)
+    return BuiltDatabase(A, B, activities, flows, methods)
 
 
 def test_category_lists_the_characterised_flows_largest_factor_first(category_model):
-    table = category_flows(category_model, 0)
+    table = model_flows(category_model, 0)
     assert list(table.index) == [2, 3, 0, 1]  # N2O, methane, CO2 (stable for equal factors); radon has no factor
     assert table.loc[2, "cf_a"] == 273.0
     assert table.loc[2, "rel_a"] == 1.0
@@ -60,14 +60,14 @@ def test_category_lists_the_characterised_flows_largest_factor_first(category_mo
 
 
 def test_relative_factor_is_within_the_unit(category_model):
-    table = category_flows(category_model, 1)
+    table = model_flows(category_model, 1)
     assert table.loc[4, "rel_a"] == 1.0  # radon is the only kBq flow: the largest of its unit
     assert table.loc[2, "rel_a"] == 1.0
 
 
 def test_category_in_a_supply_chain_adds_amounts_and_contributions_summing_to_the_score(category_model):
     s = category_model.supply(0, 1.0)
-    table = category_flows(category_model, 0, s)
+    table = model_flows(category_model, 0, s)
     assert table.loc[2, "amount"] == pytest.approx(0.6 * 0.01 + 0.4 * 0.02)
     assert table.loc[3, "amount"] == 0.0
     assert table["impact_a"].sum() == pytest.approx(category_model.G[0, 0])

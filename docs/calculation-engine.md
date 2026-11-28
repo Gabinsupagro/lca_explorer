@@ -23,7 +23,7 @@ All methods are solved with a **single factorisation** of `A` (multiple
 right-hand sides), by chunks of methods (100 MB of `G` at a time), so the peak is `G` and one chunk.
 
 `U` is as large as `G` (1.9 GB at 300k processes × 800 methods), so it is not kept: a node reads its column
-(`LCAModel.direct(j)` = `CF · B[:, j]`), an analysis the rows of its methods (`direct_impacts(methods)`). `CF` is a
+(`BuiltDatabase.direct(j)` = `CF · B[:, j]`), an analysis the rows of its methods (`direct_impacts(methods)`). `CF` is a
 sparse matrix: a method characterises a few hundred flows of thousands.
 
 A tree node is *(path, amount of product p)*. Expanding it reads column `p`
@@ -66,9 +66,9 @@ persisted (TODO, phase 4).
 
 ## Model independence
 
-`LCAModel` only holds `A`, `B`, characterisation vectors and metadata
+`BuiltDatabase` only holds `A`, `B`, characterisation vectors and metadata
 dataframes. It does not depend on Brightway: importers (Brightway now,
-direct ecoSpold2 / openLCA later) produce an `LCAModel`. The model can be
+direct ecoSpold2 / openLCA later) produce an `BuiltDatabase`. The model can be
 cached to disk (`save` / `load`, npz + pickle; `G`, whose 762 solves take about 10 s on ecoinvent, is kept as
 `G.npy` with a `G.json` of the files it was made from, and computed again when they change). This one-folder model is
 kept for models made from files. A Brightway database is built into its project cache instead, and opened from its

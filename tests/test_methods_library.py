@@ -50,9 +50,9 @@ def project(tmp_path):
 def client(tmp_path):
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
-    return TestClient(create_library(tmp_path / "data"))
+    return TestClient(create_server(tmp_path / "data"))
 
 
 def wait(client, job):

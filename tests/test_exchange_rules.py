@@ -6,7 +6,7 @@ import pytest
 import scipy.sparse as sp
 
 from lca_viewer.analysis import group_contributors, supply_chain_contribution
-from lca_viewer.model import LCAModel, Method
+from lca_viewer.model import BuiltDatabase, Method
 from lca_viewer.query import evaluate, uses_exchange, without_exchange
 from lca_viewer.tree import Tree
 from lca_viewer.view import GroupRule, View
@@ -26,7 +26,7 @@ def consequential_model():
     rows, cols = zip(*entries)
     A = sp.csc_matrix((list(entries.values()), (rows, cols)), shape=(6, 6))
     B = sp.csc_matrix(np.array([[0.1, 1.0, 0.4, 0.3, 0.5, 2.0]]))
-    return LCAModel(A=A, B=B, activities=activities, flows=flows,
+    return BuiltDatabase(A=A, B=B, activities=activities, flows=flows,
                     methods=[Method(("climate change",), "kg CO2-eq", np.array([1.0]))])
 
 
@@ -71,7 +71,7 @@ def test_exchange_amount_below_an_avoided_product(consequential_model):
     model = consequential_model
     A = model.A.tolil()
     A[1, 2] = -2.0  # feed takes 2 kg milk
-    model = LCAModel(A=A.tocsc(), B=model.B, activities=model.activities, flows=model.flows, methods=model.methods)
+    model = BuiltDatabase(A=A.tocsc(), B=model.B, activities=model.activities, flows=model.flows, methods=model.methods)
     view, rows = _rows(model, [])
     view.expanded = {"0", "0/2"}
     view.rows()
@@ -92,7 +92,7 @@ def deeper_model(consequential_model):
     m = consequential_model
     A = m.A.tolil()
     A[1, 2] = -2.0
-    return LCAModel(A=A.tocsc(), B=m.B, activities=m.activities, flows=m.flows, methods=m.methods)
+    return BuiltDatabase(A=A.tocsc(), B=m.B, activities=m.activities, flows=m.flows, methods=m.methods)
 
 
 AVOIDED = {"field": "exchange_type", "op": "eq", "value": "avoided"}

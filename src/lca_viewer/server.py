@@ -24,9 +24,9 @@ from pydantic import BaseModel
 
 from .analysis import (OTHER, flow_contribution, flow_contributors, group_contributors, main_path, matched,
                        method_coverage, supply_chain_contribution, uncharacterised)
-from .analysis import compare_methods, direct_emitters, unlinked_factors
+from .analysis import compare_methods, direct_emitters, unlinked_flows
 from .codes import location_name
-from .model import LCAModel
+from .model import BuiltDatabase
 from .query import (EXCHANGE_FIELDS, EXCHANGE_TYPES, FLOW_EXCHANGE_TYPES, derived_activities, derived_flows, evaluate,
                     field_options, search, suggest_values, without_exchange)
 from .tree import Tree
@@ -192,7 +192,7 @@ class ProcessFlowsRequest(BaseModel):
     cut: Cut = Cut()
 
 
-class CategoryRequest(BaseModel):
+class ModelRequest(BaseModel):
     """The flows of an impact category (``method``), alone or against another one (``compare``)."""
     method: int
     compare: int | None = None
@@ -245,7 +245,7 @@ def label_key(row, serialised: dict) -> str | None:
     return None
 
 
-def _substances(model: LCAModel, flows: pd.DataFrame, root: int, method: int, amount: float) -> dict[str, float]:
+def _substances(model: BuiltDatabase, flows: pd.DataFrame, root: int, method: int, amount: float) -> dict[str, float]:
     """Impact of each elementary flow of a functional unit's whole inventory, the compartments of a
     substance summed (flows without impact left out)."""
     _, impacts = flow_contribution(model, root, method, amount)
@@ -258,7 +258,7 @@ def _find(activities, name: str, location: str) -> int | None:
     return int(match[0]) if len(match) else None
 
 
-def _default_method(model: LCAModel) -> int:
+def _default_method(model: BuiltDatabase) -> int:
     """Climate change (GWP100) when the model has it: EF v3.1's (also when the method names start
     with the ecoinvent release, as ecoinvent_interface writes them), else the first one found.
     Methods with no factor on the model's flows are passed over: they score nothing (those of
@@ -299,7 +299,7 @@ def _default_index(names: list) -> int:
     return next((k for k, name in enumerate(names) if name), 0)
 
 
-def _layout(model: LCAModel) -> str:
+def _layout(model: BuiltDatabase) -> str:
     """What the positions of activities, flows and methods stand for: a saved view, which refers
     to them by position, applies as it is only to a model with the same layout (not to one
     rebuilt after its Brightway project changed, where they may have moved)."""
@@ -314,7 +314,7 @@ def _layout(model: LCAModel) -> str:
     return digest.hexdigest()[:16]
 
 
-def create_app(model: LCAModel, title: str = "", default_root: str | None = None) -> FastAPI:
+def create_app(model: BuiltDatabase, title: str = "", default_root: str | None = None) -> FastAPI:
     """``default_root`` is ``"activity name|location"``."""
     app = FastAPI(title="lca_viewer")
     # G is read from its cache, or computed (10 s on ecoinvent), before the first tree is asked for. A model loaded from
@@ -460,7 +460,7 @@ def create_app(model: LCAModel, title: str = "", default_root: str | None = None
             """The exchange(s) supplying a process row, in the dataset(s) of the process above it (past
             group and others rows); none for a row without such a process."""
             above = rendered_by_id.get(r.parent)
-            while above is not None and above.kind in ("group", "rest"):
+            while above is not None and above.kind in ("group", "others"):
                 above = rendered_by_id.get(above.parent)
             if above is None or above.kind not in ("process", "merged"):
                 return []
@@ -1017,7 +1017,7 @@ def create_app(model: LCAModel, title: str = "", default_root: str | None = None
                 "units": by_unit(shown, lambda it: it["amount"], req.limit, total=True)}
 
     def unlinked_items(table: pd.DataFrame, limit: int) -> list[dict]:
-        """The rows of a table of :func:`unlinked_factors`, the largest factor first, at most ``limit``."""
+        """The rows of a table of :func:`unlinked_flows`, the largest factor first, at most ``limit``."""
         return [{"name": r.name, "compartment": ", ".join(str(c) for c in r.categories if c), "unit": r.unit,
                  "cf": float(r.cf), "id": int(r.id) if r.id >= 0 else None, "match_kind": r.match_kind,
                  "match": flow_row(int(r.match)) if r.match >= 0 else None}
@@ -1094,7 +1094,7 @@ def create_app(model: LCAModel, title: str = "", default_root: str | None = None
     emitter_rows: list = []  # B by rows, made at the first request (a few hundred ms on ecoinvent)
 
     @app.post("/api/category")
-    def category(req: CategoryRequest):
+    def category(req: ModelRequest):
         """An impact category seen from its elementary flows: the flows of the model it characterises, their factor
         (and that of ``compare``), the activities emitting them and, for ``root``, their contribution, largest first."""
         check(activity=[req.root], method=[req.method, req.compare])
@@ -1138,7 +1138,7 @@ def create_app(model: LCAModel, title: str = "", default_root: str | None = None
             for key, m in (("a", req.method), ("b", req.compare)):
                 if m is None:
                     continue
-                found = unlinked_factors(model, m)
+                found = unlinked_flows(model, m)
                 unlinked[key] = {"count": int(len(found)), "same": int((found["match_kind"] == "same").sum()),
                                  "items": unlinked_items(found, req.unlinked_limit)}
         return {
@@ -1187,7 +1187,7 @@ def create_app(model: LCAModel, title: str = "", default_root: str | None = None
 
 class LoadRequest(BaseModel):
     path: str | None = None
-    """A model listed in ``data/models.json``."""
+    """A model listed in ``data/catalog.json``."""
     brightway: str | None = None
     """Or a Brightway data folder, with ``project`` and ``database``: built first if it never was."""
     project: str | None = None
@@ -1337,7 +1337,7 @@ class StageRequest(BaseModel):
     open the change again."""
 
 
-class PendingRequest(BaseModel):
+class StagedRequest(BaseModel):
     folder: str
     project: str
     id: str | None = None
@@ -1367,11 +1367,11 @@ def model_key(path) -> str:
     return slug(Path(path).name)
 
 
-def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
+def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     """The app: databases are loaded while it runs, each served under ``/db/<key>/`` with the
     API of :func:`create_app`.
 
-    ``data``: lca_viewer's data folder (``models.json``, ``cache/``, ``uploads/``); ``preload``:
+    ``data``: lca_viewer's data folder (``catalog.json``, ``cache/``, ``uploads/``); ``preload``:
     ``{"path", "title", "default_root"}`` models loaded before the server starts. ``/`` opens
     the first loaded database, or the page that asks which one to load.
     """
@@ -1423,7 +1423,7 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
         return projects
 
     def entries() -> list[dict]:
-        """What can be opened: the models of ``models.json`` made from files (those of Brightway databases, from before
+        """What can be opened: the models of ``catalog.json`` made from files (those of Brightway databases, from before
         the project cache, are obsolete: listed in Storage only), and the databases built in the project caches."""
         out = [m for m in sources.catalog(data) if not (m.get("source") or {}).get("brightway")]
         for cache in sorted((data / "cache").glob("project-*")):
@@ -1462,7 +1462,7 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
         return out
 
     def outdated(entry: dict, folder: str, project: str, database: str, p: dict | None = None,
-                 model: LCAModel | None = None) -> str | None:
+                 model: BuiltDatabase | None = None) -> str | None:
         """What changed in the project since a Brightway database was built (a rebuild is required), or None.
         ``p``: the project, as :func:`sources.brightway_projects` lists it (read when not given); ``model``: the
         database open, which may have been put together from segments built again since."""
@@ -1501,7 +1501,7 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
         """Load, factorise and serve a model (``entry``: a database of a project cache); returns its key."""
         path = Path(path).resolve()
         model = (project_cache.load(entry["cache"], entry["database"]) if entry and "cache" in entry
-                 else LCAModel.load(path))
+                 else BuiltDatabase.load(path))
         sub = create_app(model, title=title, default_root=default_root)  # factorises
         with lock:
             key = loaded_key(path)
@@ -1686,7 +1686,7 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
         if not req.brightway:
             entry = next((m for m in entries() if Path(m["path"]) == Path(req.path).resolve()), None)
             if entry is None:
-                raise ValueError(f"{req.path} is not in {data / 'models.json'}")
+                raise ValueError(f"{req.path} is not in {data / 'catalog.json'}")
         else:
             early: dict = {}
 
@@ -1903,7 +1903,7 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
                         items[str(path.resolve())] = {"kind": "leftover", "path": str(path.resolve()), "title": path.name,
                                                       "size": sources.folder_size(path), "bulk": path.suffix in (".part", ".old"),
                                                       "reason": ("build left unfinished" if path.suffix in (".part", ".old")
-                                                                 else "not in models.json (a model opened with --model?)")}
+                                                                 else "not in catalog.json (a model opened with --model?)")}
                 if first.is_dir() and first.name.startswith("bw-") and not any(first.iterdir()):
                     items[str(first.resolve())] = {"kind": "leftover", "path": str(first.resolve()), "title": first.name,
                                                    "size": 0, "bulk": True, "reason": "empty folder"}
@@ -2596,22 +2596,29 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
 
     # ------------------------------------------------ staged changes: made together by "apply"
 
-    def pending_file(folder: str, project: str) -> Path:
+    def staged_file(folder: str, project: str) -> Path:
         import hashlib
 
         digest = hashlib.sha1(f"{folder}\n{project}".encode("utf-8")).hexdigest()[:12]
-        return data / "pending" / f"{sources.slug(project)}-{digest}.json"
+        name = f"{sources.slug(project)}-{digest}.json"
+        path, former = data / "staged" / name, data / "pending" / name
+        if former.exists() and not path.exists():  # staged changes kept before the folder took its name: copied
+            import shutil
 
-    def pending_read(folder: str, project: str) -> list[dict]:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(former, path)
+        return path
+
+    def staged_read(folder: str, project: str) -> list[dict]:
         import json
 
-        path = pending_file(folder, project)
+        path = staged_file(folder, project)
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
 
-    def pending_write(folder: str, project: str, changes: list[dict]) -> list[dict]:
+    def staged_write(folder: str, project: str, changes: list[dict]) -> list[dict]:
         import json
 
-        path = pending_file(folder, project)
+        path = staged_file(folder, project)
         if not changes:
             path.unlink(missing_ok=True)
             return []
@@ -2665,10 +2672,10 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
         locks_file().write_text(json.dumps(everything, indent=1), encoding="utf-8")
         return {"locked": sorted(names)}
 
-    def pending_view(folder: str, project: str, changes: list[dict] | None = None) -> dict:
+    def staged_view(folder: str, project: str, changes: list[dict] | None = None) -> dict:
         """The staged changes, with the databases they affect (theirs, and those using them: their models
         are out of date once the changes are made) and the locked ones."""
-        changes = pending_read(folder, project) if changes is None else changes
+        changes = staged_read(folder, project) if changes is None else changes
         touched = sorted({d for c in changes for d in touched_by(c)})
         try:
             p = next(p for p in projects_in(folder) if p["name"] == project)
@@ -2677,12 +2684,12 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
             affected = touched
         return {"changes": changes, "affected": affected, "locked": locked_read(folder, project)}
 
-    @app.get("/api/brightway/pending")
-    def pending(folder: str, project: str):
+    @app.get("/api/brightway/staged")
+    def staged(folder: str, project: str):
         """The changes staged for a project, in the order they will be made."""
-        return pending_view(folder_of(folder), project)
+        return staged_view(folder_of(folder), project)
 
-    @app.post("/api/brightway/pending")
+    @app.post("/api/brightway/staged")
     def stage(req: StageRequest):
         """Stage a change of a process (nothing is written to Brightway until it is applied). A
         change of a process already staged takes its place."""
@@ -2703,17 +2710,17 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
         change["title"] = change.get("title") or change["kind"]
         same = lambda c: c["id"] == change["id"] or (change["kind"] != "create" and c["kind"] != "create"
                                                    and (c.get("database"), c.get("code")) == (change.get("database"), change.get("code")))
-        kept = [c for c in pending_read(folder, req.project) if not same(c)]
-        return pending_view(folder, req.project, pending_write(folder, req.project, [*kept, change]))
+        kept = [c for c in staged_read(folder, req.project) if not same(c)]
+        return staged_view(folder, req.project, staged_write(folder, req.project, [*kept, change]))
 
-    @app.post("/api/brightway/pending/remove")
-    def unstage(req: PendingRequest):
+    @app.post("/api/brightway/staged/remove")
+    def unstage(req: StagedRequest):
         folder = folder_of(req.folder)
-        kept = [c for c in pending_read(folder, req.project) if req.id and c["id"] != req.id]
-        return pending_view(folder, req.project, pending_write(folder, req.project, kept))
+        kept = [c for c in staged_read(folder, req.project) if req.id and c["id"] != req.id]
+        return staged_view(folder, req.project, staged_write(folder, req.project, kept))
 
     @app.post("/api/brightway/apply")
-    def apply_pending(req: ApplyRequest):
+    def apply_staged(req: ApplyRequest):
         """Make the staged changes of a project in one transaction (``lca-viewer apply``), then build
         the model of ``database`` again and open it."""
         import json
@@ -2721,7 +2728,7 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
 
         folder = folder_of(req.folder)
         project_in(folder, req.project)
-        changes = pending_read(folder, req.project)
+        changes = staged_read(folder, req.project)
         if not changes:
             raise HTTPException(400, "No change is staged")
         check_unlocked(folder, req.project, {d for c in changes for d in touched_by(c)})  # locked since they were staged
@@ -2734,9 +2741,9 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
                 cli(job, folder, ["apply", f.name, "--project", req.project], lambda line: None)
             finally:
                 Path(f.name).unlink(missing_ok=True)
-            pending_write(folder, req.project, [c for c in pending_read(folder, req.project) if c not in changes])
+            staged_write(folder, req.project, [c for c in staged_read(folder, req.project) if c not in changes])
             done = {"applied": len(changes), "message": f"{len(changes)} change{'s' if len(changes) > 1 else ''} made"}
-            affected = pending_view(folder, req.project, changes)["affected"]
+            affected = staged_view(folder, req.project, changes)["affected"]
             done["affected"] = affected
             if req.database and req.database in affected and not req.rebuild:
                 done["message"] += f"; {req.database} has to be built again to show them"
@@ -2804,7 +2811,7 @@ def create_library(data=None, preload: list[dict] = ()) -> FastAPI:
 
 def app_for(models: list[dict], data=None) -> FastAPI:
     """App serving ``{"path", "title", "default_root"}`` models (loaded here), able to load others."""
-    return create_library(data, models)
+    return create_server(data, models)
 
 
 def app_from_env() -> FastAPI:
@@ -2812,7 +2819,7 @@ def app_from_env() -> FastAPI:
     import json
 
     if "LCA_VIEWER_MODEL" in os.environ:
-        model = LCAModel.load(os.environ["LCA_VIEWER_MODEL"])
+        model = BuiltDatabase.load(os.environ["LCA_VIEWER_MODEL"])
         return create_app(
             model,
             title=os.environ.get("LCA_VIEWER_TITLE", ""),

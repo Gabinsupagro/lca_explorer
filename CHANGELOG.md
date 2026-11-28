@@ -9,6 +9,16 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **One vocabulary** ([docs/glossary.md](docs/glossary.md)): the page, the code and the docs name things the same.
+  Windows are *floating* or *docked* (a tab); a pane holds docked windows (the page said *window* for it); the
+  sidebars are the *left sidebar* and the *right sidebar*; a process tab's *Contribution* is *Impacts*, with the
+  sub-panels *Multi indicator*, *By process*, *By flow*, *Uncharacterised* and *By rule*; a flow's *Characterisation*
+  is *Factors* and its *Metadata* *Information*; the left sidebar's *Processes* is *Tabs*; the *Tree* display is
+  *Graph*; an impact method is a pack of impact *models* (the status bar's *Method* is *Model*; *main model*,
+  *models shown together*); *Unlinked flows*; *product system* for what the tree unfolds. In the code: the others
+  row is `kind: "others"` (it was `"rest"`), the built database `BuiltDatabase` (it was `LCAModel`), the catalog
+  `data/catalog.json` (a `models.json` is copied to it at the first start), the staged changes
+  `/api/brightway/staged` and `data/staged/` (a `data/pending/` file is copied when read). Saved views and browser settings are kept.
 - **Databases open sooner**: a first build of ecoinvent 3.12 opens in about 14 s (it took 79 s), Agribalyse 3.1 in
   about 12 s (191 s). The tree and the impacts come first; the comments, uncertainty and pedigree of the exchanges
   are read meanwhile by several processes (*Reading exchanges…* in the top bar) and show in place when read (15 s and

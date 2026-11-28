@@ -145,9 +145,9 @@ const UNITS = {
   "metric ton*km": "tkm", meter: "m", kilometer: "km", unit: "unit", hour: "h", litre: "l", "kilo becquerel": "kBq", "standard cubic meter": "Sm3",
 };
 const unit = (u) => UNITS[u] || (typeof u === "string" && UNITS[u.toLowerCase()]) || u;
-const movable = (r) => r.depth > 0 && r.kind !== "rest";
-// Rows with details: a pop-up (processes, direct emissions, flows) or a members panel (bundles)
-const hasDetails = (r) => ["rest", "merged", "group", "flow"].includes(r.kind) || !!r.meta;
+const movable = (r) => r.depth > 0 && r.kind !== "others";
+// Rows with details: a window (processes, direct emissions, flows) or a members panel (bundles)
+const hasDetails = (r) => ["others", "merged", "group", "flow"].includes(r.kind) || !!r.meta;
 // Key of a row's custom name: a process or a flow is renamed wherever it appears (by
 // activity / flow), a merged or group row where it is; null: cannot be renamed
 function labelKey(r) {
@@ -205,7 +205,7 @@ const CUTOFF_MODES = {
 const CUTOFF_DEFAULTS = { total: 1, parent: 1, cumulative: 90, top: 5 };
 const cutoffValue = (value, basis) => (basis === "top" ? value : value / 100);
 const shareBasisOf = (basis) => (basis === "total" ? "total" : "parent");
-// The reason in the others pop-up, after "N" (N rows are in others because of the cut-off)
+// The reason in the others window, after "N" (N rows are in others because of the cut-off)
 const cutoffReason = (value, basis) => ({
   total: `in the bottom ${value} % of the total`,
   parent: `in the bottom ${value} % of their parent`,
@@ -216,7 +216,7 @@ const cutoffReason = (value, basis) => ({
 // hue, derived from the rule that made the group (its name, or the field of a group-by
 // rule) so that a group keeps its colour when others change, and matches its rule's swatch
 const hueOf = (key) => [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0);
-// The colours of the rules (the Settings pop-up, kept by the workspace with its rules): ``keys`` are the rules of the set
+// The colours of the rules (the Settings dialog, kept by the workspace with its rules): ``keys`` are the rules of the set
 // in use, in order; the palette gives its colours in that order ("auto": a hue derived from the name), a colour picked for
 // a rule (``picked``: key -> "#rrggbb") wins. ``paletteStamp`` changes with any of them, for the memos that hold colours.
 let rulePalette = { name: "auto", keys: [], own: {}, picked: {} };
@@ -280,10 +280,10 @@ const COLUMNS = [
     text: (r) => (r.exchanges || []).map((e) => e["variable name"]).filter(Boolean).join("; ") },
 ];
 const DEFAULT_COLUMNS = ["amount", "impact", "share"];
-// First start (nothing kept in the browser yet): the plain reading of a supply chain, and anything more complex one click
+// First start (nothing kept in the browser yet): the plain reading of a product system, and anything more complex one click
 // away for whoever wants it. A tab shows a list with three columns (Comment, Uncertainty… in the columns menu), the rows
-// all shown (no cut-off), nothing grouped, full names, no colours, the direct emissions organised by compartment. The page: the left panel (processes,
-// methods, rules) closed, a tab's card on its Explore panel (see FIRST_PANELS). Once the user
+// all shown (no cut-off), nothing grouped, full names, no colours, the direct emissions organised by compartment. The page: the left sidebar (processes,
+// methods, rules) closed, a tab's window on its Explore panel (see FIRST_PANELS). Once the user
 // changes one of them, theirs is kept instead.
 const DEFAULT_VIEW_COLUMNS = DEFAULT_COLUMNS;
 const DEFAULT_CUTOFF = 0;
@@ -304,7 +304,7 @@ const columnText = (c, r) => (c.text ? c.text(r) : r[c.id]) || "";
 const fromNature = (compartment) => /resource/i.test(compartment || "");
 // The type of a row (a key of FLOW_TYPES); none for an others row. A group or merged row takes the type of its first member.
 function flowTypeOf(r) {
-  if (r.kind === "rest") return null;
+  if (r.kind === "others") return null;
   if (r.kind === "direct") return "direct";
   if (r.kind === "flow") return fromNature(r.flow.compartment) ? "resource" : "emission";
   if (r.depth === 0) return "product";
@@ -333,9 +333,9 @@ const SECTION_LABELS = Object.fromEntries(SPLIT_SECTIONS);
 const SECTION_RANK = { ...Object.fromEntries(SPLIT_SECTIONS.map(([key], i) => [key, i])), rest: SPLIT_SECTIONS.length };  // the others rows last, with no heading of their own
 // A row of elementary flows: a flow, or a group of them (below a direct emissions row)
 const isFlowRow = (r) => r.kind === "flow" || r.parts?.[0]?.flow !== undefined;
-// The section of a row, as the options organise it: { key, label } (key "rest": an others row), none when not organised
+// The section of a row, as the options organise it: { key, label } (key "others": an others row), none when not organised
 function sectionOf(r, view) {
-  if (r.kind === "rest") return { key: "rest", label: null };
+  if (r.kind === "others") return { key: "others", label: null };
   const flows = isFlowRow(r);
   const by = flows ? view.organizeFlows : view.organize;
   if (!by || by === "none" || r.depth === 0) return null;
@@ -380,7 +380,7 @@ function withoutOthers(rows) {
   let below = null;  // depth of the others row whose rows are being skipped
   for (const r of rows) {
     if (below !== null && r.depth > below) continue;
-    below = r.kind === "rest" ? r.depth : null;
+    below = r.kind === "others" ? r.depth : null;
     if (below === null) out.push(r);
   }
   return out;
@@ -400,7 +400,7 @@ function splitRows(rows, view) {
     const rank = (c) => {
       const section = sectionOf(c, view);
       if (!section) return 0;
-      if (section.key === "rest") return 2e9;
+      if (section.key === "others") return 2e9;
       if (section.key === "direct" && view.organize !== "type") return 1e9;  // by location…: the direct emissions after the processes
       if (section.key in SECTION_RANK) return SECTION_RANK[section.key];
       if (!first.has(section.key)) first.set(section.key, SPLIT_SECTIONS.length + first.size);
@@ -419,7 +419,7 @@ const COLOR_HINTS = { group: "By your rules: a group and the rows below it take 
 const colorModeOf = (view) => (view.groupColors ? view.colorBy || "group" : "none");
 // What gives a row its colour in ``mode``: { key (of colorFor, and of the colours picked), name (the legend's) }, or none
 function colorKeyOf(r, mode) {
-  if (r.kind === "rest" || mode === "none") return null;
+  if (r.kind === "others" || mode === "none") return null;
   if (mode === "group") return r.rule ? { key: r.rule, name: r.rule } : null;
   if (mode === "type") { const t = flowTypeOf(r); return t ? { key: `type:${t}`, name: FLOW_TYPES[t].label } : null; }
   const flows = isFlowRow(r);
@@ -498,7 +498,7 @@ function shortLabel(row, byId) {
     const [, name, location] = row.label.split(" | ");
     return `${name} (${location})`;
   }
-  if (row.kind === "rest") {
+  if (row.kind === "others") {
     const parent = byId.get(row.parent);
     return `others under ${parent ? shortLabel(parent, byId) : ""}`;
   }
@@ -674,9 +674,9 @@ function BodyPortal({ children }) {
   return null;
 }
 
-// A popup with an explanation when the pointer rests on an element, drawn on the page (not clipped by the panel it is in):
-// ``const [props, popup] = useTip(text)``, the props go on the element, the popup next to it
-// ``aligned``: the popup starts where the header of the (i) starts, under it (not where the (i) is)
+// A window with an explanation when the pointer rests on an element, drawn on the page (not clipped by the panel it is in):
+// ``const [props, window] = useTip(text)``, the props go on the element, the window next to it
+// ``aligned``: the window starts where the header of the (i) starts, under it (not where the (i) is)
 const TIP_HEADERS = "h3, h4, h5, legend, .fold-head, .view-group, .details-head, .info-title, label, .row";
 function useTip(text, aligned = true) {
   const [box, setBox] = useState(null);
@@ -697,14 +697,14 @@ function useTip(text, aligned = true) {
   return [props, popup];
 }
 
-// A tab whose name has its explanation in a popup
+// A tab whose name has its explanation in a popover
 function TabButton({ tip, children, ...props }) {
   const [tipProps, popup] = useTip(tip, false);
   return html`<button ...${props} ...${tipProps}>${children}</button>${popup}`;
 }
 
-// A small (i) with an explanation in a popup
-function InfoTip({ text, label = "What this is" }) {
+// A small (i) with an explanation in a popover
+function Popover({ text, label = "What this is" }) {
   const [tipProps, popup] = useTip(text);
   return html`<button class="help-btn" aria-label=${label} ...${tipProps}>i</button>${popup}`;
 }
@@ -863,7 +863,7 @@ function Highlight({ text, words }) {
 // The box of the top bar is the value of the first filter, which starts as "activity name contains …": what is typed
 // there fills it in (and the other way round); the other filters narrow the search
 const searchQuery = () => emptyQuery("name", "contains");
-function FunctionalUnit({ root, onSelect, fields }) {
+function ProcessSearch({ root, onSelect, fields }) {
   const [filters, setFilters] = useState(searchQuery);
   const first = filters.conditions[0];
   const text = first ? first.value : "";
@@ -1090,7 +1090,7 @@ function EcoinventForm({ folder, project, existing, biosphere, unlinked, onJob, 
       lca_viewer: run <code>pip install ecoinvent_interface keyring</code> in it, then restart the app.</p>
     ${actions(null)}`;
   if (!status.username) return html`
-    ${head(html`<${InfoTip} text="Your ecoquery.ecoinvent.org account, with a licence for the releases." label="About the account" />`)}
+    ${head(html`<${Popover} text="Your ecoquery.ecoinvent.org account, with a licence for the releases." label="About the account" />`)}
     <form class="source-form" onSubmit=${login}>
       <label>User name <input value=${username} onInput=${(e) => setUsername(e.target.value)} autocomplete="username" autofocus /></label>
       <label>Password <input type="password" value=${password} onInput=${(e) => setPassword(e.target.value)} autocomplete="current-password" /></label>
@@ -1102,7 +1102,7 @@ function EcoinventForm({ folder, project, existing, biosphere, unlinked, onJob, 
   const database = `ecoinvent-${version}-${model}`;
   const taken = version && existing.includes(database);
   return html`
-    ${head(html`<${InfoTip} text=${`Downloads the release (about 1 GB, kept for next time) and imports it as ${version ? database : "ecoinvent-<version>-<model>"} (10 to 20 minutes).`} label="About the download" />`)}
+    ${head(html`<${Popover} text=${`Downloads the release (about 1 GB, kept for next time) and imports it as ${version ? database : "ecoinvent-<version>-<model>"} (10 to 20 minutes).`} label="About the download" />`)}
     <form class="source-form" onSubmit=${(e) => { e.preventDefault(); onJob("/api/ecoinvent/import", { folder, project, version, system_model: model, biosphere }); }}>
       <p class="muted small">Account <b>${status.username}</b> ${status.remembered ? `(remembered in ${status.store})` : "(until the app stops)"} ·
         <button type="button" class="link" onClick=${logout}>${status.remembered ? "Forget it" : "Log out"}</button></p>
@@ -1167,7 +1167,7 @@ function MethodPicker({ methods, chosen, setChosen }) {
   };
   const toggleOpen = (family) => setOpen((o) => { const next = new Set(o); next.has(family) ? next.delete(family) : next.add(family); return next; });
   return html`
-    <input class="method-filter" placeholder="Filter the methods" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Filter the methods" />
+    <input class="method-filter" placeholder="Filter the models" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Filter the models" />
     <div class="method-tree">
       ${families.map(([family, list]) => {
         const shown = list.filter(matches);
@@ -1211,7 +1211,7 @@ function LibraryCoverage({ methods, chosen, biosphere }) {
         ${lossy.length ? html` ${count(matched)} of ${count(total)} factors find an elementary flow of the project; <b>${count(total - matched)} are dropped</b>${` (${plural(lossy.length, "method")}): `}flows its biosphere${biosphere?.length ? ` (${biosphere.join(", ")})` : ""} does not have, or names otherwise.`
           : ` All their ${count(total)} factors find an elementary flow of the project.`}
         ${from.length > 0 && html` <span class="muted">Their factors were read on ${from.join(", ")}: they are found here by flow code (the UUID ecoinvent keeps across releases), else by name and compartments.</span>`}
-        <${InfoTip} label="About methods of another release" text="A factor characterises one elementary flow. ecoinvent publishes its methods for each release, on that release's elementary flows. Flows keep their code (UUID) from one release to the next, so most factors are found; the flows a newer release added are not in an older biosphere (their factors are dropped and change nothing: no exchange of the database uses them), but flows renamed, split or replaced are lost too, and their impacts with them. For an older database, prefer the methods of its own release (those of the project), or copy them from a project of that release." /></p>
+        <${Popover} label="About methods of another release" text="A factor characterises one elementary flow. ecoinvent publishes its methods for each release, on that release's elementary flows. Flows keep their code (UUID) from one release to the next, so most factors are found; the flows a newer release added are not in an older biosphere (their factors are dropped and change nothing: no exchange of the database uses them), but flows renamed, split or replaced are lost too, and their impacts with them. For an older database, prefer the methods of its own release (those of the project), or copy them from a project of that release." /></p>
       ${lossy.length > 0 && html`<ul class="report-list">${lossy.slice(0, 8).map((m) => html`<li key=${methodKey(m.name)}>${m.name.slice(1).join(" | ")}${" "}<span class="muted small">${count(m.matched)} of ${count(m.factors)} factors (${count(m.factors - m.matched)} dropped)</span></li>`)}
         ${lossy.length > 8 && html`<li class="muted small">and ${plural(lossy.length - 8, "method")} more</li>`}</ul>`}
     </div>`;
@@ -1239,7 +1239,7 @@ function BuildForm({ form, folder, onJob, actions }) {
   const verb = form.rebuild ? "Rebuild" : "Build";
   return html`
     <form class="project-form" onSubmit=${submit}>
-      <h4>${verb} ${form.database}: impact methods <${InfoTip} label="About the impact methods"
+      <h4>${verb} ${form.database}: impact methods <${Popover} label="About the impact methods"
         text="The impacts of the methods ticked are computed with the build, for every process: the fewer, the faster and the lighter (a large database with hundreds of methods takes gigabytes). The project has one list for all its databases: methods unticked are dropped from all of them (no computing), methods ticked are computed for all of them. More can be added later, in the Methods panel of the open database: only their impacts are computed then. The methods of the Methods library (below the projects) follow the project's, under the source 'library'." /></h4>
       ${error && html`<div class="error">${error}</div>`}
       ${!listing ? !error && html`<${Waiting} text="Reading the impact methods of the project…" />` : html`
@@ -1357,7 +1357,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
       ${source && !["repository", "bafu", "project"].includes(source) && html`
         <label class="check"><input type="checkbox" checked=${defaults} onChange=${(e) => setDefaults(e.target.checked)} />
           <span>Add the default biosphere and impact methods ${source === "ecoinvent"
-            && html`<${InfoTip} text="Those of the release: its elementary flows and impact methods." label="About the defaults" />`}</span></label>
+            && html`<${Popover} text="Those of the release: its elementary flows and impact methods." label="About the defaults" />`}</span></label>
         ${defaults && source !== "ecoinvent" && html`
           <label class="defaults-version">Of
             <select value=${chosenVersion} onChange=${(e) => setVersion(e.target.value)}>
@@ -1365,7 +1365,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
               ${versions.map((v) => html`<option value=${v}>${defaultsLabel(v)}${v === detected ? " (detected)" : ""}</option>`)}
               <option value="bundled">${defaultsLabel("bundled")}${detected === "bundled" ? " (detected)" : ""}</option>
             </select>
-            <${InfoTip} label="About the version" text=${`${!chosenVersion
+            <${Popover} label="About the version" text=${`${!chosenVersion
               ? (source === "ecospold2" ? "Not found in the file name: choose the version of the release."
                 : "No ecoinvent background ticked below: choose the ecoinvent version the export was made with.")
               : already ? "Already in this project: nothing to add."
@@ -1389,7 +1389,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
       const missing = picked ? picked.depends.filter((d) => d !== picked.database && !names.includes(d)) : [];
       const taken = names.includes(target);
       return html`
-        <div class="project-form">${head(html`<${InfoTip} text="Its processes and exchanges are copied, linked to the same databases of this project. About a minute for ecoinvent." label="About the copy" />`)}
+        <div class="project-form">${head(html`<${Popover} text="Its processes and exchanges are copied, linked to the same databases of this project. About a minute for ecoinvent." label="About the copy" />`)}
           <form class="source-form" onSubmit=${submit("/api/brightway/databases/copy", { folder, project: form.project,
             database: picked?.database, new_name: target, from_project: picked?.project })}>
             <label>Database to copy
@@ -1408,7 +1408,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
       const repoVersion = version ?? versions[0] ?? "";
       const here = repoVersion === "bundled" ? hasBundled : flowDbs.includes(`ecoinvent-${repoVersion}-biosphere`);
       return html`
-        <div class="project-form">${head(html`<${InfoTip} label="About the repository" text=${`${here ? "Its biosphere is already in this project: only the missing impact methods are added."
+        <div class="project-form">${head(html`<${Popover} label="About the repository" text=${`${here ? "Its biosphere is already in this project: only the missing impact methods are added."
               : repoVersion === "bundled" ? "A few minutes, offline."
                 : `ecoinvent's elementary flows and impact methods of ${repoVersion}, from files.brightway.dev (about 20 MB, 3 minutes).`} Databases imported afterwards can link to them.`} />`)}
           <form class="source-form" onSubmit=${submit("/api/brightway/defaults/install", { folder, project: form.project, version: repoVersion })}>
@@ -1425,7 +1425,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
       const here = processDbs.includes(remoteName);
       const otherMethods = project?.methods > 0;
       return html`
-        <div class="project-form">${head(html`<${InfoTip} label="About BAFU" text=${here ? `${remoteName} is already in this project.`
+        <div class="project-form">${head(html`<${Popover} label="About BAFU" text=${here ? `${remoteName} is already in this project.`
               : `${remoteName}: the Swiss LCI database of BAFU/UVEK (11,747 processes), with its elementary flows and the 21 Ecological Scarcity 2021 methods, from files.brightway.dev (about 60 MB).`} />`)}
           <form class="source-form" onSubmit=${submit("/api/brightway/remote/add", { folder, project: form.project, remote: remoteName })}>
             ${!here && otherMethods && html`<p class="note">BAFU has its own elementary flows: the methods already in this project
@@ -1440,7 +1440,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
           unlinked=${unlinked} onJob=${onJob} actions=${actions} />
       </div>`;
     if (source === "ecospold2") return html`
-      <div class="project-form">${head(html`<${InfoTip} text="About 10 minutes for ecoinvent; an archive is unpacked first (2.6 GB, deleted afterwards)." label="About the import" />`)}
+      <div class="project-form">${head(html`<${Popover} text="About 10 minutes for ecoinvent; an archive is unpacked first (2.6 GB, deleted afterwards)." label="About the import" />`)}
         <form class="source-form" onSubmit=${submit("/api/brightway/import", { folder, project: form.project, format: "ecospold2", path, database,
           biosphere, defaults: defaults ? chosenVersion : null })}>
           <label>ecoSpold2 release: the .7z archive, or the folder it was unpacked to
@@ -1453,7 +1453,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
         </form>
       </div>`;
     return html`
-      <div class="project-form">${head(html`<${InfoTip} text="Needs internet access (unit definitions). A large export takes a while: about 15 minutes for Agribalyse with its ecoinvent background." label="About the import" />`)}
+      <div class="project-form">${head(html`<${Popover} text="Needs internet access (unit definitions). A large export takes a while: about 15 minutes for Agribalyse with its ecoinvent background." label="About the import" />`)}
         <form class="source-form" onSubmit=${submit("/api/brightway/import", {
           folder, project: form.project, format: "simapro-csv", path, database, biosphere, defaults: defaults ? chosenVersion : null,
           link_to: linkTo, migrations: adapterList,
@@ -1469,7 +1469,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
           </fieldset>
           <details class="adapters" open=${adapterList.length > 0}>
             <summary>Adapters: ${adapterList.length ? [...migrations, ...custom.map((c) => c.name)].join(", ") : "none"}</summary>
-            <${InfoTip} label="About adapters" text="Correspondence files (randonneur_data, PRé's SimaPro to ecoinvent names): they rename the inputs and flows to those of the background database before linking. Those of the databases chosen above are ticked." />
+            <${Popover} label="About adapters" text="Correspondence files (randonneur_data, PRé's SimaPro to ecoinvent names): they rename the inputs and flows to those of the background database before linking. Those of the databases chosen above are ticked." />
             <div class="adapter-list">
               ${(adapters?.adapters || []).map((a) => html`
                 <label class="check" title=${a.description}><input type="checkbox" checked=${migrations.includes(a.name)}
@@ -1477,7 +1477,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
                   <span class="muted small">${a.source} → ${a.target}</span></label>`)}
             </div>
             <h5>Your own adapter</h5>
-            <${InfoTip} label="About your adapter" text="A file of your own in randonneur's format (a JSON datapackage of replace or update transformations with a source and a target). It is applied to the inputs left unlinked, after the others." />
+            <${Popover} label="About your adapter" text="A file of your own in randonneur's format (a JSON datapackage of replace or update transformations with a source and a target). It is applied to the inputs left unlinked, after the others." />
             ${custom.map((c) => html`
               <div class="adapter-file" key=${c.path}>
                 <span><b>${c.name}</b> <span class="muted small">${Object.entries(c.transformations).map(([v, n]) => `${n} ${v}`).join(", ") || "nothing to apply"}</span></span>
@@ -1508,7 +1508,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
     const taken = (project?.databases || []).some((d) => d.name === name.trim());
     return html`
       <form class="project-form" onSubmit=${submit("/api/brightway/databases/rename", { folder, project: form.project, database: form.database, new_name: name.trim() })}>
-        <h4>Rename ${form.database} <${InfoTip} text="The links inside the database follow its name. A model already built from it stays in the app under the old name." label="About renaming" /></h4>
+        <h4>Rename ${form.database} <${Popover} text="The links inside the database follow its name. A model already built from it stays in the app under the old name." label="About renaming" /></h4>
         <label>New name <input value=${name} onInput=${(e) => setName(e.target.value)} autofocus placeholder=${form.database} /></label>
         ${users.length > 0 && html`<div class="error">${`${users.join(", ")} ${users.length === 1 ? "links" : "link"} to it: it cannot be renamed while ${users.length === 1 ? "it does" : "they do"}.`}</div>`}
         ${taken && html`<div class="error">${form.project} already has ${name.trim()}.</div>`}
@@ -1519,7 +1519,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
     const rename = form.kind === "renameProject";
     return html`
       <form class="project-form" onSubmit=${submit(`/api/brightway/projects/${rename ? "rename" : "copy"}`, { folder, project: form.project, new_name: name.trim() })}>
-        <h4>${rename ? "Rename" : "Copy"} ${form.project} <${InfoTip} text=${rename ? "A model already built from it stays in the app under the old project name." : "Its databases and impact methods are copied: it can take a while."} label="About this" /></h4>
+        <h4>${rename ? "Rename" : "Copy"} ${form.project} <${Popover} text=${rename ? "A model already built from it stays in the app under the old project name." : "Its databases and impact methods are copied: it can take a while."} label="About this" /></h4>
         <label>${rename ? "New name" : "Name of the copy"} <input value=${name} onInput=${(e) => setName(e.target.value)} autofocus placeholder=${form.project} /></label>
         ${actions(rename ? "Rename project" : "Copy project", !name.trim() || name.trim() === form.project)}
       </form>`;
@@ -1651,7 +1651,7 @@ function DatabaseGraph({ folder, project, onClose }) {
   const missing = links && option.series[0].links.some((l) => !l.listed);
   return html`
     <div class="project-form graph-form">
-      <h4>Databases of ${project.name} <${InfoTip} label="About the databases graph" text=${GRAPH_INFO} /></h4>
+      <h4>Databases of ${project.name} <${Popover} label="About the databases graph" text=${GRAPH_INFO} /></h4>
       <p class="muted small">${!links && !error ? html`<span class="spinner" aria-hidden="true"></span> Counting the exchanges between databases (once; seconds for ecoinvent)… `
         : error ? html`<span class="error-inline">Exchanges not counted: ${error}</span> `
         : missing ? "Dashed: links found in the exchanges that the project's metadata does not list. " : "Numbers on the arrows: exchanges. "}
@@ -1714,8 +1714,8 @@ function StorageDialog({ onClose }) {
       ${!listing ? (!error && html`<${Waiting} text="Measuring the folders…" />`) : html`
         <p class="muted small">LCA Explorer: <b>${fmtBytes(listing.total)}</b> in <code>${listing.data}</code> and the download caches ·
           Brightway: <b>${fmtBytes(listing.brightway_total)}</b> in <code>${listing.brightway}</code>
-          <${InfoTip} label="About storage" text="Each Brightway project has one cache, made of segments: one per database (databases that use each other are built together). A background database (ecoinvent) is stored once, and opening a database puts its segment and those it uses together. Results (G) are the cumulative impacts: dropped, they are solved again at the next build. A segment rebuilt is read again from its project, and the results of the segments that use it are solved again. Open databases must be closed first." /></p>
-        <h3 class="load-head">Project caches <span class="muted small">${fmtBytes(sum(projects))}</span></h3>
+          <${Popover} label="About storage" text="Each Brightway project has one cache, made of segments: one per database (databases that use each other are built together). A background database (ecoinvent) is stored once, and opening a database puts its segment and those it uses together. Results (G) are the cumulative impacts: dropped, they are solved again at the next build. A segment rebuilt is read again from its project, and the results of the segments that use it are solved again. Open databases must be closed first." /></p>
+        <h3 class="dialog-head">Project caches <span class="muted small">${fmtBytes(sum(projects))}</span></h3>
         <table class="load-table storage-table">
           <tr><th>Database</th><th class="num">Size</th><th class="num">Results</th><th></th></tr>
           ${projects.map((p) => html`
@@ -1747,7 +1747,7 @@ function StorageDialog({ onClose }) {
               </tr>`)}`)}
         </table>
         ${models.length > 0 && html`
-          <h3 class="load-head">Models made from files <span class="muted small">${fmtBytes(sum(models))}</span></h3>
+          <h3 class="dialog-head">Models made from files <span class="muted small">${fmtBytes(sum(models))}</span></h3>
           <table class="load-table storage-table">
             <tr><th>Model</th><th class="num">Size</th><th class="num">Results</th><th></th></tr>
             ${models.map((m) => html`
@@ -1764,8 +1764,8 @@ function StorageDialog({ onClose }) {
               </tr>`)}
           </table>`}
         ${obsolete.length > 0 && html`
-          <h3 class="load-head">Obsolete caches <span class="muted small">${fmtBytes(sum(obsolete))}</span>
-            <${InfoTip} label="About obsolete caches" text="Models of one database and all it uses, built before the project cache, and caches of another version of LCA Explorer. They are not opened any more: their databases are built again in the project cache." /></h3>
+          <h3 class="dialog-head">Obsolete caches <span class="muted small">${fmtBytes(sum(obsolete))}</span>
+            <${Popover} label="About obsolete caches" text="Models of one database and all it uses, built before the project cache, and caches of another version of LCA Explorer. They are not opened any more: their databases are built again in the project cache." /></h3>
           <table class="load-table storage-table">
             ${obsolete.map((o) => html`<tr key=${o.path}><td title=${o.path}>${o.title}${o.open ? html` <span class="loc-chip">open</span>` : ""}</td>
               <td class="muted small">${o.reason}</td><td class="num">${fmtBytes(o.size)}</td></tr>`)}
@@ -1774,7 +1774,7 @@ function StorageDialog({ onClose }) {
             onClick=${() => ask("obsolete", null, `Delete the ${obsolete.length} obsolete caches (${fmtBytes(sum(obsolete))})?`)}>Delete all</button>
             ${confirmRow("obsolete", null)}</div>`}
         ${leftovers.length > 0 && html`
-          <h3 class="load-head">Left-overs <span class="muted small">${fmtBytes(sum(leftovers))}</span></h3>
+          <h3 class="dialog-head">Left-overs <span class="muted small">${fmtBytes(sum(leftovers))}</span></h3>
           <table class="load-table storage-table">
             ${leftovers.map((l) => html`<tr key=${l.path}><td title=${l.path}>${l.title}${l.open ? html` <span class="loc-chip">open</span>` : ""}</td><td class="muted">${l.reason}</td>
               <td class="num">${fmtBytes(l.size)}</td>
@@ -1790,15 +1790,15 @@ function StorageDialog({ onClose }) {
             onClick=${() => ask("all", null, `Delete all the caches and models (${fmtBytes(sum([...projects, ...models, ...obsolete, ...leftovers.filter((l) => l.bulk)]))})?`)}>Clear all app caches…</button>
           ${confirmRow("all", null)}</div>`}
         ${downloads.length > 0 && html`
-          <h3 class="load-head">Downloads</h3>
+          <h3 class="dialog-head">Downloads</h3>
           <table class="load-table storage-table">
             ${downloads.map((d) => html`<tr key=${d.path}><td title=${d.path}>${d.title}</td><td class="num">${fmtBytes(d.size)}</td>
               <td class="actions"><button class="link danger" disabled=${busy || !d.size} title="Downloaded again when needed"
                 onClick=${() => ask("download", d.path, `Delete ${d.title} (${fmtBytes(d.size)})? Downloaded again when needed.`)}>Delete</button>
                 ${confirmRow("download", d.path)}</td></tr>`)}
           </table>`}
-        <h3 class="load-head">Brightway projects <span class="muted small">${fmtBytes(sum(listing.projects))}</span>
-          <${InfoTip} label="About Brightway projects" text="The projects themselves (their databases, impact methods, search index, backups), for Activity Browser too. Delete one with Delete project… in Projects." /></h3>
+        <h3 class="dialog-head">Brightway projects <span class="muted small">${fmtBytes(sum(listing.projects))}</span>
+          <${Popover} label="About Brightway projects" text="The projects themselves (their databases, impact methods, search index, backups), for Activity Browser too. Delete one with Delete project… in Projects." /></h3>
         <table class="load-table storage-table">
           ${[...listing.projects].sort((a, b) => b.size - a.size).map((p) => html`<tr key=${p.path}><td title=${p.path}>${p.name}${p.twofive ? "" : html` <span class="muted small">· Brightway 2</span>`}</td>
             <td class="num">${fmtBytes(p.size)}</td></tr>`)}
@@ -1822,7 +1822,7 @@ function StorageButton({ onClick }) {
     title="Storage: what the project caches and Brightway projects take on disk, and what can be deleted"><${StorageIcon} /></button>`;
 }
 
-function LoadDatabase({ onClose, missing, onDatabases, onLocks }) {
+function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
   const [sources, setSources] = useState(projectsCache.sources);
   const [error, setError] = useState(null);
   const [job, setJob] = useState(null);
@@ -2016,7 +2016,7 @@ function LoadDatabase({ onClose, missing, onDatabases, onLocks }) {
           </form>`}
       </div>
       <section>
-        <h3 class="load-head">Projects <${InfoTip} text="Brightway 2.5 projects and their databases. Import into a project first (+, then Add database in the project's ⋯ menu), then open a database. Your own datasets: Edit mode." label="About projects" />
+        <h3 class="dialog-head">Projects <${Popover} text="Brightway 2.5 projects and their databases. Import into a project first (+, then Add database in the project's ⋯ menu), then open a database. Your own datasets: Edit mode." label="About projects" />
           <span class="load-head-tools">
             ${folder && html`
               <button class="icon-plain" onClick=${() => setForm({ kind: "new" })} aria-label="New project"
@@ -2043,7 +2043,7 @@ function LoadDatabase({ onClose, missing, onDatabases, onLocks }) {
                     : p.databases.length ? `${p.databases.filter((d) => d.processes).length} ${p.databases.filter((d) => d.processes).length === 1 ? "database" : "databases"}, ${count(p.methods)} impact methods` : "empty"}
                     ${opened.length > 0 && html` · <span class="loc-chip" title="Databases of this project that are open">${opened.map((d) => d.name).join(", ")} open</span>`}</span></td>
                 <td class="actions project-actions">
-                  <${PopupMenu} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this project" items=${[
+                  <${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this project" items=${[
                     ...(p.twofive ? [{ label: "Add database…", title: "Import a database into this project: an ecoSpold2 release, a SimaPro CSV export, BAFU, ecoinvent with your account, or a copy of one of another project",
                       run: () => setForm({ kind: "add", project: p.name }) }] : []),
                     ...(p.twofive ? [
@@ -2060,7 +2060,7 @@ function LoadDatabase({ onClose, missing, onDatabases, onLocks }) {
                   <td class="indent"><span class="db-name">${d.name}${p.twofive && lockButton(p, d)}</span>${d.model?.outdated && html`<div class="muted small">${d.model.outdated}${d.model.key ? ": close it to rebuild it" : ""}</div>`}</td>
                   <td class="num muted">${d.processes ? `${count(d.processes)} processes` : `${count(d.flows)} flows`}</td>
                   <td class="actions">${dbAction(p, d)}
-                    ${p.twofive && html`<${PopupMenu} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this database" items=${dbOptions(p, d)} />`}</td>
+                    ${p.twofive && html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this database" items=${dbOptions(p, d)} />`}</td>
                 </tr>`)}`; })}
           </table>
           ${!projects.projects.length && html`<p class="muted">No project in this folder yet: create one with <b>+</b> above.</p>`}`}
@@ -2068,7 +2068,7 @@ function LoadDatabase({ onClose, missing, onDatabases, onLocks }) {
       ${folder && html`<${MethodsLibrary} folder=${projects?.folder || folder} projects=${projects} />`}
       ${otherModels.length > 0 && html`
         <section>
-          <h3>Other models <${InfoTip} text="Built from files, or from a database no longer listed." label="About other models" /></h3>
+          <h3>Other models <${Popover} text="Built from files, or from a database no longer listed." label="About other models" /></h3>
           <table class="load-table">
             ${otherModels.map((m) => html`
               <tr key=${m.path}>
@@ -2088,7 +2088,7 @@ function LoadDatabase({ onClose, missing, onDatabases, onLocks }) {
   if (!onClose) return html`<div class="load-page"><h2>Projects</h2>${content}</div>${storage}`;
   return html`
     <div class="modal-backdrop" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>
-      <div class="load-dialog" ref=${box} role="dialog" aria-label="Projects">
+      <div class="dialog" ref=${box} role="dialog" aria-label="Projects">
         <div class="info-head">
           <div class="info-title">Projects</div>
           <button onClick=${onClose} aria-label="Close">×</button>
@@ -2116,7 +2116,7 @@ function NameParts({ parts, setParts }) {
   const set = (k, v) => setParts(parts.map((p, i) => (i === k ? v : p)));
   return html`
     <fieldset class="name-parts">
-      <legend>Name <${InfoTip} label="About the name" text="A method is named by parts, as in Brightway: its family (e.g. EF v3.1), its category (climate change), its indicator. The method lists group by family; in a model the source 'library' comes first." /></legend>
+      <legend>Name <${Popover} label="About the name" text="A method is named by parts, as in Brightway: its family (e.g. EF v3.1), its category (climate change), its indicator. The method lists group by family; in a model the source 'library' comes first." /></legend>
       ${parts.map((p, k) => html`
         <label key=${k}>${PART_LABELS[k] || `Part ${k + 1}`}
           <span class="name-part"><input value=${p} onInput=${(e) => set(k, e.target.value)} autofocus=${k === 0} aria-label=${PART_LABELS[k] || `Part ${k + 1}`} />
@@ -2171,15 +2171,15 @@ function MethodsLibrary({ folder, projects }) {
   ];
   return html`
     <section class="methods-library">
-      <h3 class="load-head">
+      <h3 class="dialog-head">
         <button class="fold-caret" aria-expanded=${open} aria-label=${open ? "Fold the methods library" : "Show the methods library"} onClick=${toggle}>${open ? "▾" : "▸"}</button>
         <span class="library-title" onClick=${toggle}>Methods library</span>
         <span class="muted">${methods ? plural(methods.length, "method") : ""}</span>
-        <${InfoTip} label="About the methods library" text="Impact methods of your own, kept by the app (in data/methods), not by a project: copy methods of a project to edit their factors, make one, or import CSV files of factors. Building a database (Build and open, Rebuild and open) offers them next to the project's methods, under the source 'library' (or 'library/<source>'), and Add impact methods in the Methods panel too. Their factors are found in the project of the build by flow (database and code), else by code, else by name and compartments. Curate names sets their source, family, category and indicator, several at once." />
+        <${Popover} label="About the methods library" text="Impact methods of your own, kept by the app (in data/methods), not by a project: copy methods of a project to edit their factors, make one, or import CSV files of factors. Building a database (Build and open, Rebuild and open) offers them next to the project's methods, under the source 'library' (or 'library/<source>'), and Add impact methods in the Methods panel too. Their factors are found in the project of the build by flow (database and code), else by code, else by name and compartments. Curate names sets their source, family, category and indicator, several at once." />
         <span class="load-head-tools">
           ${methods?.length > 0 && html`<button class=${curating ? "selected" : ""} aria-pressed=${curating} onClick=${() => (curating ? setCurating(false) : curate())}
             title="The names of all the library's methods as a table of their parts: edit them, several at once, and see how the method lists will read them">Curate names</button>`}
-          <${PopupMenu} label=${html`<${PlusIcon} />`} className="icon-plain" title="Add methods to the library" items=${[
+          <${MenuButton} label=${html`<${PlusIcon} />`} className="icon-plain" title="Add methods to the library" items=${[
             { label: "Copy methods of a project…", title: "Editable copies of methods of a Brightway project, several at once", run: () => show("copy") },
             { label: "New empty method…", title: "A method with no factors yet: add them from the flows of a project", run: () => show("new") },
             { label: "Import CSV files…", title: "Factors by flow name, compartment, subcompartment, unit, matched to the flows of a project; one method per file, or several in a file with a method column", run: () => show("import") }]} />
@@ -2192,7 +2192,7 @@ function MethodsLibrary({ folder, projects }) {
           <${CurateNames} methods=${methods} onClose=${() => setCurating(false)} onApplied=${setMethods} />` : !methods.length ? !form && html`
           <p class="muted">No method yet: <button class="link" onClick=${() => show("copy")}>copy methods of a project</button>,
             <button class="link" onClick=${() => show("new")}>make one</button> or <button class="link" onClick=${() => show("import")}>import CSV files</button>.</p>` : html`
-          ${methods.length > 8 && html`<input class="method-filter" placeholder="Filter the methods" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Filter the library" />`}
+          ${methods.length > 8 && html`<input class="method-filter" placeholder="Filter the models" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Filter the library" />`}
           <table class="load-table library-table">
             ${families.map((family) => {
               const members = shown.filter((m) => libraryFamily(m) === family);
@@ -2206,7 +2206,7 @@ function MethodsLibrary({ folder, projects }) {
                     ${m.origin?.project && html`<div class="muted small">${m.origin.method ? `Copied from ${m.origin.method.join(" | ")} (${m.origin.project})` : `Imported, matched to ${m.origin.project}`}</div>`}</td>
                   <td class="num muted">${plural(m.factors, "factor")}</td>
                   <td class="actions"><button onClick=${() => setEditing(editing === m.id ? null : m.id)} aria-expanded=${editing === m.id}>${editing === m.id ? "Close" : "Edit"}</button>
-                    <${PopupMenu} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this method" items=${menu(m)} /></td>
+                    <${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this method" items=${menu(m)} /></td>
                 </tr>
                 ${form?.method?.id === m.id && html`<tr class="form-row" key=${`form:${m.id}`}><td colspan="3"><${LibraryForm} key=${form.kind} form=${form} ...${props} /></td></tr>`}
                 ${editing === m.id && html`<tr class="form-row" key=${`edit:${m.id}`}><td colspan="3">
@@ -2356,8 +2356,8 @@ function LibraryForm({ form, folder, projects, onCancel, onDone, onListed, onCur
   const head = { new: "New method", copy: "Copy methods of a project", import: "Import CSV files of factors", duplicate: `Duplicate ${method?.name.join(" | ")}` }[form.kind];
   return html`
     <form class="project-form" onSubmit=${submit}>
-      <h4>${head}${form.kind === "import" ? html` <${InfoTip} label="About the CSV files" text="One factor per row: flow name, compartment, subcompartment, unit, factor (a header row with these names may give them in another order, and database and code columns, as the export writes them, find the flows by key). Comma, semicolon or tab separated; a decimal comma is read. A file of several methods names the method of each row: a 'method' column (its parts separated by '|', e.g. EF v3.1 | climate change | GWP100), or 'source', 'family', 'impact category' and 'indicator' columns, and a 'method unit' column its unit. Else a file is one method, named after the file. Each row is matched to an elementary flow of the project: by database and code, else by name and compartments (an 'unspecified' subcompartment is none), its unit checked. Rows of no flow are listed and left out. Curate names sets the names' parts afterwards." />`
-        : form.kind === "copy" && html` <${InfoTip} label="About the copies" text="Each copy keeps the name of its method; an ecoinvent release first in the name (ecoinvent-3.10.1) becomes its source, so in the method lists a copy reads 'EF v3.1 · library/ecoinvent-3.10.1', apart from the project's. Curate names sets the names' parts afterwards, several at once. A method whose name the library has already is skipped, and can then be added with a suffix." />`}</h4>
+      <h4>${head}${form.kind === "import" ? html` <${Popover} label="About the CSV files" text="One factor per row: flow name, compartment, subcompartment, unit, factor (a header row with these names may give them in another order, and database and code columns, as the export writes them, find the flows by key). Comma, semicolon or tab separated; a decimal comma is read. A file of several methods names the method of each row: a 'method' column (its parts separated by '|', e.g. EF v3.1 | climate change | GWP100), or 'source', 'family', 'impact category' and 'indicator' columns, and a 'method unit' column its unit. Else a file is one method, named after the file. Each row is matched to an elementary flow of the project: by database and code, else by name and compartments (an 'unspecified' subcompartment is none), its unit checked. Rows of no flow are listed and left out. Curate names sets the names' parts afterwards." />`
+        : form.kind === "copy" && html` <${Popover} label="About the copies" text="Each copy keeps the name of its method; an ecoinvent release first in the name (ecoinvent-3.10.1) becomes its source, so in the method lists a copy reads 'EF v3.1 · library/ecoinvent-3.10.1', apart from the project's. Curate names sets the names' parts afterwards, several at once. A method whose name the library has already is skipped, and can then be added with a suffix." />`}</h4>
       ${(form.kind === "copy" || form.kind === "import") && html`<${ProjectSelect} projects=${projects} value=${project} onChange=${setProject}
         label=${form.kind === "copy" ? "From the project" : "Match the flows of the project"} />`}
       ${form.kind === "copy" && (!project ? html`<p class="muted small">Choose a project (its list is still being read)</p>`
@@ -2543,7 +2543,7 @@ function CurateNames({ methods, onClose, onApplied }) {
   }, [drafts]);
   return html`
     <div class="project-form curate-names">
-      <h4>Curate names <${InfoTip} label="About the names" text="A method is named by parts: its source (the release it came from, or none), its family (e.g. EF v3.1), its category (climate change), its indicator (GWP100), and more parts if need be. In a model and in the method lists, a library method's source is 'library', or 'library/<source>': the lists group the methods by family and source ('EF v3.1 · library/ecoinvent-3.10.1'). Edit a part in place, or tick rows and change them together; the preview shows the names as the lists will read them. Nothing is written until Apply. A method renamed keeps its former name: databases built with it find it and are shown as to rebuild." />
+      <h4>Curate names <${Popover} label="About the names" text="A method is named by parts: its source (the release it came from, or none), its family (e.g. EF v3.1), its category (climate change), its indicator (GWP100), and more parts if need be. In a model and in the method lists, a library method's source is 'library', or 'library/<source>': the lists group the methods by family and source ('EF v3.1 · library/ecoinvent-3.10.1'). Edit a part in place, or tick rows and change them together; the preview shows the names as the lists will read them. Nothing is written until Apply. A method renamed keeps its former name: databases built with it find it and are shown as to rebuild." />
         <button class="link close" onClick=${onClose} aria-label="Close Curate names">×</button></h4>
       <div class="curate-tools">
         <div class="curate-tool"><span>Set</span><select value=${setPart} onChange=${(e) => setSetPart(Number(e.target.value))} aria-label="Part to set">${partOptions(0, 3)}</select>
@@ -2561,7 +2561,7 @@ function CurateNames({ methods, onClose, onApplied }) {
           <button disabled=${!!none} title=${none || "The two parts become one; the parts after move left"} onClick=${bulkMerge}>Merge</button></div>
       </div>
       <div class="row">
-        <input class="method-filter" placeholder="Filter the methods" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Filter the methods to curate" />
+        <input class="method-filter" placeholder="Filter the models" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Filter the methods to curate" />
         <span class="muted small">${selected.size ? `${count(selected.size)} ticked` : "Tick rows to change them together"}</span>
       </div>
       <div class="curate-list"><table class="load-table curate-table">
@@ -2676,7 +2676,7 @@ function MethodEditor({ id, folder, projects, onClose, onChanged, onForm }) {
       </form>
       ${error && html`<div class="error">${error}</div>`}
       <fieldset>
-        <legend>Factors <${InfoTip} label="About the factors" text="One factor per elementary flow, kept with its database and code and shown with the flow's name, compartments and unit. A change is saved at once. In the project chosen here, a factor whose flow the project does not have (by key, code, or name and compartments) is greyed out: a build of that project leaves it out. Databases built with the method take the changes when they are built again (Projects shows them as to rebuild)." /></legend>
+        <legend>Factors <${Popover} label="About the factors" text="One factor per elementary flow, kept with its database and code and shown with the flow's name, compartments and unit. A change is saved at once. In the project chosen here, a factor whose flow the project does not have (by key, code, or name and compartments) is greyed out: a build of that project leaves it out. Databases built with the method take the changes when they are built again (Projects shows them as to rebuild)." /></legend>
         <div class="row library-tools">
           <${ProjectSelect} projects=${projects} value=${project || ""} onChange=${(p) => { setProject(p); read(p); }} label="Flows of the project" />
           ${coverage && html`<span class="muted small">${count(coverage.matched)} of ${count(coverage.total)} factors on flows of ${coverage.project}</span>`}
@@ -2821,25 +2821,25 @@ function NodePicker({ folder, project, kind, placeholder, onPick }) {
 }
 
 // ---------------------------------------------------------------- editing: shared pieces
-// What the pop-ups, the tree and the edit panel need of edit mode: { editing, origin, pending, locked, stale,
+// What the windows, the tree and the right sidebar need of Edit mode: { editing, origin, staged, locked, stale,
 // stage(change), openForm(what) }. Outside edit mode only ``editing`` (false) is there.
-const EditorContext = createContext({ editing: false, pending: [], locked: [] });
+const EditorContext = createContext({ editing: false, staged: [], locked: [] });
 // What a double-click (or Enter) on a row of a process, a flow or a model does in the tab it is in (docs/ui.md, *Row
 // clicks*): ``process(index, inTab)``, ``flow(target, inTab)`` (``target``: { flow }), ``model(method, inTab)``. ``inTab``:
-// Ctrl/⌘, in a new tab. Given by each tab (``FUView``, ``FlowTab``, ``ModelTab``) to its lists and pop-ups: a process
+// Ctrl/⌘, in a new tab. Given by each tab (``TabTree``, ``FlowTab``, ``ModelTab``) to its lists and windows: a process
 // becomes the process of a process tab, a flow the flow of a flow tab, a model the model of a model tab; anything else
 // opens in a new tab.
 const TabUseContext = createContext(null);
 const activityOf = (index, method) => request(`/api/activity/${index}?method=${method}`);
-// The gestures of a row (the same in the tree, its graph and the lists of the pop-ups): a click selects, a right-click
-// opens its pop-up (as Space), a double-click uses it in the tab (as Enter), Ctrl/⌘ + double-click in a new tab (as
+// The gestures of a row (the same in the tree, its graph and the lists of the windows): a click selects, a right-click
+// opens its window (as Space), a double-click uses it in the tab (as Enter), Ctrl/⌘ + double-click in a new tab (as
 // Ctrl/⌘+Enter). ``use(inTab, e)``; the second click does not select the text.
 const dblUse = (use) => (use ? {
   onDblClick: (e) => { e.stopPropagation(); use(e.ctrlKey || e.metaKey, e); },
   onMouseDown: (e) => { if (e.detail > 1) e.preventDefault(); },
 } : {});
 // The tooltip line of a row's name: what its gestures do
-const rowHint = (open, use) => [open && "Right-click or Space: its pop-up", use && "Double-click or Enter: use it in this tab (Ctrl/⌘: in a new tab)"]
+const rowHint = (open, use) => [open && "Right-click or Space: its window", use && "Double-click or Enter: use it in this tab (Ctrl/⌘: in a new tab)"]
   .filter(Boolean).join(" · ");
 const bwQuery = (o) => `folder=${encodeURIComponent(o.folder)}&project=${encodeURIComponent(o.project)}`;
 const datasetUrl = (o, database, code) => `/api/brightway/dataset?${bwQuery(o)}&database=${encodeURIComponent(database)}&code=${encodeURIComponent(code)}`;
@@ -2875,15 +2875,15 @@ function specOf(draft, target, code) {
 async function quickEdit(ctx, database, code, patch) {
   const read = await serverRequest(datasetUrl(ctx.origin, database, code));
   if (read.locked) throw new Error(`${read.database} is locked: unlock it in Projects to change what it contains`);
-  const staged = ctx.pending.find((c) => c.kind === "edit" && c.database === read.database && c.code === read.code);
+  const staged = ctx.staged.find((c) => c.kind === "edit" && c.database === read.database && c.code === read.code);
   const draft = structuredClone(staged?.form || { ...emptyDraft(), project: ctx.origin.project, database: read.database, ...formOf(read) });
   patch(draft, read);
   await ctx.stage({ id: staged?.id, kind: "edit", title: `Edit ${draft.process.name}`, database: read.database, code: read.code,
     spec: specOf(draft, read.database, read.code), form: draft });
 }
 
-// The exchange of a dataset's form that a row of a pop-up stands for: the one linked to the same node
-// (``input``: [database, code]). ``shown`` is the amount the pop-up shows, which for a process allocated from a
+// The exchange of a dataset's form that a row of a window stands for: the one linked to the same node
+// (``input``: [database, code]). ``shown`` is the amount the window shows, which for a process allocated from a
 // multi-output one is its share of the dataset's: the ratio of the two is kept when the amount is changed.
 function patchExchange(input, shown, text) {
   return (draft) => {
@@ -2957,7 +2957,7 @@ function Editable({ value, display, edit, multiline, load, onCommit, disabled, t
 // ---------------------------------------------------------------- the process form (staged, not written)
 // The form of a process: a new one (empty, or a copy of any process of the project) or, with ``edit``
 // { database, code }, any dataset of the project. Saving *stages* the change (``onStage``): nothing
-// reaches Brightway until the staged changes are applied from the edit panel.
+// reaches Brightway until the staged changes are applied from the right sidebar.
 // ``current``: { folder, project, database } the open database was built from; ``initial``: a change staged
 // before ({ id, form }) to open again; ``copyFrom``: { database, code } a process to start from;
 // ``deleted``: Set of "database/code" of the datasets staged for deletion (they stop using what they use);
@@ -3045,7 +3045,7 @@ function DatasetForm({ onClose, current, edit, initial, copyFrom: start, deleted
 
   return html`
     <div class="modal-backdrop" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>
-      <div class="load-dialog dataset-dialog" role="dialog" aria-label=${edit ? "Edit a dataset" : "New process"}>
+      <div class="dialog dataset-dialog" role="dialog" aria-label=${edit ? "Edit a dataset" : "New process"}>
         <div class="info-head">
           <div class="info-title">${edit ? `Edit ${original ? original.process.name : "a dataset"}` : "New process"}</div>
           <button onClick=${onClose} aria-label="Close">×</button>
@@ -3101,7 +3101,7 @@ function DatasetForm({ onClose, current, edit, initial, copyFrom: start, deleted
           </section>
           <section>
             <h3>Products <span class="muted">${several ? `co-products, allocated with these percentages (sum: ${shares} %)` : "the reference product"}</span>
-              <${InfoTip} text=${edit ? "Applying replaces the process in place: its products keep their identity, so what uses them stays linked. A product another process uses cannot be removed. A co-product can be added to a process with one product." : "The reference product, or co-products with allocation percentages."} label="About products" /></h3>
+              <${Popover} text=${edit ? "Applying replaces the process in place: its products keep their identity, so what uses them stays linked. A product another process uses cannot be removed. A co-product can be added to a process with one product." : "The reference product, or co-products with allocation percentages."} label="About products" /></h3>
             <table class="dataset-table">
               <tr><th>Name</th><th class="num">Amount</th><th>Unit</th>${several && html`<th class="num">Allocation %</th>`}<th>Comment</th><th></th></tr>
               ${draft.products.map((p, i) => html`
@@ -3165,10 +3165,10 @@ function DatasetForm({ onClose, current, edit, initial, copyFrom: start, deleted
     </div>`;
 }
 
-// The right panel in edit mode: the focused process (edit, copy, delete), the staged changes, and
+// The right sidebar in edit mode: the focused process (edit, copy, delete), the staged changes, and
 // "Apply", which makes them together (and builds the open database again if it is affected)
 // A window with a panel on the right, as the buttons of VS Code and Obsidian: filled while the panel is shown
-function SidePanelIcon({ open, left }) {
+function SidebarIcon({ open, left }) {
   return html`
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
       <rect x="1.65" y="2.65" width="12.7" height="10.7" rx="1.6" /><path d=${left ? "M6 2.9v10.2" : "M10 2.9v10.2"} />
@@ -3205,10 +3205,10 @@ function StorageIcon() {
     </svg>`;
 }
 
-// What the status bar says of the focused card, the object of the active tab of the focused window, from its title:
+// What the status bar says of the focused window, the object of the focused window, from its title:
 // a process (``index``), a flow (``flow``) or a model (``model``, the index of its method). Processes and flows are
 // named as the tab is, by the *Name display* (``tabTitleNames``), the grey part in brackets
-function focusedCardLabel(info, title) {
+function focusLabel(info, title) {
   if (!title) return null;
   if (title.model !== undefined) {
     const method = info.methods[title.model];
@@ -3218,16 +3218,16 @@ function focusedCardLabel(info, title) {
   return `${title.flow !== undefined ? "Flow" : "Process"} · ${main}${qual ? ` (${qual})` : ""}`;
 }
 
-// The focused card in the status bar: plain text, what the tab in focus shows (its pop-up opens from its row of the
-// Processes panel). A field of the bar: its kind as the field's label (Process, Flow, Model), then its name
-function FocusedCard({ info, title }) {
-  const label = focusedCardLabel(info, title);
+// The focused window in the status bar: plain text, what the tab in focus shows (its window opens from its row of the
+// Tabs panel). A field of the bar: its kind as the field's label (Process, Flow, Model), then its name
+function FocusField({ info, title }) {
+  const label = focusLabel(info, title);
   if (!label) return null;
   const [kind, ...name] = label.split(" · ");
-  return html`<span class="status-field focused-card" title=${label}><span class="status-label">${kind}</span><span class="status-text">${name.join(" · ")}</span></span>`;
+  return html`<span class="status-field focus-field" title=${label}><span class="status-label">${kind}</span><span class="status-text">${name.join(" · ")}</span></span>`;
 }
 
-function EditPanel({ origin, dataset, pending, affected, locked, outdated, onForm, stage, unstage, unstageAll, onApplied, onRebuild, onCollapse }) {
+function EditSidebar({ origin, dataset, stagedChanges, affected, locked, outdated, onForm, stage, unstage, unstageAll, onApplied, onRebuild, onCollapse }) {
   const [job, setJob] = useState(null);
   const [showLog, setShowLog] = useState(false);
   const [error, setError] = useState(null);
@@ -3241,8 +3241,8 @@ function EditPanel({ origin, dataset, pending, affected, locked, outdated, onFor
     return () => clearTimeout(timer);
   }, [job]);
   const id = (d) => `${d.database}/${d.code}`;
-  const deleted = new Set(pending.filter((c) => c.kind === "delete").map(id));
-  const staged = dataset && pending.find((c) => c.kind !== "create" && id(c) === id(dataset));
+  const deleted = new Set(stagedChanges.filter((c) => c.kind === "delete").map(id));
+  const staged = dataset && stagedChanges.find((c) => c.kind !== "create" && id(c) === id(dataset));
   const users = (dataset?.used_by || []).filter((u) => !deleted.has(id(u)));
   const isLocked = !!dataset && (dataset.locked || locked.includes(dataset.database));
   const attempt = (promise) => { setError(null); promise.catch((e) => setError(e.message)); };
@@ -3257,10 +3257,10 @@ function EditPanel({ origin, dataset, pending, affected, locked, outdated, onFor
   const hit = affected.includes(origin.database);
 
   return html`
-    <div class="edit-panel">
+    <div class="edit-sidebar">
       <h3 class="edit-title">Edit mode <span class="muted">· project ${origin.project}</span>
-        <${InfoTip} text="Changes are staged here, then made together by Apply. Press e on a process to edit it. Impacts are those of the last build, greyed once stale." label="About edit mode" />
-        <button class="collapse-side" onClick=${onCollapse} title="Hide the side panel (Ctrl/⌘ + →)" aria-label="Hide the side panel"><${SidePanelIcon} open /></button></h3>
+        <${Popover} text="Changes are staged here, then made together by Apply. Press e on a process to edit it. Impacts are those of the last build, greyed once stale." label="About edit mode" />
+        <button class="collapse-side" onClick=${onCollapse} title="Hide the right sidebar (Ctrl/⌘ + →)" aria-label="Hide the right sidebar"><${SidebarIcon} open /></button></h3>
       ${error && html`<div class="error">${error}</div>`}
       ${outdated && html`
         <div class="edit-warning">
@@ -3272,7 +3272,7 @@ function EditPanel({ origin, dataset, pending, affected, locked, outdated, onFor
         ${!dataset
           ? html`<p class="muted small">Select a process in the view to edit, copy or delete it.</p>`
           : html`
-            <div class="edit-card">
+            <div class="edit-process">
               <div><b>${dataset.process.name}</b> <span class="loc-chip">${dataset.process.location}</span></div>
               <div class="muted small">${dataset.database}${isLocked ? " · 🔒 locked: unlock it in Projects to change it" : ""}
 </div>
@@ -3292,12 +3292,12 @@ function EditPanel({ origin, dataset, pending, affected, locked, outdated, onFor
         <button onClick=${() => onForm({})}>+ New process</button>
       </section>
       <section>
-        <h4>Staged changes <span class="muted">${pending.length}</span></h4>
-        ${pending.length === 0 && html`<p class="muted small">Nothing staged.</p>`}
-        <ul class="pending-list">
-          ${pending.map((c) => html`
+        <h4>Staged changes <span class="muted">${stagedChanges.length}</span></h4>
+        ${stagedChanges.length === 0 && html`<p class="muted small">Nothing staged.</p>`}
+        <ul class="staged-list">
+          ${stagedChanges.map((c) => html`
             <li key=${c.id}>
-              <div class="pending-title"><span class=${`pending-kind ${c.kind}`}>${KIND[c.kind]}</span> ${c.title.replace(/^(New|Edit|Delete) /, "")}${" "}
+              <div class="staged-title"><span class=${`staged-kind ${c.kind}`}>${KIND[c.kind]}</span> ${c.title.replace(/^(New|Edit|Delete) /, "")}${" "}
                 <span class="muted small">${c.database}</span></div>
               <div class="edit-actions">
                 ${c.kind !== "delete" && html`<button class="link" onClick=${() => onForm({ ...(c.kind === "edit" ? { edit: { database: c.database, code: c.code } } : {}), initial: c })}>Open</button>`}
@@ -3318,13 +3318,13 @@ function EditPanel({ origin, dataset, pending, affected, locked, outdated, onFor
             ${showLog && html`<pre class="load-log">${job.log.slice(-40).join("\n")}</pre>`}
           </div>`}
         <div class="form-actions">
-          <button disabled=${!pending.length || running} onClick=${() => { if (confirm(`Discard the ${pending.length} staged change${pending.length > 1 ? "s" : ""}?`)) attempt(unstageAll()); }}>Discard all</button>
+          <button disabled=${!stagedChanges.length || running} onClick=${() => { if (confirm(`Discard the ${stagedChanges.length} staged change${stagedChanges.length > 1 ? "s" : ""}?`)) attempt(unstageAll()); }}>Discard all</button>
           <span class="spacer"></span>
-          <button disabled=${!pending.length || running} onClick=${() => apply(false)}
+          <button disabled=${!stagedChanges.length || running} onClick=${() => apply(false)}
             title="Make the staged changes in the project. The models of the databases they affect are then out of date: build them again when you want to see the new results">Apply</button>
-          <button class="primary" disabled=${!pending.length || running} onClick=${() => apply(true)}
+          <button class="primary" disabled=${!stagedChanges.length || running} onClick=${() => apply(true)}
             title=${`Make the staged changes in the project in one go, then build ${origin.database} again if they affect it (about a minute for ecoinvent) and show it`}>
-            Apply ${pending.length || ""} and rebuild</button>
+            Apply ${stagedChanges.length || ""} and rebuild</button>
         </div>
       </div>
     </div>`;
@@ -3421,7 +3421,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
                         </span>`}
                     <span class=${`row-actions ${renaming === r.id ? "renaming" : ""}`}>
                       ${hasDetails(r) && html`
-                        <button class="info-btn" title="Comment and uncertainty of the exchange; the activity: right-click" aria-label="Details"
+                        <button class="info-btn" title="Comment and uncertainty of the exchange; the process: right-click" aria-label="Details"
                           onClick=${(e) => { e.stopPropagation(); onInfo(r, e, true); }}>i</button>`}
                       ${labelKey(r) && !editing && html`
                         <button class="rename-btn" title="Rename in this view — the database is not changed" aria-label="Rename"
@@ -3442,7 +3442,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
                         <button class="chip pin" title="Restored from others, shown despite the cut-off — click to move it back to others"
                           onClick=${(e) => { e.stopPropagation(); onUnpin(r); }}>restored ×</button>`}
                       ${r.replaced && html`
-                        <button class="chip merge" title="Supplied by another activity — back to the original"
+                        <button class="chip merge" title="Supplied by another process — back to the original"
                           onClick=${(e) => { e.stopPropagation(); onRevert(r); }}>replaced ×</button>`}
                       ${movable(r) && (inOthers(r)
                         ? html`<button class="chip pin" title="Restore: move it back from others to the main section, shown in the tree and the chart despite the cut-off"
@@ -3548,7 +3548,7 @@ function nodeKey(r, keys) {
   if (r.kind === "process" && r.meta) return `p:${r.meta.index}`;
   if (r.kind === "flow" && r.flow) return `f:${parent}:${r.flow.index}`;
   if (r.kind === "merged") return `m:${parent}:${(r.products || []).join(",")}`;
-  if (r.kind === "direct" || r.kind === "rest") return `${r.kind}:${parent}`;
+  if (r.kind === "direct" || r.kind === "others") return `${r.kind}:${parent}`;
   return `${r.kind}:${parent}:${r.label}`;
 }
 
@@ -3724,7 +3724,7 @@ function sankeyMarks({ graph, byId, view, colors, selection, focus, onSelect, on
     })}`;
 }
 
-function TreeGraph({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, view, orientation: chosenOrientation, setOrientation, cycles: chosenCycles, setCycles, sankey, focus }) {
+function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, view, orientation: chosenOrientation, setOrientation, cycles: chosenCycles, setCycles, sankey, focus }) {
   const { editing } = useContext(EditorContext);
   // The Sankey is a tree drawn left to right
   const orientation = sankey ? "horizontal" : chosenOrientation;
@@ -3889,17 +3889,17 @@ function TreeGraph({ rows, rootImpact, shareBasis, selection, onToggle, onSelect
           })}`}
         </g>
       </svg>
-      <div class="graph-hint">Drag to pan · wheel to zoom · ${sankey ? "▸" : "±"} to expand · Ctrl/⌘-click to select · right-click: its pop-up · double-click: use it (as Enter)${sankey ? " · band thickness ∝ impact" : ""}</div>
+      <div class="graph-hint">Drag to pan · wheel to zoom · ${sankey ? "▸" : "±"} to expand · Ctrl/⌘-click to select · right-click: its window · double-click: use it (as Enter)${sankey ? " · band thickness ∝ impact" : ""}</div>
     </div>`;
 }
 
-// ---------------------------------------------------------------- bundle pop-ups (others, merged, group)
-// Opened like a process's pop-up (right-click, (i), Space). Clicking a member opens its
-// own pop-up (← comes back).
+// ---------------------------------------------------------------- bundle windows (others, merged, group)
+// Opened like a process's window (right-click, (i), Space). Clicking a member opens its
+// own window (← comes back).
 
 // What an "others" row contains (below the cut-off, or moved there by the user);
 // ticking a member brings it back into the tree and the chart (pins it).
-function OthersPopup({ target, win, rest, rows, rootImpact, cutoff, cutoffBasis, pinned, setPinned, others, setOthers, onMember, view, onClose, onBack }) {
+function OthersWindow({ target, win, rest, rows, rootImpact, cutoff, cutoffBasis, pinned, setPinned, others, setOthers, onMember, view, onClose, onBack }) {
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const parent = byId.get(rest.parent);
   const shownPins = rows.filter((r) => r.parent === rest.parent && r.pinned);
@@ -3921,13 +3921,13 @@ function OthersPopup({ target, win, rest, rows, rootImpact, cutoff, cutoffBasis,
     nZero && `${nZero} without impact for this method`, nMoved && `${nMoved} moved here by you`].filter(Boolean).join(", ");
   const things = rest.label.includes("flow") ? "flow" : "process";
   return html`
-    <${PopupFrame} target=${target} win=${win} label="Others" className="others-popup" onClose=${onClose} onBack=${onBack}
+    <${WindowFrame} target=${target} win=${win} label="Others" className="others-window" onClose=${onClose} onBack=${onBack}
       title=${html`Others${parent ? html` <span class="muted">under ${shortLabel(parent, byId)}</span>` : ""}`}
       subtitle=${`${reasons} · ${fmt(rest.impacts[0])} (${pct(share(rest))})`}
       footer=${html`
         <button onClick=${() => setShown(rest.members.map((m) => m.id), true)}>Show all</button>
         <button disabled=${!shownPins.length} onClick=${() => setShown(shownPins.map((m) => m.id), false)}>Hide restored</button>`}>
-      <${InfoTip} text=${`Tick a ${things} to restore it in the tree and the chart; untick to put it back in others. Click one for its details.`} label="About others" />
+      <${Popover} text=${`Tick a ${things} to restore it in the tree and the chart; untick to put it back in others. Click one for its details.`} label="About others" />
       <div class="details-list">
         <table>
           <tbody>
@@ -3955,7 +3955,7 @@ function OthersPopup({ target, win, rest, rows, rootImpact, cutoff, cutoffBasis,
 
 // The members of a merged or group row (processes, or flows for a group of flows) with
 // their own amounts and impacts, absolute and as a share of the row.
-function BundlePopup({ target, win, row, methodInfo, rootImpact, actions, onPart, onClose, onBack }) {
+function MembersWindow({ target, win, row, methodInfo, rootImpact, actions, onPart, onClose, onBack }) {
   const parts = [...row.parts].sort((a, b) => Math.abs(b.impacts[0]) - Math.abs(a.impacts[0]));
   // Amounts only add up (and have a share) when every member delivers the same product
   const sameUnit = !!row.unit;
@@ -3964,11 +3964,11 @@ function BundlePopup({ target, win, row, methodInfo, rootImpact, actions, onPart
   const things = parts.some((p) => p.index === undefined) ? "flows" : "processes";
   const kind = row.kind === "merged" ? "Merged" : "Group";
   return html`
-    <${PopupFrame} target=${target} win=${win} label=${`${kind} row`} className="bundle-details" onClose=${onClose} onBack=${onBack}
+    <${WindowFrame} target=${target} win=${win} label=${`${kind} row`} className="bundle-details" onClose=${onClose} onBack=${onBack}
       title=${html`${row.custom || row.label} <span class="loc-chip">${kind.toLowerCase()}</span>`}
       subtitle=${`${parts.length} ${things} · ${fmt(total)} ${methodInfo.unit} (${pct(rootImpact ? total / rootImpact : 0)} of the total)`}
       footer=${actions}>
-      <${InfoTip} text=${`Each member's amount and impact, and its share of the ${kind.toLowerCase()} row.${sameUnit ? "" : ` The ${things} differ in kind: amounts do not add up.`} Click one for its details.`} label="About the members" />
+      <${Popover} text=${`Each member's amount and impact, and its share of the ${kind.toLowerCase()} row.${sameUnit ? "" : ` The ${things} differ in kind: amounts do not add up.`} Click one for its details.`} label="About the members" />
       <div class="details-list">
         <table>
           <thead><tr>
@@ -4041,7 +4041,7 @@ function ExportMenu({ chart, csv, name = "chart" }) {
     } }] : []),
     ...(csv ? [{ key: "csv", label: "Table as CSV", title: "The table as a file", run: csv }] : []),
   ];
-  return html`<${PopupMenu} label=${html`<${DownloadIcon} />`} className="icon-plain" title="Export" items=${items} />`;
+  return html`<${MenuButton} label=${html`<${DownloadIcon} />`} className="icon-plain" title="Export" items=${items} />`;
 }
 function DiskIcon() {
   return html`
@@ -4067,7 +4067,7 @@ function SaveMenu({ disabled, onSave, onLoad, onCopy, onDefaults, icon }) {
         <div class="menu" role="menu">
           <button role="menuitem" onClick=${() => { setOpen(false); file.current.click(); }}>Load view…</button>
           <button role="menuitem" disabled=${disabled} onClick=${() => { setOpen(false); onCopy(); }}>Copy view as JSON</button>
-          ${onDefaults && html`<button role="menuitem" title="As at a first start: list, no cut-off, nothing grouped, direct emissions organised by compartment, full names, no colours, three columns; climate change as method, its family shown together, the default rules; the left panel closed, the panels' widths fitted to the window"
+          ${onDefaults && html`<button role="menuitem" title="As at a first start: list, no cut-off, nothing grouped, direct emissions organised by compartment, full names, no colours, three columns; climate change as method, its family shown together, the default rules; the left sidebar closed, the sidebars' widths fitted to the window"
             onClick=${() => { setOpen(false); onDefaults(); }}>Default settings</button>`}
         </div>`}
       <input type="file" accept=".json,application/json" ref=${file} style="display:none" aria-label="View file"
@@ -4077,9 +4077,9 @@ function SaveMenu({ disabled, onSave, onLoad, onCopy, onDefaults, icon }) {
 
 // ---------------------------------------------------------------- view bar (group by, organize, colours)
 // The headers say what the buttons are for, so the buttons are one word
-// The colours under Color by, at most this many (the Settings pop-up lists them all)
+// The colours under Color by, at most this many (the Settings dialog lists them all)
 const LEGEND_MAX = 14;
-// ``legend``: the colours in use in the tree (colorLegend); ``onPick(key, colour)``: a colour picked; ``onColours``: the Settings pop-up
+// ``legend``: the colours in use in the tree (colorLegend); ``onPick(key, colour)``: a colour picked; ``onColours``: the Settings dialog
 function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, onColours = () => {} }) {
   const set = (patch) => setView({ ...view, ...patch });
   const toggle = (key, label, title, on = !!view[key]) => html`
@@ -4108,7 +4108,7 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
         <span class="view-group-label">Organise by</span>
         ${choice(view.organize === "type", ORGANIZE.type, ORGANIZE_HINTS.type, () => organize("organize", "type"))}
         ${choice(view.organizeFlows === "compartment", ORGANIZE_FLOWS.compartment, ORGANIZE_FLOWS_HINTS.compartment, () => organize("organizeFlows", "compartment"))}
-        <${PopupMenu} label=${moreLabel(organizeMore)} className=${organizeMore.length ? "primary" : ""}
+        <${MenuButton} label=${moreLabel(organizeMore)} className=${organizeMore.length ? "primary" : ""}
           title="Headings in the list, without grouping: one choice for the processes and one for the direct emissions"
           items=${[
             ...["location", "activity_type"].map((k) => item(view.organize === k, ORGANIZE[k], () => organize("organize", k), ORGANIZE_HINTS[k])),
@@ -4120,7 +4120,7 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
         ${toggle("groupByRules", "Rules", "By your rules (the Rules panel)", view.groupByRules !== false)}
         ${choice(byProcesses === "product", "Product", "Suppliers of one product", () => groupProcesses("product"))}
         ${choice(byFlows === "name", "Substance", "Flows of a substance", () => groupFlows("name"))}
-        <${PopupMenu} label=${moreLabel(groupMore)} className=${groupMore.length ? "primary" : ""}
+        <${MenuButton} label=${moreLabel(groupMore)} className=${groupMore.length ? "primary" : ""}
           title="Group by another criterion: location, activity type, compartment… One for the processes and one for the flows: a second one would find nothing left to group"
           items=${[
             ...fields.map((f) => item(byProcesses === f, fieldLabel(f, false), () => groupProcesses(f))),
@@ -4131,7 +4131,7 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
         <span class="view-group-label">Color by</span>
         ${choice(colorMode === "group", COLOR_MODES.group, COLOR_HINTS.group, () => colorBy("group"))}
         ${choice(colorMode === "type", COLOR_MODES.type, COLOR_HINTS.type, () => colorBy("type"))}
-        <${PopupMenu} label=${moreLabel(colorMore)} className=${colorMore.length ? "primary" : ""}
+        <${MenuButton} label=${moreLabel(colorMore)} className=${colorMore.length ? "primary" : ""}
           title="Colour by another criterion: location, activity type, compartment. One at a time"
           items=${["location", "activity_type", "compartment"].map((k) => item(colorMode === k, `${COLOR_MODES[k]}${k === "compartment" ? " (flows)" : ""}`, () => colorBy(k), COLOR_HINTS[k]))} />
       </div>
@@ -4153,7 +4153,7 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
 }
 
 // ---------------------------------------------------------------- chart panel
-// ---------------------------------------------------------------- exchange metadata (info pop-up)
+// ---------------------------------------------------------------- exchange metadata (info window)
 // Brightway's uncertainty type ids (stats_arrays)
 const UNCERTAINTY_TYPES = ["undefined", "none", "lognormal", "normal", "uniform", "triangular", "Bernoulli",
   "discrete uniform", "Weibull", "gamma", "beta", "generalized extreme value", "Student's t"];
@@ -4190,11 +4190,11 @@ function ExchangeMeta({ e }) {
     </div>`;
 }
 
-// A process in a list of a pop-up (used by, alternatives: ``PopupList``'s ``renderRow``): a row like those of the main
-// list, which expands. ↑/↓ move between the rows (``popupKeys``), → expands it (or goes to its first child), ← collapses
-// it (or goes to the row above it), Space, a right-click or its name opens its pop-up, i or its (i) the exchange it
+// A process in a list of a window (used by, alternatives: ``ListView``'s ``renderRow``): a row like those of the main
+// list, which expands. ↑/↓ move between the rows (``windowKeys``), → expands it (or goes to its first child), ← collapses
+// it (or goes to the row above it), Space, a right-click or its name opens its window, i or its (i) the exchange it
 // stands for, Enter makes it the process.
-// ``item``: { index, name, reference_product, location, … }; ``above``: the item it hangs from (the pop-up's process
+// ``item``: { index, name, reference_product, location, … }; ``above``: the item it hangs from (the window's process
 // for a top row); ``ancestors``: indexes above it (a process already there is a loop: shown, not expanded).
 // ``panel``: { columns: the list's (the cells after the name: ``listCell(column, item, above, depth)``), label(item),
 // chip?(item, depth), rowClass?(item, depth), load(item, above): Promise of { items, more } (its children, none: it does
@@ -4259,16 +4259,16 @@ function ProcessRow({ item, above, depth, ancestors, panel }) {
   <//>`;
 }
 
-// ---------------------------------------------------------------- activity info pop-up (right click)
+// ---------------------------------------------------------------- activity info window (right click)
 const DETAIL_SECTIONS = [
   ["comment", "Description"], ["product_information", "Product"],
   ["included_activities_start", "Starts with"], ["included_activities_end", "Ends with"],
 ];
 
-// Esc or a click outside closes a pop-up; Backspace (or ←) goes back to the previous one
-// when a link inside it was followed. A pinned pop-up ignores clicks outside, and answers to
+// Esc or a click outside closes a window; Backspace (or ←) goes back to the previous one
+// when a link inside it was followed. A pinned window ignores clicks outside, and answers to
 // the keys only while the pointer or the focus is on it (several can be open).
-function usePopupKeys(box, onClose, onBack, pinned = false) {
+function useWindowKeys(box, onClose, onBack, pinned = false) {
   const back = useRef(onBack), pin = useRef(pinned);
   back.current = onBack;
   pin.current = pinned;
@@ -4290,23 +4290,23 @@ function usePopupKeys(box, onClose, onBack, pinned = false) {
 }
 const BackButton = ({ onBack }) => onBack && html`
   <button class="back" onClick=${onBack} title="Back" aria-label="Back">←</button>`;
-// The pin of a pop-up's header: filled while it is pinned, an outline when not
+// The pin of a window's header: filled while it is pinned, an outline when not
 const PinIcon = ({ filled = true }) => html`<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"
   fill=${filled ? "currentColor" : "none"} stroke="currentColor" stroke-width=${filled ? 0 : 1.3} stroke-linejoin="round">
   <path d="M10 1.5L14.5 6l-1.3.6-2.6 2.6.3 3-1.1 1.1-2.9-2.9L3 14.5l-1-1 4.2-4.2-2.9-2.9 1.1-1.1 3 .3 2.6-2.6z" /></svg>`;
 const PinButton = ({ pinned, onPin }) => html`
   <button class=${`pin ${pinned ? "active" : ""}`} onClick=${onPin} aria-pressed=${!!pinned} aria-label=${pinned ? "Unpin" : "Pin"}
-    title=${pinned ? "Pinned: Esc or a click outside does not close it. Click to unpin" : "Pin: keep it open, to have several pop-ups at once"}><${PinIcon} filled=${!!pinned} /></button>`;
+    title=${pinned ? "Pinned: Esc or a click outside does not close it. Click to unpin" : "Pin: keep it open, to have several windows at once"}><${PinIcon} filled=${!!pinned} /></button>`;
 
-// Pop-up windows: dragged by the header, resized by the edges and corners, pinned to stay open
-// beside others. Dropped on a pane's tab list, or on the edge of a pane, a pop-up that can
+// Floating windows: dragged by the header, resized by the edges and corners, pinned to stay open
+// beside others. Dropped on a pane's tab list, or on the edge of a pane, a window that can
 // (an activity's) opens as a tab there, or in a new pane on that side.
 const POPUP_MIN = { width: 300, height: 140 };
-const DOCK_EDGE = 56;  // px from the edge of a pane where a dragged pop-up docks
+const DOCK_EDGE = 56;  // px from the edge of a pane where a dragged window docks
 const RESIZE_EDGES = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
-let popupZ = 30;  // raised on each click, so that the pop-up last used is on top
+let windowZ = 30;  // raised on each click, so that the window last used is on top
 
-// The place a pop-up dropped at (x, y) would open its activity at: { pane, zone, left, top, width,
+// The place a window dropped at (x, y) would open its activity at: { pane, zone, left, top, width,
 // height } (the last four: the part of the screen it would take, for the hint), or null
 function dockAt(x, y, popup) {
   const under = document.elementsFromPoint(x, y).find((el) => !popup.contains(el));
@@ -4324,7 +4324,7 @@ function dockAt(x, y, popup) {
     width: across ? r.width / 2 : r.width, height: across ? r.height : r.height / 2 };
 }
 
-// The ⋯ menu at the top right of a pop-up: ``items``: [{ label, run, title, disabled }]
+// The ⋯ menu at the top right of a window: ``items``: [{ label, run, title, disabled }]
 // The icon of an options menu (three dots)
 function GearIcon() {
   return html`
@@ -4332,7 +4332,7 @@ function GearIcon() {
       <circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" />
     </svg>`;
 }
-function PopupMenu({ items, label = "⋯", title = "Actions of this pop-up", className = "menu-btn" }) {
+function MenuButton({ items, label = "⋯", title = "Actions of this window", className = "menu-btn" }) {
   const [at, setAt] = useState(null);
   const box = useRef(null);
   useEffect(() => {
@@ -4348,7 +4348,7 @@ function PopupMenu({ items, label = "⋯", title = "Actions of this pop-up", cla
     setAt(at ? null : { ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }), left: Math.max(8, r.right - 190) });
   };
   return html`
-    <span class="popup-menu" ref=${box}>
+    <span class="menu-button" ref=${box}>
       <button class=${className} onClick=${open} aria-label=${title} aria-expanded=${!!at} title=${title}>${label}</button>
       ${at && html`<div class="menu" role="menu" style=${{ position: "fixed", ...(at.bottom !== undefined ? { top: "auto", bottom: `${at.bottom}px` } : { top: `${at.top}px` }),
         left: `${at.left}px`, right: "auto", minWidth: "190px" }}>
@@ -4358,13 +4358,13 @@ function PopupMenu({ items, label = "⋯", title = "Actions of this pop-up", cla
     </span>`;
 }
 
-// ``win``: { rect, pinned, onPin, onRect } (kept by the view, so that a pop-up keeps its place and
-// size when a link inside it opens another kind of pop-up); ``head``: the title lines; the children
-// follow the header. ``onDock(place)``: given when the pop-up can open as a tab.
-function PopupWindow({ target, win, label, className = "", head, width = 560, menu = [], onClose, onBack, onDock, onKeyDown, children }) {
+// ``win``: { rect, pinned, onPin, onRect } (kept by the view, so that a window keeps its place and
+// size when a link inside it opens another kind of window); ``head``: the title lines; the children
+// follow the header. ``onDock(place)``: given when the window can open as a tab.
+function FloatingWindow({ target, win, label, className = "", head, width = 560, menu = [], onClose, onBack, onDock, onKeyDown, children }) {
   const box = useRef(null);
-  usePopupKeys(box, onClose, onBack, win.pinned);
-  // A pop-up that opens takes the keyboard (arrows, Space, c: see popupKeys)
+  useWindowKeys(box, onClose, onBack, win.pinned);
+  // A window that opens takes the keyboard (arrows, Space, c: see windowKeys)
   useEffect(() => { if (!win.pinned) box.current?.focus({ preventScroll: true }); }, []);
   const [live, setLive] = useState(null);  // the geometry while it is dragged or resized
   const [dock, setDock] = useState(null);  // where it would dock, while it is dragged over a pane
@@ -4413,35 +4413,35 @@ function PopupWindow({ target, win, label, className = "", head, width = 560, me
 
   return html`
     <${Fragment}>
-      <div class=${`info-popup ${className} ${win.pinned ? "pinned" : ""} ${live ? "moving" : ""}`} ref=${box} role="dialog" aria-label=${label}
+      <div class=${`process-window ${className} ${win.pinned ? "pinned" : ""} ${live ? "moving" : ""}`} ref=${box} role="dialog" aria-label=${label}
            tabindex="-1" onKeyDown=${onKeyDown}
            style=${{ left: `${left}px`, top: `${top}px`, width: `${rect.width}px`, height: rect.height ? `${rect.height}px` : undefined,
              maxHeight: `max(160px, calc(100vh - ${top + 12}px))` }}
-           onPointerDownCapture=${() => { box.current.style.zIndex = ++popupZ; }}
+           onPointerDownCapture=${() => { box.current.style.zIndex = ++windowZ; }}
            onPointerDown=${(e) => e.button === 0 && e.target.closest(".info-head") && !e.target.closest("button, a, input, select, textarea") && begin(e, "move")}>
         <div class="info-head" title="Drag to move">
           <div>${head}</div>
           <span class="info-head-actions">
             <${BackButton} onBack=${onBack} />
-            ${menu.length > 0 && html`<${PopupMenu} items=${menu} />`}
+            ${menu.length > 0 && html`<${MenuButton} items=${menu} />`}
             ${win.onPin && html`<${PinButton} pinned=${win.pinned} onPin=${win.onPin} />`}
             <button onClick=${onClose} aria-label="Close" title="Close (Esc)">×</button>
           </span>
         </div>
         ${children}
-        ${RESIZE_EDGES.map((edge) => html`<div key=${edge} class=${`pop-resize ${edge}`} onPointerDown=${(e) => e.button === 0 && begin(e, edge)}></div>`)}
+        ${RESIZE_EDGES.map((edge) => html`<div key=${edge} class=${`window-resize ${edge}`} onPointerDown=${(e) => e.button === 0 && begin(e, edge)}></div>`)}
       </div>
-      ${dock && html`<div class="popup-dock" style=${{ left: `${dock.left}px`, top: `${dock.top}px`, width: `${dock.width}px`, height: `${dock.height}px` }}>
+      ${dock && html`<div class="window-dock" style=${{ left: `${dock.left}px`, top: `${dock.top}px`, width: `${dock.width}px`, height: `${dock.height}px` }}>
         <span>${dock.zone === "center" ? "Open as a tab here" : "Open in a new pane here"}</span></div>`}
     <//>`;
 }
 
-// Keys inside a pop-up that has the focus (the main view's keys do not reach it): ←/→ switch
+// Keys inside a window that has the focus (the main view's keys do not reach it): ←/→ switch
 // panel, ↑/↓ move between the rows of the panel (``[data-nav]``, focusable; each row handles
 // its own Space, c, Enter and ←/→ — see ``ProcessRow`` — and ←/→ reach here only when a row
 // does not use them), or scroll a panel without rows; ↑ on the first row goes back to the
-// panels' tabs (``toTabs``: a docked card, its active tab; else the pop-up itself); Space or c with no row closes it.
-function popupKeys({ tabs, shown, setTab, body, onClose, exchange, explorerKeys, toTabs }) {
+// panels' tabs (``toTabs``: a docked window, its active tab; else the window itself); Space or c with no row closes it.
+function windowKeys({ tabs, shown, setTab, body, onClose, exchange, explorerKeys, toTabs }) {
   return (e) => {
     const box = e.currentTarget;
     const inTab = (e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter";  // for the explorer's selected process
@@ -4471,10 +4471,10 @@ function popupKeys({ tabs, shown, setTab, body, onClose, exchange, explorerKeys,
   };
 }
 
-// Pop-up chrome: header (title, pin, ←, ×), scrolling body, actions
-function PopupFrame({ target, win, label, className = "", title, subtitle, footer, onClose, onBack, children, maxWidth = 620 }) {
+// Window chrome: header (title, pin, ←, ×), scrolling body, actions
+function WindowFrame({ target, win, label, className = "", title, subtitle, footer, onClose, onBack, children, maxWidth = 620 }) {
   return html`
-    <${PopupWindow} target=${target} win=${win} label=${label} className=${className} width=${maxWidth} onClose=${onClose} onBack=${onBack}
+    <${FloatingWindow} target=${target} win=${win} label=${label} className=${className} width=${maxWidth} onClose=${onClose} onBack=${onBack}
       head=${html`
         <div class="info-title">${title}</div>
         ${subtitle && html`<div class="muted">${subtitle}</div>`}`}>
@@ -4486,7 +4486,7 @@ function PopupFrame({ target, win, label, className = "", title, subtitle, foote
 // ---------------------------------------------------------------- flows
 // Words (see docs/ui.md): a **flow** is the elementary flow itself, a node of the biosphere (no quantity: its factors,
 // who emits it); an **exchange** is a flow in one dataset (an amount per unit of the process, comment, uncertainty);
-// an **inventory flow** is a flow in a supply chain (B·s): a flow seen with a scope, the chip of the flow's panels.
+// an **inventory flow** is a flow in a product system (B·s): a flow seen with a scope, the chip of the flow's panels.
 // A flow target: { flow, flows?: several flows of one substance (compartment chips), labels?, activities?: the
 // processes whose exchange it is, exchange?: i (the exchange only), tab?: the panel to open on, scope?: { index, name,
 // location, amount }: the process (functional unit) of the tab it was opened from }
@@ -4519,11 +4519,11 @@ function useFlowInfo(index, method) {
   return { info: info?.index === index ? info : null, error };
 }
 
-const flowTabsOf = (info) => (info ? [
-  { id: "factors", label: `Characterisation · ${info.factors.length}` },
+const flowPanelsOf = (info) => (info ? [
+  { id: "factors", label: `Factors · ${info.factors.length}` },
   { id: "emitters", label: `${info.resource ? "Taken by" : "Emitted by"} · ${info.emitters}` },
   info.same_substance > 0 && { id: "same", label: `Same substance · ${info.same_substance}` },
-  { id: "metadata", label: "Metadata" },
+  { id: "metadata", label: "Information" },
 ].filter(Boolean) : []);
 
 // The title of a flow: its icon, name and compartment (what the flow is, as the name: plain text) and, if it carries
@@ -4537,13 +4537,13 @@ function FlowHead({ info, kind = "Flow" }) {
     <div class="muted">${kind} · ${info.resource ? "resource" : "emission"} · ${unit(info.unit)}</div>`;
 }
 
-// ---------------------------------------------------------------- the lists of the pop-ups
-// One list for every panel of the pop-ups (the process's Used by, Alternatives and Characterisation; the flow's
+// ---------------------------------------------------------------- the lists of the windows
+// One list for every panel of the windows (the process's Used by, Alternatives and Characterisation; the flow's
 // Characterisation, Emitted by and Same substance; the model's flows), so that they look and work alike: the filter box
 // above the table, at its left; a header that sorts (click; again: the other way) and filters by column (right-click: a
 // row of boxes under the headers, "> 10" or "< 0.1" on numbers); rows of one height; numbers right-aligned with their
 // unit in a column of its own; shares as bars; the empty state, how many rows are shown and *Show all* under it. The
-// gestures of a row (``dblUse``): a click selects it; its right-click (or Space) opens the pop-up of what it is
+// gestures of a row (``dblUse``): a click selects it; its right-click (or Space) opens the window of what it is
 // (``onOpen``); its double-click (or Enter) uses it in the tab, with Ctrl/⌘ in a new tab (``onUse(row, inTab)``); its (i)
 // (or i) the exchange it stands for (``onInfo``), and only that.
 // ``columns``: { key, label, title?, kind?: "num" | "unit" | "share" | "text" (the first column is the name: its link, its
@@ -4558,9 +4558,9 @@ function FlowHead({ info, kind = "Flow" }) {
 //   ``onHeaderMenu?(event)``: what a right-click on the headers does instead of the row of filter boxes (the Exchanges
 //   panel's columns menu). Enter: ``onUse(row)``, Ctrl/⌘+Enter: ``onUse(row, true)`` (in a new tab).
 const LIST_WIDTHS = { num: 84, unit: 84, share: 104 };
-function ShareBar({ value }) {
+function ShareGauge({ value }) {
   const v = Math.max(-1, Math.min(1, value || 0));
-  return html`<span class="share-cell"><span class="share-bar"><i class=${v < 0 ? "negative" : ""} style=${{ width: `${Math.abs(v) * 100}%` }}></i></span>
+  return html`<span class="share-cell"><span class="share-gauge"><i class=${v < 0 ? "negative" : ""} style=${{ width: `${Math.abs(v) * 100}%` }}></i></span>
     <span class="share-pct">${pct(value || 0)}</span></span>`;
 }
 // A cell after the name, by the kind of its column (shared with ``ProcessRow``)
@@ -4568,13 +4568,13 @@ function listCell(c, r, ...context) {
   const v = c.value(r, ...context);
   const content = c.cell ? c.cell(r, ...context)
     : c.kind === "num" ? (v == null || Number.isNaN(v) ? html`<span class="muted">–</span>` : (c.format || fmt)(v))
-    : c.kind === "share" ? (v == null ? "" : html`<${ShareBar} value=${v} />`)
+    : c.kind === "share" ? (v == null ? "" : html`<${ShareGauge} value=${v} />`)
     : v ?? "";
   const tip = c.tip ? c.tip(r, ...context) : !c.kind || c.kind === "unit" || c.kind === "text" ? (typeof v === "string" ? v : undefined) : undefined;
   return html`<td key=${c.key} class=${c.kind || "text"} title=${tip}>${content}</td>`;
 }
 // The name of a row: its (i) (the exchange it stands for), the name, a chip after it. The name is no link: a click
-// selects the row, a right-click opens its pop-up, a double-click uses it (``dblUse``), which ``hint`` tells in the tooltip
+// selects the row, a right-click opens its window, a double-click uses it (``dblUse``), which ``hint`` tells in the tooltip
 function NameCell({ content, chip, title, hint, depth = 0, toggle, onInfo, infoTitle = "The exchange: amount, comment, uncertainty, pedigree (i)" }) {
   return html`
     <td class="name" title=${[title, hint].filter(Boolean).join("\n") || undefined}>
@@ -4596,7 +4596,7 @@ const passesFilter = (c, r, text) => {
   }
   return text.split(/\s+/).every((w) => String(v ?? "").toLowerCase().includes(w));
 };
-function PopupList({ columns, rows, rowKey, rowClass, pinned, match, query, setQuery, filter, empty = "Nothing to list.", limit = null,
+function ListView({ columns, rows, rowKey, rowClass, pinned, match, query, setQuery, filter, empty = "Nothing to list.", limit = null,
   more, sections, noun = "row", renderRow, onOpen, onInfo, hasInfo = () => true, onUse, tools, drag, initial, className = "", onHeaderMenu }) {
   const [sort, setSort] = useState(initial || { key: null, desc: false });
   const [own, setOwn] = useState("");
@@ -4639,7 +4639,7 @@ function PopupList({ columns, rows, rowKey, rowClass, pinned, match, query, setQ
   const fold = (k) => { const next = new Set(folded); next.has(k) ? next.delete(k) : next.add(k); setFolded(next); };
   const click = (c) => c.sort !== false && setSort((s) => (s.key === c.key ? { key: c.key, desc: !s.desc } : { key: c.key, desc: c.kind === "num" || c.kind === "share" }));
   const [first, ...rest] = columns;
-  // A section's header is a stop of ↑/↓ (``popupKeys``): → unfolds it (unfolded: goes to its first row), ← folds it,
+  // A section's header is a stop of ↑/↓ (``windowKeys``): → unfolds it (unfolded: goes to its first row), ← folds it,
   // Space or Enter toggles; ← on a row of a section goes to its header. ←/→ stop there (they would else switch panel)
   const go = (to) => { to?.focus({ preventScroll: true }); to?.scrollIntoView({ block: "nearest" }); };
   const headerOf = (tr) => { let h = tr.previousElementSibling; while (h && !h.matches("tr.list-section")) h = h.previousElementSibling; return h; };
@@ -4677,7 +4677,7 @@ function PopupList({ columns, rows, rowKey, rowClass, pinned, match, query, setQ
   const showFilter = filter ?? rows.length > 8;
   const clear = () => { setText(""); setFilters(null); };
   return html`
-    <div class=${`popup-list ${className}`}>
+    <div class=${`list-view ${className}`}>
       ${(showFilter || tools) && html`<div class="list-tools">
         ${showFilter && html`<input class="list-filter" type="search" placeholder="Filter…" value=${typed} aria-label="Filter the list"
           onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => { if (e.key === "Escape" && typed) { e.stopPropagation(); setText(""); } }} />`}
@@ -4714,11 +4714,11 @@ function PopupList({ columns, rows, rowKey, rowClass, pinned, match, query, setQ
     </div>`;
 }
 
-// The panels of a flow (pop-up and tab): ``shown`` is the panel; ``onActivity(index, e)``: a process opened (its pop-up),
+// The panels of a flow (window and tab): ``shown`` is the panel; ``onActivity(index, e)``: a process opened (its window),
 // ``onExchange(flow, activity)``: its exchange of this flow (the (i) of an emitter); ``onFlow(index)``: another flow of
-// the same substance; ``onCategory(method, e)``: the model pop-up of a method that characterises it (the cycle process →
+// the same substance; ``onModel(method, e)``: the impact model window of a method that characterises it (the cycle process →
 // flow → model → flow…)
-function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, onExchange, onFlow, onCategory, body }) {
+function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, onExchange, onFlow, onModel, body }) {
   const use = useContext(TabUseContext);  // a double-click (Enter) on a row
   const [all, setAll] = useState(false);
   const root = scoped && scope ? `&root=${scope.index}&amount=${scope.amount ?? 1}` : "";
@@ -4736,13 +4736,13 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
       ${error && html`<div class="error">${error}</div>`}
       ${shown === "factors" && html`
         <section>
-          <${PopupList} key=${`factors-${index}`} noun="model" empty="No method of this model characterises this flow."
+          <${ListView} key=${`factors-${index}`} noun="model" empty="No method of this model characterises this flow."
             rows=${info.factors.map((f) => ({ ...f, label: methodTitle(methods[f.method]), unit: `${methods[f.method].unit} / ${u}` }))}
             rowKey=${(f) => f.method} rowClass=${(f) => (f.method === method ? "current" : "")}
-            onOpen=${onCategory ? (f, e) => onCategory(f.method, e) : null} onUse=${use && ((f, inTab) => use.model(f.method, inTab))}
+            onOpen=${onModel ? (f, e) => onModel(f.method, e) : null} onUse=${use && ((f, inTab) => use.model(f.method, inTab))}
             columns=${[
               { key: "method", label: "Model", title: "The impact categories of the methods of this database that characterise the flow: open one for all its flows",
-                value: (f) => f.label, tip: (f) => `${methods[f.method].name.join(" | ")} [${methods[f.method].unit}]: its model card` },
+                value: (f) => f.label, tip: (f) => `${methods[f.method].name.join(" | ")} [${methods[f.method].unit}]: its impact model window` },
               { key: "cf", label: "Factor", kind: "num", value: (f) => f.cf },
               { key: "unit", label: "Unit", kind: "unit", width: 150, value: (f) => f.unit },
             ]} />
@@ -4750,7 +4750,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
       ${shown === "emitters" && html`
         <section>
           ${!emitters.data ? html`<${Waiting} text="Reading the exchanges…" />` : html`
-            <${PopupList} key=${`emitters-${index}`} noun="process" empty="No process of the database has an exchange of this flow."
+            <${ListView} key=${`emitters-${index}`} noun="process" empty="No process of the database has an exchange of this flow."
               rows=${emitters.data.emitters} rowKey=${(p) => p.index} drag=${(p) => dragProcess(p.index)}
               onOpen=${(p, e) => onActivity(p.index, e)} onInfo=${onExchange ? (p, e) => onExchange(index, p, e) : null}
               onUse=${use && ((p, inTab) => use.process(p.index, inTab))}
@@ -4760,9 +4760,9 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
                 { key: "per_unit", label: "Per unit", kind: "num", format: fmtAmount, title: "Amount per unit of the process's product, as in its dataset", value: (p) => p.per_unit },
                 { key: "unit", label: "Unit", kind: "unit", value: (p) => `${u}/${unit(p.unit)}` },
                 ...(inChain ? [
-                  { key: "amount", label: "In chain", kind: "num", format: fmtAmount, title: `In the supply chain of ${scope.name} (B·s)`, value: (p) => p.amount || null },
+                  { key: "amount", label: "In chain", kind: "num", format: fmtAmount, title: `In the product system of ${scope.name} (B·s)`, value: (p) => p.amount || null },
                   { key: "chain_unit", label: "Unit", kind: "unit", value: (p) => (p.amount ? u : "") },
-                  { key: "share", label: "Share", kind: "share", title: "Share of the amount in the supply chain", value: (p) => p.share || null },
+                  { key: "share", label: "Share", kind: "share", title: "Share of the amount in the product system", value: (p) => p.share || null },
                 ] : []),
               ]}
               more=${emitters.data.count > emitters.data.emitters.length && !all
@@ -4773,7 +4773,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
           ${!same.data ? html`<${Waiting} text="…" />` : html`
             <p class="muted">${info.name} in each compartment of the model, with its factor in ${methodLabel(methods[method])}: a factor in one
               and none in another often means a method that does not cover a compartment.</p>
-            <${PopupList} key=${`same-${index}`} noun="flow" rows=${same.data.flows} rowKey=${(f) => f.flow} rowClass=${(f) => (f.current ? "current" : "")}
+            <${ListView} key=${`same-${index}`} noun="flow" rows=${same.data.flows} rowKey=${(f) => f.flow} rowClass=${(f) => (f.current ? "current" : "")}
               onOpen=${(f, e) => !f.current && onFlow(f.flow, e)} onUse=${use && ((f, inTab) => use.flow({ flow: f.flow }, inTab))}
               columns=${[
                 { key: "compartment", label: "Compartment", value: (f) => f.compartment || "–",
@@ -4807,33 +4807,33 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
     </div>`;
 }
 
-function FlowTabsBar({ tabs, shown, setTab }) {
-  return html`<div class="tabs info-tabs" role="tablist" onKeyDown=${tabKeys(tabs.map((t) => t.id), shown, setTab)}>
+function FlowPanelBar({ tabs, shown, setTab }) {
+  return html`<div class="tabs panel-bar" role="tablist" onKeyDown=${tabKeys(tabs.map((t) => t.id), shown, setTab)}>
     ${tabs.map((t) => html`
       <button role="tab" aria-selected=${t.id === shown} class=${t.id === shown ? "active" : ""} onClick=${() => setTab(t.id)}>${t.label}</button>`)}
   </div>`;
 }
 
-// Space on a flow: the flow pop-up (no exchange data: that is i). ``target.flows``: several flows of one substance
+// Space on a flow: the flow window (no exchange data: that is i). ``target.flows``: several flows of one substance
 // (compartment chips). Drag it to a tab list (or *Open in new tab*) to make it a tab.
-function FlowInfoPopup({ target, win, method, methods, chartMethods, scope, onClose, onOpen, onExchange, onCategory, onOpenTab, onBack }) {
+function FlowWindow({ target, win, method, methods, chartMethods, scope, onClose, onOpen, onExchange, onModel, onOpenTab, onBack }) {
   const [current, setCurrent] = useState(target.flow);
   const [tab, setTab] = useState(target.tab || null);
-  const scoped = !!scope;  // opened from a process tab: its panels are in that supply chain
+  const scoped = !!scope;  // opened from a process tab: its panels are in that product system
   useEffect(() => { setCurrent(target.flow); setTab(target.tab || null); }, [target.flow, target.x, target.y]);
   const { info, error } = useFlowInfo(current, method);
-  const tabs = flowTabsOf(info);
+  const tabs = flowPanelsOf(info);
   const shown = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   const body = useRef(null);
   const asTab = (place) => { onOpenTab({ flow: current, name: info.name, place: info.place, unit: info.unit, resource: info.resource, scope: scoped ? scope : null }, place); onClose(); };
   return html`
-    <${PopupWindow} target=${target} win=${win} label="Flow" className="flow-popup" width=${720} onClose=${onClose} onBack=${onBack}
+    <${FloatingWindow} target=${target} win=${win} label="Flow" className="flow-window" width=${720} onClose=${onClose} onBack=${onBack}
       onDock=${info && onOpenTab ? asTab : null}
-      menu=${info && onOpenTab ? [{ label: "Open in new tab", title: "Open the flow in a new tab (or drag the pop-up by its header to a tab list or the edge of a pane)", run: () => asTab() }] : []}
+      menu=${info && onOpenTab ? [{ label: "Open in new tab", title: "Open the flow in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => asTab() }] : []}
       onKeyDown=${(e) => {
         // Ctrl/⌘+Enter: the flow in a new tab
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && info && onOpenTab) { e.preventDefault(); e.stopPropagation(); asTab(); return; }
-        popupKeys({ tabs, shown, setTab, body, onClose })(e);
+        windowKeys({ tabs, shown, setTab, body, onClose })(e);
       }}
       head=${html`
         <${FlowHead} info=${info} />
@@ -4842,18 +4842,18 @@ function FlowInfoPopup({ target, win, method, methods, chartMethods, scope, onCl
             <button class=${`chip ${f === current ? "active" : ""}`} onClick=${() => setCurrent(f)}>${target.labels?.[i] || `flow ${i + 1}`}</button>`)}</div>`}`}>
       ${error && html`<div class="error">${error}</div>`}
       ${info && html`
-        <${FlowTabsBar} tabs=${tabs} shown=${shown} setTab=${setTab} />
+        <${FlowPanelBar} tabs=${tabs} shown=${shown} setTab=${setTab} />
         <${FlowPanels} info=${info} shown=${shown} method=${method} methods=${methods} chartMethods=${chartMethods} scope=${scope} scoped=${scoped}
-          onActivity=${onOpen} onFlow=${setCurrent} onCategory=${onCategory} body=${body}
+          onActivity=${onOpen} onFlow=${setCurrent} onModel=${onModel} body=${body}
           onExchange=${(f, p) => onExchange({ flow: f, activities: [p.index], exchange: true })} />`}
     <//>`;
 }
 
-// ---------------------------------------------------------------- model pop-up (EF roadmap, phase 4)
+// ---------------------------------------------------------------- impact model window (EF roadmap, phase 4)
 // Words: an LCIA **method** (EF v3.1) groups **models**, its impact categories (climate change…); in the code a model is
-// a ``method`` (an index of ``info.methods``) and its pop-up ``CategoryPopup``.
-// The icon of a model seen from its flows (a ranked list): its pop-up, and the button that opens it
-function CategoryIcon() {
+// a ``method`` (an index of ``info.methods``) and its window ``ModelWindow``.
+// The icon of a model seen from its flows (a ranked list): its window, and the button that opens it
+function ModelIcon() {
   return html`<svg class="category-icon" width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
     <rect x="1" y="2" width="14" height="2.4" rx="1" /><rect x="1" y="6.8" width="10" height="2.4" rx="1" /><rect x="1" y="11.6" width="5.5" height="2.4" rx="1" /></svg>`;
 }
@@ -4871,7 +4871,7 @@ function compareChoices(methods, method) {
   return { same, families: [...families] };
 }
 
-// How the rows of the model pop-up can be arranged: each flow keeps its row; sections gather the flows of a substance,
+// How the rows of the impact model window can be arranged: each flow keeps its row; sections gather the flows of a substance,
 // a compartment or a location under a header, in the order of their first (largest) flow; *no location* last
 const CATEGORY_ORGANIZE = [
   ["", "Factor", "One list, the largest relative factor first"],
@@ -4896,9 +4896,9 @@ function organizeFlows(items, by) {
   return by === "location" ? [...list.filter((s) => s.key), ...list.filter((s) => !s.key)] : list;
 }
 
-// The factors of the method(s) of the model pop-up on flows that are not in the model (dropped by the calculation,
+// The factors of the method(s) of the impact model window on flows that are not in the model (dropped by the calculation,
 // recorded when the model is built): folded under the table, each with what the model has under that name
-function UnlinkedFactors({ unlinked, both, a, b, open, setOpen, words }) {
+function UnlinkedFlows({ unlinked, both, a, b, open, setOpen, words }) {
   const sides = [["a", a], ...(both && unlinked.b ? [["b", b]] : [])];
   const rows = sides.flatMap(([k, m]) => unlinked[k].items.map((it) => ({ ...it, side: k, m })))
     .filter((it) => words.every((w) => `${it.name} ${it.compartment}`.toLowerCase().includes(w)));
@@ -4908,12 +4908,12 @@ function UnlinkedFactors({ unlinked, both, a, b, open, setOpen, words }) {
     : it.match_kind === "name" ? html`<span title=${`A flow of the model has the same name: ${it.match.name} (${it.match.compartment})`}>same name · <span class="muted">${it.match.compartment}</span></span>`
     : html`<span class="muted">–</span>`);
   return html`
-    <div class="category-unlinked">
+    <div class="model-unlinked">
       <button class="fold-toggle" onClick=${() => setOpen(!open)} aria-expanded=${open}
         title="Factors of the method on flows that no process of the model has: the calculation drops them">
-        Factors on flows not in the model<${Chevron} open=${open} />${!open && html`<span class="muted section-count">${summary}</span>`}</button>
+        Unlinked flows<${Chevron} open=${open} />${!open && html`<span class="muted section-count">${summary}</span>`}</button>
       ${open && html`
-        <${PopupList} noun="factor" filter=${false} rows=${rows} rowKey=${(it) => `${it.side}:${it.name}:${it.compartment}`}
+        <${ListView} noun="factor" filter=${false} rows=${rows} rowKey=${(it) => `${it.side}:${it.name}:${it.compartment}`}
           empty="No factor on a flow outside the model."
           columns=${[
             { key: "name", label: "Flow", value: (it) => `${it.name} ${it.compartment}`,
@@ -4926,16 +4926,16 @@ function UnlinkedFactors({ unlinked, both, a, b, open, setOpen, words }) {
     </div>`;
 }
 
-// The **model card**: a model (an impact category of an LCIA method, e.g. the climate change of EF v3.1) seen from its
+// The **impact model window**: a model (an impact category of an LCIA method, e.g. the climate change of EF v3.1) seen from its
 // elementary flows, in the whole database: the flows of the model that it characterises, their factor, the factor
 // relative to the largest one of the same unit and how many processes emit them directly. *Organize by* arranges them in
 // sections (substance, compartment, location). *Compare with* lines it up with another method (the factors of both,
-// their ratio, the flows only one of them characterises). A flow's right-click (Space): its pop-up (``onFlow(target,
-// event)``); its double-click (Enter): its flow tab (``TabUseContext``). Shown as a pop-up (``CategoryPopup``) or as a tab (``ModelTab``): ``frame({ head, menu,
+// their ratio, the flows only one of them characterises). A flow's right-click (Space): its window (``onFlow(target,
+// event)``); its double-click (Enter): its flow tab (``TabUseContext``). Shown as a window (``ModelWindow``) or as a tab (``ModelTab``): ``frame({ head, menu,
 // body, state, children })`` draws the chrome around it (``body``: the ref of the scrolling list, for the keys; ``state``:
 // { method, compare, organize }, what a tab keeps). ``initial``: { compare, organize } it starts with; ``onState``: they
-// changed. Not in the supply chain of the process of the tab, for now: a pinned pop-up would follow the focus of the tab.
-function CategoryView({ info, method, initial = {}, onState, onFlow, frame }) {
+// changed. Not in the product system of the process of the tab, for now: a pinned window would follow the focus of the tab.
+function ModelView({ info, method, initial = {}, onState, onFlow, frame }) {
   const use = useContext(TabUseContext);  // a double-click (Enter) on a flow
   const methods = info.methods;
   const [compare, setCompare] = useState(initial.compare ?? null);
@@ -4954,7 +4954,7 @@ function CategoryView({ info, method, initial = {}, onState, onFlow, frame }) {
   // Organize by location: models built before the flows kept their location cannot (the option is hidden)
   const located = !!data?.locations;
   const by = organize === "location" && !located ? "" : organize;
-  // its pop-up shows its factor in this model, not in the method of the tab
+  // its window shows its factor in this model, not in the method of the tab
   const flowTarget = (it) => ({ flow: it.flows[0], flows: it.flows, labels: it.compartments, method });
   const choices = useMemo(() => compareChoices(methods, method), [methods, method]);
   const shownItems = items.filter((it) => words.every((w) => `${it.name} ${it.compartment} ${it.location || ""}`.toLowerCase().includes(w)));
@@ -4973,7 +4973,7 @@ function CategoryView({ info, method, initial = {}, onState, onFlow, frame }) {
     const lo = Math.min(...v), hi = Math.max(...v);
     return lo === hi ? fmt(hi) : `${fmt(lo)} … ${fmt(hi)}`;
   };
-  // ref.: the method of the pop-up (its title); comp.: the one chosen in *Compare with*. Each name shows once, where it
+  // ref.: the method of the window (its title); comp.: the one chosen in *Compare with*. Each name shows once, where it
   // was chosen; their units show beside them and under the factor columns, flagged when they differ
   const picked = compare !== null ? methods[compare] : null;
   const otherUnit = !!picked && picked.unit !== a.unit;
@@ -5000,13 +5000,13 @@ function CategoryView({ info, method, initial = {}, onState, onFlow, frame }) {
     ? html`<td class="num">${range(s.items, "a")}</td><td class="num">${range(s.items, "b")}</td><td></td><td class="unit">/ ${unit(s.unit)}</td><td></td>`
     : html`<td class="num">${range(s.items, "a")}</td><td class="unit">${a.unit} / ${unit(s.unit)}</td><td></td><td></td>`);
   const head = html`
-    <div class="info-title"><span class="kind-mark category" title="Model card: an impact category of a method, seen from its elementary flows"><${CategoryIcon} /></span>
-      ${methodLabel(a)}${picked && html` <span class="role-tag ref" title="The reference: the method of this model card">ref.</span>`}</div>
+    <div class="info-title"><span class="kind-mark model" title="Impact model: one indicator of an impact method, seen from its elementary flows"><${ModelIcon} /></span>
+      ${methodLabel(a)}${picked && html` <span class="role-tag ref" title="The reference: the impact model of this window">ref.</span>`}</div>
     <div class="muted">Model · ${familyKey(a)} · ${a.unit}</div>`;
   return frame({ head, body, state: { method, compare, organize },
     menu: [{ label: "Export CSV", run: csv, title: "The rows of the table (all of them, filtered)" }],
     children: html`
-      <div class="category-controls">
+      <div class="model-controls">
         <div class="view-group" role="group" aria-label="Organize by">
           <span class="view-group-label">Organize by</span>
           <span class="segmented">
@@ -5025,39 +5025,39 @@ function CategoryView({ info, method, initial = {}, onState, onFlow, frame }) {
             ${choices.families.map(([family, list]) => html`<optgroup label=${family}>
               ${list.map((i) => html`<option value=${i}>${methodPath(methods[i]).rest.slice(1).join(" | ") || family}</option>`)}</optgroup>`)}
           </select>
-          ${picked && html`<span class=${`category-unit ${otherUnit ? "differs" : ""}`}
+          ${picked && html`<span class=${`model-unit ${otherUnit ? "differs" : ""}`}
             title=${otherUnit ? `Not the unit of the reference (${a.unit}): comp. / ref. mixes units` : "Its unit, the same as the reference's"}>${picked.unit}</span>`}
         </label>
-        <${InfoTip} label="About this table" text=${`The flows of this model that the method characterises, in the whole database. Relative: the factor over the largest of the method among the flows of the same unit. Emitters: the processes emitting (or taking) the flow directly. ${both ? "ref.: the method of this model card; comp.: the one it is compared with; comp. / ref.: the ratio of their factors (in their units). " : ""}Factors of the method on flows that are not in the model are under the table${data && !data.unlinked ? " once the model is rebuilt (it did not record them)" : ""}. A right-click on a flow (or Space) opens its pop-up, a double-click (or Enter) its flow tab.`} />
+        <${Popover} label="About this table" text=${`The flows of this model that the method characterises, in the whole database. Relative: the factor over the largest of the method among the flows of the same unit. Emitters: the processes emitting (or taking) the flow directly. ${both ? "ref.: the impact model of this window; comp.: the one it is compared with; comp. / ref.: the ratio of their factors (in their units). " : ""}Factors of the method on flows that are not in the model are under the table${data && !data.unlinked ? " once the model is rebuilt (it did not record them)" : ""}. A right-click on a flow (or Space) opens its window, a double-click (or Enter) its flow tab.`} />
       </div>
       ${error && html`<div class="error">${error}</div>`}
       <div class="info-body" ref=${body}>
         ${!data && !error && html`<${Waiting} text="Reading the factors…" />`}
         ${data && html`
-          <${PopupList} key=${`${method}-${both ? data.compare : ""}-${by}`} noun="flow" filter rows=${items} columns=${columns} limit=${CATEGORY_LIMIT}
+          <${ListView} key=${`${method}-${both ? data.compare : ""}-${by}`} noun="flow" filter rows=${items} columns=${columns} limit=${CATEGORY_LIMIT}
             rowKey=${(it) => it.flows[0]} rowClass=${(it) => `${by ? "in-section" : ""} ${it.only ? `only-${it.only}` : ""}`}
             match=${(it) => `${it.name} ${it.compartment} ${it.location || ""}`} query=${filter} setQuery=${setFilter}
             sections=${by ? (rows) => organizeFlows(rows, by).map((s) => ({ ...s, cells: sectionCells(s) })) : null}
             empty="No flow of the model has a factor in this method." onOpen=${(it, e) => onFlow(flowTarget(it), e)}
             onUse=${use && ((it, inTab) => use.flow({ flow: it.flows[0] }, inTab))} />
-          ${data.unlinked && html`<${UnlinkedFactors} unlinked=${data.unlinked} both=${both} a=${a} b=${b} open=${outside} setOpen=${setOutside} words=${words} />`}`}
+          ${data.unlinked && html`<${UnlinkedFlows} unlinked=${data.unlinked} both=${both} a=${a} b=${b} open=${outside} setOpen=${setOutside} words=${words} />`}`}
       </div>` });
 }
 
-// The **model pop-up**: the model card in a pop-up window (the Methods panel: the list icon of a method; a model of the
-// flow pop-up's *Characterisation*). ``target.category``: the method (``compare``, ``organize``: how it starts).
+// The **impact model window**: the impact model window in a floating window (the Methods panel: the list icon of a method; a model of the
+// flow window's *Characterisation*). ``target.category``: the method (``compare``, ``organize``: how it starts).
 // ``onOpenTab(root, place)``: it becomes a model tab (*Open in new tab*, Ctrl/⌘+Enter, or dragged by its header to a
 // tab list or the edge of a pane), ``root``: { model: { method, compare, organize } }.
-function CategoryPopup({ target, win, info, onClose, onBack, onFlow, onOpenTab }) {
-  return html`<${CategoryView} info=${info} method=${target.category} initial=${{ compare: target.compare, organize: target.organize }}
+function ModelWindow({ target, win, info, onClose, onBack, onFlow, onOpenTab }) {
+  return html`<${ModelView} info=${info} method=${target.category} initial=${{ compare: target.compare, organize: target.organize }}
     onFlow=${(next) => onFlow(next)}
     frame=${({ head, menu, body, state, children }) => {
       const asTab = onOpenTab ? (place) => { onOpenTab({ model: state }, place); onClose(); } : null;
-      const keys = popupKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose });
+      const keys = windowKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose });
       return html`
-        <${PopupWindow} target=${target} win=${win} label="Model card" className="category-popup" width=${780} onClose=${onClose} onBack=${onBack}
+        <${FloatingWindow} target=${target} win=${win} label="Impact model" className="model-window" width=${780} onClose=${onClose} onBack=${onBack}
           onDock=${asTab}
-          menu=${[...(asTab ? [{ label: "Open in new tab", title: "Open the model card in a new tab (or drag the pop-up by its header to a tab list or the edge of a pane)", run: () => asTab() }] : []), ...menu]}
+          menu=${[...(asTab ? [{ label: "Open in new tab", title: "Open the impact model in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => asTab() }] : []), ...menu]}
           onKeyDown=${(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && asTab) { e.preventDefault(); e.stopPropagation(); asTab(); return; }
             keys(e);
@@ -5068,7 +5068,7 @@ function CategoryPopup({ target, win, info, onClose, onBack, onFlow, onOpenTab }
 
 // i on a flow: its exchange in the dataset of the process emitting it (amount, comment, uncertainty, pedigree,
 // formula), one per process (a merged or grouped emitter) and per flow (a substance over several compartments)
-function FlowExchangePopup({ target, win, method, methods, onClose, onOpen, onFlow, onBack }) {
+function FlowExchangeWindow({ target, win, method, methods, onClose, onOpen, onFlow, onBack }) {
   const flowIds = target.flows?.length ? target.flows : [target.flow];
   const [found, setFound] = useState(null);
   const [error, setError] = useState(null);
@@ -5085,8 +5085,8 @@ function FlowExchangePopup({ target, win, method, methods, onClose, onOpen, onFl
   const sections = (found || []).flatMap((f) => f.exchanges.filter((x) => x.amount !== 0 || x.exchanges.length).map((x) => ({ flow: f, ...x })));
   const single = sections.length === 1 ? sections[0] : null;
   return html`
-    <${PopupWindow} target=${target} win=${win} label="Exchange information" className="flow-popup exchange-popup" onClose=${onClose} onBack=${onBack}
-      onKeyDown=${popupKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose, exchange: true })}
+    <${FloatingWindow} target=${target} win=${win} label="Exchange information" className="flow-window exchange-window" onClose=${onClose} onBack=${onBack}
+      onKeyDown=${windowKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose, exchange: true })}
       head=${html`
         <div class="info-title flow-title">${first ? html`<${FlowIcon} resource=${first.resource} size=${13} />` : ""}
           ${single ? html`Exchange of <a href="#" title="The flow (Space)" onClick=${(e) => { e.preventDefault(); onFlow({ flow: single.flow.index }); }}>${single.flow.name}</a>
@@ -5112,71 +5112,71 @@ function FlowExchangePopup({ target, win, method, methods, onClose, onOpen, onFl
     <//>`;
 }
 
-// The pop-ups of a tab (process or flow): { key, target, history, pinned, rect }. At most one is not pinned: opening a
-// pop-up from outside replaces it, and a click outside or Esc closes it. Pinned ones stay open. ``history``: the targets
-// visited by following links inside the pop-up (back button / Backspace); opening a pop-up from outside, or closing it,
+// The windows of a tab (process or flow): { key, target, history, pinned, rect }. At most one is not pinned: opening a
+// window from outside replaces it, and a click outside or Esc closes it. Pinned ones stay open. ``history``: the targets
+// visited by following links inside the window (back button / Backspace); opening a window from outside, or closing it,
 // starts over. ``rect``: where it was dragged or resized to (null: at the click).
-function usePopupStack() {
-  const [popups, setPopups] = useState([]);
-  const update = (key, change) => setPopups((ps) => ps.map((p) => (p.key === key ? { ...p, ...change(p) } : p)));
-  const open = (target) => setPopups((ps) => [...ps.filter((p) => p.pinned), { key: newId("i"), target, history: [], pinned: false, rect: null }]);
-  // Without a key: the pop-up that is not pinned
-  const close = (key) => setPopups((ps) => ps.filter((p) => (key ? p.key !== key : p.pinned)));
-  const pin = (key) => setPopups((ps) => (ps.find((p) => p.key === key)?.pinned
+function useWindowStack() {
+  const [floating, setFloating] = useState([]);
+  const update = (key, change) => setFloating((ps) => ps.map((p) => (p.key === key ? { ...p, ...change(p) } : p)));
+  const open = (target) => setFloating((ps) => [...ps.filter((p) => p.pinned), { key: newId("i"), target, history: [], pinned: false, rect: null }]);
+  // Without a key: the window that is not pinned
+  const close = (key) => setFloating((ps) => ps.filter((p) => (key ? p.key !== key : p.pinned)));
+  const pin = (key) => setFloating((ps) => (ps.find((p) => p.key === key)?.pinned
     ? ps.filter((p) => p.pinned || p.key === key).map((p) => (p.key === key ? { ...p, pinned: false } : p))
     : ps.map((p) => (p.key === key ? { ...p, pinned: true } : p))));
   const follow = (key, next) => update(key, (p) => ({ history: [...p.history, p.target], target: { ...next, x: p.target.x, y: p.target.y } }));
   const back = (p) => (p.history.length ? () => update(p.key, (q) => ({ target: q.history[q.history.length - 1], history: q.history.slice(0, -1) })) : null);
   const win = (p) => ({ rect: p.rect, pinned: p.pinned, onPin: () => pin(p.key), onRect: (rect) => update(p.key, () => ({ rect })) });
-  // Only the pop-ups ``live(p)`` (the others are closed)
-  const keep = (live) => setPopups((ps) => (ps.every(live) ? ps : ps.filter(live)));
-  return { popups, update, open, close, pin, follow, back, win, keep };
+  // Only the windows ``live(p)`` (the others are closed)
+  const keep = (live) => setFloating((ps) => (ps.every(live) ? ps : ps.filter(live)));
+  return { floating, update, open, close, pin, follow, back, win, keep };
 }
 
-// The pop-up of an object of a tab's pop-up stack: a model (``target.category``), an exchange of a flow, a flow, or a
-// process. The same in a process tab (``FUView``) and a flow tab (``FlowTab``), so that the links inside a pop-up cycle
+// The window of an object of a tab's window stack: a model (``target.category``), an exchange of a flow, a flow, or a
+// process. The same in a process tab (``TabTree``) and a flow tab (``FlowTab``), so that the links inside a window cycle
 // process → flow → model → flow → process in one history (← comes back). ``follow(next)``: a link followed inside it;
-// ``scope``: the process of the tab, for the flow pop-up's *Emitted by*; ``onOpenFlowTab``: a flow pop-up made a tab;
-// ``onOpenModelTab``: a model pop-up made a tab ({ model: { method, compare, organize } }, place);
-// ``process``: what the process pop-up needs of the tab ({ rowsById, rootImpact, root, amount, onUseAsRoot, onOpenTab, onGoTo })
-function objectPopup(p, { stack, model, method, chartMethods, follow, scope, onOpenFlowTab, onOpenModelTab, process }) {
+// ``scope``: the process of the tab, for the flow window's *Emitted by*; ``onOpenFlowTab``: a flow window made a tab;
+// ``onOpenModelTab``: a impact model window made a tab ({ model: { method, compare, organize } }, place);
+// ``process``: what the process window needs of the tab ({ rowsById, rootImpact, root, amount, onUseAsRoot, onOpenTab, onGoTo })
+function objectWindow(p, { stack, model, method, chartMethods, follow, scope, onOpenFlowTab, onOpenModelTab, process }) {
   const t = p.target;
   const common = { key: p.key, target: t, win: stack.win(p), onClose: () => stack.close(p.key), onBack: stack.back(p) };
-  if (t.category !== undefined) return html`<${CategoryPopup} ...${common} info=${model} onFlow=${follow} onOpenTab=${onOpenModelTab} />`;
-  if (t.flow !== undefined && t.exchange) return html`<${FlowExchangePopup} ...${common} method=${method} methods=${model.methods}
+  if (t.category !== undefined) return html`<${ModelWindow} ...${common} info=${model} onFlow=${follow} onOpenTab=${onOpenModelTab} />`;
+  if (t.flow !== undefined && t.exchange) return html`<${FlowExchangeWindow} ...${common} method=${method} methods=${model.methods}
       onOpen=${(index) => follow({ index, row: null })} onFlow=${follow} />`;
-  if (t.flow !== undefined) return html`<${FlowInfoPopup} ...${common} method=${t.method ?? method} methods=${model.methods} chartMethods=${chartMethods}
-      scope=${scope} onOpen=${(index) => follow({ index, row: null })} onExchange=${follow} onCategory=${(m) => follow({ category: m })}
+  if (t.flow !== undefined) return html`<${FlowWindow} ...${common} method=${t.method ?? method} methods=${model.methods} chartMethods=${chartMethods}
+      scope=${scope} onOpen=${(index) => follow({ index, row: null })} onExchange=${follow} onModel=${(m) => follow({ category: m })}
       onOpenTab=${onOpenFlowTab} />`;
   if (t.index === undefined) return null;
-  return html`<${InfoPopup} ...${common} model=${model} method=${method} methodInfo=${model.methods[method]} rootImpact=${process.rootImpact}
+  return html`<${ProcessWindow} ...${common} model=${model} method=${method} methodInfo=${model.methods[method]} rootImpact=${process.rootImpact}
       rowsById=${process.rowsById} onUseAsRoot=${process.onUseAsRoot} onOpenTab=${process.onOpenTab} root=${process.root} amount=${process.amount}
       onFollow=${follow} onGoTo=${process.onGoTo} />`;
 }
 
 // A flow as a tab: the flow's panels in the pane, no tree. Its state: { flow: { flow, name, place, unit, resource, scope } }.
-// It has pop-ups of its own, as a process tab: a process, an exchange or a model opened from its panels (and the model
-// pop-up of the Methods panel while it has the focus), followed from one to the next in one history.
+// It has windows of its own, as a process tab: a process, an exchange or a model opened from its panels (and the model
+// window of the Methods panel while it has the focus), followed from one to the next in one history.
 function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab }) {
-  const lens = useContext(LensContext);
+  const picks = useContext(PicksContext);
   const start = initial?.state?.flow || initial?.flow;
   const [current, setCurrent] = useState(start.flow);
   const [scope] = useState(start.scope || null);
   const scoped = !!start.scope;
   const [tab, setTab] = useState(start.tab || null);
-  const { info, error } = useFlowInfo(current, lens.method);
-  const stack = usePopupStack();
+  const { info, error } = useFlowInfo(current, picks.method);
+  const stack = useWindowStack();
   useEffect(() => {
     if (!info) return;
     const flow = { flow: current, name: info.name, place: info.place, unit: info.unit, resource: info.resource, scope: scoped ? scope : null, tab };
     onSave(id, { flow });
     onTitle(id, { name: info.name, location: info.place, flow: current, resource: info.resource });
   }, [info, scoped, tab]);
-  // The Methods panel opens the model pop-up of the tab in focus, the Processes panel the pop-up of the tab's object:
-  // a flow tab answers both (the model pop-up could not open while a flow tab had the focus)
+  // The Methods panel opens the impact model window of the tab in focus, the Tabs panel the window of the tab's object:
+  // a flow tab answers both (the impact model window could not open while a flow tab had the focus)
   CATEGORY_OPENERS[id] = (category, x, y) => stack.open({ category, x, y });
   POPUP_OPENERS[id] = (x, y) => stack.open({ flow: current, x, y });
-  const tabs = flowTabsOf(info);
+  const tabs = flowPanelsOf(info);
   const shown = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
   const process = {
@@ -5185,7 +5185,7 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
   };
   // A double-click (Enter) on a row: a flow becomes the flow of this tab; a process or a model opens in a new tab
   const use = {
-    process: (index) => activityOf(index, lens.method).then((found) => { stack.close(); onOpenTab(id, found); }).catch(() => {}),
+    process: (index) => activityOf(index, picks.method).then((found) => { stack.close(); onOpenTab(id, found); }).catch(() => {}),
     flow: (target, inTab) => {
       stack.close();
       if (inTab) onOpenTab(id, { ...target, scope: scoped ? scope : null });
@@ -5199,13 +5199,13 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
       <div class="flow-tab-head"><${FlowHead} info=${info} /></div>
       ${error && html`<div class="error">${error}</div>`}
       ${info && html`
-        <${FlowTabsBar} tabs=${tabs} shown=${shown} setTab=${setTab} />
-        <${FlowPanels} info=${info} shown=${shown} method=${lens.method} methods=${model.methods} chartMethods=${lens.chartMethods}
+        <${FlowPanelBar} tabs=${tabs} shown=${shown} setTab=${setTab} />
+        <${FlowPanels} info=${info} shown=${shown} method=${picks.method} methods=${model.methods} chartMethods=${picks.chartMethods}
           scope=${scope} scoped=${scoped} onFlow=${(flow, e) => stack.open({ flow, ...at(e) })}
           onActivity=${(index, e) => stack.open({ index, row: null, ...at(e) })}
           onExchange=${(flow, p, e) => stack.open({ flow, activities: [p.index], exchange: true, ...at(e) })}
-          onCategory=${(category, e) => stack.open({ category, ...at(e) })} />`}
-      ${stack.popups.map((p) => objectPopup(p, { stack, model, method: lens.method, chartMethods: lens.chartMethods, scope,
+          onModel=${(category, e) => stack.open({ category, ...at(e) })} />`}
+      ${stack.floating.map((p) => objectWindow(p, { stack, model, method: picks.method, chartMethods: picks.chartMethods, scope,
         follow: (next) => stack.follow(p.key, next), process,
         onOpenFlowTab: (f, place) => onOpenTab(id, f, place), onOpenModelTab: (m, place) => onOpenTab(id, m, place) }))}
     </div>
@@ -5215,23 +5215,23 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
 // The title of a model tab: { name, model } (a method no longer in the database: "Model")
 const modelTitle = (info, method) => ({ name: info.methods[method] ? methodTitle(info.methods[method]) : "Model", model: method });
 
-// A model as a tab: the model card in the pane, without the window chrome. Its state: { model: { method, compare,
-// organize } } (``method``: an index of ``info.methods``). It has pop-ups of its own, as a flow tab: a flow opened from
-// its rows opens its pop-up there, then the flow's processes, models… in one history (and the model pop-up of the
+// A model as a tab: the impact model window in the pane, without the window chrome. Its state: { model: { method, compare,
+// organize } } (``method``: an index of ``info.methods``). It has windows of its own, as a flow tab: a flow opened from
+// its rows opens its window there, then the flow's processes, models… in one history (and the impact model window of the
 // Methods panel while it has the focus). Its title: { name, model: method } (the status bar shows "Model · ‹title›").
 function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab }) {
-  const lens = useContext(LensContext);
+  const picks = useContext(PicksContext);
   const start = initial?.state?.model || initial?.model;
   const [method, setMethod] = useState(start.method);
   const m = model.methods[method];
   const kept = useRef({ compare: start.compare ?? null, organize: start.organize || "" });
-  const stack = usePopupStack();
+  const stack = useWindowStack();
   const save = (shown = method) => onSave(id, { model: { method: shown, ...kept.current } });
-  useEffect(() => { if (m) onTitle(id, modelTitle(model, method)); }, [m, lens.nameFormat]);
+  useEffect(() => { if (m) onTitle(id, modelTitle(model, method)); }, [m, picks.nameFormat]);
   // A double-click (Enter) on a row: a model becomes the model of this tab (its *Organize by* kept, no comparison);
   // a process or a flow opens in a new tab
   const use = {
-    process: (index) => activityOf(index, lens.method).then((found) => { stack.close(); onOpenTab(id, found); }).catch(() => {}),
+    process: (index) => activityOf(index, picks.method).then((found) => { stack.close(); onOpenTab(id, found); }).catch(() => {}),
     flow: (target) => { stack.close(); onOpenTab(id, target); },
     model: (next, inTab) => {
       stack.close();
@@ -5247,20 +5247,20 @@ function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTa
   };
   return html`
     <${TabUseContext.Provider} value=${use}>
-    <div class="flow-tab model-tab category-popup" style=${{ display: visible ? "" : "none" }}>
+    <div class="flow-tab model-tab model-window" style=${{ display: visible ? "" : "none" }}>
       ${!m ? html`<div class="empty">This model is not in this database.</div>` : html`
-        <${CategoryView} info=${model} method=${method} initial=${kept.current}
+        <${ModelView} info=${model} method=${method} initial=${kept.current}
           onState=${(state) => { kept.current = state; save(); }}
           onFlow=${(target, e) => stack.open({ ...target, ...at(e) })}
           frame=${({ head, menu, body, children }) => html`
-            <div class="model-tab-card" tabindex="-1" onKeyDown=${popupKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose: () => {} })}>
+            <div class="model-window-body" tabindex="-1" onKeyDown=${windowKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose: () => {} })}>
               <div class="flow-tab-head model-tab-head">
                 <div class="model-tab-title">${head}</div>
-                <${PopupMenu} items=${menu} title="Actions of this model card" />
+                <${MenuButton} items=${menu} title="Actions of this impact model" />
               </div>
               ${children}
             </div>`} />`}
-      ${stack.popups.map((p) => objectPopup(p, { stack, model, method: lens.method, chartMethods: lens.chartMethods, scope: null,
+      ${stack.floating.map((p) => objectWindow(p, { stack, model, method: picks.method, chartMethods: picks.chartMethods, scope: null,
         follow: (next) => stack.follow(p.key, next), process,
         onOpenFlowTab: (f, place) => onOpenTab(id, f, place), onOpenModelTab: (mt, place) => onOpenTab(id, mt, place) }))}
     </div>
@@ -5284,11 +5284,11 @@ function useGet(url, enabled = true) {
 // process or merged row above it, past group and others rows
 function suppliedTo(row, rowsById) {
   let p = row && rowsById.get(row.parent);
-  while (p && (p.kind === "group" || p.kind === "rest")) p = rowsById.get(p.parent);
+  while (p && (p.kind === "group" || p.kind === "others")) p = rowsById.get(p.parent);
   return p?.kind === "process" && p.meta ? [p.meta] : p?.kind === "merged" ? p.metas || [] : [];
 }
 
-// The Exchanges panel of a process card: its exchanges as its dataset records them, in the sections of the process form
+// The Exchanges panel of a process window: its exchanges as its dataset records them, in the sections of the process form
 // (its products, then DATASET_SECTIONS, in that order) and as compact as the form's tables. The type of an input is read
 // as the tree reads it (``flowTypeOf``): from a waste treatment, waste; a substitution or a negative input, an avoided
 // product; waste and avoided products are shown positive, as in the form.
@@ -5305,7 +5305,7 @@ const EXCHANGE_PANEL_COLUMNS = [
   { id: "place", label: "Location / compartment", hint: "After the name: the location of a process, the compartment of a flow" },
   { id: "amount", label: "Amount", hint: "As recorded in the dataset (waste and avoided products positive, as in the process form)" },
   { id: "unit", label: "Unit" },
-  { id: "comment", label: "Comment", hint: "Comment on the exchange, on one line (hover it for all of it; i: the exchange pop-up)" },
+  { id: "comment", label: "Comment", hint: "Comment on the exchange, on one line (hover it for all of it; i: the exchange window)" },
   { id: "uncertainty", label: "Uncertainty", hint: "Uncertainty distribution recorded on the exchange" },
   { id: "pedigree", label: "Pedigree", hint: "Pedigree scores of the exchange: reliability, completeness, time, geography, technology" },
   { id: "formula", label: "Formula", hint: "Formula of the amount, as recorded" },
@@ -5321,9 +5321,9 @@ function loadExchangeColumns() {
 const oneLine = (text) => (text || "").replace(/\s+/g, " ").trim();
 const pedigreeText = (e) => (e?.pedigree ? PEDIGREE.map(([k]) => e.pedigree[k] ?? "–").join(",") : "");
 const pedigreeTip = (e) => (e?.pedigree ? PEDIGREE.map(([k, label]) => `${label} ${e.pedigree[k] ?? "–"}`).join(" · ") : undefined);
-// ``onOpen(row, e)``: the pop-up of its process or flow; ``onExchange(row, e)``: its exchange pop-up; ``onUse(row, inTab)``:
-// Enter (double-click) on a process or a flow (Ctrl/⌘: in a new tab). Its keys are those of the lists of the pop-ups (``popupKeys``, and in a
-// tab the docked card's). Nothing is edited here: Edit mode is the top bar's (the exchange pop-up edits an amount).
+// ``onOpen(row, e)``: the window of its process or flow; ``onExchange(row, e)``: its exchange window; ``onUse(row, inTab)``:
+// Enter (double-click) on a process or a flow (Ctrl/⌘: in a new tab). Its keys are those of the lists of the windows (``windowKeys``, and in a
+// tab the docked window's). Nothing is edited here: Edit mode is the top bar's (the exchange window edits an amount).
 function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse }) {
   const [chosen, setChosen] = useState(loadExchangeColumns);
   const [menu, setMenu] = useState(null);  // where the columns menu is open: { x, y }
@@ -5354,7 +5354,7 @@ function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse })
     ? "Reading the exchanges of the database (comments, uncertainty)… they show here in a moment."
     : "This model has no exchanges recorded: build it again to see them."}</p>`;
   const columns = [
-    { key: "name", label: "Exchange", title: "Its process or flow: right-click for its pop-up, double-click to use it in the tab; (i): the exchange (comment, uncertainty, pedigree)",
+    { key: "name", label: "Exchange", title: "Its process or flow: right-click for its window, double-click to use it in the tab; (i): the exchange (comment, uncertainty, pedigree)",
       value: (r) => r.name, tip: (r) => r.full,
       chip: (r) => (!r.place || !has("place") ? "" : r.kind === "flow" ? html` <span class="muted small">${r.place}</span>` : html` <span class="loc-chip">${r.place}</span>`) },
     has("amount") && { key: "amount", label: "Amount", kind: "num", format: fmtAmount, title: EXCHANGE_PANEL_COLUMNS[1].hint, value: (r) => r.shown },
@@ -5366,7 +5366,7 @@ function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse })
     has("formula") && { key: "formula", label: "Formula", width: 140, value: (r) => r.ex?.formula || "" },
   ].filter(Boolean);
   return html`
-    <${PopupList} key=${`dataset-${index}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
+    <${ListView} key=${`dataset-${index}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
       className="exchange-list" empty="The dataset records no exchange." match=${(r) => `${r.name} ${r.full} ${r.comment || ""}`}
       onOpen=${onOpen} onInfo=${onExchange} hasInfo=${(r) => !r.own} onUse=${onUse}
       onHeaderMenu=${(e) => setMenu({ x: e.clientX, y: e.clientY })} columns=${columns} />
@@ -5375,21 +5375,21 @@ function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse })
     <//>`}`;
 }
 
-// ``target.parents``: for a process opened from a bundle pop-up (no row of its own), the
+// ``target.parents``: for a process opened from a bundle window (no row of its own), the
 // processes it is an input of, for its exchange tab
 
-// Two pop-ups of a process: the activity's (Space, right-click: its exchanges, users, alternatives,
+// Two windows of a process: the activity's (Space, right-click: its exchanges, users, alternatives,
 // description, metadata) and the exchange's (i, (i): the amount in this tree and the comment and
 // uncertainty of the input, ``target.exchange``). ``onFollow(target)`` opens another in place.
-// ``docked``: the same panels in a tab, under its first line: the tree (``treeSlot``) is the first panel, the pop-up's the
-// others; ``active``: the tab is the one shown (a hidden tab loads nothing). ``card``: what a tab's card has more than a
-// pop-up, from its tree: { characterisation: the multi indicator chart and table under the totals, contribution(node,
-// label): the Contribution panel, its first sub-panel *Characterisation* the card's own (``node``), contributionTab: the
+// ``docked``: the same panels in a tab, under its first line: the tree (``treeSlot``) is the first panel, the window's the
+// others; ``active``: the tab is the one shown (a hidden tab loads nothing). ``window``: what a tab's window has more than a
+// window, from its tree: { characterisation: the multi indicator chart and table under the totals, contribution(node,
+// label): the Impacts panel, its first sub-panel *Characterisation* the window's own (``node``), contributionTab: the
 // sub-panel shown }
-function DockedShell({ children, onKeyDown }) {
+function ObjectWindow({ children, onKeyDown }) {
   return html`<div class="docked-panels" onKeyDown=${onKeyDown}>${children}</div>`;
 }
-function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsById, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, treeSlot, onDown, card }) {
+function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, rowsById, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, treeSlot, onDown, card }) {
   const idle = !!docked && !active;
   const exchange = !!target.exchange;
   const use = useContext(TabUseContext);  // a double-click (Enter) on a flow or a model of its lists
@@ -5454,9 +5454,9 @@ function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsByI
     let live = true;
     serverRequest(datasetUrl(ctx.origin, info.database, info.code)).then((r) => live && setDs(r)).catch(() => { /* not a Brightway process */ });
     return () => { live = false; };
-  }, [ctx.editing, info?.database, info?.code, ctx.pending]);
+  }, [ctx.editing, info?.database, info?.code, ctx.staged]);
   const locked = !!info && (ctx.locked.includes(info.database) || !!ds?.locked);
-  const stagedHere = !!ds && ctx.pending.some((c) => c.kind === "edit" && c.database === ds.database && c.code === ds.code);
+  const stagedHere = !!ds && ctx.staged.some((c) => c.kind === "edit" && c.database === ds.database && c.code === ds.code);
   const own = (patch) => quickEdit(ctx, info.database, info.code, patch);
   const inDataset = (meta) => ({ locked: ctx.locked.includes(meta.database), change: (patch) => quickEdit(ctx, meta.database, meta.code, patch) });
   const row = target.row;
@@ -5465,10 +5465,10 @@ function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsByI
   const d = info?.details || {};
   const production = exchanges?.production;
   const asMeta = (a) => ({ index: a.index, name: a.name, location: a.location });
-  // Following a row replaces the panel, and the row that had the focus: the pop-up takes it, to keep the keys
-  // (``e``: the click, where a docked panel opens the pop-up; a pop-up keeps its place)
+  // Following a row replaces the panel, and the row that had the focus: the window takes it, to keep the keys
+  // (``e``: the click, where a docked panel opens the window; a window keeps its place)
   const follow = (next, e) => {
-    body.current?.closest(".info-popup")?.focus({ preventScroll: true });
+    body.current?.closest(".process-window")?.focus({ preventScroll: true });
     onFollow(e?.clientX !== undefined ? { ...next, x: e.clientX, y: e.clientY } : next);
   };
   const openActivity = (index, e) => follow({ index, row: null }, e);
@@ -5487,29 +5487,29 @@ function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsByI
       return { items: inputs.slice(0, 15).map((e) => ({ ...e, of: of.cumulative_per_unit })), more: Math.max(0, inputs.length - 15) };
     });
   const usersOf = (item) => request(`/api/activity/${item.index}/users?method=${method}&limit=15${root ? `&root=${root.index}&amount=${amount}` : ""}`)
-    // Below a process, all its users, as on the first level (the server lists those of the tab's supply chain first,
-    // largest flow first; *In chain* tells them apart): keeping only those would say "No activity uses it." of a
-    // process outside the chain, which its own card shows used
+    // Below a process, all its users, as on the first level (the server lists those of the tab's product system first,
+    // largest flow first; *In chain* tells them apart): keeping only those would say "No process uses it." of a
+    // process outside the chain, which its own window shows used
     .then((found) => ({ items: found.users, more: found.count - found.users.length }));
-  // The lists of processes (used by, alternatives) are PopupLists whose rows expand (ProcessRow), with the same columns
-  // (the process of the tab itself has no users in its own supply chain, but for loops and solver noise)
+  // The lists of processes (used by, alternatives) are ListViews whose rows expand (ProcessRow), with the same columns
+  // (the process of the tab itself has no users in its own product system, but for loops and solver noise)
   const inChain = !!root && root.index !== target.index;
   const usersPanel = {
-    load: usersOf, empty: "No activity uses it.", label: (u) => u.name,
+    load: usersOf, empty: "No process uses it.", label: (u) => u.name,
     onOpen: (u, e) => openActivity(u.index, e), onExchange: (u, above, e) => openExchange(above.index, u, e), onUse: useAsRoot,
     columns: [
       { key: "name", label: "Process", value: (u) => `${u.name} ${u.location}` },
-      { key: "per_unit", label: "Per unit", kind: "num", format: fmtAmount, title: `${unit(info?.unit)} ${users?.waste ? "of waste " : ""}per unit of the activity's product`,
+      { key: "per_unit", label: "Per unit", kind: "num", format: fmtAmount, title: `${unit(info?.unit)} ${users?.waste ? "of waste " : ""}per unit of the process's product`,
         value: (u) => Math.abs(u.per_unit) },
       { key: "unit", label: "Unit", kind: "unit", value: (u, above = base) => `${unit(above?.unit)}/${unit(u.unit)}` },
       ...(inChain ? [
-        { key: "flow", label: "In chain", kind: "num", format: fmtAmount, title: `Amount it takes in the supply chain of ${root.name}`, value: (u) => (Math.abs(u.flow) > 1e-12 ? Math.abs(u.flow) : null) },
+        { key: "flow", label: "In chain", kind: "num", format: fmtAmount, title: `Amount it takes in the product system of ${root.name}`, value: (u) => (Math.abs(u.flow) > 1e-12 ? Math.abs(u.flow) : null) },
         { key: "chain_unit", label: "Unit", kind: "unit", width: 56, value: (u, above = base) => (Math.abs(u.flow) > 1e-12 ? unit(above?.unit) : "") },
-        { key: "share", label: "Share", kind: "share", title: "Share of what the supply chain makes of it", value: (u) => u.share || null },
+        { key: "share", label: "Share", kind: "share", title: "Share of what the product system makes of it", value: (u) => u.share || null },
       ] : []),
     ],
   };
-  // Edit mode, on the pop-up of an input of a process: "use instead" links that exchange, in the dataset(s) of the
+  // Edit mode, on the window of an input of a process: "use instead" links that exchange, in the dataset(s) of the
   // process(es) above, to an alternative (same amount): staged like any other change
   const replaceable = ctx.editing && !exchange && !target.direct && parentMetas.length > 0;
   async function useInstead(a) {
@@ -5533,7 +5533,7 @@ function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsByI
     onOpen: (a, e) => openActivity(a.index, e), onExchange: (a, above, e) => openExchange(a.index, above, e), onUse: useAsRoot,
     columns: [
       { key: "name", label: `Processing ${alternatives?.product ?? info?.reference_product ?? "the product"}`, value: (a) => `${a.name} ${a.location}`,
-        title: "The activities making the same product, in the same unit (below an expanded one: its inputs)" },
+        title: "The processes making the same product, in the same unit (below an expanded one: its inputs)" },
       { key: "per_unit", label: "Impact", kind: "num", title: `Cumulative impact per unit of ${alternatives?.product ?? "the product"} (below an expanded one: of each input)`,
         value: (a, above, depth) => (depth ? a.impact || null : a.per_unit) },
       { key: "unit", label: "Unit", kind: "unit", width: 130, value: (a, above, depth) => `${methodInfo.unit} / ${unit(depth ? above?.unit : a.unit ?? alternatives?.unit)}` },
@@ -5542,36 +5542,36 @@ function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsByI
         cell: (a, above, depth) => (depth ? html`<span class="muted">${a.impact && a.of ? `${pct(a.impact / a.of)} of it` : ""}</span>`
           : a.relative === null || a.relative === undefined ? "" : `${a.relative > 0 ? "+" : ""}${pct(a.relative)}`) },
       ...(replaceable ? [{ key: "use", label: "", width: 96, sort: false, value: () => "",
-        cell: (a, above, depth) => (depth === 0 && !a.current ? html`<button class="chip" title="Link this input to that activity instead (same amount): staged, applied with the other changes"
+        cell: (a, above, depth) => (depth === 0 && !a.current ? html`<button class="chip" title="Link this input to that process instead (same amount): staged, applied with the other changes"
           onClick=${(e) => { e.stopPropagation(); useInstead(a); }}>use instead</button>` : "") }] : []),
     ],
   };
   // Characterisation: its total impacts per unit of its product (cumulative, G, and direct, U: nothing solved) in the
-  // method of the tab and in the methods shown together (the Methods panel)
+  // method of the tab and in the models shown together (the Methods panel)
   const [characterisation, setCharacterisation] = useState(null);
-  const chartMethods = useContext(LensContext)?.chartMethods || [];
+  const chartMethods = useContext(PicksContext)?.chartMethods || [];
   const totalMethods = [method, ...chartMethods.filter((k) => k !== method)].filter((k) => model.methods[k]);
-  // The exchange pop-up is its one panel; the activity's: Explore first (the tree of a tab; the explorer of a pop-up: a
+  // The exchange window is its one panel; the activity's: Explore first (the tree of a tab; the explorer of a window: a
   // direct emissions row opens on its emissions), then its exchanges as the dataset records them, its impacts, what
-  // makes its score (a tab's card only: the Contribution panel, of the tab's process and amount), users, alternatives,
+  // makes its score (a tab's window only: the Impacts panel, of the tab's process and amount), users, alternatives,
   // information (what the process is, and its description)
   const tabs = (info || docked) && !exchange ? [
     docked ? { id: "explore", label: "Explore" } : exchanges?.available && { id: "explore", label: "Explore" },
     info && exchanges && { id: "exchanges", label: exchanges.available ? `Exchanges · ${(production ? 1 : 0) + exchanges.inputs.length + exchanges.flows.length}` : "Exchanges" },
-    info && !card?.contribution && { id: "characterisation", label: `Characterisation · ${totalMethods.length}` },
-    card?.contribution && { id: "contribution", label: "Contribution" },
+    info && !card?.contribution && { id: "characterisation", label: `Impacts · ${totalMethods.length}` },
+    card?.contribution && { id: "contribution", label: "Impacts" },
     info && { id: "users", label: `${users?.waste ? "Treats" : "Used by"}${users ? ` · ${users.count}` : ""}` },
     alternatives && !target.direct && { id: "alternatives", label: `Alternatives · ${alternatives.count}` },
     info && { id: "information", label: "Information" },
   ].filter(Boolean) : [];
   const shown = exchange ? "tree" : tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   useEffect(() => { body.current?.scrollTo(0, 0); }, [shown]);
-  // A docked card (a tab): the keys of the pop-ups in the rows of its panels (↑ on the first row: back to its active
+  // A docked window (a tab): the keys of the windows in the rows of its panels (↑ on the first row: back to its active
   // panel tab); the tree has its own keys, and its tab bar ``tabKeys``
   const tabsBar = useRef(null);
   const dockedKeys = (e) => {
     if (!body.current?.contains(e.target)) return;
-    popupKeys({ tabs, shown, setTab, body, onClose, toTabs: () => tabsBar.current?.querySelector("button.active")?.focus() })(e);
+    windowKeys({ tabs, shown, setTab, body, onClose, toTabs: () => tabsBar.current?.querySelector("button.active")?.focus() })(e);
   };
   useEffect(() => {
     if (!(shown === "characterisation" || (shown === "contribution" && card?.contributionTab === "characterisation")) || idle) return;
@@ -5583,22 +5583,22 @@ function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsByI
   const characterised = characterisation?.index === target.index && characterisation.method === method ? characterisation : null;
   const totals = characterised && totalMethods.filter((k) => k < characterised.totals.direct.length)
     .map((k) => ({ method: k, direct: characterised.totals.direct[k], cumulative: characterised.totals.cumulative[k] }));
-  // Its total impacts in the methods (in a tab's card, the first sub-panel of Contribution; with, there, the multi
+  // Its total impacts in the methods (in a tab's window, the first sub-panel of Contribution; with, there, the multi
   // indicator chart and table of the tab's tree)
   const characterisationNode = info && html`
             <section>
               ${!characterised ? html`<${Waiting} text="Reading its impacts…" />` : html`
-                <p class="muted list-summary">Per ${unit(info.unit)} of ${info.reference_product}, with its supply chain (<i>Total</i>) and
-                  from its own exchanges with nature (<i>Direct</i>), in the main method and the methods shown together (ticked in the
+                <p class="muted list-summary">Per ${unit(info.unit)} of ${info.reference_product}, with its product system (<i>Total</i>) and
+                  from its own exchanges with nature (<i>Direct</i>), in the main model and the models shown together (ticked in the
                   Methods panel).</p>
-                <${PopupList} key=${`totals-${target.index}`} noun="method" rows=${totals} rowKey=${(t) => t.method}
+                <${ListView} key=${`totals-${target.index}`} noun="method" rows=${totals} rowKey=${(t) => t.method}
                   rowClass=${(t) => (t.method === method ? "current" : "")}
                   onOpen=${(t, e) => follow({ category: t.method }, e)} onUse=${use && ((t, inTab) => use.model(t.method, inTab))}
                   columns=${[
-                    { key: "method", label: "Method", title: "The main method and the methods shown together: open one for its model card",
-                      value: (t) => methodTitle(model.methods[t.method]), tip: (t) => `${model.methods[t.method].name.join(" | ")} [${model.methods[t.method].unit}]: its model card`,
+                    { key: "method", label: "Model", title: "The main model and the models shown together: open one for its window",
+                      value: (t) => methodTitle(model.methods[t.method]), tip: (t) => `${model.methods[t.method].name.join(" | ")} [${model.methods[t.method].unit}]: its impact model window`,
                       chip: (t) => (t.method === method ? html`<span class="muted">main</span>` : "") },
-                    { key: "cumulative", label: "Total", kind: "num", title: "With its supply chain (cumulative)", value: (t) => t.cumulative },
+                    { key: "cumulative", label: "Total", kind: "num", title: "With its product system (cumulative)", value: (t) => t.cumulative },
                     { key: "direct", label: "Direct", kind: "num", title: "Its own exchanges with nature", value: (t) => t.direct },
                     { key: "unit", label: "Unit", kind: "unit", width: 150, value: (t) => `${model.methods[t.method].unit} / ${unit(info.unit)}` },
                     { key: "share", label: "Direct share", kind: "share", title: "Share of the total that is direct", value: (t) => (t.cumulative ? t.direct / t.cumulative : null) },
@@ -5606,16 +5606,16 @@ function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsByI
             </section>
             ${!idle && card?.characterisation}`;
   return html`
-    <${docked ? DockedShell : PopupWindow} target=${target} win=${win} label=${exchange ? "Exchange information" : "Activity information"} onClose=${onClose} onBack=${onBack}
+    <${docked ? ObjectWindow : FloatingWindow} target=${target} win=${win} label=${exchange ? "Exchange information" : "Activity information"} onClose=${onClose} onBack=${onBack}
       onDock=${info && !exchange ? (place) => { onOpenTab(info, place); onClose(); } : null}
       menu=${info && !exchange ? [
         ...(onUseAsRoot ? [{ label: "Use in this tab", title: "Show this process in the tab in focus", run: () => { onUseAsRoot(info); onClose(); } }] : []),
-        { label: "Open in new tab", title: "Open it in a new tab (or drag the pop-up by its header to a tab list or the edge of a pane)", run: () => { onOpenTab(info); onClose(); } },
+        { label: "Open in new tab", title: "Open it in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => { onOpenTab(info); onClose(); } },
         ...(ctx.editing && ctx.origin ? [{ label: "Edit…", disabled: locked,
           title: locked ? "Its database is locked: unlock it in the Projects dialog" : "Open the form of this process: the change is staged, then applied with the others",
           run: () => { ctx.openForm({ edit: { database: info.database, code: info.code } }); onClose(); } }] : []),
       ] : []}
-      onKeyDown=${docked ? dockedKeys : popupKeys({ tabs, shown, setTab, body, onClose, exchange, explorerKeys })}
+      onKeyDown=${docked ? dockedKeys : windowKeys({ tabs, shown, setTab, body, onClose, exchange, explorerKeys })}
       head=${html`
         <div class="info-title">${target.direct ? "Direct emissions of " : ""}${(target.direct ? rowsById.get(row?.parent)?.custom : row?.custom)
           || (info ? processTitle(info) : "…")}${" "}
@@ -5627,7 +5627,7 @@ function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsByI
           : html`<div class="muted">${info.activity_type} · ${info.reference_product} · ${unit(info.unit)}</div>`)}`}>
       ${error && html`<div class="error">${error}</div>`}
       ${(info || docked) && html`
-        ${!exchange && html`<div class="tabs info-tabs" role="tablist" ref=${tabsBar} onKeyDown=${docked ? ((e) => {
+        ${!exchange && html`<div class="tabs panel-bar" role="tablist" ref=${tabsBar} onKeyDown=${docked ? ((e) => {
           if (e.key !== "ArrowDown") { tabKeys(tabs.map((t) => t.id), shown, setTab)(e); return; }
           // ↓: into the panel, on its first row (the tree: ``onDown``)
           e.preventDefault(); e.stopPropagation();
@@ -5661,7 +5661,7 @@ function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsByI
                 <p class="text muted">No comment or uncertainty recorded for this exchange.</p>`}
             </section>`}
           ${exchanges?.available && !docked && html`
-            <${FUView} key=${target.index} id=${`exchanges-${target.index}`} info=${model} visible=${shown === "explore"}
+            <${TabTree} key=${target.index} id=${`exchanges-${target.index}`} info=${model} visible=${shown === "explore"}
               initial=${{ root: base, inherit: { method, chartMethods: [], cutoff: 500, cutoffBasis: "top", rules: [] } }}
               embedded=${{ method, onInfo: follow, onUse: useAsRoot, keys: explorerKeys }} onSave=${() => {}} onTitle=${() => {}} />`}
           ${shown === "exchanges" && info && exchanges && html`
@@ -5672,17 +5672,17 @@ function InfoPopup({ target, win, model, method, methodInfo, rootImpact, rowsByI
                 onUse=${(r, inTab) => (r.kind === "flow" ? use?.flow({ flow: r.index }, inTab) : useAsRoot(r, inTab))} />
             </section>`}
           ${shown === "characterisation" && characterisationNode}
-          ${shown === "contribution" && !idle && card?.contribution(characterisationNode, `Characterisation · ${totalMethods.length}`)}
+          ${shown === "contribution" && !idle && card?.contribution(characterisationNode, `Multi indicator · ${totalMethods.length}`)}
           ${shown === "users" && users && info && html`
             <section>
-              <${PopupList} key=${`users-${target.index}`} noun="process" rows=${users.users} rowKey=${(u) => u.index} columns=${usersPanel.columns}
-                empty=${users.waste ? "No activity in the database generates this waste." : "No activity in the database uses this product."}
+              <${ListView} key=${`users-${target.index}`} noun="process" rows=${users.users} rowKey=${(u) => u.index} columns=${usersPanel.columns}
+                empty=${users.waste ? "No process in the database generates this waste." : "No process in the database uses this product."}
                 renderRow=${(u) => html`<${ProcessRow} key=${u.index} item=${u} above=${base} depth=${0} ancestors=${[target.index]} panel=${usersPanel} />`}
                 more=${users.count > users.users.length && html`<button class="link" onClick=${() => setAllUsers(true)}>Show all ${users.count}</button>`} />
             </section>`}
           ${shown === "alternatives" && alternatives && html`
             <section>
-              <${PopupList} key=${`alternatives-${target.index}`} noun="process" columns=${alternativesPanel.columns}
+              <${ListView} key=${`alternatives-${target.index}`} noun="process" columns=${alternativesPanel.columns}
                 rows=${[{ ...alternatives.current, current: true, relative: null }, ...alternatives.alternatives]} rowKey=${(a) => a.index} pinned=${(a) => a.current}
                 renderRow=${(a) => html`<${ProcessRow} key=${a.index} item=${a} above=${null} depth=${0} ancestors=${a.current ? [] : [target.index]} panel=${alternativesPanel} />`}
                 more=${alternatives.count > alternatives.alternatives.length && `+ ${alternatives.count - alternatives.alternatives.length} more, not listed`} />
@@ -5771,31 +5771,31 @@ function flowNames(flow, naming, recipe) {
 }
 
 // ---------------------------------------------------------------- name display of processes and flows
-// How processes and flows are named everywhere (the tree, the Sankey, the charts, the pop-ups, the tab titles, the
-// Processes panel and Compare mode): the *Name display* of the Processes panel, one setting of the workspace kept in the
-// lens, not per tab: ``{ recipe }``, a main part and a secondary part in grey for the processes (``main``,
+// How processes and flows are named everywhere (the tree, the Sankey, the charts, the windows, the tab titles, the
+// Tabs panel and Compare mode): the *Name display* of the Tabs panel, one setting of the workspace kept in the
+// picks, not per tab: ``{ recipe }``, a main part and a secondary part in grey for the processes (``main``,
 // ``secondary``, with the tokens of RECIPE_TOKENS) and for the flows (``flowMain``, ``flowSecondary``, with those of
 // FLOW_RECIPE_TOKENS). Its Default button sets DEFAULT_RECIPE.
 const DEFAULT_NAMING = { recipe: { ...DEFAULT_RECIPE } };
-// The formats it had before, as buttons: kept by name in a lens saved then ({ process, flow, recipe }), read as recipes
+// The formats it had before, as buttons: kept by name in a picks saved then ({ process, flow, recipe }), read as recipes
 const PROCESS_NAMINGS = { product: { main: "{product}", secondary: "{location}" }, activity: { main: "{name}", secondary: "{location}" } };
 const FLOW_NAMINGS = { full: { flowMain: "{substance}", flowSecondary: "{compartment}, {subcompartment}" }, short: { flowMain: "{substance}", flowSecondary: "" } };
 // The full names of before (``view.naming`` "full"): the activity name, the location; the flow's compartments
 const FULL_RECIPE = { ...PROCESS_NAMINGS.activity, ...FLOW_NAMINGS.full };
-let nameDisplay = DEFAULT_NAMING;  // the lens's, set by App
-// The recipe of a name display (one of a lens saved with the former buttons: their parts in place of its own)
+let nameDisplay = DEFAULT_NAMING;  // the picks's, set by App
+// The recipe of a name display (one of a picks saved with the former buttons: their parts in place of its own)
 function namingRecipe(n = nameDisplay) {
   return { ...DEFAULT_RECIPE, ...(n?.recipe || {}), ...(PROCESS_NAMINGS[n?.process] || {}), ...(FLOW_NAMINGS[n?.flow] || {}) };
 }
 const sameRecipe = (a, b) => Object.keys(DEFAULT_RECIPE).every((k) => (a[k] || "") === (b[k] || ""));
 // ``view.naming`` and ``view.recipe`` as the readers of a view know them (the tree, the Sankey, the chart, the members
-// pop-ups): the full names of before for the recipe of activity names with full flows, else the recipe
+// windows): the full names of before for the recipe of activity names with full flows, else the recipe
 const viewNaming = (n = nameDisplay) => {
   const recipe = namingRecipe(n);
   return { naming: sameRecipe(recipe, FULL_RECIPE) ? "full" : "custom", recipe };
 };
-// The name display kept in the lens, as a recipe. A lens saved with the former buttons ({ process, flow, recipe }: a
-// preset, or "custom" for the recipe) takes their recipe. Before the lens, each tab had a *Names* option (a
+// The name display kept in the picks, as a recipe. A picks saved with the former buttons ({ process, flow, recipe }: a
+// preset, or "custom" for the recipe) takes their recipe. Before the picks, each tab had a *Names* option (a
 // preference): Short named processes by their product and flows by their substance, Custom used its recipe; Full, the
 // default then, takes the default
 function namingOf(stored) {
@@ -5812,9 +5812,9 @@ function processNames(meta, n = nameDisplay) {
   const recipe = namingRecipe(n);
   return { main: applyRecipe(recipe.main, [meta]) || meta.name || "", qual: applyRecipe(recipe.secondary, [meta], 6) };
 }
-// The title of a process card (its pop-up, its tab, its row of the Processes panel)
+// The title of a process window (its window, its tab, its row of the Tabs panel)
 const processTitle = (info) => processNames(info).main;
-// A process of a list or a chart (the Contribution panel's), named by the name display: in one line, the grey part in
+// A process of a list or a chart (the Impacts panel's), named by the name display: in one line, the grey part in
 // brackets (a chart's axis), or as a cell, the grey part after it (``chip``: its class)
 const processLabel = (m) => { const n = processNames(m); return n.qual ? `${n.main} (${n.qual})` : n.main; };
 const processCell = (m, chip = "loc") => { const n = processNames(m); return html`${n.main}${chip === "loc-chip" ? " " : ""}${n.qual && html`<span class=${chip}>${n.qual}</span>`}`; };
@@ -5848,7 +5848,7 @@ function nameItem(item, naming, recipe, byId, withEmitter = true) {
   if (row.emitters) {
     let p = byId.get(row.parent);
     while (p && p.kind !== "process" && p.kind !== "merged") p = byId.get(p.parent);
-    if (p?.custom && row.kind === "rest") return { ...names, main: `others under ${p.custom}, direct` };
+    if (p?.custom && row.kind === "others") return { ...names, main: `others under ${p.custom}, direct` };
     if (p?.custom) return { ...names, qual: [withEmitter && `direct: ${p.custom}`, row.kind === "flow" && flowNames(row.flow, naming, recipe).qual].filter(Boolean).join(" · ") };
   }
   return names;
@@ -5863,13 +5863,13 @@ function baseNameItem(item, naming, recipe, byId, withEmitter = true) {
     const emitter = naming === "short" ? pick("reference_product")
       : naming === "custom" ? applyRecipe(recipe.main, metas) : `${pick("name")} (${pick("location")})`;
     // Others of flows: "others under <process>, direct"
-    if (kind === "rest") return { main: `others under ${emitter}, direct`, qual: "" };
+    if (kind === "others") return { main: `others under ${emitter}, direct`, qual: "" };
     const flow = kind === "flow" && flowNames(rows[0].flow, naming, recipe);
     // the emitter first: labels that do not fit lose the end of the qualifier
     return { main: flow ? flow.main : rows[0].label, qual: [withEmitter && `direct: ${emitter}`, flow && flow.qual].filter(Boolean).join(" · ") };
   }
   if (kind === "group") return { main: rows[0].label, qual: many ? `${rows.length} groups` : "" };
-  if (kind === "rest") {
+  if (kind === "others") {
     if (many) return { main: "others", qual: `under ${rows.length} processes` };
     if (naming === "short") return { main: "others", qual: `under ${joinValues(parentMetas.map((m) => m.reference_product))}` };
     if (naming === "custom" && parentMetas.length) {
@@ -5903,7 +5903,7 @@ function baseRowNames(r, byId, view) {
   }
   if (r.kind === "direct") return { main: "direct emissions", qual: "" };
   if (r.kind === "flow") return flowNames(r.flow, view.naming, view.recipe);
-  if (r.kind === "rest" || r.kind === "group") return { main: r.label, qual: "" };
+  if (r.kind === "others" || r.kind === "group") return { main: r.label, qual: "" };
   const parent = byId.get(r.parent);
   const metas = r.meta ? [r.meta] : r.metas || [];
   return nameItem({ kind: r.kind, rows: [r], metas, parentMetas: parent?.meta ? [parent.meta] : [] }, view.naming, view.recipe, byId);
@@ -5978,7 +5978,7 @@ function textWidth(text) {
 }
 
 // The recipe of the names: its main and grey parts for processes and for flows (``kinds``), the tokens inserted in the
-// field last focused. The Name display (the Processes panel) shows it, with its Default button.
+// field last focused. The Name display (the Tabs panel) shows it, with its Default button.
 function RecipeEditor({ recipe, setRecipe, example, kinds = ["process", "flow"] }) {
   const inputs = { main: useRef(null), secondary: useRef(null), flowMain: useRef(null), flowSecondary: useRef(null) };
   const [chosen, setTarget] = useState(kinds[0] === "flow" ? "flowMain" : "main");  // field receiving inserted tokens
@@ -6014,28 +6014,28 @@ function RecipeEditor({ recipe, setRecipe, example, kinds = ["process", "flow"] 
     </div>`;
 }
 
-// ---------------------------------------------------------------- panels of a process card: charts and contributions
-// What each panel shows, in a popup on its name (the Contribution panel's sub-panels, the left panel's tabs)
+// ---------------------------------------------------------------- panels of a process window: charts and contributions
+// What each panel shows, in a popover on its name (the Impacts panel's sub-panels, the left sidebar's tabs)
 const PANEL_TIPS = {
-  characterisation: "The process's total impacts in each method shown, per unit of its product, and the share of each row of the tree in them.",
-  chart: "What each process of the supply chain adds by its own emissions, wherever it is in the tree.",
+  characterisation: "The process's total impacts in each model shown, per unit of its product, and the share of each row of the tree in them.",
+  chart: "What each process of the product system adds by its own emissions, wherever it is in the tree.",
   flows: "Which substances drive the score, and which processes emit them.",
-  missing: "The flows of the inventory that the active method has no factor for: what the score leaves out, and which another method characterises.",
+  missing: "The flows of the inventory that the main model has no factor for: what the score leaves out, and which another model characterises.",
   groups: "Group processes by your own criteria, beyond how individual flow or process contribute.",
   processes: "Your open tabs: compare, reorder, close. Drop a process here to open it.",
   methods: "The indicator of the tree and charts, and the ones to show together.",
-  global: "The score split by your rules over the whole supply chain, to see what each rule weighs.",
+  global: "The score split by your rules over the whole product system, to see what each rule weighs.",
 };
-// The sub-panels of the Contribution panel of a process tab's card, in the order of its tab bar (they were the side
-// panel's, before the side panel left View mode), *Characterisation* first (it was a panel of the card)
-const CONTRIBUTION_PANELS = [["characterisation", "Characterisation"], ["chart", "Process"], ["flows", "Flow"], ["missing", "Uncharacterised"], ["global", "Rules"]];
-// The Contribution panel: its sub-panels' tab bar (← → switch them, the focus staying on the bar) and the one chosen.
+// The sub-panels of the Impacts panel of a process tab's window, in the order of its tab bar (they were the side
+// panel's, before the right sidebar left View mode), *Characterisation* first (it was a panel of the window)
+const IMPACTS_PANELS = [["characterisation", "Multi indicator"], ["chart", "By process"], ["flows", "By flow"], ["missing", "Uncharacterised"], ["global", "By rule"]];
+// The Impacts panel: its sub-panels' tab bar (← → switch them, the focus staying on the bar) and the one chosen.
 // ``panel``: the node of the sub-panel shown; ``labels``: a sub-panel's label when it has one of its own (a count)
-function ContributionPanels({ tab, setTab, panel, labels = {} }) {
+function ImpactsPanels({ tab, setTab, panel, labels = {} }) {
   return html`
-    <section class="card-contribution">
-      <div class="tabs contribution-tabs" role="tablist" onKeyDown=${tabKeys(CONTRIBUTION_PANELS.map(([key]) => key), tab, setTab)}>
-        ${CONTRIBUTION_PANELS.map(([key, label]) => html`
+    <section class="impacts-panel">
+      <div class="tabs sub-panel-bar" role="tablist" onKeyDown=${tabKeys(IMPACTS_PANELS.map(([key]) => key), tab, setTab)}>
+        ${IMPACTS_PANELS.map(([key, label]) => html`
           <${TabButton} key=${key} role="tab" class=${tab === key ? "active" : ""} aria-selected=${tab === key} onClick=${() => setTab(key)}
             tip=${PANEL_TIPS[key]}>${labels[key] || label}<//>`)}
       </div>
@@ -6052,7 +6052,7 @@ function useTreeParts(data, view) {
   );
   return { byId, parts };
 }
-// The single indicator chart of the tree's rows (the main method, a bar per row, coloured by its rule): { option, height }
+// The single indicator chart of the tree's rows (the main model, a bar per row, coloured by its rule): { option, height }
 function singleChartOption({ parts, byId, data, info, method, view }) {
   const unit = info.methods[method].unit;
   const total = parts.reduce((s, p) => s + p.impacts[0], 0);
@@ -6105,17 +6105,17 @@ function offscreenImage({ option, height }, opts, width = 800) {
 }
 // The export of the Explore panel (at the right of the tree's foot, by its total): the tree's rows as a CSV file
 // (every method of the rows), and the single indicator chart of them as an image, drawn for it (the chart is not on the
-// page any more: it was the side panel's)
+// page any more: it was the right sidebar's)
 function TreeExport({ data, info, method, view }) {
   const { byId, parts } = useTreeParts(data, view);
   const image = { get current() { return { getDataURL: (opts) => offscreenImage(singleChartOption({ parts, byId, data, info, method, view }), opts) }; } };
   const csv = () => downloadCsv("contributions.csv", ["row", "kind", "merged rows", ...data.methods.map((m) => methodTitle(info.methods[m]))],
     parts.map((p) => [p.label, p.kind, p.rows.length, ...p.impacts]));
-  return html`<span class="card-tools"><${ExportMenu} chart=${image} csv=${csv} name="contributions" /></span>`;
+  return html`<span class="window-tools"><${ExportMenu} chart=${image} csv=${csv} name="contributions" /></span>`;
 }
-// The tree's rows in the methods shown together (the Methods panel), each method as 100 %: the chart, the table of the
+// The tree's rows in the models shown together (the Methods panel), each method as 100 %: the chart, the table of the
 // same shares (the total of each method in its unit at the foot) and their export. In the Characterisation panel of a
-// process tab's card. The largest 11 rows, the rest in one.
+// process tab's window. The largest 11 rows, the rest in one.
 function MultiIndicator({ data, info, chartMethods, view, onPickMethods }) {
   const chartRef = useRef(null);
   const { parts } = useTreeParts(data, view);
@@ -6149,10 +6149,10 @@ function MultiIndicator({ data, info, chartMethods, view, onPickMethods }) {
         ["total", ...positions.flatMap((k) => [totals[k], 1])]]);
   }
   return html`
-    <section class="card-multi">
-      <h4>Multi indicator <span class="muted">· the tree's rows in the methods shown together</span></h4>
+    <section class="multi-indicator">
+      <h4>Multi indicator <span class="muted">· the tree's rows in the models shown together</span></h4>
       <div class="row">
-        <button onClick=${onPickMethods} title="Tick the methods in the Methods panel">${chartMethods.length} ${chartMethods.length === 1 ? "method" : "methods"} shown together</button>
+        <button onClick=${onPickMethods} title="Tick the models in the Methods panel">${chartMethods.length} ${chartMethods.length === 1 ? "method" : "methods"} shown together</button>
         <span class="spacer" style="flex:1"></span>
         ${positions.length > 0 && segments.length > 0 && html`<${ExportMenu} chart=${chartRef} csv=${exportCsv} name="multi-indicator" />`}
       </div>
@@ -6187,7 +6187,7 @@ const ALL_ROWS = { mode: "top", value: 0 };
 function CutField({ cut, setCut, what }) {
   const m = LIST_CUTS[cut.mode];
   return html`<span class="cut-field" title=${`${m.hint} (${what})`}>
-    <${PopupMenu} label=${`${m.label} ▾`} className="cut-mode" title="Type of filter"
+    <${MenuButton} label=${`${m.label} ▾`} className="cut-mode" title="Type of filter"
       items=${Object.entries(LIST_CUTS).map(([k, q]) => ({ key: k, label: `${cut.mode === k ? "✓ " : "   "}${q.label}`, title: q.hint, run: () => setCut({ mode: k, value: q.default }) }))} />
     <${NumberInput} class="cutoff" value=${cut.value} min=${1} max=${m.max} step=${m.step} onValue=${(v) => setCut({ ...cut, value: v })} aria-label=${`${m.label} ${what}`} />${m.unit && html`<span class="muted">${m.unit}</span>`}
   </span>`;
@@ -6245,7 +6245,7 @@ function ContributionList({ items, others, total, count, what, unitLabel, cut, s
     </table>`;
 }
 
-// What each process of the supply chain contributes by its own emissions (the direct contributions, wherever it is in the
+// What each process of the product system contributes by its own emissions (the direct contributions, wherever it is in the
 // tree): /api/global/contributors with no group (everything is "other"). A click on a process opens the elementary flows
 // its contribution is made of.
 function ProcessContributions({ info, root, amount, method, onInfo }) {
@@ -6447,7 +6447,7 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [editIndex]);
-  // A rule's colour: picked here or in the Settings pop-up (kept by the workspace), or the palette's
+  // A rule's colour: picked here or in the Settings dialog (kept by the workspace), or the palette's
   const pickColor = (key, color) => extras?.pickColor?.(key, color);
   // Disabling keeps a rule (to switch it back on)
   const toggle = (i, key) => setRules(rules.map((r, j) => {
@@ -6478,7 +6478,7 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
   return html`
     <div class="panel">
       ${extras?.attribution}
-      <${Fold} id="active" title="Active rules" actions=${html`<${InfoTip} text=${RULES_TIP} label="How rules work" />
+      <${Fold} id="active" title="Active rules" actions=${html`<${Popover} text=${RULES_TIP} label="How rules work" />
         ${rules.length > 1 && html`<button class="link" onClick=${() => { setRules([]); stopEdit(); }}>remove all</button>`}`}>
       ${rules.length === 0 ? null : html`
         <ul class="rules">
@@ -6543,7 +6543,7 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
             </div>`
           : html`<div class="row"><button onClick=${() => setOwnerQuery(emptyQuery("name", "contains"))} title="Only the emissions of some processes">+ Owning process</button></div>`)}
         ${preview && !queryLocked && html`<p class="note" title=${preview.results.slice(0, 3).map((r) => `${r.name} (${r.location})`).join("; ") + (preview.total > 3 ? "…" : "")}>${usesExchange(predicate)
-          ? `Matches ${preview.total} ${flows ? "flows" : "processes"}, where their exchange matches. In the Rules contribution (a tab's Contribution panel) it takes what goes through the exchanges it matches.`
+          ? `Matches ${preview.total} ${flows ? "flows" : "processes"}, where their exchange matches. In the rule contribution (By rule, in a tab's Impacts panel) it takes what goes through the exchanges it matches.`
           : `Matches ${preview.total} ${flows ? "flows" : "processes"}`}</p>`}
       ` : html`
         <div class="row"><select value=${by} onChange=${(e) => setBy(e.target.value)} aria-label="Group by field">
@@ -6650,16 +6650,16 @@ function PaletteSwitch({ palette, setPalette, palettes, addPalette, customized }
       </div>`}`;
 }
 
-// The Rules panel keeps these next to its rules (the attribution, the rule set, the colours picked), made where the lens is known
-const ruleExtras = (lens) => ({
-  pickColor: lens.pickColor,
-  attribution: html`<${AttributionSwitch} rule=${lens.attribution} setRule=${lens.setAttribution} />`,
-  ruleSet: html`<${Fold} id="ruleset" title=${`Rule set · ${lens.set}`} open=${false} actions=${html`<${InfoTip} text=${RULE_SET_TIP} label="What a rule set is" />`}>
-    <${SetMenu} lens=${lens} />
+// The Rules panel keeps these next to its rules (the attribution, the rule set, the colours picked), made where the picks is known
+const ruleExtras = (picks) => ({
+  pickColor: picks.pickColor,
+  attribution: html`<${AttributionSwitch} rule=${picks.attribution} setRule=${picks.setAttribution} />`,
+  ruleSet: html`<${Fold} id="ruleset" title=${`Rule set · ${picks.set}`} open=${false} actions=${html`<${Popover} text=${RULE_SET_TIP} label="What a rule set is" />`}>
+    <${SetMenu} picks=${picks} />
   <//>`,
 });
-// A small supply chain, attributed to the rules both ways, side by side: direct (each process's own emissions go to its own
-// rule) and first match (the first process of a rule on a path takes its whole supply chain)
+// A small product system, attributed to the rules both ways, side by side: direct (each process's own emissions go to its own
+// rule) and first match (the first process of a rule on a path takes its whole product system)
 function AttributionPicture() {
   const colors = { other: "#8a8a82", fert: "hsl(270 45% 58%)", elec: "hsl(178 50% 38%)", mach: "hsl(32 85% 50%)" };
   const labels = { other: "other", fert: "fertilisers", elec: "electricity", mach: "machinery" };
@@ -6709,10 +6709,10 @@ function AttributionPicture() {
       </g>`;
   };
   return html`
-    <svg viewBox="0 0 960 480" role="img" aria-label="Direct and first match attribution on a small supply chain" class="attribution-picture">
+    <svg viewBox="0 0 960 480" role="img" aria-label="Direct and first match attribution on a small product system" class="attribution-picture">
       ${panel(0, "Direct", "Each process's own emissions go to its own rule.", (n) => n.rule)}
       <line x1="480" y1="10" x2="480" y2="470" style=${{ stroke: "var(--border)", strokeWidth: 2 }} />
-      ${panel(500, "First match", "The first process of a rule on a path takes its whole supply chain.", first)}
+      ${panel(500, "First match", "The first process of a rule on a path takes its whole product system.", first)}
     </svg>`;
 }
 
@@ -6729,21 +6729,21 @@ function AttributionHelp() {
     <button class="help-btn action" aria-label="How attribution works" title="Click for a picture" onClick=${() => setOpen(true)}>?</button>
     ${open && html`
       <div class="modal-backdrop" onMouseDown=${(e) => e.target === e.currentTarget && setOpen(false)}>
-        <div class="load-dialog attribution-dialog" role="dialog" aria-label="Attribution of impacts to the rules">
+        <div class="dialog attribution-dialog" role="dialog" aria-label="Attribution of impacts to the rules">
           <div class="info-head"><div class="info-title">Attribution</div><button onClick=${() => setOpen(false)} aria-label="Close">×</button></div>
           <div class="load-body"><${AttributionPicture} /></div>
         </div>
       </div>`}`;
 }
 
-// How the impacts go to the rules, one choice for the Rules contribution (a tab's Contribution panel) and for Compare (``rule``: "first_match" or "direct")
+// How the impacts go to the rules, one choice for the Rules contribution (a tab's Impacts panel) and for Compare (``rule``: "first_match" or "direct")
 function AttributionSwitch({ rule, setRule }) {
   return html`
     <div class="view-group" role="group" aria-label="Attribution">
       <span class="view-group-label">Attribution rule</span>
       <span class="segmented">
         <button class=${rule === "first_match" ? "primary" : ""} onClick=${() => setRule("first_match")}
-          title="The first process of a rule takes its supply chain">First match</button>
+          title="The first process of a rule takes its product system">First match</button>
         <button class=${rule === "direct" ? "primary" : ""} onClick=${() => setRule("direct")}
           title="Own emissions only">Direct</button>
       </span>
@@ -6841,11 +6841,11 @@ function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, o
             <button onClick=${() => setGroup(null)} aria-label="Close">×</button>
           </div>
           ${contributors && html`
-            <${InfoTip} label="About the contributors" text=${`${contributors.flow_group
-              ? `Processes emitting these flows outside the process groups${rule === "first_match" ? " and their supply chains" : ""} (their own emissions).`
+            <${Popover} label="About the contributors" text=${`${contributors.flow_group
+              ? `Processes emitting these flows outside the process groups${rule === "first_match" ? " and their product systems" : ""} (their own emissions).`
               : contributors.cumulative
-              ? "Each process with its supply chain (the first process of the group on each supply path)."
-              : `Each process's own emissions${group === "other" && Object.keys(flowGroups).length ? ", without the flows of the flow groups" : ""}.`} Click for its pop-up; right-click or double-click to go to it in the tree.`} />
+              ? "Each process with its product system (the first process of the group on each path)."
+              : `Each process's own emissions${group === "other" && Object.keys(flowGroups).length ? ", without the flows of the flow groups" : ""}.`} Click for its window; right-click or double-click to go to it in the tree.`} />
             <div class="contributors-list">
               <table>
                 <thead><tr><th>Process</th><th class="num">${unit}</th><th class="pct">of group</th><th class="pct">of total</th></tr></thead>
@@ -6930,7 +6930,7 @@ function MethodSelect({ info, value, onChange, choices, exclude, label = "Compar
   const none = families.length === 0;
   return html`
     <label class="method-select" title=${none ? "Tick methods in the Methods panel to compare with them"
-      : "Its factors are shown next to the flows: a flow it characterises and the active method does not is likely a gap. The methods ticked in the Methods panel."}>
+      : "Its factors are shown next to the flows: a flow it characterises and the main model does not is likely a gap. The models ticked in the Methods panel."}>
       <span class="view-group-label">${label}</span>
       <select value=${value ?? ""} disabled=${none} onChange=${(e) => onChange(e.target.value === "" ? -1 : Number(e.target.value))} aria-label=${label}>
         <option value="">${none ? "no other method ticked" : "no other method"}</option>
@@ -6977,7 +6977,7 @@ function CoverageTable({ groups, reference, info, amount = false, onFlowInfo, em
         <colgroup><col />${amount && html`<col style="width: 100px" />`}<col style="width: 76px" /><col style="width: 66px" />${reference != null && html`<col style="width: 84px" />`}</colgroup>
         <thead><tr>
           <th>Flow</th>
-          ${amount && html`<th class="num" title="Amount in the inventory of the process, its supply chain included">Amount</th>`}
+          ${amount && html`<th class="num" title="Amount in the inventory of the process, its product system included">Amount</th>`}
           <th class="num" title=${emittersHead}>Processes</th>
           <th class="num" title="Methods of the model with a factor on it">Methods</th>
           ${reference != null && html`<th class="num" title=${`Factor in ${methodLabel(info.methods[reference])}, ${refUnit} per unit of the flow`}>Reference</th>`}
@@ -6995,7 +6995,7 @@ function CoverageTable({ groups, reference, info, amount = false, onFlowInfo, em
                 </div></td>
                 ${amount && html`<td class="num" title="Their total in the inventory">${g.total != null ? `${fmtAmount(g.total)} ${unit(g.unit)}` : ""}</td>`}
                 <td></td><td></td>
-                ${reference != null && html`<td class=${`num ${g.gaps ? "gap-count" : "muted"}`} title="Flows of this unit with a factor in the reference: likely gaps of the active method">${g.gaps ? `${g.gaps} ${g.gaps === 1 ? "gap" : "gaps"}` : "–"}</td>`}
+                ${reference != null && html`<td class=${`num ${g.gaps ? "gap-count" : "muted"}`} title="Flows of this unit with a factor in the reference: likely gaps of the main model">${g.gaps ? `${g.gaps} ${g.gaps === 1 ? "gap" : "gaps"}` : "–"}</td>`}
               </tr>
               ${open && g.items.map((it) => html`
                 <tr key=${it.flow} class=${reference != null && it.reference_cf ? "gap" : ""}
@@ -7017,7 +7017,7 @@ function CoverageTable({ groups, reference, info, amount = false, onFlowInfo, em
     </div>`;
 }
 
-// The right pane's *Uncharacterised* tab: the flows of the inventory that the active method has no factor for
+// The right pane's *Uncharacterised* tab: the flows of the inventory that the main model has no factor for
 function UncharacterisedPanel({ info, root, amount, method, chartMethods, onFlowInfo }) {
   const [reference, setReference] = useReferenceMethod(info, chartMethods);
   const ref = reference === method ? null : reference;
@@ -7049,12 +7049,12 @@ function UncharacterisedPanel({ info, root, amount, method, chartMethods, onFlow
           <b>${data.count}</b> of the ${data.inventory} flows of the inventory have no factor in <i>${methodLabel(info.methods[method])}</i>
           ${ref != null && data.count > 0 && html`; <b class=${gaps ? "gap-count" : ""}>${gaps}</b> of them have one in the reference`}
           ${data.query && html`; <b>${data.matched}</b> match the search`}
-          <${InfoTip} label="About the uncharacterised flows" text="The elementary flows of this process's whole inventory (its supply chain included) that the active method gives no factor to: the score leaves them out. Amounts in different units do not add up, so there is one foldable list per unit, the largest amount first. Processes: how many processes of the supply chain emit it; methods: how many methods of the model characterise it. Compare with: one of the methods ticked in the Methods panel; a flow it characterises (highlighted, listed first) is likely a gap of the active method. Right-click a flow for its details." />
+          <${Popover} label="About the uncharacterised flows" text="The elementary flows of this process's whole inventory (its product system included) that the main model gives no factor to: the score leaves them out. Amounts in different units do not add up, so there is one foldable list per unit, the largest amount first. Processes: how many processes of the supply chain emit it; methods: how many methods of the model characterise it. Compare with: one of the methods ticked in the Methods panel; a flow it characterises (highlighted, listed first) is likely a gap of the active method. Right-click a flow for its details." />
         </p>
         ${data.count === 0 ? html`<div class="empty">Every flow of the inventory has a factor in this method.</div>`
           : data.matched === 0 ? html`<div class="empty">No uncharacterised flow matches the search.</div>`
           : html`<${CoverageTable} groups=${data.units} reference=${ref} info=${info} amount=${true} onFlowInfo=${onFlowInfo}
-              emittersHead="Processes of the supply chain emitting it" isOpen=${isOpen} toggle=${toggle} />`}`}
+              emittersHead="Processes of the product system emitting it" isOpen=${isOpen} toggle=${toggle} />`}`}
     </div>`;
 }
 
@@ -7080,7 +7080,7 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
   useEffect(() => { contributorsBox.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [flow, !!contributors]);
 
   const goTo = (c) => onLocate(c.index);
-  // Right-click a substance or flow: its pop-up (factors, metadata); a process emitting
+  // Right-click a substance or flow: its window (factors, metadata); a process emitting
   // it: also its exchange of that flow (comment, uncertainty)
   const flowTarget = (it) => ({ flow: it.flows[0], flows: it.flows, labels: it.compartments || [it.compartment] });
   const menu = useProcessMenu(goTo, onInfo, (c, at) =>
@@ -7108,10 +7108,10 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
           head=${html`${!keys.length ? "Flow" : withName ? "Substance" : keys.join(", ")} <span class="muted">· click for the processes emitting it</span>`}
           name=${(it) => html`${it.name} <span class="muted">${it.compartment}</span>`}
           columns=${[{ head: "amount", cell: (it) => (it.unit ? `${fmtAmount(it.amount)} ${unit(it.unit)}` : ""), csv: (it) => it.amount }]}
-          rowProps=${(it) => ({ title: "Click for the processes emitting it, right-click: the flow, or who emits it in this supply chain",
+          rowProps=${(it) => ({ title: "Click for the processes emitting it, right-click: the flow, or who emits it in this product system",
             onContextMenu: (e) => rowMenu.open(e, [
               { label: "Flow…", title: "The flow: its factors, who emits it, its intensity (Space)", run: (m) => onFlowInfo(flowTarget(it), { preventDefault() {}, clientX: m.x, clientY: m.y }) },
-              { label: "Emitted by…", title: "The processes with an exchange of it, in the supply chain of this process (i)",
+              { label: "Emitted by…", title: "The processes with an exchange of it, in the product system of this process (i)",
                 run: (m) => onFlowInfo({ ...flowTarget(it), tab: "emitters" }, { preventDefault() {}, clientX: m.x, clientY: m.y }) },
             ]) })}
           csv=${{ header: ["name", "compartment", "unit"], cells: (it) => [it.name, it.compartment, it.unit] }} />`}
@@ -7128,14 +7128,14 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
                 : { name: `${flow.name} (${flow.compartment})`, predicate: { flows: flow.flows }, target: "flows", scope: "*" };
               const exists = rules.some((r) => r.name === rule.name && r.target === "flows");
               return html`<button disabled=${exists} onClick=${() => setRules([...rules, rule])}
-                title="A flow group: in the Rules contribution (a tab's Contribution panel) it takes these flows from what the process groups leave; in the tree it bundles them under direct emissions">
+                title="A flow group: in the rule contribution (By rule, in a tab's Impacts panel) it takes these flows from what the process groups leave; in the tree it bundles them under direct emissions">
                 ${exists ? "In groups" : "Add as a group"}</button>`;
             })()}
             <button onClick=${() => setFlow(null)} aria-label="Close">×</button>
           </div>
           ${contributorsError && html`<div class="error">${contributorsError}</div>`}
           ${contributors && html`
-            <${InfoTip} text="Processes of the supply chain emitting it, by their own emissions. Right-click one: go to it in the tree, its details, or its exchange of this flow." label="About the emitters" />
+            <${Popover} text="Processes of the product system emitting it, by their own emissions. Right-click one: go to it in the tree, its details, or its exchange of this flow." label="About the emitters" />
             <div class="contributors-list">
               <table>
                 <thead><tr><th>Process</th><th class="num">${unit(flow.unit)}</th><th class="num">${methodUnit}</th><th class="pct">of flow</th><th class="pct">of total</th></tr></thead>
@@ -7163,7 +7163,7 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
 }
 
 // ---------------------------------------------------------------- portal
-// Renders children into a DOM element elsewhere in the page (the shared sidebar slot of
+// Renders children into a DOM element elsewhere in the page (the shared right-sidebar slot of
 // a tab), as a separate Preact root that keeps its state across re-renders
 function Portal({ slot, children }) {
   useEffect(() => {
@@ -7191,15 +7191,15 @@ function PanelsFollow({ title }) {
     Showing <strong>${name}</strong>, the last process in focus</p>`;
 }
 
-// ---------------------------------------------------------------- lens: impact methods and group rules
+// ---------------------------------------------------------------- picks: impact methods and group rules
 // The impact methods and the group rules are chosen once for the workspace and shared by all tabs (the Methods and
 // Rules panel on the left). The options of the view (display, cut-off, colours, columns…) belong to each tab
-// (the view options pop-up, from the tab's row in the Processes panel or key v). Methods: the *active* method (tree, charts, totals) and the ones *shown together* (the several
+// (the view options window, from the tab's row in the Tabs panel or key v). Methods: the *active* method (tree, charts, totals) and the ones *shown together* (the several
 // methods chart, the heat map). Rules: named sets, one of them active; rules scoped to a row of one tree stay in
 // their tab. Kept per database in ``localStorage``, by method name (positions change when a model is rebuilt).
-const LENS_KEY = `${STORAGE_KEY}.lens`;
-// The options of the view as kept in the preferences; a pop-up's explorer lists its exchanges by section, in full names
-// The view of the explorer in a pop-up (the exchanges of a process): the plain tree, in the sections of the form of a new
+const PICKS_KEY = `${STORAGE_KEY}.lens`;  // the key of the browser storage keeps its first name
+// The options of the view as kept in the preferences; a window's explorer lists its exchanges by section, in full names
+// The view of the explorer in a window (the exchanges of a process): the plain tree, in the sections of the form of a new
 // process, whatever the options of the tabs are
 const PLAIN_VIEW = { ...DEFAULT_VIEW, organize: "type", organizeFlows: "type", groupByRules: true, columns: DEFAULT_COLUMNS };
 const initialView = (embedded) => (embedded ? { ...PLAIN_VIEW, recipe: { ...DEFAULT_RECIPE } } : preferredView());
@@ -7218,23 +7218,23 @@ const preferredView = () => oneGrouping(withOrganize({
   ...Object.fromEntries(Object.entries(DEFAULT_VIEW).map(([key, fallback]) => [key, loadOption(key, fallback)])),
   recipe: Object.fromEntries(Object.entries(RECIPE_PREFERENCES).map(([part, key]) => [part, loadPreference(key, DEFAULT_RECIPE[part])])),
 }, { splitByType: loadPreference("splitByType", "0") === "1", ...(loadPreference("organize", "") ? { organize: true } : {}) }));
-// The names are not a preference of the tabs any more (the Name display of the lens): ``naming`` and the recipe
-// preferences are only read once, to start the lens (namingOf)
+// The names are not a preference of the tabs any more (the Name display of the picks): ``naming`` and the recipe
+// preferences are only read once, to start the picks (namingOf)
 function saveViewPreferences({ view, display, orientation, cycles }) {
   for (const key of Object.keys(DEFAULT_VIEW)) if (key !== "naming") saveOption(key, view[key] ?? DEFAULT_VIEW[key]);
   savePreference("display", display);
   savePreference("orientation", orientation);
   savePreference("cycles", cycles ? "on" : "off");
 }
-const LensContext = createContext(null);
+const PicksContext = createContext(null);
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const methodNamed = (info, name) => info.methods.findIndex((m) => m.name.join("|") === (name || []).join("|"));
 const familyOf = (info, k) => info.methods.flatMap((m, i) => (familyKey(m) === familyKey(info.methods[k]) ? [i] : []));
 
-// The lens of the workspace: what was kept, else that of ``seed`` (the first tab of a workspace saved before the lens)
-function initLens(info, seed) {
+// The picks of the workspace: what was kept, else that of ``seed`` (the first tab of a workspace saved before the picks)
+function initPicks(info, seed) {
   let stored = null;
-  try { stored = JSON.parse(localStorage.getItem(LENS_KEY) || "null"); } catch { /* none */ }
+  try { stored = JSON.parse(localStorage.getItem(PICKS_KEY) || "null"); } catch { /* none */ }
   const sameLayout = seed?.layout === info.layout;
   const seeded = (name, k) => { const i = name ? methodNamed(info, name) : -1; return i >= 0 ? i : sameLayout && k < info.methods.length ? k : -1; };
   let method = stored ? methodNamed(info, stored.method) : seed ? seeded(seed.methodName, seed.method) : -1;
@@ -7247,25 +7247,25 @@ function initLens(info, seed) {
     method, chartMethods: chart ? chart.filter((k) => k >= 0) : familyOf(info, method), sets, set: stored?.set in sets ? stored.set : Object.keys(sets)[0],
     attribution: stored?.attribution === "direct" ? "direct" : "first_match",  // of the impacts to the rules: the Rules contribution and Compare
     nameFormat: { ...DEFAULT_NAME_FORMAT, ...(stored?.nameFormat || {}) },
-    naming: namingOf(stored?.naming),  // the Name display of processes and flows (the Processes panel)
+    naming: namingOf(stored?.naming),  // the Name display of processes and flows (the Tabs panel)
     palettes: stored?.palettes && typeof stored.palettes === "object" ? stored.palettes : {},  // the user's own: name -> colours
     palette: stored?.palette in RULE_PALETTES || stored?.palette in (stored?.palettes || {}) ? stored.palette : "auto",
     // colours picked for rules, by rule name (or field, for a group-by rule); before, a preference of the tabs' views
     ruleColors: stored?.ruleColors || loadOption("ruleColors", {}),
   };
 }
-function saveLens(info, lens) {
+function savePicks(info, picks) {
   try {
-    localStorage.setItem(LENS_KEY, JSON.stringify({ method: info.methods[lens.method]?.name,
-      chartMethods: lens.chartMethods.map((k) => info.methods[k]?.name).filter(Boolean), sets: lens.sets, set: lens.set,
-      attribution: lens.attribution, nameFormat: lens.nameFormat, naming: lens.naming, palette: lens.palette, palettes: lens.palettes, ruleColors: lens.ruleColors }));
+    localStorage.setItem(PICKS_KEY, JSON.stringify({ method: info.methods[picks.method]?.name,
+      chartMethods: picks.chartMethods.map((k) => info.methods[k]?.name).filter(Boolean), sets: picks.sets, set: picks.set,
+      attribution: picks.attribution, nameFormat: picks.nameFormat, naming: picks.naming, palette: picks.palette, palettes: picks.palettes, ruleColors: picks.ruleColors }));
   } catch { /* storage unavailable */ }
 }
 
 // A method as the Brightway name (family, category, indicator…) shown in parts: the category as the main text, the indicator
 // and what follows in grey, as the products of the explorer
 const methodParts = (m) => { const p = methodPath(m); return { family: familyKey(m), main: p.rest[1] ?? p.family, qual: p.indicator }; };
-// ``Methods`` summary: the active method, and how many more are shown together
+// ``Methods`` summary: the main model, and how many more are shown together
 const methodSummary = (info, method, chartMethods) => {
   const m = info.methods[method];
   const more = chartMethods.filter((k) => k !== method).length;
@@ -7275,12 +7275,12 @@ const methodSummary = (info, method, chartMethods) => {
 
 // The impact methods in one list nested by family: one mark per method, ✓ shown together, ★ the main (active)
 // method. ``note``: what a change here applies to.
-function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, note, format, setFormat, adder, onCategory }) {
+function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, note, format, setFormat, adder, onModel }) {
   return html`
-    <div class="lens-menu">
+    <div class="sidebar-menu">
       ${note && html`<p class="note">${note}</p>`}
       ${format && html`<${Fold} id="nameformat" title="Name display" open=${false}
-        actions=${html`<${InfoTip} text="How a method is named in titles, headers, files and the several-methods charts" label="About the name" />`}>
+        actions=${html`<${Popover} text="How a method is named in titles, headers, files and the several-methods charts" label="About the name" />`}>
         <div class="view-group" role="group" aria-label="Name format">
           <span class="segmented">
             ${[["parts", "Parts", "Pick the parts"], ["custom", "Custom", "Your format"]].map(([k, label, hint]) => html`
@@ -7302,9 +7302,9 @@ function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, no
           </div>`}
         <p class="note">${methodTitle(info.methods[method])}</p>
       <//>`}
-      <h3 class="fold-head method-selection">Method selection
-        <${InfoTip} text="Click a method's box in turn: ✓ shown together, in the multi indicator charts and the matrix; ★ the main method, for the single indicator, the tree and the charts (the one before stays ticked); again to untick it (the first other ticked method becomes the main one). The family box ticks or unticks the whole family." label="Legend of the method selection" /></h3>
-      <${MethodTree} info=${info} main=${method} setMain=${setMethod} selected=${chartMethods} setSelected=${setChartMethods} onCategory=${onCategory} />
+      <h3 class="fold-head method-selection">Impact models
+        <${Popover} text="Click a model's box in turn: ✓ shown together, in the multi indicator charts and the matrix; ★ the main model, for the single indicator, the tree and the charts (the one before stays ticked); again to untick it (the first other ticked method becomes the main one). The family box ticks or unticks the whole family." label="Legend of the method selection" /></h3>
+      <${MethodTree} info=${info} main=${method} setMain=${setMethod} selected=${chartMethods} setSelected=${setChartMethods} onModel=${onModel} />
       ${adder && html`<${AddMethods} info=${info} ...${adder} />`}
     </div>`;
 }
@@ -7343,7 +7343,7 @@ function AddMethods({ info, origin, onAdded }) {
       title=${`Methods of ${origin.project} and of the methods library that this database was not built with`}>Add impact methods…</button></p>`;
   return html`
     <h3 class="fold-head">Add impact methods
-      <${InfoTip} label="About adding methods" text=${`The methods of the project ${origin.project} and of the Methods library (Projects) that this database was not built with. Only their impacts are computed (the model is not built again): seconds, plus a few for each method on a large database. They are added for all the databases of the project.`} />
+      <${Popover} label="About adding methods" text=${`The methods of the project ${origin.project} and of the Methods library (Projects) that this database was not built with. Only their impacts are computed (the model is not built again): seconds, plus a few for each method on a large database. They are added for all the databases of the project.`} />
       <button class="link" onClick=${() => setOpen(false)} aria-label="Close">×</button></h3>
     ${error && html`<div class="error">${error}</div>`}
     ${!listing ? !error && html`<${Waiting} text="Reading the impact methods of the project…" />`
@@ -7360,23 +7360,23 @@ function AddMethods({ info, origin, onAdded }) {
 }
 
 // The rule sets of the workspace: the one in use, new / copy / rename / delete. ``note``: what a change here applies to.
-function SetMenu({ lens, onEdit }) {
-  const names = Object.keys(lens.sets);
+function SetMenu({ picks, onEdit }) {
+  const names = Object.keys(picks.sets);
   const ask = (text, value = "") => { const name = window.prompt(text, value); return name && name.trim() ? name.trim() : null; };
   return html`
-    <div class="lens-menu">
+    <div class="sidebar-menu">
       <ul class="rule-sets">
         ${names.map((name) => html`
-          <li key=${name}><label><input type="radio" name="rule-set" checked=${name === lens.set} onChange=${() => lens.chooseSet(name)} />
-            <span class="name">${name}</span> <span class="muted">${lens.sets[name].length} ${lens.sets[name].length === 1 ? "rule" : "rules"}</span></label></li>`)}
+          <li key=${name}><label><input type="radio" name="rule-set" checked=${name === picks.set} onChange=${() => picks.chooseSet(name)} />
+            <span class="name">${name}</span> <span class="muted">${picks.sets[name].length} ${picks.sets[name].length === 1 ? "rule" : "rules"}</span></label></li>`)}
       </ul>
       <div class="row">
-        <button onClick=${() => { const n = ask("Name of the new rule set"); if (n) lens.addSet(n, false); }}>New</button>
-        <button onClick=${() => { const n = ask("Name of the copy", `${lens.set} copy`); if (n) lens.addSet(n, true); }}>Copy</button>
-        <button onClick=${() => { const n = ask("New name of the rule set", lens.set); if (n && n !== lens.set) lens.renameSet(n); }}>Rename</button>
-        <button disabled=${names.length < 2} onClick=${() => window.confirm(`Delete the rule set ${lens.set}? The tabs that follow it move to another set.`) && lens.deleteSet()}>Delete</button>
+        <button onClick=${() => { const n = ask("Name of the new rule set"); if (n) picks.addSet(n, false); }}>New</button>
+        <button onClick=${() => { const n = ask("Name of the copy", `${picks.set} copy`); if (n) picks.addSet(n, true); }}>Copy</button>
+        <button onClick=${() => { const n = ask("New name of the rule set", picks.set); if (n && n !== picks.set) picks.renameSet(n); }}>Rename</button>
+        <button disabled=${names.length < 2} onClick=${() => window.confirm(`Delete the rule set ${picks.set}? The tabs that follow it move to another set.`) && picks.deleteSet()}>Delete</button>
       </div>
-      ${onEdit && html`<p class="note"><button class="link" data-close onClick=${onEdit}>Edit the rules of ${lens.set}…</button></p>`}
+      ${onEdit && html`<p class="note"><button class="link" data-close onClick=${onEdit}>Edit the rules of ${picks.set}…</button></p>`}
     </div>`;
 }
 
@@ -7395,39 +7395,39 @@ const tabKeys = (ids, current, setCurrent) => (e) => {
   setCurrent(next);
   setTimeout(() => bar.querySelector("button.active")?.focus(), 0);
 };
-// The left panel, where the processes (the processes of the tabs, their amounts, what is compared), the impact
+// The left sidebar, where the processes (the processes of the tabs, their amounts, what is compared), the impact
 // methods and the group rules are chosen: *Processes*, *Methods* and *Rules* (the rule sets and the rules). The rules
 // shown are those of the tab in focus, which its own component puts in its slot (``groups-<tab id>``); in Compare mode
 // they are those of the workspace's set (``view``: a tab's view, where the colours picked for rules are kept).
 // ``focusedTab``: the process tab whose rules are shown, ``follow``: the line that says so when it is not the tab in focus.
-function LensPanel({ info, lens, tab, setTab, tabs, focusedTab, follow, comparing, view, compareTabs, flowTabs = [], compare, setCompare, windows, onCollapse, adder, onCategory }) {
-  const methods = lens.method < info.methods.length;
+function LeftSidebar({ info, picks, tab, setTab, tabs, focusedTab, follow, comparing, view, compareTabs, flowTabs = [], compare, setCompare, paneApi, onCollapse, adder, onModel }) {
+  const methods = picks.method < info.methods.length;
   return html`
     <div class="tabs" role="tablist" onKeyDown=${tabKeys(["processes", "methods", "groups"], tab, setTab)}>
-      ${[["processes", "Processes"], ["methods", "Methods"], ["groups", "Rules"]].map(([key, label]) => html`
+      ${[["processes", "Tabs"], ["methods", "Methods"], ["groups", "Rules"]].map(([key, label]) => html`
         <${TabButton} role="tab" class=${tab === key ? "active" : ""} onClick=${() => setTab(key)} tip=${PANEL_TIPS[key]}>${label}<//>`)}
       <span class="spacer"></span>
-      <button class="collapse-side" onClick=${onCollapse} title="Hide the panel (Ctrl/⌘ + ←)" aria-label="Hide the panel"><${SidePanelIcon} open left /></button>
+      <button class="collapse-side" onClick=${onCollapse} title="Hide the left sidebar (Ctrl/⌘ + ←)" aria-label="Hide the left sidebar"><${SidebarIcon} open left /></button>
     </div>
     <div class="panel" style=${{ display: tab === "processes" ? "" : "none" }}>
-      <${ProcessesPanel} tabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} windows=${windows}
-        naming=${lens.naming} setNaming=${lens.setNaming} />
+      <${TabsPanel} tabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} paneApi=${paneApi}
+        naming=${picks.naming} setNaming=${picks.setNaming} />
     </div>
     <div class="panel methods-panel" style=${{ display: tab === "methods" ? "" : "none" }}>
-      ${methods && html`<${MethodMenu} info=${info} method=${lens.method} setMethod=${lens.setMethod} chartMethods=${lens.chartMethods} setChartMethods=${lens.setChartMethods}
-        format=${lens.nameFormat} setFormat=${lens.setNameFormat} adder=${adder} onCategory=${comparing ? null : onCategory} />`}
+      ${methods && html`<${MethodMenu} info=${info} method=${picks.method} setMethod=${picks.setMethod} chartMethods=${picks.chartMethods} setChartMethods=${picks.setChartMethods}
+        format=${picks.nameFormat} setFormat=${picks.setNameFormat} adder=${adder} onModel=${comparing ? null : onModel} />`}
     </div>
     <div class="groups-panel" style=${{ display: tab === "groups" ? "" : "none" }}>
-      ${comparing && view && html`<${GroupPanel} info=${info} rules=${lens.rules} setRules=${lens.setRules} selectedRow=${null} view=${view.view} setView=${view.setView}
-        shared=${{ set: lens.set }} extras=${ruleExtras(lens)} />`}
+      ${comparing && view && html`<${GroupPanel} info=${info} rules=${picks.rules} setRules=${picks.setRules} selectedRow=${null} view=${view.view} setView=${view.setView}
+        shared=${{ set: picks.set }} extras=${ruleExtras(picks)} />`}
       ${!comparing && follow}
       ${tabs.map((id) => html`<div key=${id} id=${`groups-${id}`} class="groups-slot" style=${{ display: id === focusedTab && !comparing ? "" : "none" }}></div>`)}
     </div>`;
 }
 
-// ---------------------------------------------------------------- view options (a pop-up per process tab)
+// ---------------------------------------------------------------- view options (a window per process tab)
 // Children drawn in a box of the page itself, as BodyPortal, but presses in it reach the page: the menus inside (Save ▾,
-// By…) close on a press elsewhere in it. The pop-up of a tab's view options shows even while its tab is hidden.
+// By…) close on a press elsewhere in it. The window of a tab's view options shows even while its tab is hidden.
 function PagePortal({ children }) {
   const host = useRef(null);
   if (!host.current) host.current = document.createElement("div");
@@ -7438,7 +7438,7 @@ function PagePortal({ children }) {
   useEffect(() => { render(children, host.current); });
   return null;
 }
-// The icon of the view options (sliders), on each process of the Processes panel
+// The icon of the view options (sliders), on each process of the Tabs panel
 function SlidersIcon() {
   return html`
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
@@ -7446,7 +7446,7 @@ function SlidersIcon() {
       <circle cx="5.5" cy="4" r="1.5" /><circle cx="10.5" cy="8" r="1.5" /><circle cx="7" cy="12" r="1.5" />
     </svg>`;
 }
-// Where the view options of a tab open when asked by the keyboard (v): beside its button in the Processes panel when
+// Where the view options of a tab open when asked by the keyboard (v): beside its button in the Tabs panel when
 // it is in sight, else near the top left of the workspace
 function viewOptionsPlace(id) {
   const button = document.querySelector(`[data-view-options="${CSS.escape(id)}"]`);
@@ -7454,10 +7454,10 @@ function viewOptionsPlace(id) {
   return r && r.width ? [r.right, r.top - 8] : [Math.round(window.innerWidth / 4), 96];
 }
 // The view options of a process tab: Display, Cut-off, Organise by, Group by, Color by, Rows, with Reset and
-// Save ▾. Drawn by the tab (``FUView``), which gives the options (``children``) and the buttons (``actions``).
-function ViewOptionsPopup({ target, win, title, actions, onClose, children }) {
+// Save ▾. Drawn by the tab (``TabTree``), which gives the options (``children``) and the buttons (``actions``).
+function ViewOptionsWindow({ target, win, title, actions, onClose, children }) {
   return html`
-    <${PopupWindow} target=${target} win=${win} label="View options" className="view-options-popup" width=${430} onClose=${onClose} onBack=${null}
+    <${FloatingWindow} target=${target} win=${win} label="View options" className="view-options-window" width=${430} onClose=${onClose} onBack=${null}
       head=${html`<div class="info-title">View options</div><div class="muted">${title}</div>`}>
       <div class="view-options-actions">${actions}</div>
       <div class="info-body">${children}</div>
@@ -7465,19 +7465,19 @@ function ViewOptionsPopup({ target, win, title, actions, onClose, children }) {
 }
 
 // ---------------------------------------------------------------- process view (one tab)
-// The tree that takes keyboard navigation: the one clicked last (several can be visible in split panes)
+// The tree that takes keyboard navigation: the one clicked last (several can be visible in pane)
 let keyboardOwner = null;
 const TAB_API = {};  // tab id -> { view, setView } of the tab: the comparison's group rules take their colours from a view
-const POPUP_OPENERS = {};  // tab id -> the function that opens the pop-up of the process of the tab at (x, y): the Processes panel
-const CATEGORY_OPENERS = {};  // tab id (process, flow or model tab) -> the function that opens the model pop-up of a method (the Methods panel)
+const POPUP_OPENERS = {};  // tab id -> the function that opens the window of the process of the tab at (x, y): the Tabs panel
+const CATEGORY_OPENERS = {};  // tab id (process, flow or model tab) -> the function that opens the impact model window of a method (the Methods panel)
 const ROOT_SETTERS = {};  // tab id -> the function that makes a process the process of the tab (the search in the top bar)
-const VIEW_OPTIONS_OPENERS = {};  // process tab id -> the function that opens the pop-up of the tab's view options at (x, y): the Processes panel, key v
+const VIEW_OPTIONS_OPENERS = {};  // process tab id -> the function that opens the window of the tab's view options at (x, y): the Tabs panel, key v
 // ``initial``: { state } a saved view, { inherit, root? } settings taken from another tab,
 // or { defaultRoot: true } (first start: the model's default process)
-// ``embedded``: the left panel alone (header, list and bars, without the side panel), inside the Exchanges tab of a
-// process pop-up, rooted at that process and with a state of its own: { onInfo(target): a process or flow opened from
-// a row replaces the content of the pop-up, onUse(meta): Enter on a process, keys: ref the pop-up asks first for its keys }
-function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewTab, onCloseTab, embedded }) {
+// ``embedded``: the left sidebar alone (header, list and bars, without the right sidebar), inside the Exchanges tab of a
+// process window, rooted at that process and with a state of its own: { onInfo(target): a process or flow opened from
+// a row replaces the content of the window, onUse(meta): Enter on a process, keys: ref the window asks first for its keys }
+function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewTab, onCloseTab, embedded }) {
   // Edit mode: merges, custom names and replaced suppliers only change how the view looks, not the data: they are
   // left out (and kept in the tab, for the view mode); pins, cut-off and groups stay
   const editor = useContext(EditorContext);
@@ -7493,14 +7493,14 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
   const followCursor = useRef(false);
   const [root, setRoot] = useState(null);
   const [amount, setAmount] = useState(1);
-  // The method(s) and the group rules are those of the workspace (the lens), shared by all tabs. The tab keeps the rules
-  // scoped to a row of its tree, which mean nothing to the others. The explorer of a pop-up takes the method of the tab
+  // The method(s) and the group rules are those of the workspace (the picks), shared by all tabs. The tab keeps the rules
+  // scoped to a row of its tree, which mean nothing to the others. The explorer of a window takes the method of the tab
   // and has rules of its own.
-  const lens = useContext(LensContext);
+  const picks = useContext(PicksContext);
   const [ownRules, setOwnRules] = useState([]);
-  const method = embedded ? (embedded.method ?? lens.method) : lens.method;
-  const chartMethods = embedded ? [] : lens.chartMethods;
-  const rules = useMemo(() => (embedded ? ownRules : [...lens.rules, ...ownRules]), [lens.rules, ownRules]);
+  const method = embedded ? (embedded.method ?? picks.method) : picks.method;
+  const chartMethods = embedded ? [] : picks.chartMethods;
+  const rules = useMemo(() => (embedded ? ownRules : [...picks.rules, ...ownRules]), [picks.rules, ownRules]);
   function setRules(next) {
     const list = typeof next === "function" ? next(rules) : next;
     if (!embedded && list.length > rules.length && view.groupByRules === false) {
@@ -7509,7 +7509,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
     }
     if (embedded) { setOwnRules(list); return; }
     const shared = list.filter((r) => r.scope === "*");
-    if (!sameJson(shared, lens.rules)) lens.setRules(shared);
+    if (!sameJson(shared, picks.rules)) picks.setRules(shared);
     setOwnRules(list.filter((r) => r.scope !== "*"));
   }
   // The options of the view (cut-off, display, colours, columns…; not the names: see viewNaming) are the tab's own; the ones of the last tab
@@ -7519,9 +7519,9 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
   const setCutoff = (v) => setCutoffState(Number.isFinite(+v) && +v > 0 ? +v : 0);
   const [cutoffBasis, setCutoffBasis] = useState("parent");
   const [ownView, setView] = useState(() => initialView(embedded));
-  // The names follow the Name display of the workspace (the Processes panel), not the tab: ``view.naming`` and
-  // ``view.recipe`` come from the lens, for every reader of the view
-  const view = useMemo(() => ({ ...ownView, ...viewNaming(lens?.naming || DEFAULT_NAMING) }), [ownView, lens?.naming]);
+  // The names follow the Name display of the workspace (the Tabs panel), not the tab: ``view.naming`` and
+  // ``view.recipe`` come from the picks, for every reader of the view
+  const view = useMemo(() => ({ ...ownView, ...viewNaming(picks?.naming || DEFAULT_NAMING) }), [ownView, picks?.naming]);
   const [display, setDisplay] = useState(() => (embedded ? "list" : loadPreference("display", "list")));
   const [orientation, setOrientation] = useState(() => loadPreference("orientation", "horizontal"));
   const [cycles, setCycles] = useState(() => loadPreference("cycles", "off") === "on");
@@ -7532,13 +7532,13 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
     if (!embedded) saveViewPreferences({ view, display, orientation, cycles });
   }, [view, display, orientation, cycles]);
   const [undo, setUndo] = useState(null);
-  // Pop-ups: see usePopupStack (the same in a flow tab)
-  const stack = usePopupStack();
-  const popups = stack.popups;
-  const infoTarget = popups.find((p) => !p.pinned)?.target;
-  // An embedded explorer hands processes and flows to the pop-up it is in; only bundles (others, merged, group) open here
+  // Windows: see useWindowStack (the same in a flow tab)
+  const stack = useWindowStack();
+  const floating = stack.floating;
+  const infoTarget = floating.find((p) => !p.pinned)?.target;
+  // An embedded explorer hands processes and flows to the window it is in; only bundles (others, merged, group) open here
   const openInfo = (target) => (embedded && !target.bundle ? handOver(target) : stack.open(target));
-  // The pop-up of a row of this tree has no row of its own in the pop-up's view: what it needs of it (the process
+  // The window of a row of this tree has no row of its own in the window's view: what it needs of it (the process
   // it is an input of) goes along
   function handOver(target) {
     const { row, x, y, ...rest } = target;
@@ -7559,7 +7559,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
   const [selection, setSelection] = useState(new Set());
   const [rawData, setData] = useState({ methods: [], rows: [] });
   // Custom row names (labelKey → name), part of the tab's view; applied to the rows here
-  // so that the tree, the pop-ups and the chart all read them
+  // so that the tree, the windows and the chart all read them
   const [labels, setLabels] = useState({});
   const [renaming, setRenaming] = useState(null);
   const allData = useMemo(() => {
@@ -7570,9 +7570,9 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
   const data = useMemo(() => (view.hideOthers ? { ...allData, rows: withoutOthers(allData.rows) } : allData),
     [allData, view.hideOthers]);
   const [error, setError] = useState(null);
-  // The sub-panel of the card's Contribution panel (Process, Flow, Uncharacterised, Rules), kept by the tab
+  // The sub-panel of the window's Impacts panel (Process, Flow, Uncharacterised, Rules), kept by the tab
   const [contributionTab, setContributionTab] = useState("characterisation");
-  // The pop-up of the view options (the Processes panel's button, key v): { x, y, rect, pinned }, or null
+  // The window of the view options (the Tabs panel's button, key v): { x, y, rect, pinned }, or null
   const [optionsPop, setOptionsPop] = useState(null);
   const openViewOptions = (x, y) => setOptionsPop((p) => ({ x, y, rect: p?.rect ?? null, pinned: p?.pinned ?? false }));
   useEffect(() => {
@@ -7633,7 +7633,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
   function startTab() {
     const i = info;
     // A new tab keeps the cut-off of the tab it was opened from (the method and the rules are the workspace's); the
-    // explorer of a pop-up starts with the rules it is given
+    // explorer of a window starts with the rules it is given
     const base = initial?.inherit;
     if (base) {
       setCutoff(base.cutoff ?? DEFAULT_CUTOFF);
@@ -7692,7 +7692,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
       merges.length && plural(merges.length, "merge"), view.groupProducts && "group by product",
       Object.keys(substitutions).length && plural(Object.keys(substitutions).length, "replaced input"),
       Object.keys(labels).length && plural(Object.keys(labels).length, "custom name")].filter(Boolean).join(", ");
-    setUndo({ message: `View reset${removed ? ` (${removed} removed)` : ""}${!embedded && lens.rules.length ? `; the rule set ${lens.set} of the workspace stays (Rules panel)` : ""}.` });
+    setUndo({ message: `View reset${removed ? ` (${removed} removed)` : ""}${!embedded && picks.rules.length ? `; the rule set ${picks.set} of the workspace stays (Rules panel)` : ""}.` });
     setExpanded(new Set([String(root.index)]));
     setPinned(new Set());
     setOthers(new Set());
@@ -7727,9 +7727,9 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
     const e = step.edits;
     setRoot(e.root); setAmount(e.amount);
     if (!embedded) {
-      lens.setMethod(e.method); lens.setChartMethods(e.chartMethods);
+      picks.setMethod(e.method); picks.setChartMethods(e.chartMethods);
       const shared = e.rules.filter((r) => r.scope === "*");
-      if (!sameJson(shared, lens.rules)) lens.setRules(shared);
+      if (!sameJson(shared, picks.rules)) picks.setRules(shared);
     }
     setOwnRules(embedded ? e.rules : e.rules.filter((r) => r.scope !== "*"));
     setCutoff(e.cutoff); setCutoffBasis(e.cutoffBasis); setView(e.view);
@@ -7743,7 +7743,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
     pinned: [...pinned], others: [...others], merges: editing ? [] : merges, ungrouped: [...ungrouped],
     substitutions: editing ? {} : substitutions, group_products: view.groupProducts, collapse_singletons: view.collapseSingletons,
     colour_rules: rules,
-    attribution: lens.attribution,
+    attribution: picks.attribution,
   });
 
   useEffect(() => {
@@ -7753,7 +7753,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
       .then((d) => { if (!cancelled) { setData(d); setError(null); } })
       .catch((e) => !cancelled && setError(e.message));
     return () => { cancelled = true; };
-  }, [root, amount, method, lens.attribution, cutoff, cutoffBasis, expanded, rules, chartMethods, pinned, others, merges, ungrouped, substitutions, ...TREE_OPTIONS.map((k) => view[k]), info, editing]);
+  }, [root, amount, method, picks.attribution, cutoff, cutoffBasis, expanded, rules, chartMethods, pinned, others, merges, ungrouped, substitutions, ...TREE_OPTIONS.map((k) => view[k]), info, editing]);
   // The tab's state is kept for the next visit (renaming does not reload the rows)
   useEffect(() => {
     if (!root || !info) return;
@@ -7855,23 +7855,23 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
   }
   // ``target``: { flow, flows?, activities? } (activities whose exchange of the flow is shown)
   const showFlowInfo = (target, e) => { e.preventDefault(); openInfo({ ...target, x: e.clientX, y: e.clientY }); };
-  // The pop-up of a row: a process (or direct emissions: its emitter), a flow, or the
+  // The window of a row: a process (or direct emissions: its emitter), a flow, or the
   // members of a bundle (others, merged, group); null when there is nothing to show
   // ``exchange``: a process's exchange (comment, uncertainty) rather than its activity
   function infoTargetOf(row, exchange = false) {
-    if (row.kind === "rest" || row.kind === "merged" || row.kind === "group") return { bundle: row.id };
+    if (row.kind === "others" || row.kind === "merged" || row.kind === "group") return { bundle: row.id };
     if (row.kind === "flow") return { flow: row.flow.index, activities: (row.emitters || []).map((m) => m.index), exchange };
     return row.meta ? { index: row.meta.index, row, direct: row.kind === "direct", exchange } : null;
   }
   function showInfo(row, e, exchange = false) {
     e.preventDefault();
-    // A right-click opens the pop-up of the row's process or flow, as everywhere; its exchange is its (i) (or i)
+    // A right-click opens the window of the row's process or flow, as everywhere; its exchange is its (i) (or i)
     const target = infoTargetOf(row, exchange);
     if (target) openInfo({ ...target, x: e.clientX, y: e.clientY });
   }
-  // A visible row, or one bundled in an others row (bundle pop-ups follow the rows)
+  // A visible row, or one bundled in an others row (bundle windows follow the rows)
   const findRow = (rowId) => rowsById.get(rowId) || data.rows.flatMap((r) => r.members || []).find((m) => m.id === rowId);
-  // Open the tree down to a process found elsewhere (Whole supply chain panel)
+  // Open the tree down to a process found elsewhere (Whole product system panel)
   async function goTo(product, context = {}) {
     try {
       const found = await request("/api/locate", { ...viewState(), product, ...context });
@@ -7928,11 +7928,11 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
     ? movableSelection.filter(keep).map((r) => r.id) : ids);
   const moveSelectedToOthers = (ids) => moveToOthers(ofSelection(ids, (r) => !inOthers(r)));
   const pinSelected = (ids) => pin(ofSelection(ids, inOthers));
-  // A bundle that disappeared (all its members shown, unmerged, ungrouped) closes its pop-up
+  // A bundle that disappeared (all its members shown, unmerged, ungrouped) closes its window
   useEffect(() => {
     const live = (p) => !p.target.bundle || findRow(p.target.bundle);
     stack.keep(live);
-  }, [popups, data]);
+  }, [floating, data]);
   const manualRuleFor = (groupRow) => rules.findIndex((r) => r.predicate && !r.disabled && r.scope === ownerOf(groupRow) && `${ownerOf(groupRow)}/g:${r.name}` === groupRow.id);
   // A group that can be ungrouped: one of a rule, or one of "group by product"
   const ungroupable = (groupRow) => !!groupRow.by_product || manualRuleFor(groupRow) >= 0;
@@ -7973,7 +7973,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
     setDisplay("list");
     setCutoff(DEFAULT_CUTOFF);
     setCutoffBasis("parent");
-    if (!embedded) lens.resetDefaults();
+    if (!embedded) picks.resetDefaults();
     setUndo({ message: "Default settings loaded." });
   }
   async function loadView(file) {
@@ -7984,13 +7984,13 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
       const found = await locateRoot(saved.root);
       if (!found) throw new Error(`${saved.root.name} (${saved.root.location}) is not in this database.`);
       const { target, same: sameModel } = found;
-      // The method, the methods shown together and the rules of the file are the workspace's now (the rules as a set of their own)
+      // The method, the models shown together and the rules of the file are the workspace's now (the rules as a set of their own)
       if (!embedded) {
         const named = (names) => (names || []).map((n) => methodNamed(info, n)).filter((i) => i >= 0);
-        if (saved.method && methodNamed(info, saved.method) >= 0) lens.setMethod(methodNamed(info, saved.method));
-        if (saved.chartMethods && named(saved.chartMethods).length) lens.setChartMethods(named(saved.chartMethods));
+        if (saved.method && methodNamed(info, saved.method) >= 0) picks.setMethod(methodNamed(info, saved.method));
+        if (saved.chartMethods && named(saved.chartMethods).length) picks.setChartMethods(named(saved.chartMethods));
         const shared = (saved.rules || []).filter((r) => r.scope === "*");
-        if (shared.length && !sameJson(shared, lens.rules)) lens.loadSet(file.name.replace(/\.json$/i, "").replace(/^lca-view-/, ""), shared);
+        if (shared.length && !sameJson(shared, picks.rules)) picks.loadSet(file.name.replace(/\.json$/i, "").replace(/^lca-view-/, ""), shared);
       }
       setUndo({
         message: `View loaded from ${file.name}: its settings, rules and methods${sameModel ? "" : " — saved from another model: expansions, pins, moved rows, merges and names were not restored"}.`,
@@ -8048,7 +8048,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
     const key = !vertical ? typed
       : across ? (typed === "ArrowRight" ? "ArrowDown" : "ArrowUp")
         : typed === "ArrowDown" ? "ArrowRight" : typed === "ArrowUp" ? "ArrowLeft" : typed;
-    // t: a new tab like this one; w: close this tab (the tabs of the workspace, not the pop-ups')
+    // t: a new tab like this one; w: close this tab (the tabs of the workspace, not the windows')
     if ((key === "t" || key === "w") && !e.shiftKey) {
       if (embedded) return false;
       if (key === "t") onNewTab(id); else onCloseTab(id);
@@ -8069,7 +8069,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
       setSelection(new Set([rowId]));
     };
     if (key === "Escape") {
-      if (infoTarget || !selection.size) return false;  // pop-ups close themselves
+      if (infoTarget || !selection.size) return false;  // windows close themselves
       setSelection(new Set());
       return true;
     }
@@ -8101,7 +8101,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
         if (next) moveTo(next);
         else if (key === "ArrowUp" && !embedded) {  // above the top row: the panel selection (Process, Used by…)
           setSelection(new Set());
-          treeSection.current?.closest(".docked-panels")?.querySelector(".info-tabs button.active")?.focus();
+          treeSection.current?.closest(".docked-panels")?.querySelector(".panel-bar button.active")?.focus();
         }
         return true;
       }
@@ -8117,7 +8117,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
         return true;
       case " ":
       case "i": {
-        // Space: the row's pop-up (the activity); i: its exchange (info: comment, uncertainty)
+        // Space: the row's window (the activity); i: its exchange (info: comment, uncertainty)
         if (infoTarget) { closeInfo(); return true; }
         const el = treeSection.current?.querySelector(`[data-id="${CSS.escape(row.id)}"]`)?.getBoundingClientRect();
         showInfo(row, { preventDefault() {}, clientX: el ? el.left + 40 : 200, clientY: el ? el.bottom : 200 }, key === "i");
@@ -8166,8 +8166,8 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
   }
   const treeKey = useRef(onTreeKey);
   treeKey.current = onTreeKey;
-  // Embedded: the pop-up asks this panel first for its keys. ↑ on the top row unselects it, and with no row selected ←/→
-  // (and ↑) are the pop-up's: they switch its panel
+  // Embedded: the window asks this panel first for its keys. ↑ on the top row unselects it, and with no row selected ←/→
+  // (and ↑) are the window's: they switch its panel
   if (embedded) {
     embedded.keys.current = (e) => {
       if (e.key === "ArrowUp" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -8180,9 +8180,9 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
   useEffect(() => {
     if (embedded) return;
     const onKey = (e) => {
-      // A pop-up that has the focus has its own keys
-      // (and a row of a panel of the tab's card: the card's keys, ``dockedKeys``)
-      if (keyboardOwner !== id || e.target.closest?.("input, textarea, select, [contenteditable], .info-popup, .docked-panels > .info-tabs, .docked-panels > .info-body")) return;
+      // A window that has the focus has its own keys
+      // (and a row of a panel of the tab's window: the window's keys, ``dockedKeys``)
+      if (keyboardOwner !== id || e.target.closest?.("input, textarea, select, [contenteditable], .process-window, .docked-panels > .panel-bar, .docked-panels > .info-body")) return;
       // A tree button clicked last (▸, a chip) would also react to Space
       if (document.activeElement?.tagName === "BUTTON" && treeSection.current?.contains(document.activeElement)) document.activeElement.blur();
       if (treeKey.current(e)) e.preventDefault();
@@ -8205,7 +8205,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
   }, [selection, data]);
 
   const methodInfo = info.methods[method];
-  // A double-click (Enter) on a row of its lists and pop-ups: a process becomes the process of the tab; a flow or a
+  // A double-click (Enter) on a row of its lists and windows: a process becomes the process of the tab; a flow or a
   // model opens in a new tab (a process tab cannot show it), with this tab's process as the flow's scope
   const tabUse = embedded ? outerUse : {
     process: (index, inTab) => activityOf(index, method).then((found) => {
@@ -8219,16 +8219,16 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
     },
     model: (m) => { closeInfo(); onOpenTab(id, { model: { method: m } }); },
   };
-  // One pop-up: of a bundle (others, merged, group), an elementary flow, or a process
-  function renderPopup(p) {
+  // One window: of a bundle (others, merged, group), an elementary flow, or a process
+  function renderWindow(p) {
     const t = p.target;
     const bundle = t.bundle ? findRow(t.bundle) : null;
     const follow = (next) => (embedded ? handOver(next) : stack.follow(p.key, next));
     const common = { key: p.key, target: t, win: stack.win(p), onClose: () => closeInfo(p.key), onBack: stack.back(p) };
-    if (bundle?.kind === "rest") return html`<${OthersPopup} ...${common} rest=${bundle} rows=${data.rows} rootImpact=${rootImpact}
+    if (bundle?.kind === "others") return html`<${OthersWindow} ...${common} rest=${bundle} rows=${data.rows} rootImpact=${rootImpact}
         cutoff=${cutoff} cutoffBasis=${cutoffBasis} pinned=${pinned} setPinned=${setPinned} others=${others} setOthers=${setOthers} view=${view}
         onMember=${(r) => { const next = infoTargetOf(r); if (next) follow(next); }} />`;
-    if (bundle?.parts) return html`<${BundlePopup} ...${common} row=${bundle} methodInfo=${methodInfo} rootImpact=${rootImpact}
+    if (bundle?.parts) return html`<${MembersWindow} ...${common} row=${bundle} methodInfo=${methodInfo} rootImpact=${rootImpact}
         actions=${bundle.kind === "merged"
           ? !editing && html`<button onClick=${() => unmerge(bundle)} title="Split back into the original processes">Unmerge</button>`
           : html`
@@ -8239,13 +8239,13 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
           ? { flow: part.flow, activities: (bundle.emitters || []).map((m) => m.index) }
           : { index: part.index, row: null, parents: suppliedTo(bundle, rowsById) })} />`;
     if (t.bundle) return null;
-    return objectPopup(p, { stack, model: info, method, chartMethods, follow,
+    return objectWindow(p, { stack, model: info, method, chartMethods, follow,
       scope: root && !embedded ? { index: root.index, name: root.name, location: root.location, amount } : t.scope || null,
       onOpenFlowTab: embedded ? null : (f, place) => onOpenTab(id, f, place),
       onOpenModelTab: embedded ? null : (m, place) => onOpenTab(id, m, place),
       process: { rowsById, rootImpact, root, amount, onUseAsRoot: selectRoot, onOpenTab: (r, place) => onOpenTab(id, r, place), onGoTo: (index) => goTo(index) } });
   }
-  // The options of the view: in their pop-up (View)
+  // The options of the view: in their window (View)
   const cutoffBare = html`
     <label><${NumberInput} class="cutoff" value=${cutoff} min=${cutoffBasis === "top" ? 1 : 0} max=${cutoffBasis === "top" ? undefined : 100}
       step=${cutoffBasis === "top" ? 1 : 0.5} onValue=${(v) => changeCutoff(v)} aria-label="Cut-off"
@@ -8255,8 +8255,8 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
       ${Object.entries(CUTOFF_MODES).map(([key, mode]) => html`<option value=${key} title=${mode.hint}>${mode.label}</option>`)}
     </select>`;
   const viewBar = html`<${ViewBar} view=${view} setView=${setDisplayView} fields=${info.group_by_fields}
-    legend=${colorLegend(allData.rows, view)} onPick=${embedded ? undefined : lens.pickColor} onColours=${embedded ? undefined : lens.showColours} />`;
-  // The options of the view, in a pop-up of their own (the button of the tab's row in the Processes panel, key v)
+    legend=${colorLegend(allData.rows, view)} onPick=${embedded ? undefined : picks.pickColor} onColours=${embedded ? undefined : picks.showColours} />`;
+  // The options of the view, in a window of their own (the button of the tab's row in the Tabs panel, key v)
   const viewOptionsActions = html`
     <button class="icon-plain" disabled=${!root} onClick=${resetView} aria-label="Reset the view" title="Reset: the process alone, undoable"><${ResetIcon} /></button>
     <${SaveMenu} icon disabled=${!root} onSave=${exportView} onLoad=${loadView} onCopy=${copyView} onDefaults=${loadDefaults} />`;
@@ -8265,7 +8265,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
       <div class="view-group" role="group" aria-label="Display">
         <span class="view-group-label">Display</span>
         <span class="segmented">
-          ${[["list", "List", "Table"], ["graph", "Tree", "Boxes"], ["sankey", "Sankey", "Bands"]].map(([k, label, hint]) => html`
+          ${[["list", "List", "Table"], ["graph", "Graph", "Boxes"], ["sankey", "Sankey", "Bands"]].map(([k, label, hint]) => html`
             <button class=${display === k ? "primary" : ""} title=${hint} onClick=${() => setDisplay(k)}>${label}</button>`)}
         </span>
       </div>
@@ -8275,7 +8275,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
       </div>
       ${viewBar}
     </div>`;
-  // The tree, the first panel of the process of the tab (its pop-up's panels are the others)
+  // The tree, the first panel of the process of the tab (its window's panels are the others)
   const treeNode = html`
     <section class="tree-section" ref=${treeSection} onMouseDown=${() => { if (!embedded) keyboardOwner = id; }}>
           ${undo && html`
@@ -8289,7 +8289,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
                 renaming=${renaming} onStartRename=${startRename} onRename=${rename}
                 onUngroup=${ungroup} onRegroup=${regroup} ungroupable=${ungroupable} groupLocked=${groupLocked} onMergeGroup=${(r) => mergeRows([r])} onUnpin=${unpin} onPin=${pinSelected} onMoveToOthers=${moveSelectedToOthers} onInfo=${showInfo} onUse=${useRow} onUnmerge=${unmerge} onRevert=${revertInput} view=${view} focus=${focus}
                 onColumns=${(columns) => setView({ ...view, columns })} />`
-            : html`<${TreeGraph} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
+            : html`<${GraphDisplay} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
                 onUngroup=${ungroup} onRegroup=${regroup} ungroupable=${ungroupable} groupLocked=${groupLocked} onMergeGroup=${(r) => mergeRows([r])} onUnpin=${unpin} onPin=${pinSelected} onMoveToOthers=${moveSelectedToOthers} onInfo=${showInfo} onUse=${useRow} onUnmerge=${unmerge} view=${view}
                 orientation=${orientation} setOrientation=${setOrientation} cycles=${cycles} setCycles=${setCycles} sankey=${display === "sankey"} focus=${focus} />`}
           ${selection.size > 1 && html`
@@ -8315,9 +8315,9 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
               <${TreeExport} data=${allData} info=${info} method=${method} view=${view} />`}
           </div>
         </section>`;
-  // What the card of the tab has more than a pop-up (see InfoPopup's ``card``; the tree's export is at the foot of its
-  // Explore panel, above): the multi indicator chart and table in Characterisation, and the Contribution panel (what
-  // the side panel of View mode held: the process, flow, uncharacterised and rules contributions of the tab's process
+  // What the window of the tab has more than a window (see ProcessWindow's ``window``; the tree's export is at the foot of its
+  // Explore panel, above): the multi indicator chart and table in Characterisation, and the Impacts panel (what
+  // the right sidebar of View mode held: the process, flow, uncharacterised and rules contributions of the tab's process
   // and amount)
   const openProcessInfo = (index, x, y) => openInfo({ index, row: null, x, y });
   const contributionPanel = root && {
@@ -8327,20 +8327,20 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
     missing: () => html`<${UncharacterisedPanel} info=${info} root=${root} amount=${amount} method=${method}
       chartMethods=${chartMethods} onFlowInfo=${showFlowInfo} />`,
     global: () => html`<${GlobalPanel} info=${info} root=${root} amount=${amount} method=${method} rules=${rules} view=${view}
-      rule=${lens.attribution} setRule=${lens.setAttribution} onLocate=${goTo} onInfo=${openProcessInfo} />`,
+      rule=${picks.attribution} setRule=${picks.setAttribution} onLocate=${goTo} onInfo=${openProcessInfo} />`,
   }[contributionTab];
-  const cardPanels = !embedded && {
+  const windowPanels = !embedded && {
     characterisation: html`<${MultiIndicator} key=${editing ? "edit" : "view"} data=${allData} info=${info} chartMethods=${chartMethods}
-      view=${view} onPickMethods=${() => lens.show("methods")} />`,
+      view=${view} onPickMethods=${() => picks.show("methods")} />`,
     contributionTab,
-    contribution: root && ((characterisation, label) => html`<${ContributionPanels} tab=${contributionTab} setTab=${setContributionTab}
+    contribution: root && ((characterisation, label) => html`<${ImpactsPanels} tab=${contributionTab} setTab=${setContributionTab}
       labels=${{ characterisation: label }} panel=${contributionPanel ? contributionPanel() : characterisation} />`),
   };
   return html`
     <${TabUseContext.Provider} value=${tabUse}>
     <div class=${`fu-view ${embedded ? "embedded" : ""}`} ref=${box} style=${{ display: visible ? "" : "none" }}>
       ${!embedded && root
-        ? html`<${InfoPopup} docked active=${visible} treeSlot=${treeNode} target=${{ index: root.index, row: null }} win=${{}} model=${info}
+        ? html`<${ProcessWindow} docked active=${visible} treeSlot=${treeNode} target=${{ index: root.index, row: null }} win=${{}} model=${info}
             method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${() => {}} onBack=${null}
             onUseAsRoot=${selectRoot} onOpenTab=${(r, place) => onOpenTab(id, r, place)} root=${root} amount=${amount}
             onFollow=${(next) => openInfo(next)} onGoTo=${(index) => goTo(index)}
@@ -8349,11 +8349,11 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
               document.activeElement?.blur();
               const top = data.rows[0];
               if (top) { cursor.current = { id: top.id, index: 0 }; anchor.current = top.id; setSelection(new Set([top.id])); }
-            }} card=${cardPanels} />`
+            }} card=${windowPanels} />`
         : treeNode}
-      ${popups.map(renderPopup)}
+      ${floating.map(renderWindow)}
       ${!embedded && optionsPop && html`<${PagePortal}>
-        <${ViewOptionsPopup} target=${optionsPop} title=${root ? `${root.name} (${root.location})` : "No process yet"}
+        <${ViewOptionsWindow} target=${optionsPop} title=${root ? `${root.name} (${root.location})` : "No process yet"}
           win=${{ rect: optionsPop.rect, pinned: optionsPop.pinned,
             onPin: () => setOptionsPop((p) => p && { ...p, pinned: !p.pinned }), onRect: (rect) => setOptionsPop((p) => p && { ...p, rect }) }}
           actions=${viewOptionsActions} onClose=${() => setOptionsPop(null)}>${viewOptions}<//>
@@ -8361,7 +8361,7 @@ function FUView({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewT
       ${!embedded && html`<${Portal} slot=${`groups-${id}`}>
         <${GroupPanel} info=${info} rules=${rules} setRules=${setRules} view=${view} setView=${setView}
           selectedRow=${selectedRows.length === 1 ? selectedRows[0] : null}
-          shared=${{ set: lens.set }} extras=${ruleExtras(lens)} />
+          shared=${{ set: picks.set }} extras=${ruleExtras(picks)} />
       <//>`}
     </div>
     <//>`;
@@ -8427,7 +8427,7 @@ function segmentOf(r, byId, rootIndex) {
     case "process": return [ref(r.meta), r.custom || named(r.meta)];
     case "direct": return [r.meta ? `d${ref(r.meta)}` : `d@${parentKey}`, `direct: ${r.meta ? named(r.meta) : parentName}`];
     case "flow": return [`f${r.flow.index}@${parentKey}`, `${r.custom || r.label} · ${parentName}`];
-    case "rest": return [`r@${parentKey}`, `others under ${parentName}`];
+    case "others": return [`r@${parentKey}`, `others under ${parentName}`];
     default: return [`${r.kind}:${r.label}`, r.custom || r.label];  // group, merged
   }
 }
@@ -8473,7 +8473,7 @@ function CompareBasis({ basis, setBasis, cut, setCut, none }) {
     <div class="view-group" role="group" aria-label="Breakdown">
       <span class="view-group-label">Breakdown</span>
       <span class="segmented">
-        ${[...(none ? [["none", "None", "Total only"]] : []), ["groups", "Rules", "By rule"], ["flows", "Flows", "By elementary flow"],
+        ${[...(none ? [["none", "None", "Total only"]] : []), ["groups", "By rule", "By rule"], ["flows", "By flow", "By elementary flow"],
           ["tree", "Explore", "Rows of each tab's view"], ["activities", "Each content", "Own emissions and each input, first tier only"]].map(([k, label, hint]) => html`
           <button class=${basis === k ? "primary" : ""} onClick=${() => setBasis(k)} title=${hint}>${label}</button>`)}
       </span>
@@ -8623,7 +8623,7 @@ function CompareDifference({ results, base, target, setTarget, unitLabel, names,
       <b>${truncate(to.label, 50)}</b> is <b>${signedPct(relative(to.total, from.total))}</b> (${signed(change)} ${unitLabel}) against the baseline${lead
         ? html`; the largest step is <b>${lead.name}</b> (${signed(lead.delta)} ${unitLabel})` : ""}.
       Orange steps add to the score, green ones take away from it.
-      ${basis === "groups" && names.length < 2 && " Add groups (left) to see which parts of the supply chain make the difference."}
+      ${basis === "groups" && names.length < 2 && " Add groups (left) to see which parts of the product system make the difference."}
     </p>
     <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(200, rows.length * 34 + 60)} />
     <table class="results compare-table">
@@ -8639,8 +8639,8 @@ function CompareDifference({ results, base, target, setTarget, unitLabel, names,
 }
 
 // The impact methods in one list nested by family: one box per method, ✓ shown together (the several methods chart, the
-// *Impact categories* heat map), ★ the active method (tree, charts, comparison); a family box ticks the whole family
-function MethodTree({ info, main, setMain, selected, setSelected, onCategory }) {
+// *Impact categories* heat map), ★ the main model (tree, charts, comparison); a family box ticks the whole family
+function MethodTree({ info, main, setMain, selected, setSelected, onModel }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(() => new Set([familyKey(info.methods[main])]));
   const families = useMemo(() => {
@@ -8654,7 +8654,7 @@ function MethodTree({ info, main, setMain, selected, setSelected, onCategory }) 
   const toggleOpen = (family) => setOpen((o) => { const next = new Set(o); next.has(family) ? next.delete(family) : next.add(family); return next; });
   // The family box ticks or unticks its methods but the main one, which stays ticked
   const tick = (indices, on) => setSelected(on ? [...new Set([...selected, ...indices])] : selected.filter((i) => i === main || !indices.includes(i)));
-  // One mark per method, clicked in turn: not shown → ✓ shown together → ★ main → not shown. The main method is
+  // One mark per method, clicked in turn: not shown → ✓ shown together → ★ main → not shown. The main model is
   // always ticked; unticking it makes the first other ticked method the main one, so it needs another ticked
   const stateOf = (i) => (i === main ? "main" : ticked.has(i) ? "ticked" : "off");
   const others = selected.filter((i) => i !== main);
@@ -8669,19 +8669,19 @@ function MethodTree({ info, main, setMain, selected, setSelected, onCategory }) 
   };
   const MARKS = {
     off: ["", "Not shown: click to show it together with the others"],
-    ticked: ["✓", "Shown together with the others: click to make it the main method"],
-    main: ["★", "The main method (single indicator, tree, charts, comparison): click to untick it"],
+    ticked: ["✓", "Shown together with the others: click to make it the main model"],
+    main: ["★", "The main model (single indicator, tree, charts, comparison): click to untick it"],
   };
   const markTitle = (i) => (stateOf(i) === "main" && !others.length
-    ? "The main method (single indicator, tree, charts, comparison): tick another method to untick this one" : MARKS[stateOf(i)][1]);
+    ? "The main model (single indicator, tree, charts, comparison): tick another model to untick this one" : MARKS[stateOf(i)][1]);
   return html`
-    <input class="method-filter" placeholder="Filter the methods" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Filter the methods" />
+    <input class="method-filter" placeholder="Filter the models" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Filter the models" />
     <div class="method-tree">
       ${families.map(([family, indices]) => {
         const shown = indices.filter(matches);
         if (!shown.length) return null;
         const expanded = open.has(family) || words.length > 0;
-        const n = shown.filter((i) => ticked.has(i) || i === main).length;  // the main method counts as ticked
+        const n = shown.filter((i) => ticked.has(i) || i === main).length;  // the main model counts as ticked
         return html`
           <div class="method-family" key=${family}>
             <div class="method-head">
@@ -8693,13 +8693,13 @@ function MethodTree({ info, main, setMain, selected, setSelected, onCategory }) 
             </div>
             ${expanded && shown.map((i) => html`
               <div class=${`method-row ${stateOf(i)}`} key=${i}
-                onContextMenu=${onCategory ? (e) => { e.preventDefault(); onCategory(i, e.clientX, e.clientY); } : undefined}>
+                onContextMenu=${onModel ? (e) => { e.preventDefault(); onModel(i, e.clientX, e.clientY); } : undefined}>
                 <button class=${`method-mark ${stateOf(i)}`} onClick=${() => step(i)} title=${markTitle(i)}
-                  aria-label=${`${methodLabel(info.methods[i])}: ${{ off: "not shown", ticked: "shown together", main: "the main method" }[stateOf(i)]}`}>${MARKS[stateOf(i)][0]}</button>
+                  aria-label=${`${methodLabel(info.methods[i])}: ${{ off: "not shown", ticked: "shown together", main: "the main model" }[stateOf(i)]}`}>${MARKS[stateOf(i)][0]}</button>
                 <span class="name" title=${`${methodLabel(info.methods[i])}
 ${markTitle(i)}`} onClick=${() => step(i)}>${methodParts(info.methods[i]).main}${methodParts(info.methods[i]).qual && html` <span class="muted">${methodParts(info.methods[i]).qual}</span>`}</span>
-                ${onCategory && html`<button class="icon-plain category-open" onClick=${(e) => onCategory(i, e.clientX, e.clientY)}
-                  aria-label=${`The model card of ${methodLabel(info.methods[i])}`} title="Its model card (or right-click the method): its elementary flows, their factors and emitters; compare with another method"><${CategoryIcon} /></button>`}
+                ${onModel && html`<button class="icon-plain model-open" onClick=${(e) => onModel(i, e.clientX, e.clientY)}
+                  aria-label=${`The window of ${methodLabel(info.methods[i])}`} title="Its window (or right-click the model): its elementary flows, their factors and emitters; compare with another model"><${ModelIcon} /></button>`}
               </div>`)}
           </div>`;
       })}
@@ -8750,7 +8750,7 @@ function CompareMethods({ results, base, info, methods, sorted, setSorted }) {
     ${methods.length === 0
       ? html`<div class="empty">Tick the methods to show in the <i>Methods</i> panel, by family or one by one.</div>`
       : html`
-        <${InfoTip} text="Each process's score in the chosen impact categories, as a change against the baseline: orange higher, green lower, to ±100 %. Values in the tooltip and the CSV." label="About the heat map" />
+        <${Popover} text="Each process's score in the chosen impact categories, as a change against the baseline: orange higher, green lower, to ±100 %. Values in the tooltip and the CSV." label="About the heat map" />
         <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(240, rows.length * 28 + 130)} />`}`;
 }
 
@@ -8761,10 +8761,10 @@ function compareSelection(tabs, compare) {
   return { labels, fullLabels, common, chosen, baseline: chosen.find((t) => t.id === compare.baseline) || chosen[0] };
 }
 
-// The *Name display* of processes and flows (the top of the Processes panel): the recipe of their names, a main part and
+// The *Name display* of processes and flows (the top of the Tabs panel): the recipe of their names, a main part and
 // a grey part for each, with tokens (RecipeEditor), and Default (a process by its reference product, its location in
-// grey; a flow by its substance, its compartments in grey). One setting of the workspace (the lens), which the tree,
-// the Sankey, the charts, the pop-ups and the titles follow. ``example``: a process to show it on (the first tab's)
+// grey; a flow by its substance, its compartments in grey). One setting of the workspace (the picks), which the tree,
+// the Sankey, the charts, the windows and the titles follow. ``example``: a process to show it on (the first tab's)
 const SAMPLE_FLOW = { name: "Carbon dioxide, fossil", compartment: "air", subcompartment: "urban air close to ground" };
 function NameDisplay({ naming, setNaming, example }) {
   const recipe = namingRecipe(naming);
@@ -8772,7 +8772,7 @@ function NameDisplay({ naming, setNaming, example }) {
   const shown = (names) => html`<span class="example-main">${names.main}</span>${names.qual && html` <span class="muted">${names.qual}</span>`}`;
   return html`
     <${Fold} id="namedisplay" title="Name display" open=${false}
-      actions=${html`<${InfoTip} text="How processes and flows are named in every tab: the tree, the Sankey, the charts, the pop-ups, the tab titles and this panel. Each has a main part and a part in grey, made of tokens such as {product}, {name} (the activity name) or {location}; click a token to insert it in the field last clicked. A name you give a row (✎) still wins." label="About the names" />`}>
+      actions=${html`<${Popover} text="How processes and flows are named in every tab: the tree, the Sankey, the charts, the windows, the tab titles and this panel. Each has a main part and a part in grey, made of tokens such as {product}, {name} (the activity name) or {location}; click a token to insert it in the field last clicked. A name you give a row (✎) still wins." label="About the names" />`}>
       <div class="name-display">
         <${RecipeEditor} recipe=${recipe} setRecipe=${(next) => setNaming({ recipe: { ...recipe, ...next } })} />
         <div class="row name-display-foot">
@@ -8795,7 +8795,7 @@ function compareStep(tabs, compare, id) {
   const others = tabs.filter((t) => t.id !== id && ids.includes(t.id));
   return others.length ? { chosen: others.map((t) => t.id), baseline: others[0].id } : {};
 }
-// The one box of a tab in the Processes panel, drawn as a method's box (``.method-mark``): "off", "ticked" (✓ compared)
+// The one box of a tab in the Tabs panel, drawn as a method's box (``.method-mark``): "off", "ticked" (✓ compared)
 // or "main" (★ the baseline); ``alone``: the baseline is the only tab compared, so it cannot be unticked
 function CompareMark({ state, alone, label, onStep }) {
   const TITLES = {
@@ -8808,40 +8808,40 @@ function CompareMark({ state, alone, label, onStep }) {
     aria-label=${`${label}: ${{ off: "not compared", ticked: "compared", main: "the baseline" }[state]}`}>${{ off: "", ticked: "✓", main: "★" }[state]}</button>`;
 }
 
-// The tabs open (*Processes* of the left panel), grouped by window (the panes of the split): the ones to compare in
-// Compare mode and the baseline (one box: ✓ and ★, see CompareMark) and a button to close the tab; a right-click opens the pop-up of the
-// process. Drag a process to another window, before another one, or to the zone for a new window; drop a process from a
+// The tabs open (*Tabs* of the left sidebar), grouped by pane : the ones to compare in
+// Compare mode and the baseline (one box: ✓ and ★, see CompareMark) and a button to close the tab; a right-click opens the window of the
+// process. Drag a process to another pane, before another one, or to the zone for a new pane; drop a process from a
 // row of the explorer or a panel to open it in a new tab. What each does is in its tooltip.
-// ``windows``: { panes, current: the pane used last, select(pane, tab), focus(pane), close(tab), closePane(pane), drag(tab),
+// ``paneApi``: { panes, current: the pane used last, select(pane, tab), focus(pane), close(tab), closePane(pane), drag(tab),
 // move(tab, pane, zone, before), openProcess(index, pane, zone), reopen(at), history: [{ at, label }] of what was closed, dragging: tab }
-function ProcessesPanel({ tabs, flowTabs = [], compare, setCompare, windows, naming, setNaming }) {
+function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, naming, setNaming }) {
   const { labels, fullLabels, common, chosen, baseline } = compareSelection(tabs, compare);
   const [over, setOver] = useState(null);  // where a drop would go: { pane, before } or { fresh: true }
   const set = (patch) => setCompare((c) => ({ ...c, ...patch }));
-  // The tab shown in its window first (a hidden tab has no pop-up to see), then its pop-up
-  const showTab = (pane, t) => { windows.select(pane.id, t.id); windows.focus(pane.id); };
-  const openPopup = (e, pane, t) => {
+  // The tab shown in its window first (a hidden tab has no window to see), then its window
+  const showTab = (pane, t) => { paneApi.select(pane.id, t.id); paneApi.focus(pane.id); };
+  const openWindow = (e, pane, t) => {
     e.preventDefault();
     const { clientX: x, clientY: y } = e;
     showTab(pane, t);
     setTimeout(() => POPUP_OPENERS[t.id]?.(x, y), 60);
   };
-  // The view options of the tab: the tab shown first, as a click on its name, then its pop-up beside the button
+  // The view options of the tab: the tab shown first, as a click on its name, then its window beside the button
   const openViewOptions = (e, pane, t) => {
     const r = e.currentTarget.getBoundingClientRect();
     showTab(pane, t);
     VIEW_OPTIONS_OPENERS[t.id]?.(r.right, r.top - 8);
   };
-  const lastPane = windows.panes[windows.panes.length - 1];
-  const dragging = windows.dragging || processDrag;
+  const lastPane = paneApi.panes[paneApi.panes.length - 1];
+  const dragging = paneApi.dragging || processDrag;
   // Drop on a window (``before``: ahead of a tab of it): a tab moves there, a process opens there
   const target = (pane, before = null) => ({
     onDragOver: (e) => { if (!dragging) return; e.preventDefault(); e.stopPropagation(); if (over?.pane !== pane.id || over?.before !== before) setOver({ pane: pane.id, before }); },
     onDrop: (e) => {
       if (!dragging) return;
       e.preventDefault(); e.stopPropagation(); setOver(null);
-      if (processDrag) { const { index } = processDrag; processDrag = null; windows.openProcess(index, pane.id, "center"); }
-      else windows.move(windows.dragging, pane.id, "center", before);
+      if (processDrag) { const { index } = processDrag; processDrag = null; paneApi.openProcess(index, pane.id, "center"); }
+      else paneApi.move(paneApi.dragging, pane.id, "center", before);
     },
   });
   const fresh = {
@@ -8850,74 +8850,74 @@ function ProcessesPanel({ tabs, flowTabs = [], compare, setCompare, windows, nam
     onDrop: (e) => {
       if (!dragging) return;
       e.preventDefault(); e.stopPropagation(); setOver(null);
-      if (processDrag) { const { index } = processDrag; processDrag = null; windows.openProcess(index, lastPane.id, "right"); }
-      else windows.move(windows.dragging, lastPane.id, "right", null);
+      if (processDrag) { const { index } = processDrag; processDrag = null; paneApi.openProcess(index, lastPane.id, "right"); }
+      else paneApi.move(paneApi.dragging, lastPane.id, "right", null);
     },
   };
   const row = (t, pane) => {
     const i = tabs.indexOf(t);
     const on = chosen.includes(t);
     return html`<div key=${t.id} class="process-row ${on ? "" : "off"} ${pane.active === t.id ? "shown" : ""} ${over?.pane === pane.id && over.before === t.id ? "drop-before" : ""}"
-      draggable="true" onDragStart=${(e) => { e.dataTransfer.setData("text/plain", t.id); e.dataTransfer.effectAllowed = "move"; windows.drag(t.id); }}
-      onDragEnd=${() => { windows.drag(null); setOver(null); }} ...${target(pane, t.id)}
-      onContextMenu=${(e) => openPopup(e, pane, t)}>
-      <div class="compare-tab ${on ? "" : "off"}">
+      draggable="true" onDragStart=${(e) => { e.dataTransfer.setData("text/plain", t.id); e.dataTransfer.effectAllowed = "move"; paneApi.drag(t.id); }}
+      onDragEnd=${() => { paneApi.drag(null); setOver(null); }} ...${target(pane, t.id)}
+      onContextMenu=${(e) => openWindow(e, pane, t)}>
+      <div class="tab-row ${on ? "" : "off"}">
         <${CompareMark} state=${t === baseline ? "main" : on ? "ticked" : "off"} alone=${chosen.length < 2} label=${labels[t.id]}
           onStep=${() => set(compareStep(tabs, compare, t.id))} />
         <span class="dot" style=${{ background: compareColor(i) }}></span>
-        <span class="name" title=${`${fullLabels[t.id]}. Click: show it. Right-click: its details. Drag: move it to another window.`} onClick=${() => showTab(pane, t)}>${labels[t.id]}</span>
+        <span class="name" title=${`${fullLabels[t.id]}. Click: show it. Right-click: its details. Drag: move it to another pane.`} onClick=${() => showTab(pane, t)}>${labels[t.id]}</span>
         <button class="view-options-btn" data-view-options=${t.id} onClick=${(e) => openViewOptions(e, pane, t)} aria-label=${`View options of ${labels[t.id]}`}
           title="View options: display, cut-off, organise, group, colours, rows (v for the tab in focus)"><${SlidersIcon} /></button>
-        <button class="close-tab" onClick=${() => windows.close(t.id)} aria-label=${`Close ${labels[t.id]}`} title="Close it (w); Undo brings it back">×</button>
+        <button class="close-tab" onClick=${() => paneApi.close(t.id)} aria-label=${`Close ${labels[t.id]}`} title="Close it (w); Undo brings it back">×</button>
       </div>
     </div>`;
   };
   // A flow tab: its icon and name; no tick or baseline (flows are not compared)
   const flowRow = (t, pane) => html`<div key=${t.id} class="process-row flow-row ${pane.active === t.id ? "shown" : ""} ${over?.pane === pane.id && over.before === t.id ? "drop-before" : ""}"
-      draggable="true" onDragStart=${(e) => { e.dataTransfer.setData("text/plain", t.id); e.dataTransfer.effectAllowed = "move"; windows.drag(t.id); }}
-      onDragEnd=${() => { windows.drag(null); setOver(null); }} ...${target(pane, t.id)}>
-      <div class="compare-tab">
+      draggable="true" onDragStart=${(e) => { e.dataTransfer.setData("text/plain", t.id); e.dataTransfer.effectAllowed = "move"; paneApi.drag(t.id); }}
+      onDragEnd=${() => { paneApi.drag(null); setOver(null); }} ...${target(pane, t.id)}>
+      <div class="tab-row">
         <${FlowIcon} resource=${t.flow.resource} />
-        <span class="name" title=${`Flow: ${t.flow.name} (${t.flow.place}). Click: show it. Drag: move it to another window.`} onClick=${() => showTab(pane, t)}>${flowTitleNames(t.flow).main}
+        <span class="name" title=${`Flow: ${t.flow.name} (${t.flow.place}). Click: show it. Drag: move it to another pane.`} onClick=${() => showTab(pane, t)}>${flowTitleNames(t.flow).main}
           ${flowTitleNames(t.flow).qual && html`<span class="loc">${flowTitleNames(t.flow).qual}</span>`}</span>
-        <button class="close-tab" onClick=${() => windows.close(t.id)} aria-label=${`Close ${t.flow.name}`} title="Close it (w); Undo brings it back">×</button>
+        <button class="close-tab" onClick=${() => paneApi.close(t.id)} aria-label=${`Close ${t.flow.name}`} title="Close it (w); Undo brings it back">×</button>
       </div>
     </div>`;
   // A model tab: the model icon and its name, as a flow tab (``flowTabs`` has the model tabs too: ``t.model``)
   const modelRow = (t, pane) => {
     const name = t.title?.name || "Model";
     return html`<div key=${t.id} class="process-row flow-row model-row ${pane.active === t.id ? "shown" : ""} ${over?.pane === pane.id && over.before === t.id ? "drop-before" : ""}"
-      draggable="true" onDragStart=${(e) => { e.dataTransfer.setData("text/plain", t.id); e.dataTransfer.effectAllowed = "move"; windows.drag(t.id); }}
-      onDragEnd=${() => { windows.drag(null); setOver(null); }} ...${target(pane, t.id)}>
-      <div class="compare-tab">
-        <span class="model-mark"><${CategoryIcon} /></span>
-        <span class="name" title=${`Model card: ${name}. Click: show it. Drag: move it to another window.`} onClick=${() => showTab(pane, t)}>${name}</span>
-        <button class="close-tab" onClick=${() => windows.close(t.id)} aria-label=${`Close ${name}`} title="Close it (w); Undo brings it back">×</button>
+      draggable="true" onDragStart=${(e) => { e.dataTransfer.setData("text/plain", t.id); e.dataTransfer.effectAllowed = "move"; paneApi.drag(t.id); }}
+      onDragEnd=${() => { paneApi.drag(null); setOver(null); }} ...${target(pane, t.id)}>
+      <div class="tab-row">
+        <span class="model-mark"><${ModelIcon} /></span>
+        <span class="name" title=${`Impact model: ${name}. Click: show it. Drag: move it to another pane.`} onClick=${() => showTab(pane, t)}>${name}</span>
+        <button class="close-tab" onClick=${() => paneApi.close(t.id)} aria-label=${`Close ${name}`} title="Close it (w); Undo brings it back">×</button>
       </div>
     </div>`;
   };
-  const groups = windows.panes.map((pane) => ({ pane, items: pane.tabs.map((id) => tabs.find((t) => t.id === id) || flowTabs.find((t) => t.id === id)).filter(Boolean) })).filter((g) => g.items.length);
+  const groups = paneApi.panes.map((pane) => ({ pane, items: pane.tabs.map((id) => tabs.find((t) => t.id === id) || flowTabs.find((t) => t.id === id)).filter(Boolean) })).filter((g) => g.items.length);
   return html`
-    <div class="lens-menu" ...${target(windows.panes.find((q) => q.id === windows.current) || lastPane)}>
+    <div class="sidebar-menu" ...${target(paneApi.panes.find((q) => q.id === paneApi.current) || lastPane)}>
       ${naming && html`<${NameDisplay} naming=${naming} setNaming=${setNaming} example=${tabs[0]?.state.root} />`}
       ${common && html`<div class="muted compare-common" title=${common}>${common}</div>`}
       <div class="row history-row">
-        <${PopupMenu} label="Open history ▾" title="Tabs and windows closed, the last first: bring one back" className=""
-          items=${windows.history.length ? windows.history.map((h) => ({ key: `h${h.at}`, label: truncate(h.label, 48), title: h.label, run: () => windows.reopen(h.at) }))
+        <${MenuButton} label="Open history ▾" title="Tabs and panes closed, the last first: bring one back" className=""
+          items=${paneApi.history.length ? paneApi.history.map((h) => ({ key: `h${h.at}`, label: truncate(h.label, 48), title: h.label, run: () => paneApi.reopen(h.at) }))
             : [{ label: "Nothing closed yet", disabled: true, run: () => {} }]} />
       </div>
-      <div class="compare-tabs">
+      <div class="tab-rows">
         ${tabs.length === 0 && flowTabs.length === 0 && html`<div class="muted">No process yet.</div>`}
         ${groups.map(({ pane, items }, n) => html`
-          <div key=${pane.id} class="window-group ${windows.panes.length > 1 && pane.id === windows.current ? "focused" : ""} ${over?.pane === pane.id && !over.before ? "drop-here" : ""}"
+          <div key=${pane.id} class="pane-group ${paneApi.panes.length > 1 && pane.id === paneApi.current ? "focused" : ""} ${over?.pane === pane.id && !over.before ? "drop-here" : ""}"
             ...${target(pane)}>
-            <div class="window-head">
-              <span title="A window of the workspace: a split pane">Window ${n + 1}</span>
-              <button class="close-tab" onClick=${() => windows.closePane(pane.id)} aria-label=${`Close window ${n + 1}`} title="Close this window and its tabs; Undo brings them back">×</button>
+            <div class="pane-head">
+              <span title="A pane of the workspace">Pane ${n + 1}</span>
+              <button class="close-tab" onClick=${() => paneApi.closePane(pane.id)} aria-label=${`Close pane ${n + 1}`} title="Close this pane and its tabs; Undo brings them back">×</button>
             </div>
             ${items.map((t) => (t.flow ? flowRow(t, pane) : t.model ? modelRow(t, pane) : row(t, pane)))}
           </div>`)}
-        ${dragging && html`<div class="window-new ${over?.fresh ? "drop-here" : ""}" ...${fresh}>Drop here: a new window</div>`}
+        ${dragging && html`<div class="pane-new ${over?.fresh ? "drop-here" : ""}" ...${fresh}>Drop here: a new pane</div>`}
       </div>
     </div>`;
 }
@@ -8928,17 +8928,17 @@ function ComparisonView({ info, tabs, compare, setCompare }) {
   const { labels, chosen, baseline } = compareSelection(tabs, compare);
   const base = Math.max(0, chosen.indexOf(baseline));
   // The method(s) and the group rules are those of the workspace (the Methods and Rules panel)
-  const lens = useContext(LensContext);
-  const method = lens.method;
-  const rule = lens.attribution;
+  const picks = useContext(PicksContext);
+  const method = picks.method;
+  const rule = picks.attribution;
   const panel = compare.panel || "groups";
 
   // The groups of the comparison: the rule set of the workspace (named rules on processes, and on elementary flows
   // as flow groups, as in the Rules contribution); they are changed in the Rules panel
-  const rules = lens.rules;
+  const rules = picks.rules;
   const { groups, flowGroups, flowOwners, order, ruleOf } = useMemo(() => namedGroups(rules), [rules]);
   // The methods of the heat map: those shown together
-  const heatMethods = lens.chartMethods;
+  const heatMethods = picks.chartMethods;
   // What the bars are split into: groups, the tabs' displayed trees (asked of /api/rows tab by tab; /api/compare then
   // only gives the totals) or elementary flows
   const basis = panel !== "groups" && compare.basis === "none" ? "groups" : compare.basis || "groups";
@@ -9012,7 +9012,7 @@ function ComparisonView({ info, tabs, compare, setCompare }) {
 }
 
 // ---------------------------------------------------------------- dragging a process
-// The process being dragged from a row (an activity index), for the windows and the Processes panel to take
+// The process being dragged from a row (an activity index), for the panes and the Tabs panel to take
 let processDrag = null;
 // Props that make a row draggable as a process (none without an index)
 const dragProcess = (index) => (index == null ? {} : {
@@ -9021,10 +9021,10 @@ const dragProcess = (index) => (index == null ? {} : {
   onDragEnd: () => { processDrag = null; document.dispatchEvent(new CustomEvent("lca-dragend")); },
 });
 
-// ---------------------------------------------------------------- workspace: tabs and split panes
+// ---------------------------------------------------------------- workspace: tabs and pane
 // Like a notes app: each tab is one process; panes hold tabs and can be split
 // left/right or top/bottom by dragging a tab onto a pane's edge. The Rules panel (left) shows the rules of the active
-// tab of the pane used last; a process tab's charts and contributions are panels of its own card.
+// tab of the pane used last; a process tab's charts and contributions are panels of its own window.
 const WORKSPACE_KEY = `${STORAGE_KEY}.workspace`;
 let idCounter = 0;
 const newId = (prefix) => `${prefix}${Date.now().toString(36)}${(idCounter++).toString(36)}`;
@@ -9133,22 +9133,22 @@ function PaneView({ pane, focused, multiple, titles, dragging, drop, setDrop, ac
     actions.move(dragging, pane.id, drop.zone, drop.before);
   };
   const title = (id) => tabTitleNames(titles[id]).main;
-  // ``focused``: the window in focus, whose active tab is the focused card (a coloured frame, its title in full; a
-  // pop-up in focus takes the frame, see style.css)
+  // ``focused``: the window in focus, whose active tab is the focused window (a coloured frame, its title in full; a
+  // window in focus takes the frame, see style.css)
   return html`
-    <div class="pane ${focused && multiple ? "focused" : ""} ${focused ? "card-focus" : ""} kind-${kindOfTitle(titles[pane.active])}" onMouseDownCapture=${() => actions.focus(pane.id)}>
+    <div class="pane ${focused && multiple ? "focused" : ""} ${focused ? "window-focus" : ""} kind-${kindOfTitle(titles[pane.active])}" onMouseDownCapture=${() => actions.focus(pane.id)}>
       <div class="pane-tabs" role="tablist" data-pane=${pane.id} onDragOver=${over("center")} onDrop=${dropHere}>
         ${pane.tabs.map((id) => html`
           <div key=${id} role="tab" aria-selected=${id === pane.active} draggable="true"
                class="pane-tab ${id === pane.active ? "active" : ""} kind-${kindOfTitle(titles[id])} ${drop?.pane === pane.id && drop.before === id ? "drop-before" : ""}"
-               title=${titles[id]?.model !== undefined ? `Model card: ${titles[id].name}` : titles[id] ? `${titles[id].reference_product ? `${titles[id].reference_product} | ` : ""}${titles[id].name} (${titles[id].location})` : "New tab: choose a process"}
+               title=${titles[id]?.model !== undefined ? `Impact model: ${titles[id].name}` : titles[id] ? `${titles[id].reference_product ? `${titles[id].reference_product} | ` : ""}${titles[id].name} (${titles[id].location})` : "New tab: choose a process"}
                onClick=${() => actions.select(pane.id, id)}
                onAuxClick=${(e) => e.button === 1 && actions.close(id)}
                onDragStart=${(e) => { e.dataTransfer.setData("text/plain", id); e.dataTransfer.effectAllowed = "move"; actions.drag(id); }}
                onDragEnd=${() => actions.drag(null)}
                onDragOver=${over("center", id)}>
             ${titles[id]?.flow !== undefined && html`<${FlowIcon} resource=${titles[id].resource} />`}
-            ${titles[id]?.model !== undefined && html`<span class="model-mark"><${CategoryIcon} /></span>`}
+            ${titles[id]?.model !== undefined && html`<span class="model-mark"><${ModelIcon} /></span>`}
             <span class="pane-tab-title">${title(id)}</span>
             ${tabTitleNames(titles[id]).qual && html`<span class="loc">${tabTitleNames(titles[id]).qual}</span>`}
             <button class="close" aria-label="Close tab" title="Close (w, or middle-click)"
@@ -9202,15 +9202,15 @@ function LayoutView({ node, renderPane, onResize }) {
     </div>`;
 }
 
-// Keys of the lists and pop-ups, for the Shortcuts dialog of the top bar: [keys, what they do]
+// Keys of the lists and windows, for the Shortcuts dialog of the top bar: [keys, what they do]
 const SHORTCUTS = [
   ["Anywhere", [
     ["Ctrl/⌘ + K", "Search a process in the top bar: Enter shows it in the tab, Ctrl/⌘ + Enter opens it in a new tab"],
-    ["v", "View mode; when already in View mode, the view options of the tab in focus (as its sliders button in the Processes panel)"],
+    ["v", "View mode; when already in View mode, the view options of the tab in focus (as its sliders button in the Tabs panel)"],
     ["e", "Edit mode (a Brightway-built database); when already in Edit mode, open the form of the selected process, as below"],
     ["c", "Compare mode"],
     ["s", "Search a process in the top bar (as Ctrl/⌘ + K)"],
-    ["Ctrl/⌘ + ←  →", "Hide or show the left panel (processes, methods, rules) / in Edit mode, the Edit panel on the right"],
+    ["Ctrl/⌘ + ←  →", "Hide or show the left sidebar (tabs, methods, rules) / in Edit mode, the right sidebar"],
   ]],
   ["Lists and trees (the one clicked last)", [
     ["↓ ↑", "Select the row below / above"],
@@ -9218,8 +9218,8 @@ const SHORTCUTS = [
     ["→", "Expand the row; if already expanded, go to its first child"],
     ["←", "Collapse the row; if already collapsed, go to its parent"],
     ["Tree view, root on top", "← → go across the processes (siblings), ↓ expands (then goes to the first child), ↑ collapses (then goes to the parent)"],
-    ["Space", "Open (or close) the pop-up of the process or flow (also a right-click)"],
-    ["i", "Open (or close) the pop-up of its exchange (info): comment and uncertainty"],
+    ["Space", "Open (or close) the window of the process or flow (also a right-click)"],
+    ["i", "Open (or close) the window of its exchange (info): comment and uncertainty"],
     ["Enter", "Show the process in the tab; a flow opens in a flow tab (also a double-click)"],
     ["e", "In Edit mode: open the form of the process, to change it"],
     ["t / w", "A new tab like this one / close this tab"],
@@ -9231,21 +9231,21 @@ const SHORTCUTS = [
     ["Ctrl/⌘ + Z", "Undo the last change to the tree"],
     ["Esc", "Clear the selection"],
   ]],
-  ["Pop-ups", [
+  ["Floating windows", [
     ["← →", "Switch panel"],
     ["↓", "Enter the panel; then ↓ ↑ move between its rows, ↑ on the first goes back to the panels"],
     ["→ ←", "On a row of a list: expand, collapse (or go to the first child, the parent)"],
     ["→ ←  Space", "Lists with sections (Exchanges: products, inputs, emissions…): the headers are rows too, → ← unfold and fold their section (→ on an unfolded one: its first row), Space or Enter toggles; ← on a row goes to its header"],
     ["Space  i  Enter  Ctrl/⌘ + Enter", "On a row of a list: as in the main list; Enter uses a process, flow or model in the tab where the tab can show it (a flow in a flow tab, a model in a model tab), else in a new tab"],
-    ["Backspace", "Back to the previous pop-up"],
-    ["Esc", "Close the pop-up (a pinned one only while the pointer is on it)"],
+    ["Backspace", "Back to the previous object of the window"],
+    ["Esc", "Close the floating window (a pinned one only while the pointer is on it)"],
   ]],
   ["Mouse, on a row of a process, flow or model", [
     ["Click", "Select the row"],
-    ["Right-click", "Its pop-up (as Space)"],
+    ["Right-click", "Its window (as Space)"],
     ["Double-click", "Use it in the tab (as Enter)"],
     ["Ctrl/⌘ + double-click", "Open it in a new tab (as Ctrl/⌘ + Enter)"],
-    ["Right-click a method", "In the Methods panel: its model card (as the list icon at its right)"],
+    ["Right-click a method", "In the Methods panel: its window (as the list icon at its right)"],
   ]],
   ["Search fields", [
     ["↓ ↑  Enter", "Move through the results, choose one"],
@@ -9254,7 +9254,7 @@ const SHORTCUTS = [
   ]],
 ];
 
-// A pop-up over the page, closed with Esc, ×, or a click beside it
+// A window over the page, closed with Esc, ×, or a click beside it
 function Modal({ title, className = "", onClose, children }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
@@ -9263,7 +9263,7 @@ function Modal({ title, className = "", onClose, children }) {
   }, []);
   return html`
     <div class="modal-backdrop" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>
-      <div class=${`load-dialog ${className}`} role="dialog" aria-label=${title}>
+      <div class=${`dialog ${className}`} role="dialog" aria-label=${title}>
         <div class="info-head">
           <div class="info-title">${title}</div>
           <button onClick=${onClose} aria-label="Close">×</button>
@@ -9291,22 +9291,22 @@ function ShortcutsDialog({ onClose }) {
 // same in every tab, chart and comparison. One palette for all (Automatic: a hue from each rule's or value's name, and the
 // exchange types' own colours); a colour picked wins over it.
 const VALUE_PREFIXES = ["location", "activity_type", "compartment"];
-function SettingsDialog({ lens, onClose }) {
-  const picked = lens.ruleColors || {};
-  const keys = [...new Set(lens.rules.filter((r) => !(r.target === "flows" && r.by)).map(ruleKey))];
+function SettingsDialog({ picks, onClose }) {
+  const picked = picks.ruleColors || {};
+  const keys = [...new Set(picks.rules.filter((r) => !(r.target === "flows" && r.by)).map(ruleKey))];
   const values = Object.keys(picked).filter((k) => VALUE_PREFIXES.some((p) => k.startsWith(`${p}:`))).sort();
   const swatch = (key, name, title) => html`
     <li key=${key} title=${title}>
-      <input type="color" class="swatch" value=${colorHex(colorFor(key))} onInput=${(e) => lens.pickColor(key, e.target.value)}
+      <input type="color" class="swatch" value=${colorHex(colorFor(key))} onInput=${(e) => picks.pickColor(key, e.target.value)}
         aria-label=${`Colour of ${name}`} />
       <span>${name}</span>
-      ${picked[key] && html`<button class="link" onClick=${() => lens.pickColor(key, null)} title="Back to the palette's colour">reset</button>`}
+      ${picked[key] && html`<button class="link" onClick=${() => picks.pickColor(key, null)} title="Back to the palette's colour">reset</button>`}
     </li>`;
   return html`
     <${Modal} title="Settings" className="settings-dialog" onClose=${onClose}>
       <section>
-        <h3>Colours <${InfoTip} text="Rows, bars and groups take these colours with Color by in the view options: by rules, by type, or by location, activity type or compartment. The palette serves every mode; a colour picked (here, or on the swatches under Color by) wins over it; choosing a palette clears them." label="About the colours" /></h3>
-        <${PaletteSwitch} palette=${lens.palette} setPalette=${lens.setPalette} palettes=${lens.palettes} addPalette=${lens.addPalette}
+        <h3>Colours <${Popover} text="Rows, bars and groups take these colours with Color by in the view options: by rules, by type, or by location, activity type or compartment. The palette serves every mode; a colour picked (here, or on the swatches under Color by) wins over it; choosing a palette clears them." label="About the colours" /></h3>
+        <${PaletteSwitch} palette=${picks.palette} setPalette=${picks.setPalette} palettes=${picks.palettes} addPalette=${picks.addPalette}
           customized=${Object.keys(picked).length > 0} />
         <h4>Rules</h4>
         <ul class="rule-colours">${keys.map((key) => swatch(key, key))}</ul>
@@ -9323,29 +9323,29 @@ function SettingsDialog({ lens, onClose }) {
     <//>`;
 }
 
-// The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left panel (processes, methods, rules)
-// opens with its icon, the method or rule set of the status bar, or Ctrl/⌘ + ←. The side panel on the right is Edit
-// mode's (the Edit panel), open when Edit mode starts; Ctrl/⌘ + → hides or shows it there. Until a panel is resized by
-// hand its width follows the window: the side panel 42 % of it, leaving the tree at least 720 px (its three columns and
+// The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left sidebar (processes, methods, rules)
+// opens with its icon, the method or rule set of the status bar, or Ctrl/⌘ + ←. The right sidebar on the right is Edit
+// mode's (the right sidebar), open when Edit mode starts; Ctrl/⌘ + → hides or shows it there. Until a panel is resized by
+// hand its width follows the window: the right sidebar 42 % of it, leaving the tree at least 720 px (its three columns and
 // names); a width dragged is kept, and fitted to a smaller window.
-const FIRST_PANELS = { leftOpen: false, sideOpen: true, leftWidth: 340 };
+const FIRST_PANELS = { leftOpen: false, rightOpen: true, leftWidth: 340 };
 const PANEL_MIN = { left: 260, side: 280 };
 // The panels never push the page wider than the window: the workspace between them keeps WORKSPACE_MIN, the rest
-// (less the resizers, or the buttons that reopen a closed panel) is what the two panels can share. The left panel is
-// fitted first (leaving the side panel its minimum), the side panel takes at most what is left; a window too small
+// (less the resizers, or the buttons that reopen a closed panel) is what the two panels can share. The left sidebar is
+// fitted first (leaving the right sidebar its minimum), the right sidebar takes at most what is left; a window too small
 // for both minimums squeezes the workspace, and below that ``.body`` clips rather than scrolls.
 const WORKSPACE_MIN = 360;
 const PANEL_EDGE = { open: 4, closed: 30 };  // a resizer, or the button that reopens the panel
 const viewportWidth = () => document.documentElement.clientWidth || window.innerWidth;
-const panelRoom = (leftOpen, sideOpen) => viewportWidth() - WORKSPACE_MIN
-  - PANEL_EDGE[leftOpen ? "open" : "closed"] - PANEL_EDGE[sideOpen ? "open" : "closed"];
+const panelRoom = (leftOpen, rightOpen) => viewportWidth() - WORKSPACE_MIN
+  - PANEL_EDGE[leftOpen ? "open" : "closed"] - PANEL_EDGE[rightOpen ? "open" : "closed"];
 const clampWidth = (width, min, max) => Math.max(min, Math.min(width, max));
-// The left panel's width shown (``width``: as dragged, or null), the side panel open or not
-const leftWidthFor = (width, sideOpen) => clampWidth(width ?? FIRST_PANELS.leftWidth, PANEL_MIN.left,
-  panelRoom(true, sideOpen) - (sideOpen ? PANEL_MIN.side : 0));
-// The side panel's width shown (``width``: as dragged, or null: 42 % of the window, the tree keeping 720 px), next to
-// the left panel's ``left`` px (0: closed)
-const sideWidthFor = (width, left) => {
+// The left sidebar's width shown (``width``: as dragged, or null), the right sidebar open or not
+const leftWidthFor = (width, rightOpen) => clampWidth(width ?? FIRST_PANELS.leftWidth, PANEL_MIN.left,
+  panelRoom(true, rightOpen) - (rightOpen ? PANEL_MIN.side : 0));
+// The right sidebar's width shown (``width``: as dragged, or null: 42 % of the window, the tree keeping 720 px), next to
+// the left sidebar's ``left`` px (0: closed)
+const rightWidthFor = (width, left) => {
   const wanted = width || Math.min(Math.round(viewportWidth() * 0.42), viewportWidth() - 720);
   return clampWidth(wanted, PANEL_MIN.side, panelRoom(left > 0, true) - left);
 };
@@ -9376,19 +9376,19 @@ function App() {
     }).catch(() => setArriving((a) => ({ ...a }))), 1500);
     return () => clearTimeout(timer);
   }, [arriving]);
-  // The impact methods and group rules of the workspace, which the tabs follow (see the lens above FUView)
-  const [lens, setLens] = useState(null);
-  nameFormat = lens?.nameFormat || DEFAULT_NAME_FORMAT;
+  // The impact methods and group rules of the workspace, which the tabs follow (see the picks above TabTree)
+  const [picks, setPicks] = useState(null);
+  nameFormat = picks?.nameFormat || DEFAULT_NAME_FORMAT;
   nameStamp = JSON.stringify(nameFormat);
-  nameDisplay = lens?.naming || DEFAULT_NAMING;
-  rulePalette = { name: lens?.palette || "auto", keys: (lens?.sets[lens.set] || []).map((r) => r.by || r.name), own: lens?.palettes || {},
-    picked: lens?.ruleColors || {} };
+  nameDisplay = picks?.naming || DEFAULT_NAMING;
+  rulePalette = { name: picks?.palette || "auto", keys: (picks?.sets[picks.set] || []).map((r) => r.by || r.name), own: picks?.palettes || {},
+    picked: picks?.ruleColors || {} };
   paletteStamp = `${rulePalette.name}|${rulePalette.keys.join("|")}|${JSON.stringify(rulePalette.own[rulePalette.name] || "")}|${JSON.stringify(rulePalette.picked)}`;
-  useEffect(() => { if (lens && info) saveLens(info, lens); }, [lens]);
+  useEffect(() => { if (picks && info) savePicks(info, picks); }, [picks]);
   const [error, setError] = useState(null);
   // Databases loaded in the server; null: a server without the Projects dialog (one model, plain URLs)
   const [databases, setDatabases] = useState(undefined);
-  const [loadOpen, setLoadOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Ctrl/⌘ + K: the search of the top bar
@@ -9423,11 +9423,11 @@ function App() {
   const [dragging, setDragging] = useState(null);
   const [drop, setDrop] = useState(null);
   // The panels as the user left them, else those of a first start (FIRST_PANELS); a width is null until dragged
-  const [sideOpen, setSideOpen] = useState(() => loadPreference("sideOpen", FIRST_PANELS.sideOpen ? "1" : "0") === "1");
-  const [sideWidth, setSideWidth] = useState(() => keptWidth("sideWidth"));
-  useChangeSaved("sideOpen", sideOpen ? "1" : "0");
-  useChangeSaved("sideWidth", sideWidth ? String(sideWidth) : "");
-  // The left panel: the impact methods and the group rules (the lens of the workspace)
+  const [rightOpen, setRightOpen] = useState(() => loadPreference("sideOpen", FIRST_PANELS.rightOpen ? "1" : "0") === "1");
+  const [rightWidth, setRightWidth] = useState(() => keptWidth("sideWidth"));
+  useChangeSaved("sideOpen", rightOpen ? "1" : "0");
+  useChangeSaved("sideWidth", rightWidth ? String(rightWidth) : "");
+  // The left sidebar: the impact methods and the group rules (the picks of the workspace)
   const [leftOpen, setLeftOpen] = useState(() => loadPreference("leftOpen", FIRST_PANELS.leftOpen ? "1" : "0") === "1");
   const [leftWidth, setLeftWidth] = useState(() => keptWidth("leftWidth"));
   const [leftTab, setLeftTab] = useState(() => { const t = loadPreference("leftTab", "processes"); return t === "compare" || t === "view" ? "processes" : t; });
@@ -9442,15 +9442,15 @@ function App() {
   }, []);
   watchStates.current = comparing || (leftOpen && leftTab === "processes");
   // A side pane that is opened takes the focus (its panel's tab: ← and → switch panel)
-  const opened = useRef({ left: leftOpen, side: sideOpen, mounted: false });
+  const opened = useRef({ left: leftOpen, side: rightOpen, mounted: false });
   useEffect(() => {
     const was = opened.current;
-    opened.current = { left: leftOpen, side: sideOpen, mounted: true };
+    opened.current = { left: leftOpen, side: rightOpen, mounted: true };
     if (!was.mounted) return;
     const focusOn = (selector) => setTimeout(() => document.querySelector(selector)?.focus({ preventScroll: true }), 40);
-    if (leftOpen && !was.left) focusOn(".leftbar .tabs button.active");
-    if (sideOpen && !was.side) focusOn(".sidebar .edit-title button");
-  }, [leftOpen, sideOpen]);
+    if (leftOpen && !was.left) focusOn(".left-sidebar .tabs button.active");
+    if (rightOpen && !was.side) focusOn(".right-sidebar .edit-title button");
+  }, [leftOpen, rightOpen]);
   const processFocus = useRef([]);  // the process tabs, last in focus first (what the side and Rules panels show for a flow or model tab)
   const states = useRef({});  // tab id → its saved view (what a remounted tab starts from)
   const starts = useRef({});  // tab id → how a tab without a saved view starts
@@ -9459,14 +9459,14 @@ function App() {
   // Where the open database was built from (Brightway): the project that is edited
   const origin = databases?.find((d) => d.key === DATABASE)?.brightway || null;
   const editing = mode === "edit" && !!origin;
-  // v: View mode, or in View mode the view options of the tab in focus (their pop-up); e: Edit mode (in Edit mode the tree's e opens the form of the
-  // process); c: Compare mode; s: the search of the top bar. Not while typing, in a pop-up or in a dialog.
+  // v: View mode, or in View mode the view options of the tab in focus (their window); e: Edit mode (in Edit mode the tree's e opens the form of the
+  // process); c: Compare mode; s: the search of the top bar. Not while typing, in a window or in a dialog.
   useEffect(() => {
     const onKey = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
-      if (e.target.closest?.("input, textarea, select, [contenteditable], .info-popup") || document.querySelector(".modal-backdrop")) return;
+      if (e.target.closest?.("input, textarea, select, [contenteditable], .process-window") || document.querySelector(".modal-backdrop")) return;
       if (e.key === "v") {
-        // the pop-up of the view options of the tab in focus (View mode)
+        // the window of the view options of the tab in focus (View mode)
         if (mode !== "view") setMode("view");
         else {
           const { layout: shown, focus: pane } = current.current;
@@ -9476,7 +9476,7 @@ function App() {
       } else if (e.key === "e") {
         if (editing || !origin) return;
         setMode("edit");
-        setSideOpen(true);
+        setRightOpen(true);
       } else if (e.key === "c") setMode("compare");
       else if (e.key === "s") {
         const input = document.querySelector(".top-bar .fu-input input");
@@ -9489,7 +9489,7 @@ function App() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [mode, editing, !!origin]);
-  // Ctrl/⌘ + ← and →: hide or show the left panel and, in Edit mode, the right one (the Edit panel; View mode has none)
+  // Ctrl/⌘ + ← and →: hide or show the left sidebar and, in Edit mode, the right one (the right sidebar; View mode has none)
   // (not while typing: there they move by word)
   const editingRef = useRef(false);
   editingRef.current = editing;
@@ -9499,27 +9499,27 @@ function App() {
       if (e.target.closest?.("input, textarea, select, [contenteditable]") || document.querySelector(".modal-backdrop")) return;
       if (e.key === "ArrowRight" && !editingRef.current) return;
       e.preventDefault();
-      if (e.key === "ArrowLeft") setLeftOpen((open) => !open); else setSideOpen((open) => !open);
+      if (e.key === "ArrowLeft") setLeftOpen((open) => !open); else setRightOpen((open) => !open);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
   // The changes staged for the project (kept by the server) with the databases they affect and the locked ones
-  const [pendingView, setPendingView] = useState({ changes: [], affected: [], locked: [] });
-  const pending = pendingView.changes;
-  const refreshEditor = () => origin && serverRequest(`/api/brightway/pending?${bwQuery(origin)}`).then(setPendingView).catch(() => { /* none */ });
+  const [stagedView, setStagedView] = useState({ changes: [], affected: [], locked: [] });
+  const stagedChanges = stagedView.changes;
+  const refreshEditor = () => origin && serverRequest(`/api/brightway/staged?${bwQuery(origin)}`).then(setStagedView).catch(() => { /* none */ });
   const refreshDatabases = () => serverRequest("/api/databases").then(setDatabases).catch(() => { /* kept as it was */ });
   useEffect(() => {
-    setPendingView({ changes: [], affected: [], locked: [] });
+    setStagedView({ changes: [], affected: [], locked: [] });
     refreshEditor();
   }, [origin?.folder, origin?.project]);
-  const stage = (change) => serverRequest("/api/brightway/pending", { folder: origin.folder, project: origin.project, change }).then(setPendingView);
-  const unstage = (id) => serverRequest("/api/brightway/pending/remove", { folder: origin.folder, project: origin.project, id }).then(setPendingView);
-  const unstageAll = () => serverRequest("/api/brightway/pending/remove", { folder: origin.folder, project: origin.project }).then(setPendingView);
+  const stage = (change) => serverRequest("/api/brightway/staged", { folder: origin.folder, project: origin.project, change }).then(setStagedView);
+  const unstage = (id) => serverRequest("/api/brightway/staged/remove", { folder: origin.folder, project: origin.project, id }).then(setStagedView);
+  const unstageAll = () => serverRequest("/api/brightway/staged/remove", { folder: origin.folder, project: origin.project }).then(setStagedView);
   // What the open model shows may be wrong: the project changed since it was built (a rebuild is required), or, in
   // edit mode, staged changes affect it. Its impacts are greyed out.
   const outdated = databases?.find((d) => d.key === DATABASE)?.outdated || null;
-  const stale = !!outdated || (editing && !!origin && pendingView.affected.includes(origin.database));
+  const stale = !!outdated || (editing && !!origin && stagedView.affected.includes(origin.database));
   const [rebuilding, setRebuilding] = useState(null);
   const rebuild = () => serverRequest("/api/load", { brightway: origin.folder, project: origin.project, database: origin.database, rebuild: true, reopen: true })
     .then(setRebuilding).catch((e) => setRebuilding({ status: "failed", error: e.message }));
@@ -9542,8 +9542,8 @@ function App() {
       .then((d) => live && setDataset(d))
       .catch(() => { /* not a Brightway process: nothing to edit */ });
     return () => { live = false; };
-  }, [editing, origin?.folder, origin?.project, focusedRoot?.index, pendingView.locked.join("|")]);
-  const editor = { editing, origin, pending, locked: pendingView.locked, stale, stage, openForm: setDatasetOpen };
+  }, [editing, origin?.folder, origin?.project, focusedRoot?.index, stagedView.locked.join("|")]);
+  const editor = { editing, origin, staged: stagedChanges, locked: stagedView.locked, stale, stage, openForm: setDatasetOpen };
   const persist = () => current.current.layout && saveWorkspace({ layout: current.current.layout, focus: current.current.focus, tabs: states.current });
   useEffect(persist, [layout, focus]);
 
@@ -9558,7 +9558,7 @@ function App() {
     clearAnswers();
     request("/api/info").then((i) => {
       const saved = loadWorkspace();
-      let seed = null;  // a workspace saved before the lens: its first tab gives the method and the rules
+      let seed = null;  // a workspace saved before the picks: its first tab gives the method and the rules
       if (saved?.layout && panesOf(saved.layout).some((p) => p.tabs.length)) {
         states.current = saved.tabs || {};
         const first = panesOf(saved.layout)[0];
@@ -9577,7 +9577,7 @@ function App() {
         setLayout(pane);
         setFocus(pane.id);
       }
-      setLens(initLens(i, seed));
+      setPicks(initPicks(i, seed));
       setInfo(i);
       setArriving({ parts: i.pending || [], error: i.pending_error || null });
     }).catch((e) => setError(e.message));
@@ -9585,14 +9585,14 @@ function App() {
 
   const initialOf = (id) => (states.current[id] ? { state: states.current[id] } : starts.current[id]);
   const activeTabOf = (paneId) => (layout ? panesOf(layout).find((p) => p.id === paneId)?.active : null);
-  // The comparison, and the list of tabs of the left panel, read the states of the tabs: they are drawn again when one changes
+  // The comparison, and the list of tabs of the left sidebar, read the states of the tabs: they are drawn again when one changes
   const onSave = (id, state) => { states.current[id] = state; persist(); if (watchStates.current) setTick((t) => t + 1); };
   const onTitle = (id, root) => setTitles((t) => ({ ...t, [id]: root ? (root.flow !== undefined ? { name: root.name, location: root.location, flow: root.flow, resource: root.resource }
     : root.model !== undefined ? { name: root.name, model: root.model }
     : processTitleOf(root)) : null }));
   // A flow tab (its panels, no tree): its state, or how it starts, has ``flow``
   const flowOf = (id) => states.current[id]?.flow || starts.current[id]?.state?.flow || starts.current[id]?.flow || null;
-  // A model tab (the model card): its state, or how it starts, has ``model`` ({ method, compare, organize })
+  // A model tab (the impact model window): its state, or how it starts, has ``model`` ({ method, compare, organize })
   const modelOf = (id) => states.current[id]?.model || starts.current[id]?.state?.model || starts.current[id]?.model || null;
   // Tabs with no tree, whose settings a new process tab does not take
   const treeless = (id) => !!(flowOf(id) || modelOf(id));
@@ -9612,7 +9612,7 @@ function App() {
       return next;
     });
   }
-  // What was closed, the last first: a notice offers to bring it back, and the Processes panel while any is kept
+  // What was closed, the last first: a notice offers to bring it back, and the Tabs panel while any is kept
   const closedStack = useRef([]);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -9681,7 +9681,7 @@ function App() {
       const pane = panesOf(current.current.layout).find((q) => q.id === paneId);
       if (!pane) return;
       remember(pane.tabs.map((id) => ({ id, state: states.current[id], start: starts.current[id], pane: paneId, before: null })),
-        `Closed a window of ${pane.tabs.length} ${pane.tabs.length === 1 ? "tab" : "tabs"}`);
+        `Closed a pane of ${pane.tabs.length} ${pane.tabs.length === 1 ? "tab" : "tabs"}`);
       pane.tabs.forEach((id) => { delete states.current[id]; delete starts.current[id]; });
       setLayout((l) => {
         const next = mapPanes(l, (q) => (q.id === paneId ? null : q));
@@ -9696,10 +9696,10 @@ function App() {
         return empty;
       });
     },
-    // A process opened in a new tab of a window (``zone``: "center", or an edge: a new window there)
+    // A process opened in a new tab of a window (``zone``: "center", or an edge: a new pane there)
     openProcess: async (index, paneId, zone = "center") => {
       try {
-        const found = await request(`/api/activity/${index}?method=${lens.method}`);
+        const found = await request(`/api/activity/${index}?method=${picks.method}`);
         openTab(paneId, startFrom(activeTabOf(paneId), found), zone);
       } catch { /* not a process of this database */ }
     },
@@ -9719,38 +9719,38 @@ function App() {
     },
   };
 
-  // The lens the tabs follow, with the changes the menus make (a name taken by another set gets a number)
+  // The picks the tabs follow, with the changes the menus make (a name taken by another set gets a number)
   const freshName = (name, sets) => { let n = name, k = 1; while (n in sets) n = `${name} ${++k}`; return n; };
-  const lensApi = lens && {
-    ...lens, rules: lens.sets[lens.set],
-    setMethod: (method) => setLens((l) => ({ ...l, method })),
-    setChartMethods: (chartMethods) => setLens((l) => ({ ...l, chartMethods })),
-    setAttribution: (attribution) => setLens((l) => ({ ...l, attribution })),
-    setNameFormat: (format) => setLens((l) => ({ ...l, nameFormat: format })),
-    setNaming: (naming) => setLens((l) => ({ ...l, naming })),
+  const picksApi = picks && {
+    ...picks, rules: picks.sets[picks.set],
+    setMethod: (method) => setPicks((l) => ({ ...l, method })),
+    setChartMethods: (chartMethods) => setPicks((l) => ({ ...l, chartMethods })),
+    setAttribution: (attribution) => setPicks((l) => ({ ...l, attribution })),
+    setNameFormat: (format) => setPicks((l) => ({ ...l, nameFormat: format })),
+    setNaming: (naming) => setPicks((l) => ({ ...l, naming })),
     // choosing a palette, or making one, clears the colours picked for rules
-    setPalette: (palette) => setLens((l) => ({ ...l, palette, ruleColors: {} })),
-    addPalette: (name, colors) => setLens((l) => { const n = freshName(name, { ...RULE_PALETTES, ...l.palettes }); return { ...l, palettes: { ...l.palettes, [n]: colors }, palette: n, ruleColors: {} }; }),
-    pickColor: (key, color) => setLens((l) => { const { [key]: old, ...rest } = l.ruleColors || {}; return { ...l, ruleColors: color ? { ...rest, [key]: color } : rest }; }),
-    setRules: (rules) => setLens((l) => ({ ...l, sets: { ...l.sets, [l.set]: rules } })),
-    chooseSet: (set) => setLens((l) => ({ ...l, set })),
+    setPalette: (palette) => setPicks((l) => ({ ...l, palette, ruleColors: {} })),
+    addPalette: (name, colors) => setPicks((l) => { const n = freshName(name, { ...RULE_PALETTES, ...l.palettes }); return { ...l, palettes: { ...l.palettes, [n]: colors }, palette: n, ruleColors: {} }; }),
+    pickColor: (key, color) => setPicks((l) => { const { [key]: old, ...rest } = l.ruleColors || {}; return { ...l, ruleColors: color ? { ...rest, [key]: color } : rest }; }),
+    setRules: (rules) => setPicks((l) => ({ ...l, sets: { ...l.sets, [l.set]: rules } })),
+    chooseSet: (set) => setPicks((l) => ({ ...l, set })),
     // The rules of a view file as a set of their own, now in use
-    loadSet: (name, rules) => setLens((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: rules } }; }),
-    // The settings of a first start: the method, the methods shown together, the rules, the names and the palette, and the panels
+    loadSet: (name, rules) => setPicks((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: rules } }; }),
+    // The settings of a first start: the method, the models shown together, the rules, the names and the palette, and the panels
     resetDefaults: () => {
-      setLens((l) => ({ ...l, method: info.default_method, chartMethods: familyOf(info, info.default_method),
+      setPicks((l) => ({ ...l, method: info.default_method, chartMethods: familyOf(info, info.default_method),
         sets: { ...l.sets, Default: defaultRules() }, set: "Default", palette: "auto", ruleColors: {}, nameFormat: DEFAULT_NAME_FORMAT, naming: DEFAULT_NAMING, attribution: "first_match" }));
-      setLeftOpen(FIRST_PANELS.leftOpen); setSideOpen(FIRST_PANELS.sideOpen); setLeftWidth(null); setSideWidth(null);
+      setLeftOpen(FIRST_PANELS.leftOpen); setRightOpen(FIRST_PANELS.rightOpen); setLeftWidth(null); setRightWidth(null);
     },
-    addSet: (name, copy) => setLens((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: copy ? l.sets[l.set] : [] } }; }),
-    renameSet: (name) => setLens((l) => {
+    addSet: (name, copy) => setPicks((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: copy ? l.sets[l.set] : [] } }; }),
+    renameSet: (name) => setPicks((l) => {
       const n = freshName(name, l.sets);
       return { ...l, set: n, sets: Object.fromEntries(Object.entries(l.sets).map(([k, v]) => [k === l.set ? n : k, v])) };
     }),
-    deleteSet: () => setLens((l) => { const { [l.set]: gone, ...sets } = l.sets; return { ...l, sets, set: Object.keys(sets)[0] }; }),
+    deleteSet: () => setPicks((l) => { const { [l.set]: gone, ...sets } = l.sets; return { ...l, sets, set: Object.keys(sets)[0] }; }),
     // Show the Methods or Rules panel
     show: (what) => { setLeftTab(what); setLeftOpen(true); },
-    // The colours (Settings pop-up)
+    // The colours (Settings dialog)
     showColours: () => setSettingsOpen(true),
   };
   // ``centre``: the search of a process (a model is open), in the middle of the bar
@@ -9759,15 +9759,15 @@ function App() {
       <div class="top-left">
       <h1>LCA Explorer</h1>
       <${DatabaseSelect} databases=${databases} />
-      ${databases && html`<button onClick=${() => setLoadOpen(true)}
+      ${databases && html`<button onClick=${() => setProjectsOpen(true)}
         title="Projects: open, add, rename, lock or remove a database">Projects</button>`}
       ${editing && html`<span class="mode-badge" title="Edit mode: changes are staged, then made together in the project">Edit mode</span>`}
       ${outdated && html`<button class="primary" disabled=${rebuilding?.status === "running"} onClick=${rebuild}
-        title=${`${outdated}: the model has to be built again, and its impacts are greyed out until then`}>
+        title=${`${outdated}: the database has to be built again, and its impacts are greyed out until then`}>
         ${rebuilding?.status === "running" ? "Rebuilding…" : "Rebuild required"}</button>`}
       ${rebuilding?.status === "failed" && html`<span class="error-inline" title=${rebuilding.error}>Rebuild failed</span>`}
       ${arriving.parts.length ? html`<span class="arriving" role="status"
-        title="The tree and the impacts are ready. The build is still reading the exchanges of the processes (their comments, uncertainty and pedigree): they show in the tree and the pop-ups once read."><span class="spinner"></span>Reading exchanges…</span>`
+        title="The tree and the impacts are ready. The build is still reading the exchanges of the processes (their comments, uncertainty and pedigree): they show in the tree and the windows once read."><span class="spinner"></span>Reading exchanges…</span>`
         : arriving.error && html`<span class="error-inline" title=${arriving.error}>Exchanges not read</span>`}
       </div>
       <div class="top-centre">${centre}</div>
@@ -9775,38 +9775,38 @@ function App() {
       ${databases && html`
         <span class="mode-switch" role="group" aria-label="Mode">
           <button class=${`has-key ${!editing && !comparing ? "primary" : ""}`} onClick=${() => setMode("view")}
-            title="View (v): explore the results of the model built from the database"><${KeyedLabel} label="View" k="v" /></button>
+            title="View (v): explore the results of the database"><${KeyedLabel} label="View" k="v" /></button>
           <button class=${`has-key ${comparing ? "primary" : ""}`} onClick=${() => setMode("compare")}
             title="Compare (c): the processes of several tabs: contribution by group, difference, impact categories"><${KeyedLabel} label="Compare" k="c" /></button>
-          <button class=${`has-key ${editing ? "primary" : ""}`} disabled=${!origin} onClick=${() => { setMode("edit"); setSideOpen(true); }}
+          <button class=${`has-key ${editing ? "primary" : ""}`} disabled=${!origin} onClick=${() => { setMode("edit"); setRightOpen(true); }}
             title=${origin ? "Edit (e): change processes, staged then made together and the model built again" : "Open a database of a Brightway project to edit it"}>
-            <${KeyedLabel} label="Edit" k="e" />${pending.length ? ` (${pending.length} staged)` : ""}</button>
+            <${KeyedLabel} label="Edit" k="e" />${stagedChanges.length ? ` (${stagedChanges.length} staged)` : ""}</button>
         </span>`}
       </div>
     </header>
     ${shortcutsOpen && html`<${ShortcutsDialog} onClose=${() => setShortcutsOpen(false)} />`}
-    ${settingsOpen && html`<${SettingsDialog} lens=${lensApi} onClose=${() => setSettingsOpen(false)} />`}
-    ${loadOpen &&html`<${LoadDatabase} onClose=${() => setLoadOpen(false)} onDatabases=${setDatabases} onLocks=${refreshEditor} />`}
+    ${settingsOpen && html`<${SettingsDialog} picks=${picksApi} onClose=${() => setSettingsOpen(false)} />`}
+    ${projectsOpen &&html`<${ProjectsDialog} onClose=${() => setProjectsOpen(false)} onDatabases=${setDatabases} onLocks=${refreshEditor} />`}
     ${datasetOpen && origin && html`<${DatasetForm} current=${origin} edit=${datasetOpen.edit} initial=${datasetOpen.initial}
-      copyFrom=${datasetOpen.copyFrom} deleted=${new Set(pending.filter((c) => c.kind === "delete").map((c) => `${c.database}/${c.code}`))}
-      staged=${pending} locked=${pendingView.locked} onStage=${stage} onClose=${() => setDatasetOpen(null)} />`}`;
+      copyFrom=${datasetOpen.copyFrom} deleted=${new Set(stagedChanges.filter((c) => c.kind === "delete").map((c) => `${c.database}/${c.code}`))}
+      staged=${stagedChanges} locked=${stagedView.locked} onStage=${stage} onClose=${() => setDatasetOpen(null)} />`}`;
   if (databases && !databases.some((d) => d.key === DATABASE)) {
     // Nothing loaded yet, or the database of this address is not loaded any more
     return html`
       <div class="app">
         ${topBar(null)}
-        <div class="welcome"><${LoadDatabase} missing=${DATABASE && decodeURIComponent(DATABASE)} /></div>
+        <div class="welcome"><${ProjectsDialog} missing=${DATABASE && decodeURIComponent(DATABASE)} /></div>
       </div>`;
   }
-  if (!info || !layout || !lens) return error ? html`<div class="empty">${error}</div>` : html`<${Waiting} text="Loading model…" />`;
+  if (!info || !layout || !picks) return error ? html`<div class="empty">${error}</div>` : html`<${Waiting} text="Opening the database…" />`;
   const allTabs = panesOf(layout).flatMap((p) => p.tabs);
-  const showStaged = !editing && !!origin && pending.length > 0;
+  const showStaged = !editing && !!origin && stagedChanges.length > 0;
   const focusedTab = activeTabOf(focus);
   const compareTabs = allTabs.filter((id) => states.current[id]?.root).map((id) => ({ id, state: states.current[id], title: titles[id] }));
-  // The right panel is Edit mode's alone (the Edit panel): in View mode a process tab's card has what it held
-  const sideVisible = sideOpen && editing;
-  const leftShown = leftWidthFor(leftWidth, sideVisible), sideShown = sideWidthFor(sideWidth, leftOpen ? leftShown : 0);
-  // The Processes panel lists the flow and model tabs too (with their icon; they are not compared)
+  // The right sidebar is Edit mode's alone (the right sidebar): in View mode a process tab's window has what it held
+  const rightVisible = rightOpen && editing;
+  const leftShown = leftWidthFor(leftWidth, rightVisible), rightShown = rightWidthFor(rightWidth, leftOpen ? leftShown : 0);
+  // The Tabs panel lists the flow and model tabs too (with their icon; they are not compared)
   const flowTabs = allTabs.filter(treeless).map((id) => ({ id, flow: flowOf(id), model: modelOf(id), title: titles[id] }));
   // The Rules panel is filled by process tabs (their slots groups-<id>): with a flow or model tab in focus it shows the
   // process tab last in focus (else the first open one), and says so (PanelsFollow)
@@ -9815,10 +9815,10 @@ function App() {
   processFocus.current = processFocus.current.filter((id) => allTabs.includes(id));
   const panelTab = !panelsFollow ? focusedTab : processFocus.current[0] ?? allTabs.find((id) => !treeless(id)) ?? null;
   const followNote = panelsFollow && html`<${PanelsFollow} title=${panelTab ? titles[panelTab] ?? null : undefined} />`;
-  function startSideResize(e) {
+  function startRightResize(e) {
     e.preventDefault();
-    const start = e.clientX, width = sideShown;
-    const move = (ev) => setSideWidth(sideWidthFor(width + start - ev.clientX, leftOpen ? leftShown : 0));
+    const start = e.clientX, width = rightShown;
+    const move = (ev) => setRightWidth(rightWidthFor(width + start - ev.clientX, leftOpen ? leftShown : 0));
     const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -9826,9 +9826,9 @@ function App() {
   function startLeftResize(e) {
     e.preventDefault();
     const start = e.clientX, width = leftShown;
-    // Not wider than what the side panel leaves, at the width it has (dragging one panel does not shrink the other)
+    // Not wider than what the right sidebar leaves, at the width it has (dragging one panel does not shrink the other)
     const move = (ev) => setLeftWidth(clampWidth(width + ev.clientX - start, PANEL_MIN.left,
-      panelRoom(true, sideVisible) - (sideVisible ? sideShown : 0)));
+      panelRoom(true, rightVisible) - (rightVisible ? rightShown : 0)));
     const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -9846,29 +9846,29 @@ function App() {
           onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />` : modelOf(id) ? html`
         <${ModelTab} key=${id} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active} onSave=${onSave} onTitle=${onTitle}
           onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />` : html`
-        <${FUView} key=${id} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active}
+        <${TabTree} key=${id} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active}
           onSave=${onSave} onTitle=${onTitle}
           onNewTab=${(from) => actions.add(paneOfTab(layout, from).id)} onCloseTab=${(from) => actions.close(from)}
           onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />`)}
     <//>`;
   return html`
     <${EditorContext.Provider} value=${editor}>
-    <${LensContext.Provider} value=${lensApi}>
+    <${PicksContext.Provider} value=${picksApi}>
     <div class=${`app ${stale ? "stale" : ""} ${editing ? "editing" : ""} ${comparing ? "comparing" : ""} ${showStaged ? "has-staged" : ""}`}>
-      ${topBar(comparing ? null : html`<${FunctionalUnit} root=${focusedRoot?.index === undefined ? null : focusedRoot} fields=${info.query_fields} onSelect=${pickRoot} />`)}
+      ${topBar(comparing ? null : html`<${ProcessSearch} root=${focusedRoot?.index === undefined ? null : focusedRoot} fields=${info.query_fields} onSelect=${pickRoot} />`)}
       ${showStaged && html`
         <div class="staged-warning" role="status">
-          <span>⚠ ${pending.length} staged change${pending.length === 1 ? "" : "s"} not applied to the project yet.</span>
-          <button onClick=${() => { setMode("edit"); setSideOpen(true); }}>Review and apply in Edit mode</button>
+          <span>⚠ ${stagedChanges.length} staged change${stagedChanges.length === 1 ? "" : "s"} not applied to the project yet.</span>
+          <button onClick=${() => { setMode("edit"); setRightOpen(true); }}>Review and apply in Edit mode</button>
         </div>`}
       <div class="body">
-        ${!leftOpen && html`<button class="side-reopen left" onClick=${() => setLeftOpen(true)} title="Show the Processes, Methods and Rules panel (Ctrl/⌘ + ←)" aria-label="Show the Processes, Methods and Rules panel"><${SidePanelIcon} left /></button>`}
-        <aside class="leftbar" style=${{ width: `${leftShown}px`, display: leftOpen ? "" : "none" }}>
-          <${LensPanel} info=${info} lens=${lensApi} tab=${leftTab} setTab=${setLeftTab} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote} comparing=${comparing}
+        ${!leftOpen && html`<button class="sidebar-reopen left" onClick=${() => setLeftOpen(true)} title="Show the left sidebar: Tabs, Methods and Rules (Ctrl/⌘ + ←)" aria-label="Show the left sidebar"><${SidebarIcon} left /></button>`}
+        <aside class="left-sidebar" style=${{ width: `${leftShown}px`, display: leftOpen ? "" : "none" }}>
+          <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote} comparing=${comparing}
             view=${TAB_API[focusedTab] || Object.values(TAB_API)[0]} compareTabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} onCollapse=${() => setLeftOpen(false)}
             adder=${origin && DATABASE ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null}
-            onCategory=${(category, x, y) => CATEGORY_OPENERS[focusedTab]?.(category, x, y)}
-            windows=${{ panes: panesOf(layout), current: focus, select: actions.select, focus: actions.focus, close: actions.close, drag: actions.drag, move: actions.move,
+            onModel=${(category, x, y) => CATEGORY_OPENERS[focusedTab]?.(category, x, y)}
+            paneApi=${{ panes: panesOf(layout), current: focus, select: actions.select, focus: actions.focus, close: actions.close, drag: actions.drag, move: actions.move,
               closePane: actions.closePane, openProcess: actions.openProcess, reopen: actions.reopen, dragging,
               history: closedStack.current.map((list, at) => {
                 const roots = list.map((snap) => snap.state?.root || (snap.state?.flow && { name: snap.state.flow.name, location: snap.state.flow.place })
@@ -9876,18 +9876,18 @@ function App() {
                 return { at, label: list.length > 1 ? `${list.length} tabs: ${roots.map((r) => r.name).join(", ")}` : roots[0] ? `${roots[0].name} (${roots[0].location})` : "An empty tab" };
               }).reverse() }} />
         </aside>
-        ${leftOpen && html`<div class="side-resizer" onPointerDown=${startLeftResize} title="Drag to resize"></div>`}
+        ${leftOpen && html`<div class="sidebar-resizer" onPointerDown=${startLeftResize} title="Drag to resize"></div>`}
         <div class="workspace" style=${{ display: comparing ? "none" : "" }}><${LayoutView} node=${layout} renderPane=${renderPane}
           onResize=${(id, sizes) => setLayout((l) => resizeSplit(l, id, sizes))} /></div>
         ${comparing && html`<${ComparisonView} info=${info} compare=${compare} setCompare=${setCompare}
           tabs=${compareTabs} />`}
-        ${editing && (sideOpen
-          ? html`<div class="side-resizer" onPointerDown=${startSideResize} title="Drag to resize"></div>`
-          : html`<button class="side-reopen" onClick=${() => setSideOpen(true)} title="Show the Edit panel (Ctrl/⌘ + →)" aria-label="Show the Edit panel"><${SidePanelIcon} /></button>`)}
-        ${editing && html`<aside class="sidebar" style=${{ width: `${sideShown}px`, display: sideOpen ? "" : "none" }}>
-          <${EditPanel} origin=${origin} dataset=${dataset} pending=${pending} affected=${pendingView.affected}
-            locked=${pendingView.locked} outdated=${outdated} onForm=${setDatasetOpen} stage=${stage} unstage=${unstage} unstageAll=${unstageAll}
-            onApplied=${() => { refreshEditor(); refreshDatabases(); }} onRebuild=${rebuild} onCollapse=${() => setSideOpen(false)} />
+        ${editing && (rightOpen
+          ? html`<div class="sidebar-resizer" onPointerDown=${startRightResize} title="Drag to resize"></div>`
+          : html`<button class="sidebar-reopen" onClick=${() => setRightOpen(true)} title="Show the right sidebar (Ctrl/⌘ + →)" aria-label="Show the right sidebar"><${SidebarIcon} /></button>`)}
+        ${editing && html`<aside class="right-sidebar" style=${{ width: `${rightShown}px`, display: rightOpen ? "" : "none" }}>
+          <${EditSidebar} origin=${origin} dataset=${dataset} stagedChanges=${stagedChanges} affected=${stagedView.affected}
+            locked=${stagedView.locked} outdated=${outdated} onForm=${setDatasetOpen} stage=${stage} unstage=${unstage} unstageAll=${unstageAll}
+            onApplied=${() => { refreshEditor(); refreshDatabases(); }} onRebuild=${rebuild} onCollapse=${() => setRightOpen(false)} />
         </aside>`}
       </div>
       <div class="bottom">
@@ -9897,11 +9897,11 @@ function App() {
         <button class="link" onClick=${() => setToast(null)} aria-label="Dismiss">×</button>
       </div>`}
       <footer class="status-bar">
-        <${FocusedCard} info=${info} title=${titles[focusedTab]} />
-        <button class="status-field" onClick=${() => lensApi.show("methods")} title=${methodLabel(info.methods[lens.method])}>
-          <span class="status-label">Method</span><span class="status-text">${methodSummary(info, lens.method, lens.chartMethods)}</span></button>
-        <button class="status-field" onClick=${() => lensApi.show("groups")} title="The rule set shared by all tabs">
-          <span class="status-label">Rules</span><span class="status-text">${lens.set} · ${lensApi.rules.filter((r) => !r.disabled).length}</span></button>
+        <${FocusField} info=${info} title=${titles[focusedTab]} />
+        <button class="status-field" onClick=${() => picksApi.show("methods")} title=${methodLabel(info.methods[picks.method])}>
+          <span class="status-label">Model</span><span class="status-text">${methodSummary(info, picks.method, picks.chartMethods)}</span></button>
+        <button class="status-field" onClick=${() => picksApi.show("groups")} title="The rule set shared by all tabs">
+          <span class="status-label">Rules</span><span class="status-text">${picks.set} · ${picksApi.rules.filter((r) => !r.disabled).length}</span></button>
         <span class="spacer"></span>
         <button class="status-button" onClick=${() => setSettingsOpen(true)} aria-label="Settings" title="Settings: the colours (rules, types, locations…)"><${PaletteIcon} /></button>
         <button class="status-button" onClick=${() => setShortcutsOpen(true)} aria-label="Shortcuts" title="Keyboard shortcuts"><${KeyboardIcon} /></button>

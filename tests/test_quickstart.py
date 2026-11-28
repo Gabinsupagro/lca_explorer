@@ -20,7 +20,7 @@ def test_register_and_catalog(tmp_path):
     register(tmp_path, tmp_path / "cache" / "a", "A", "x|GLO")
     register(tmp_path, tmp_path / "cache" / "b", "B", None)
     register(tmp_path, tmp_path / "cache" / "a", "A2", "x|GLO")  # updated in place, order kept
-    assert [m["title"] for m in json.loads((tmp_path / "models.json").read_text())] == ["A2", "B"]
+    assert [m["title"] for m in json.loads((tmp_path / "catalog.json").read_text())] == ["A2", "B"]
     models = catalog(tmp_path)
     assert models[0] == {"path": str((tmp_path / "cache" / "a").resolve()), "title": "A2", "default_root": "x|GLO"}
     assert models[1]["default_root"] is None
@@ -30,7 +30,7 @@ def test_register_and_catalog(tmp_path):
 def test_setup_only_records_the_python(tmp_path):
     run(argparse.Namespace(data=str(tmp_path / "data")))
     assert (tmp_path / "data" / "python.txt").exists()
-    assert not (tmp_path / "data" / "models.json").exists()
+    assert not (tmp_path / "data" / "catalog.json").exists()
 
 
 def test_launcher_sets_up_only_when_needed(tmp_path, monkeypatch):

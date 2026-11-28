@@ -8,7 +8,7 @@
 | ecoinvent ecoSpold2 release (`.7z`) | done via Brightway import (`lca-viewer import ecospold2`, or `scripts/import_ecoinvent.py`) |
 | ecoinvent release downloaded with the user's account | done: into a project (`lca-viewer ecoinvent import`, *Add database* → *ecoinvent*) |
 | SimaPro CSV process export (Agribalyse 3.2) | done via Brightway import (`lca-viewer import simapro-csv`), tested on toy data only |
-| direct ecoSpold2 → `LCAModel` (no Brightway) | later, only if a non-Brightway deployment needs it |
+| direct ecoSpold2 → `BuiltDatabase` (no Brightway) | later, only if a non-Brightway deployment needs it |
 | openLCA JSON-LD | later |
 
 Every database goes through the same steps: into a Brightway project
@@ -69,7 +69,7 @@ Each loaded model is mounted at `/db/<key>/` with the API of `create_app`;
 The Brightway projects section of *Projects* and the *edit panel*
 panel change projects. Each change runs as `lca-viewer project …`,
 `lca-viewer import …` or `lca-viewer dataset …` in a separate process with
-`BRIGHTWAY2_DIR` set to the chosen folder (`server.create_library.cli`), as
+`BRIGHTWAY2_DIR` set to the chosen folder (`server.create_server.cli`), as
 builds do: the server itself never imports bw2data.
 
 - **Projects** (`lca_viewer.editing`): `create_project` (the page makes them

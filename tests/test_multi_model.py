@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lca_viewer.cli import _per_model
-from lca_viewer.server import app_for, create_library, model_key
+from lca_viewer.server import app_for, create_server, model_key
 from lca_viewer.sources import _safe_filename, brightway_projects, register
 
 from conftest import write_project_cache
@@ -56,7 +56,7 @@ def test_each_model_has_its_own_api(two_models, tmp_path):
 def test_starts_empty_then_loads_and_unloads(two_models, tmp_path):
     data = tmp_path / "data"
     register(data, two_models[1]["path"], "Energy", "coal|world")  # outside data/: kept as a relative path
-    client = TestClient(create_library(data))
+    client = TestClient(create_server(data))
     assert client.get("/api/databases").json() == []
     assert client.get("/", follow_redirects=False).status_code == 200  # the page asks which database to load
     assert client.get("/db/energy-system/").status_code == 200  # an address of a database not loaded: same page
@@ -73,7 +73,7 @@ def test_starts_empty_then_loads_and_unloads(two_models, tmp_path):
 
     # Only models of the catalog can be loaded
     failed = wait(client, client.post("/api/load", json={"path": two_models[0]["path"]}).json())
-    assert failed["status"] == "failed" and "models.json" in failed["error"]
+    assert failed["status"] == "failed" and "catalog.json" in failed["error"]
 
     assert client.post("/api/unload", json={"key": "energy-system"}).json() == []
     assert client.get("/db/energy-system/api/info").status_code == 404
@@ -119,7 +119,7 @@ def test_brightway_projects_are_listed_without_brightway(tmp_path):
     with pytest.raises(FileNotFoundError):
         brightway_projects(tmp_path / "nothing")
 
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     listed = client.get("/api/brightway", params={"folder": str(tmp_path / "bw")}).json()
     assert [d["model"] for d in listed["projects"][0]["databases"]] == [None, None, None]
     assert client.get("/api/brightway", params={"folder": str(tmp_path)}).json()["projects"] == []  # no project yet
@@ -173,7 +173,7 @@ def test_brightway_builds_are_kept_per_folder_and_tell_what_changed(tmp_path, li
     stamp = brightway_projects(tmp_path / "bw")[0]["methods_stamp"]
     cache = write_project_cache(data, tmp_path / "bw", "p", linear_chain_model, [(["ei"], [0]), (["agb"], [1, 2])],
                                 methods_stamp=stamp)
-    client = TestClient(create_library(data))
+    client = TestClient(create_server(data))
 
     def models(folder="bw", refresh=False):
         listed = client.get("/api/brightway", params={"folder": str(tmp_path / folder), "refresh": refresh}).json()

@@ -3,11 +3,11 @@
 from pathlib import Path
 
 from lca_viewer.analysis import direct_contribution, first_match_contribution
-from lca_viewer.model import LCAModel
+from lca_viewer.model import BuiltDatabase
 from lca_viewer.tree import Tree
 from lca_viewer.view import GroupRule, View
 
-model = LCAModel.load(Path("data/cache/ei391_cutoff"))
+model = BuiltDatabase.load(Path("data/cache/ei391_cutoff"))
 acts = model.activities
 wheat = int(acts.index[(acts.name == "market for wheat grain, feed") & (acts.location == "GLO")][0])
 k = model.method_index(("EF v3.1", "climate change", "global warming potential (GWP100)"))

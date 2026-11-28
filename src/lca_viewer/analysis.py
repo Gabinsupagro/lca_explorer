@@ -50,7 +50,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import dijkstra
 
-from .model import LCAModel, _factorized_solver
+from .model import BuiltDatabase, _factorized_solver
 import pandas as pd
 
 from .query import EXCHANGE_FIELDS, derived_activities, derived_flows, evaluate, predicate_fields, uses_exchange
@@ -66,7 +66,7 @@ def _matching(predicate: dict, frame) -> np.ndarray:
     return evaluate(predicate, frame)
 
 
-def _edges(model: LCAModel):
+def _edges(model: BuiltDatabase):
     """The entries of ``A`` (coordinates, values) with, off the diagonal, the type and amount of each exchange: the
     input ``row`` of activity ``col``, as recorded per unit of its reference product (avoided products and wastes
     negative), computed once per model."""
@@ -88,7 +88,7 @@ def _entry_mask(predicate: dict, table: pd.DataFrame, rows: np.ndarray, kind: np
     return evaluate(predicate, frame)
 
 
-def _edge_mask(model: LCAModel, predicate: dict) -> np.ndarray:
+def _edge_mask(model: BuiltDatabase, predicate: dict) -> np.ndarray:
     """The entries of ``A`` (as :func:`_edges` lists them) that ``predicate`` matches: off the diagonal only."""
     rows, _, _, off, amount, kind = _edges(model)
     mask = np.zeros(len(rows), dtype=bool)
@@ -96,7 +96,7 @@ def _edge_mask(model: LCAModel, predicate: dict) -> np.ndarray:
     return mask
 
 
-def _flow_mask(model: LCAModel, predicate: dict, B: sp.csr_matrix) -> sp.csr_matrix:
+def _flow_mask(model: BuiltDatabase, predicate: dict, B: sp.csr_matrix) -> sp.csr_matrix:
     """0/1 on the entries of ``B`` that ``predicate`` matches (by flow, or by exchange when it tests it)."""
     flows = derived_flows(model)
     if not uses_exchange(predicate):
@@ -110,7 +110,7 @@ def _flow_mask(model: LCAModel, predicate: dict, B: sp.csr_matrix) -> sp.csr_mat
     return sp.csr_matrix((hit, (rows, cols)), shape=B.shape)
 
 
-def _assign(model: LCAModel, groups: dict[str, dict]) -> np.ndarray:
+def _assign(model: BuiltDatabase, groups: dict[str, dict]) -> np.ndarray:
     """Group index per activity (first match wins), ``len(groups)`` for none."""
     activities = derived_activities(model)
     assignment = np.full(model.size, len(groups))
@@ -119,7 +119,7 @@ def _assign(model: LCAModel, groups: dict[str, dict]) -> np.ndarray:
     return assignment
 
 
-def matched(model: LCAModel, groups: dict[str, dict]) -> np.ndarray:
+def matched(model: BuiltDatabase, groups: dict[str, dict]) -> np.ndarray:
     """Activities matched by at least one group."""
     return _assign(model, groups) < len(groups)
 
@@ -131,7 +131,7 @@ def _sum_by_group(values: np.ndarray, assignment: np.ndarray, groups: dict) -> d
     return dict(zip(names, totals))
 
 
-def _cut_inputs(model: LCAModel, is_matched: np.ndarray, cut: np.ndarray | None = None) -> sp.csc_matrix:
+def _cut_inputs(model: BuiltDatabase, is_matched: np.ndarray, cut: np.ndarray | None = None) -> sp.csc_matrix:
     """``A`` where matched activities keep their production but lose their inputs, without the edges ``cut`` (a mask
     over the entries as :func:`_edges` lists them)."""
     rows, cols, data, off, _, _ = _edges(model)
@@ -141,7 +141,7 @@ def _cut_inputs(model: LCAModel, is_matched: np.ndarray, cut: np.ndarray | None 
     return sp.csc_matrix((data[keep], (rows[keep], cols[keep])), shape=model.A.shape)
 
 
-def _flow_directs(model: LCAModel, flow_groups: dict[str, dict], flow_owners: dict[str, dict], methods) -> list[np.ndarray]:
+def _flow_directs(model: BuiltDatabase, flow_groups: dict[str, dict], flow_owners: dict[str, dict], methods) -> list[np.ndarray]:
     """Direct impacts of each flow group, per unit of activity operation (methods x activities).
 
     An emission (a flow of an activity) goes to the first flow group, in list order, whose predicate matches the flow
@@ -162,7 +162,7 @@ def _flow_directs(model: LCAModel, flow_groups: dict[str, dict], flow_owners: di
     return out
 
 
-def _supply(model: LCAModel, product: int, assignment: np.ndarray, n_groups: int, rule: str, amount: float,
+def _supply(model: BuiltDatabase, product: int, assignment: np.ndarray, n_groups: int, rule: str, amount: float,
             cut: np.ndarray | None = None):
     """Operation levels the impacts are attributed from: the supply chain, or under first
     match the supply chain cut below matched activities and at the matched edges (``cut``)."""
@@ -173,7 +173,7 @@ def _supply(model: LCAModel, product: int, assignment: np.ndarray, n_groups: int
     return _factorized_solver(_cut_inputs(model, assignment < n_groups, cut))(demand)
 
 
-def _activity_values(model: LCAModel, s: np.ndarray, assignment: np.ndarray, n_groups: int, rule: str,
+def _activity_values(model: BuiltDatabase, s: np.ndarray, assignment: np.ndarray, n_groups: int, rule: str,
                      methods=slice(None)):
     """Impacts attributed to each activity (activities x methods) under ``rule``."""
     U = model.direct_impacts(methods)
@@ -199,7 +199,7 @@ def _positions(groups: dict[str, dict], flow_groups: dict[str, dict], order: lis
     return place[: len(groups)], place[len(groups):]
 
 
-def _edge_groups(model: LCAModel, groups: dict[str, dict], places: list[int], activity_place: np.ndarray,
+def _edge_groups(model: BuiltDatabase, groups: dict[str, dict], places: list[int], activity_place: np.ndarray,
                  inputs_cut: np.ndarray | None) -> np.ndarray:
     """Per entry of ``A`` (:func:`_edges`): the exchange group taking it (an index in ``groups``), else -1. An edge goes
     to the first group in the order of the rules (``places``) that matches it, unless the activity group of its input
@@ -215,7 +215,7 @@ def _edge_groups(model: LCAModel, groups: dict[str, dict], places: list[int], ac
     return taken
 
 
-def _attribute(model: LCAModel, product: int, groups: dict[str, dict], rule: str, amount: float,
+def _attribute(model: BuiltDatabase, product: int, groups: dict[str, dict], rule: str, amount: float,
                flow_groups: dict[str, dict], methods, order: list[str] | None = None,
                flow_owners: dict[str, dict] | None = None):
     """Per activity (activities x methods): the impacts of each activity group, of each flow group, of *other* and of
@@ -271,7 +271,7 @@ def _attribute(model: LCAModel, product: int, groups: dict[str, dict], rule: str
     return assignment, np.where(matched, rest, 0.0), flow_values, np.where(matched, 0.0, rest), edge_values
 
 
-def supply_chain_contribution(model: LCAModel, product: int, groups: dict[str, dict], rule: str = "first_match",
+def supply_chain_contribution(model: BuiltDatabase, product: int, groups: dict[str, dict], rule: str = "first_match",
                               amount: float = 1.0, flow_groups: dict[str, dict] | None = None, methods=slice(None),
                               order: list[str] | None = None, flow_owners: dict[str, dict] | None = None):
     """Activity groups (``rule``), flow groups and *other*: name -> impacts (``methods``)."""
@@ -285,7 +285,7 @@ def supply_chain_contribution(model: LCAModel, product: int, groups: dict[str, d
     return {**result, **{name: v.sum(axis=0) for name, v in flow_values.items()}, OTHER: other.sum(axis=0)}
 
 
-def group_contributors(model: LCAModel, product: int, groups: dict[str, dict], group: str,
+def group_contributors(model: BuiltDatabase, product: int, groups: dict[str, dict], group: str,
                        rule: str = "first_match", amount: float = 1.0, flow_groups: dict[str, dict] | None = None,
                        methods=slice(None), order: list[str] | None = None,
                        flow_owners: dict[str, dict] | None = None) -> tuple[np.ndarray, np.ndarray]:
@@ -309,14 +309,14 @@ def group_contributors(model: LCAModel, product: int, groups: dict[str, dict], g
     return members, values[members]
 
 
-def flow_contribution(model: LCAModel, product: int, method: int, amount: float = 1.0):
+def flow_contribution(model: BuiltDatabase, product: int, method: int, amount: float = 1.0):
     """Inventory of the whole supply chain (amount per elementary flow) and its
     characterised impacts for ``method``; the impacts sum to the total score."""
     inventory = model.B @ model.supply(product, amount)
     return inventory, inventory * model.methods[method].cfs
 
 
-def flow_contributors(model: LCAModel, product: int, flows, method: int, amount: float = 1.0):
+def flow_contributors(model: BuiltDatabase, product: int, flows, method: int, amount: float = 1.0):
     """Activities emitting ``flows`` in the supply chain (index order), with the amount
     they emit (summed over ``flows``), its impact for ``method`` and, for each, the flow
     weighing most (e.g. the compartment a substance mostly goes to)."""
@@ -330,7 +330,7 @@ def flow_contributors(model: LCAModel, product: int, flows, method: int, amount:
     return members, amounts[members], impacts[members], flows[per_flow[:, members].argmax(axis=0)]
 
 
-def uncharacterised(model: LCAModel, s: np.ndarray, method: int, reference: int | None = None) -> dict:
+def uncharacterised(model: BuiltDatabase, s: np.ndarray, method: int, reference: int | None = None) -> dict:
     """The elementary flows of the inventory ``B·s`` (``s``: operation levels of a supply chain) that ``method`` has no
     factor for, whatever their amount: what the score leaves out. For each flow (index order): its ``amount``, the
     number of activities of the supply chain emitting it (``emitters``), the number of methods of the model that do
@@ -359,7 +359,7 @@ def _flow_keys(names, categories) -> list[tuple[str, tuple]]:
     return [(str(n).strip().lower(), tuple(c) if isinstance(c, (tuple, list)) else ()) for n, c in zip(names, categories)]
 
 
-def method_coverage(model: LCAModel, method: int, reference: int | None = None) -> dict:
+def method_coverage(model: BuiltDatabase, method: int, reference: int | None = None) -> dict:
     """How well ``method`` covers the elementary flows of the whole model (every activity, not one supply chain).
 
     - ``linked``: its factors on flows of the model; ``characterised_unused``: of those, on flows no activity
@@ -368,7 +368,7 @@ def method_coverage(model: LCAModel, method: int, reference: int | None = None) 
       ``flows``, ``emitters`` (number of activities exchanging it), ``methods`` (number of methods of the model that
       characterise it) and, with ``reference``, ``reference_cf``; most emitters first. ``inventory``: how many flows
       activities exchange.
-    - ``unlinked``: its factors on flows that are not in the model (a table, see ``LCAModel.unlinked``; None when the
+    - ``unlinked``: its factors on flows that are not in the model (a table, see ``BuiltDatabase.unlinked``; None when the
       model did not record them), each with ``match``: a flow of the model with the same name and compartments
       (``match_kind`` "same"), else with the same name only ("name"), else -1 (""): a flow of another biosphere
       version, or one the inventory never uses.
@@ -392,12 +392,12 @@ def method_coverage(model: LCAModel, method: int, reference: int | None = None) 
     }
     if reference is not None:
         out["uncharacterised"]["reference_cf"] = model.methods[reference].cfs[missing]
-    out["unlinked"] = unlinked_factors(model, method)
+    out["unlinked"] = unlinked_flows(model, method)
     return out
 
 
-def unlinked_factors(model: LCAModel, method: int) -> pd.DataFrame | None:
-    """The factors of ``method`` on flows that are not in the model (see ``LCAModel.unlinked``; None when the model did
+def unlinked_flows(model: BuiltDatabase, method: int) -> pd.DataFrame | None:
+    """The factors of ``method`` on flows that are not in the model (see ``BuiltDatabase.unlinked``; None when the model did
     not record them), each with ``match``: a flow of the model with the same name and compartments (``match_kind``
     "same"), else with the same name only ("name"), else -1 (""): a flow of another biosphere version, or one the
     inventory never uses."""
@@ -424,7 +424,7 @@ def unlinked_factors(model: LCAModel, method: int) -> pd.DataFrame | None:
     return table
 
 
-def direct_emitters(model: LCAModel) -> sp.csr_matrix:
+def direct_emitters(model: BuiltDatabase) -> sp.csr_matrix:
     """``B`` by rows (flows), explicit zeros dropped: row ``f`` lists the activities emitting (or taking) flow ``f``
     directly. Worth keeping: ``np.diff(indptr)`` counts them."""
     B = model.B.tocsr(copy=True)
@@ -443,7 +443,7 @@ def _relative(cfs: np.ndarray, units: np.ndarray) -> np.ndarray:
     return out
 
 
-def compare_methods(model: LCAModel, a: int, b: int | None = None, s: np.ndarray | None = None,
+def compare_methods(model: BuiltDatabase, a: int, b: int | None = None, s: np.ndarray | None = None,
                     emitters: sp.csr_matrix | None = None) -> pd.DataFrame:
     """The elementary flows of the model that impact category ``a`` (and ``b``, when given) characterises, one row per
     flow (index: the row of ``B``), largest first.
@@ -455,7 +455,7 @@ def compare_methods(model: LCAModel, a: int, b: int | None = None, s: np.ndarray
     when ``s`` is given, else by the largest relative factor.
 
     Only flows of ``B`` are listed: the factors of a method on flows that are not in the model are in
-    :func:`unlinked_factors` (when the model recorded them).
+    :func:`unlinked_flows` (when the model recorded them).
     """
     cf_a = model.methods[a].cfs
     cf_b = model.methods[b].cfs if b is not None else np.zeros_like(cf_a)
@@ -494,13 +494,13 @@ def compare_methods(model: LCAModel, a: int, b: int | None = None, s: np.ndarray
     return table.iloc[order]
 
 
-def category_flows(model: LCAModel, method: int, s: np.ndarray | None = None,
+def model_flows(model: BuiltDatabase, method: int, s: np.ndarray | None = None,
                    emitters: sp.csr_matrix | None = None) -> pd.DataFrame:
     """The elementary flows that impact category ``method`` characterises: :func:`compare_methods` with one method."""
     return compare_methods(model, method, None, s, emitters)
 
 
-def main_path(model: LCAModel, product: int, target: int, method: int,
+def main_path(model: BuiltDatabase, product: int, target: int, method: int,
               blocked: np.ndarray | None = None) -> list[int] | None:
     """Products from ``product`` to ``target`` along the path that carries the largest
     share of the root's impact (``method``) to ``target``, or None if unreachable.

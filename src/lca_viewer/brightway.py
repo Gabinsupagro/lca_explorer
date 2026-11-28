@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Build an :class:`LCAModel` from a Brightway 2.5 project."""
+"""Build an :class:`BuiltDatabase` from a Brightway 2.5 project."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-from .model import LCAModel, Method
+from .model import BuiltDatabase, Method
 
 
 # SQLite caps the parameters of one statement (999 before 3.32, 32766 after), so a lookup
@@ -173,7 +173,7 @@ def _cf_value(cf) -> float:
         return 0.0
 
 
-def _unlinked_factors(methods: list[tuple], flow_ids: np.ndarray) -> pd.DataFrame:
+def _unlinked_flows(methods: list[tuple], flow_ids: np.ndarray) -> pd.DataFrame:
     """The characterisation factors of ``methods`` on flows that are not rows of the model's ``B`` (flows that no
     activity of the model exchanges, or of another biosphere database): what the LCA drops without a word. One row
     per factor: ``method`` (position in ``methods``), ``id`` (Brightway node id, -1 when the flow is not in the
@@ -281,7 +281,7 @@ def flow_frame(flow_ids: np.ndarray) -> pd.DataFrame:
     )
 
 
-def from_brightway(project: str, database: str, methods: list[tuple], log=None) -> LCAModel:
+def from_brightway(project: str, database: str, methods: list[tuple], log=None) -> BuiltDatabase:
     """Load the technosphere of ``database`` and of the databases it links to, with ``methods``.
 
     The LCA is built from one activity of ``database``: Brightway then includes every database
@@ -325,10 +325,10 @@ def from_brightway(project: str, database: str, methods: list[tuple], log=None) 
     log(f"Reading {len(methods)} impact methods")
     loaded = method_factors(methods, flow_ids)
     log("Reading the factors of the methods on flows outside the model")
-    unlinked = _unlinked_factors(methods, flow_ids)
+    unlinked = _unlinked_flows(methods, flow_ids)
 
     details = [_details(records[i]) for i in activity_ids]
     log("Reading the exchanges")
     exchanges = _exchanges(lca, rows, activity_ids)
-    return LCAModel(A=A, B=B, activities=activities, flows=flows, methods=loaded, details=details, exchanges=exchanges,
+    return BuiltDatabase(A=A, B=B, activities=activities, flows=flows, methods=loaded, details=details, exchanges=exchanges,
                     unlinked=unlinked)

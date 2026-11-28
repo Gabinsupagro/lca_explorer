@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Databases the app can load: built models listed in ``data/models.json``, and Brightway projects.
+"""Databases the app can load: built models listed in ``data/catalog.json``, and Brightway projects.
 
 Brightway projects are listed by reading their files directly (``projects.db`` and each
 project's ``databases.json`` and ``lci/databases.db``), without importing bw2data: listing is
@@ -31,9 +31,20 @@ from .query import evaluate, field_options
 NON_PROCESS_TYPES = {"emission", "natural resource", "economic", "inventory indicator", "social", "product", "waste"}
 
 
+def catalog_file(data) -> Path:
+    """``data/catalog.json``: the built databases the app knows. The ``models.json`` of an earlier version is copied
+    to it the first time (and left, for that version)."""
+    import shutil
+
+    path, former = Path(data) / "catalog.json", Path(data) / "models.json"
+    if former.exists() and not path.exists():
+        shutil.copyfile(former, path)
+    return path
+
+
 def catalog(data) -> list[dict]:
-    """Models listed in ``data/models.json``, paths made absolute; [] when there is none."""
-    path = Path(data) / "models.json"
+    """Built databases listed in ``data/catalog.json``, paths made absolute; [] when there is none."""
+    path = catalog_file(data)
     if not path.exists():
         return []
     return [{**m, "path": str((path.parent / m["path"]).resolve()), "title": m.get("title") or Path(m["path"]).name,
@@ -42,13 +53,13 @@ def catalog(data) -> list[dict]:
 
 
 def register(data, output, title: str, default_root: str | None, source: dict | None = None) -> None:
-    """Add (or update) a model in ``data/models.json``; paths are relative to ``data`` (when inside it).
+    """Add (or update) a model in ``data/catalog.json``; paths are relative to ``data`` (when inside it).
 
     ``source``: where the model was built from (``{"brightway": dir, "project", "database",
     "modified"}``), to tell when it is out of date.
     """
     data, output = Path(data), Path(output)
-    path = data / "models.json"
+    path = catalog_file(data)
     models = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     output = output.resolve()
     inside = output.is_relative_to(data.resolve())
@@ -67,8 +78,8 @@ def register(data, output, title: str, default_root: str | None, source: dict | 
 
 
 def unregister(data, output) -> None:
-    """Remove a model from ``data/models.json`` (its folder is not touched)."""
-    path = Path(data) / "models.json"
+    """Remove a model from ``data/catalog.json`` (its folder is not touched)."""
+    path = catalog_file(data)
     if not path.exists():
         return
     output = Path(output).resolve()

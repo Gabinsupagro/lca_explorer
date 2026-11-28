@@ -7,7 +7,7 @@ import scipy.sparse as sp
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from lca_viewer.model import LCAModel, Method
+from lca_viewer.model import BuiltDatabase, Method
 from lca_viewer.tree import Tree, DIRECT
 
 
@@ -297,7 +297,7 @@ class TestSaveLoadRoundTrip:
             linear_chain_model.save(tmpdir)
 
             # Load
-            loaded_model = LCAModel.load(tmpdir)
+            loaded_model = BuiltDatabase.load(tmpdir)
             G_after = loaded_model.G
 
             np.testing.assert_allclose(G_before, G_after, rtol=1e-10)
@@ -306,7 +306,7 @@ class TestSaveLoadRoundTrip:
         """Activities DataFrame should be preserved."""
         with TemporaryDirectory() as tmpdir:
             loop_model.save(tmpdir)
-            loaded = LCAModel.load(tmpdir)
+            loaded = BuiltDatabase.load(tmpdir)
 
             pd.testing.assert_frame_equal(loop_model.activities, loaded.activities)
 
@@ -314,7 +314,7 @@ class TestSaveLoadRoundTrip:
         """Methods should be preserved with correct cfs."""
         with TemporaryDirectory() as tmpdir:
             linear_chain_model.save(tmpdir)
-            loaded = LCAModel.load(tmpdir)
+            loaded = BuiltDatabase.load(tmpdir)
 
             assert len(loaded.methods) == len(linear_chain_model.methods)
             for orig, loaded_m in zip(linear_chain_model.methods, loaded.methods):
@@ -333,7 +333,7 @@ class TestModelValidation:
         A_rect = m.A[:2, :]  # 2 x 3
 
         with pytest.raises(ValueError, match="square"):
-            LCAModel(
+            BuiltDatabase(
                 A=A_rect,
                 B=m.B,
                 activities=m.activities,
@@ -353,7 +353,7 @@ class TestModelValidation:
         A_copy = A_copy.tocsc()
 
         with pytest.raises(ValueError, match="zero"):
-            LCAModel(
+            BuiltDatabase(
                 A=A_copy,
                 B=m.B,
                 activities=m.activities,
@@ -368,7 +368,7 @@ class TestModelValidation:
         B_wrong = sp.csc_matrix((2, 4))
 
         with pytest.raises(ValueError):
-            LCAModel(
+            BuiltDatabase(
                 A=m.A,
                 B=B_wrong,
                 activities=m.activities,

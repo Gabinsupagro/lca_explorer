@@ -22,44 +22,44 @@ def test_a_flow_tab_opens_the_model_popup_of_the_methods_panel():
     # pop-up did not open while a flow had the focus
     assert "CATEGORY_OPENERS[focusedTab]" in APP
     assert "CATEGORY_OPENERS[id] =" in body("FlowTab")
-    assert "CATEGORY_OPENERS[id] =" in body("FUView")
+    assert "CATEGORY_OPENERS[id] =" in body("TabTree")
 
 
 def test_flow_popup_opens_the_model_popup_of_its_characterisation():
-    assert "onCategory" in body("FlowPanels")
-    assert "onCategory=${(m) => follow({ category: m })}" in body("objectPopup")
+    assert "onModel" in body("FlowPanels")
+    assert "onModel=${(m) => follow({ category: m })}" in body("objectWindow")
 
 
 def test_the_lists_of_the_popups_are_one_component():
-    for name in ["FlowPanels", "CategoryView", "InfoPopup", "UnlinkedFactors"]:
-        assert "<${PopupList}" in body(name), name
+    for name in ["FlowPanels", "ModelView", "ProcessWindow", "UnlinkedFlows"]:
+        assert "<${ListView}" in body(name), name
         assert 'class="flows' not in body(name), name  # the tables each panel drew itself
     assert "SortableTable" not in APP
 
 
 def test_the_model_card_is_one_component_for_the_popup_and_the_tab():
     # The pop-up and the tab draw the same card; each gives its own chrome (a window, a pane)
-    assert "<${CategoryView}" in body("CategoryPopup")
-    assert "<${CategoryView}" in body("ModelTab")
-    assert "<${PopupWindow}" not in body("ModelTab")
-    assert "<${PopupWindow}" not in body("CategoryView")
+    assert "<${ModelView}" in body("ModelWindow")
+    assert "<${ModelView}" in body("ModelTab")
+    assert "<${FloatingWindow}" not in body("ModelTab")
+    assert "<${FloatingWindow}" not in body("ModelView")
 
 
 def test_a_model_popup_docks_as_a_tab():
-    popup = body("CategoryPopup")
+    popup = body("ModelWindow")
     assert "onDock=${asTab}" in popup
     assert '"Open in new tab"' in popup
     assert "{ model: state }" in popup
     # every place a model pop-up opens from (process tabs, flow tabs, model tabs) can make it a tab
-    assert "onOpenTab=${onOpenModelTab}" in body("objectPopup")
-    for name in ["FUView", "FlowTab", "ModelTab"]:
+    assert "onOpenTab=${onOpenModelTab}" in body("objectWindow")
+    for name in ["TabTree", "FlowTab", "ModelTab"]:
         assert "onOpenModelTab:" in body(name), name
 
 
 def test_a_model_tab_has_its_own_popups_and_answers_the_methods_panel():
     tab = body("ModelTab")
-    assert "usePopupStack()" in tab
-    assert "objectPopup(p," in tab
+    assert "useWindowStack()" in tab
+    assert "objectWindow(p," in tab
     assert "CATEGORY_OPENERS[id] =" in tab
 
 
@@ -77,31 +77,29 @@ def test_the_app_tells_model_tabs_apart():
     assert "allTabs.filter((id) => states.current[id]?.root)" in app
 
 
-def test_model_cards_are_called_model_cards_in_the_ui():
-    assert "Its model pop-up" not in APP
-    assert "its model pop-up`" not in APP
-    assert "method card" not in APP.lower()
-    assert 'label="Model card"' in body("CategoryPopup")
+def test_impact_models_are_called_impact_models_in_the_ui():
+    assert "model pop-up" not in APP.lower() and "model card" not in APP.lower() and "method card" not in APP.lower()
+    assert 'label="Impact model"' in body("ModelWindow")
 
 
 def test_right_click_on_a_tree_flow_row_opens_its_popup_not_a_menu():
-    assert "flowMenu" not in body("FUView")
+    assert "flowMenu" not in body("TabTree")
 
 
 def test_view_options_open_from_each_process_of_the_processes_panel():
     # The view options left the side panel: each process row opens those of its tab, drawn by the tab on the page
-    assert "VIEW_OPTIONS_OPENERS[t.id]" in body("ProcessesPanel")
-    assert "VIEW_OPTIONS_OPENERS[id] =" in body("FUView")
-    assert "<${ViewOptionsPopup}" in body("FUView") and "<${PagePortal}>" in body("FUView")
+    assert "VIEW_OPTIONS_OPENERS[t.id]" in body("TabsPanel")
+    assert "VIEW_OPTIONS_OPENERS[id] =" in body("TabTree")
+    assert "<${ViewOptionsWindow}" in body("TabTree") and "<${PagePortal}>" in body("TabTree")
     assert "VIEW_OPTIONS_OPENERS" not in body("FlowTab")  # flow tabs have no view options
-    assert "header=${viewOptions}" not in body("FUView")
+    assert "header=${viewOptions}" not in body("TabTree")
     # key v: the view options of the tab in focus
     assert 'new CustomEvent("lca:custom-view", { detail: { id } })' in body("App")
 
 
 def test_a_process_card_has_explore_then_exchanges():
     # The tree (a tab) and the explorer (a pop-up) are the Explore panel; the dataset's exchanges come second
-    info = body("InfoPopup")
+    info = body("ProcessWindow")
     assert 'label: "Process" }' not in info and "`Exchanges · ${" in info
     assert info.index('{ id: "explore", label: "Explore" }') < info.index('{ id: "exchanges", label:')
     assert "<${ProcessExchanges}" in info
@@ -109,7 +107,7 @@ def test_a_process_card_has_explore_then_exchanges():
 
 def test_the_exchanges_panel_follows_the_sections_of_the_process_form():
     panel = body("ProcessExchanges")
-    assert "<${PopupList}" in panel and "sections=${sections}" in panel
+    assert "<${ListView}" in panel and "sections=${sections}" in panel
     assert 'const EXCHANGE_SECTIONS = [["product", "Products"], ...DATASET_SECTIONS' in APP
 
 
@@ -126,8 +124,8 @@ def test_edit_mode_is_entered_from_the_top_bar():
     switch = switch[:switch.index("</span>")]
     assert 'label="View"' in switch and 'label="Compare"' in switch and 'label="Edit"' in switch
     assert '`has-key ${editing ? "primary" : ""}`' in switch and "disabled=${!origin}" in switch
-    assert "(${pending.length} staged)" in switch  # the count of staged changes, on the button
-    assert "const editor = { editing, origin, pending, locked: pendingView.locked, stale, stage, openForm: setDatasetOpen };" in app
+    assert "(${stagedChanges.length} staged)" in switch  # the count of staged changes, on the button
+    assert "const editor = { editing, origin, staged: stagedChanges, locked: stagedView.locked, stale, stage, openForm: setDatasetOpen };" in app
     assert "enterEdit" not in APP and "ctx.setMode" not in APP
     assert "Review and apply in Edit mode" in app  # the staged-changes warning still enters it
 
@@ -153,13 +151,13 @@ def test_the_exchanges_panel_has_a_columns_menu():
 
 
 def test_popup_list_header_menu_replaces_the_filter_row_only_when_asked():
-    plist = body("PopupList")
+    plist = body("ListView")
     assert "if (onHeaderMenu) onHeaderMenu(e); else setFilters((f) => (f ? null : {}));" in plist
     assert '"Right-click: filter by column."' in plist  # the default, elsewhere
 
 
 def test_the_exchanges_panel_has_the_keys_of_the_popup_lists():
-    plist = body("PopupList")
+    plist = body("ListView")
     # Enter: the process of the tab; Ctrl/⌘+Enter: of a new tab
     assert "onUse(r, inTab)" in plist and 'const inTab = (e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter";' in plist
     assert "onUse=${onUse}" in body("ProcessExchanges")  # processes and flows (Row clicks)
@@ -167,22 +165,22 @@ def test_the_exchanges_panel_has_the_keys_of_the_popup_lists():
     assert "processNames(m)" in body("ProcessExchanges") and "flowTitleNames(" in body("ProcessExchanges")
     # in a tab (a docked card): the card has the keys of the pop-ups on its panels, ↑ on the first row goes back to the
     # active panel tab, ↓ on the tabs enters the panel, and the tree leaves those keys to the card
-    info = body("InfoPopup")
-    assert "onKeyDown=${docked ? dockedKeys : popupKeys(" in info and "toTabs: () => tabsBar.current" in info
+    info = body("ProcessWindow")
+    assert "onKeyDown=${docked ? dockedKeys : windowKeys(" in info and "toTabs: () => tabsBar.current" in info
     assert 'const first = body.current?.querySelector("[data-nav]");' in info
-    assert "if (toTabs) toTabs(); else box.focus(" in body("popupKeys")
-    assert '<div class="docked-panels" onKeyDown=${onKeyDown}>' in body("DockedShell")
-    assert ".docked-panels > .info-body" in body("FUView")
+    assert "if (toTabs) toTabs(); else box.focus(" in body("windowKeys")
+    assert '<div class="docked-panels" onKeyDown=${onKeyDown}>' in body("ObjectWindow")
+    assert ".docked-panels > .info-body" in body("TabTree")
 
 
 def test_information_names_the_unit_and_the_location():
-    info = body("InfoPopup")
+    info = body("ProcessWindow")
     assert "unitWithQuantity(info.unit)" in info and "info.location_name" in info
     assert '<tr><th>Location</th><td>${info.location ? html`<span class="loc-chip">' not in info
 
 
 def test_pin_is_an_icon_of_the_header_not_a_menu_item():
-    window = body("PopupWindow")
+    window = body("FloatingWindow")
     assert "<${PinButton} pinned=${win.pinned} onPin=${win.onPin} />" in window
     assert 'label: win.pinned ? "Unpin" : "Pin"' not in APP and "pin-mark" not in APP
     assert "menu.length > 0" in window  # no empty ⋯ menu once Pin left it
@@ -193,30 +191,30 @@ def test_row_gestures_are_the_same_everywhere():
     # A click selects, a right-click is Space (its pop-up), a double-click is Enter (used in the tab), Ctrl/⌘ +
     # double-click is Ctrl/⌘+Enter (a new tab): on the rows of the pop-up lists, of ProcessRow, and of the tree's list,
     # graph and Sankey
-    for name in ["PopupList", "ProcessRow", "Tree", "TreeGraph", "sankeyMarks"]:
+    for name in ["ListView", "ProcessRow", "Tree", "GraphDisplay", "sankeyMarks"]:
         assert "dblUse(" in body(name), name
     assert "onDblClick=${() => r.expandable" not in APP  # the graph's double-click expanded; ± does
     assert "onDblClick=${() => expandable && setOpen(!open)}" not in body("ProcessRow")
     assert 'href="#"' not in body("NameCell")  # the name is no link: a click selects the row
-    assert "onUse(r, inTab)" in body("PopupList")  # Enter and Ctrl/⌘+Enter on a row of a list
-    assert "return useRow(row, inTab);" in body("FUView")  # Enter and the double-click of the tree are one
-    assert 'row.kind === "flow" && row.flow && tabUse' in body("FUView")  # a flow of the tree: a flow tab
+    assert "onUse(r, inTab)" in body("ListView")  # Enter and Ctrl/⌘+Enter on a row of a list
+    assert "return useRow(row, inTab);" in body("TabTree")  # Enter and the double-click of the tree are one
+    assert 'row.kind === "flow" && row.flow && tabUse' in body("TabTree")  # a flow of the tree: a flow tab
 
 
 def test_each_tab_says_what_a_double_click_does_there():
-    for name in ["FUView", "FlowTab", "ModelTab"]:
+    for name in ["TabTree", "FlowTab", "ModelTab"]:
         assert "<${TabUseContext.Provider} value=" in body(name), name
     assert "const [method, setMethod] = useState(start.method);" in body("ModelTab")  # a model replaces the tab's
     assert "else if (target.flow !== current) setCurrent(target.flow);" in body("FlowTab")  # a flow replaces the tab's
-    for name in ["FlowPanels", "CategoryView", "InfoPopup"]:
+    for name in ["FlowPanels", "ModelView", "ProcessWindow"]:
         assert "useContext(TabUseContext)" in body(name), name
     assert "use.model(f.method, inTab)" in body("FlowPanels") and "use.process(p.index, inTab)" in body("FlowPanels")
-    assert "use.model(t.method, inTab)" in body("InfoPopup")
-    assert "use.flow({ flow: it.flows[0] }, inTab)" in body("CategoryView")
+    assert "use.model(t.method, inTab)" in body("ProcessWindow")
+    assert "use.flow({ flow: it.flows[0] }, inTab)" in body("ModelView")
 
 
 def test_a_right_click_on_a_method_opens_its_model_card():
-    assert "onContextMenu=${onCategory ? (e) => { e.preventDefault(); onCategory(i, e.clientX, e.clientY); }" in body("MethodTree")
+    assert "onContextMenu=${onModel ? (e) => { e.preventDefault(); onModel(i, e.clientX, e.clientY); }" in body("MethodTree")
 
 
 def test_the_flow_characterisation_has_no_rank_column():
@@ -224,31 +222,31 @@ def test_the_flow_characterisation_has_no_rank_column():
 
 
 def test_the_focused_card_of_the_status_bar_is_plain_text():
-    card = body("FocusedCard")
-    assert "<button" not in card and "onClick" not in card and '<span class="status-field focused-card"' in card
-    assert "<${FocusedCard} info=${info} title=${titles[focusedTab]} />" in body("App")
+    card = body("FocusField")
+    assert "<button" not in card and "onClick" not in card and '<span class="status-field focus-field"' in card
+    assert "<${FocusField} info=${info} title=${titles[focusedTab]} />" in body("App")
 
 
 def test_the_shortcuts_list_the_mouse_gestures():
     shortcuts = APP[APP.index("const SHORTCUTS = ["):APP.index("\nfunction Modal(")]
     assert '["Double-click", "Use it in the tab (as Enter)"]' in shortcuts
     assert '["Ctrl/⌘ + double-click", "Open it in a new tab (as Ctrl/⌘ + Enter)"]' in shortcuts
-    assert '["Right-click", "Its pop-up (as Space)"]' in shortcuts
+    assert '["Right-click", "Its window (as Space)"]' in shortcuts
 
 
-def test_view_mode_has_no_side_panel_its_panels_are_the_cards():
+def test_view_mode_has_no_right_sidebar_its_panels_are_the_windows():
     # The side panel of View mode left: its contributions are the Contribution panel of a process tab's card (sub-panels
     # Characterisation first, then Process, Flow, Uncharacterised, Rules), its Explore chart's export is on the card's
     # Explore panel, its multi indicator chart and table are in Characterisation; the right panel is Edit mode's
-    assert ('const CONTRIBUTION_PANELS = [["characterisation", "Characterisation"], ["chart", "Process"], ["flows", "Flow"], '
-            '["missing", "Uncharacterised"], ["global", "Rules"]];') in APP
+    assert ('const IMPACTS_PANELS = [["characterisation", "Multi indicator"], ["chart", "By process"], ["flows", "By flow"], '
+            '["missing", "Uncharacterised"], ["global", "By rule"]];') in APP
     for gone in ("SIDE_PANELS", "SidePanelTabs", "SidePanelTabIcon", "function ChartPanel", "onCollapseSide", "side-slot"):
         assert gone not in APP, gone
-    fu = body("FUView")
+    fu = body("TabTree")
     assert "slot=${`side-${id}`}" not in fu and "slot=${`groups-${id}`}" in fu
-    assert "<${TreeExport} data=${allData}" in fu.split("const treeNode")[1].split("</section>`;")[0] and "<${MultiIndicator}" in fu and "<${ContributionPanels}" in fu and "card=${cardPanels}" in fu
-    info = body("InfoPopup")
-    assert 'card?.contribution && { id: "contribution", label: "Contribution" }' in info
+    assert "<${TreeExport} data=${allData}" in fu.split("const treeNode")[1].split("</section>`;")[0] and "<${MultiIndicator}" in fu and "<${ImpactsPanels}" in fu and "card=${windowPanels}" in fu
+    info = body("ProcessWindow")
+    assert 'card?.contribution && { id: "contribution", label: "Impacts" }' in info
     assert "${!idle && card?.characterisation}" in info
     # in a tab's card, Characterisation is a sub-panel of Contribution (a pop-up keeps it as a panel of its own)
     assert 'info && !card?.contribution && { id: "characterisation"' in info
@@ -266,8 +264,8 @@ def test_contribution_names_processes_by_the_name_display():
     multi = body("MultiIndicator")
     assert 'stack: "total"' in multi and 'class="results multi-table"' in multi and 'name="multi-indicator"' in multi
     app = body("App")
-    assert "const sideVisible = sideOpen && editing;" in app
-    assert '${editing && html`<aside class="sidebar"' in app
+    assert "const rightVisible = rightOpen && editing;" in app
+    assert '${editing && html`<aside class="right-sidebar"' in app
     assert 'if (e.key === "ArrowRight" && !editingRef.current) return;' in app
 
 
@@ -279,19 +277,19 @@ def test_the_tree_names_its_first_column_product():
 def test_the_panels_are_fitted_to_the_window():
     # The workspace keeps its minimum; the left panel leaves the side panel its own, the side panel takes what is left
     assert "const WORKSPACE_MIN = 360;" in APP
-    assert "panelRoom(true, sideOpen) - (sideOpen ? PANEL_MIN.side : 0)" in APP
+    assert "panelRoom(true, rightOpen) - (rightOpen ? PANEL_MIN.side : 0)" in APP
     assert "panelRoom(left > 0, true) - left" in APP
     app = body("App")
-    assert "sideWidthFor(sideWidth, leftOpen ? leftShown : 0)" in app
-    assert "sideWidthFor(width + start - ev.clientX, leftOpen ? leftShown : 0)" in app
-    assert "panelRoom(true, sideVisible) - (sideVisible ? sideShown : 0)" in app
+    assert "rightWidthFor(rightWidth, leftOpen ? leftShown : 0)" in app
+    assert "rightWidthFor(width + start - ev.clientX, leftOpen ? leftShown : 0)" in app
+    assert "panelRoom(true, rightVisible) - (rightVisible ? rightShown : 0)" in app
 
 
 def test_a_flow_or_model_tab_shows_the_panels_of_the_last_process_tab():
     app = body("App")
     assert "processFocus.current[0] ?? allTabs.find((id) => !treeless(id)) ?? null" in app
     assert "focusedTab=${panelTab} follow=${followNote}" in app
-    assert "${!comparing && follow}" in body("LensPanel")
+    assert "${!comparing && follow}" in body("LeftSidebar")
     follow = body("PanelsFollow")
     assert "the last process in focus" in follow and "This panel follows a process tab" in follow
 
@@ -305,21 +303,21 @@ def test_app_js_parses(tmp_path):
 
 def test_the_processes_panel_marks_compare_and_baseline_in_one_box():
     # One box per tab, as the methods of the Methods panel: ✓ compared, ★ the baseline (no tick and radio any more)
-    panel = body("ProcessesPanel")
+    panel = body("TabsPanel")
     assert "<${CompareMark}" in panel and "compareStep(tabs, compare, t.id)" in panel
     assert 'type="radio"' not in panel and 'type="checkbox"' not in panel
     assert "method-mark compare-mark" in body("CompareMark")
 
 
 def test_name_display_is_a_setting_of_the_lens_not_of_the_tabs():
-    assert "naming: namingOf(stored?.naming)" in body("initLens")
-    assert "naming: lens.naming" in body("saveLens")
-    assert "<${NameDisplay}" in body("ProcessesPanel")
+    assert "naming: namingOf(stored?.naming)" in body("initPicks")
+    assert "naming: picks.naming" in body("savePicks")
+    assert "<${NameDisplay}" in body("TabsPanel")
     assert 'aria-label="Names"' not in body("ViewBar") and "RecipeEditor" not in body("ViewBar")
-    # the readers of a tab's view get the names of the lens
-    assert "viewNaming(lens?.naming" in body("FUView")
+    # the readers of a tab's view get the names of the picks
+    assert "viewNaming(picks?.naming" in body("TabTree")
     # the titles of the cards follow it
-    assert "processTitle(info)" in body("InfoPopup")
+    assert "processTitle(info)" in body("ProcessWindow")
     assert "tabTitleNames(titles[id])" in body("PaneView")
     assert "processNames(t.state.root)" in body("compareLabels")
     assert "flowTitleNames(info)" in body("FlowHead")
@@ -405,7 +403,7 @@ console.log(JSON.stringify({ out, DEFAULT_RECIPE }));
     assert out["flow"] == {"main": "Carbon dioxide", "qual": "air, urban air"}
     assert out["bare"] == {"main": "Carbon dioxide", "qual": "air"}
     assert out["short"] == {"main": "Carbon dioxide", "qual": ""}
-    # the lens keeps the recipe alone
+    # the picks keeps the recipe alone
     assert out["fresh"] == {"recipe": default}
     assert out["wasShort"]["recipe"] == {**default, "flowSecondary": ""}
     assert out["wasCustom"]["recipe"]["main"] == "{name}"
@@ -431,7 +429,7 @@ def test_the_build_forms_tell_the_factors_library_methods_lose():
 def test_the_sections_of_a_popup_list_fold_with_the_side_arrows():
     # Exchanges (and any list with sections): a section's header is a stop of up/down, right unfolds it (unfolded: goes
     # to its first row), left folds it; left on a row goes to its header; the shortcuts say so
-    src = body("PopupList")
+    src = body("ListView")
     assert 'class="list-section" ...${headerNav(section.key)}' in src
     assert '"data-nav": true' in src and "sectionKeys(k)" in src
     assert 'groups && (e.key === "ArrowLeft" || e.key === "ArrowRight")' in src and "go(headerOf(e.currentTarget))" in src
@@ -441,14 +439,14 @@ def test_the_sections_of_a_popup_list_fold_with_the_side_arrows():
 def test_used_by_expands_to_all_the_users_of_a_row():
     # Below a row of Used by, every user, as on the first level: keeping only those of the tab's supply chain said
     # "No activity uses it." of a process outside it (see test_used_by_lists_the_users_of_a_process_outside_...)
-    src = body("InfoPopup")
+    src = body("ProcessWindow")
     users_of = src[src.index("const usersOf"):src.index("const inChain")]
     assert "Math.abs(c.flow) > 1e-12" not in users_of
     assert "items: found.users, more: found.count - found.users.length" in users_of
 
 
 def test_the_alternatives_name_the_product_in_their_first_header():
-    assert 'label: `Processing ${alternatives?.product' in body("InfoPopup")
+    assert 'label: `Processing ${alternatives?.product' in body("ProcessWindow")
 
 
 CSS = (STATIC / "style.css").read_text(encoding="utf-8")
@@ -459,36 +457,36 @@ def test_every_fold_has_its_title_then_a_chevron():
     fold = body("Fold")
     assert "${title}<${Chevron} open=${shown} />" in fold and '<div class="fold-body">' in fold
     assert '<span class="caret">' not in APP  # the ▸/▾ before the title
-    section = body("PopupList")
+    section = body("ListView")
     assert "${section.label}<${Chevron} open=${!folded.has(section.key)} />" in section
     assert ".fold-caret::before" in CSS and '.fold-caret[aria-expanded="true"]::before' in CSS  # the other fold buttons
     assert ".fold-body {" in CSS and "--btn-bg" in CSS and "--btn-border" in CSS
 
 
 def test_a_section_of_a_list_counts_its_rows_only_while_folded():
-    section = body("PopupList")
+    section = body("ListView")
     assert "${folded.has(section.key) && html`<span class=\"muted section-count\">${section.items.length} ${noun}" in section
 
 
-def test_one_colour_per_kind_of_card():
+def test_one_colour_per_kind_of_window():
     for kind in ["process", "flow", "model"]:
         assert f"--kind-{kind}:" in CSS, kind
         assert f".kind-{kind}" in CSS, kind
-    assert "--category: var(--kind-model)" in CSS
+    assert "--category" not in CSS  # models take --kind-model
     assert "--flow-color" not in APP and "--flow-color" not in CSS  # a flow's colour no longer follows its type
     assert 'kind-${kindOfTitle(titles[id])}' in body("PaneView")
-    assert 'className="flow-popup exchange-popup"' in APP
+    assert 'className="flow-window exchange-window"' in APP
 
 
 def test_the_focused_card_is_framed_and_its_tab_title_shown_in_full():
     pane = body("PaneView")
-    assert '${focused ? "card-focus" : ""}' in pane
-    assert ".pane.card-focus .pane-tab.active { flex-shrink: 0; max-width: 100%; border: 2px solid var(--kind)" in CSS
-    assert ".pane.card-focus .pane-tab.active .pane-tab-title { white-space: normal;" in CSS
-    assert ".info-popup:focus-within { border-color: var(--kind);" in CSS
-    assert "body:has(.info-popup:focus-within) .pane.card-focus > .pane-body::after { display: none; }" in CSS
+    assert '${focused ? "window-focus" : ""}' in pane
+    assert ".pane.window-focus .pane-tab.active { flex-shrink: 0; max-width: 100%; border: 2px solid var(--kind)" in CSS
+    assert ".pane.window-focus .pane-tab.active .pane-tab-title { white-space: normal;" in CSS
+    assert ".process-window:focus-within { border-color: var(--kind);" in CSS
+    assert "body:has(.process-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }" in CSS
 
 
 def test_a_pinned_popup_shows_it_by_its_pin_only():
-    assert ".info-popup.pinned" not in CSS
+    assert ".process-window.pinned" not in CSS
     assert ".info-head-actions button.pin.active { color: var(--kind); border-color: var(--kind);" in CSS

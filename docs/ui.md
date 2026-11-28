@@ -196,7 +196,7 @@ API in `src/lca_viewer/server.py`.
   the page reloads in View mode.
 - **Edit mode and the view.** `EditorContext` carries what the pop-ups and the tree need
   (mode, project, staged changes, locked databases, whether the impacts are stale). In Edit mode
-  `FUView` sends `merges: []`, `substitutions: {}`, and applies no custom
+  `TabTree` sends `merges: []`, `substitutions: {}`, and applies no custom
   names (they stay in the tab, for View). Pins, cut-off and groups stay but act on impacts that may
   be stale (greyed: `.app.stale .impact`). Edit mode is plum (`.app.editing` redefines the accent,
   bar and background variables, an EDIT MODE badge and an underlined top bar), View mode green. In
@@ -247,7 +247,7 @@ API in `src/lca_viewer/server.py`.
   as in Obsidian's sidebars. The right panel is now **Edit mode's**: the *edit panel*, hidden with the side-panel
   icon in its title (a window with a filled panel on the right, as in VS Code and Obsidian), shown again with the
   same icon, empty, on the right edge of the page (Ctrl/⌘ + →, in Edit mode only), and resized by dragging its left
-  edge. The left and the right panels are **fitted to the window** (`leftWidthFor`, `sideWidthFor`): the workspace between them
+  edge. The left and the right panels are **fitted to the window** (`leftWidthFor`, `rightWidthFor`): the workspace between them
   keeps `WORKSPACE_MIN` (360 px), the left panel is fitted first (leaving the side panel its minimum), and the side
   panel takes at most what is left, when dragged, when the other one opens and when the window is resized; dragging
   one does not shrink the other. A width dragged is kept and shown fitted. A window too small for both minimums
@@ -267,7 +267,7 @@ API in `src/lca_viewer/server.py`.
   Decision: one way to stop it, the one every browser user knows; a button did the same as closing the tab.
 - **Status bar** (bottom of the page): at the left the **focused card**, the object of the active tab of the
   window in focus (*Process · name (location)*, *Flow · name (compartment)*, *Model · method*; read from the
-  tab's title, `focusedCardLabel`, the name as the tab has it by the *Name display*, `tabTitleNames`; a long name ends in an ellipsis) as plain text (no click, no pointer), then the
+  tab's title, `focusLabel`, the name as the tab has it by the *Name display*, `tabTitleNames`; a long name ends in an ellipsis) as plain text (no click, no pointer), then the
   active method and the rule set, each a grey field with its label, set apart by dividers (see *Look*); at the right the **Settings** icon (the colours of every *Color by* mode), the **Shortcuts** icon and the
   **Source** icon (`</>`, the source code: `SOURCE_URL`, as the AGPL asks; it was a link of the top bar).
   Decision: the focused card's name is a label, not a button (it opened the card's pop-up): it says what the tab in
@@ -622,14 +622,14 @@ API in `src/lca_viewer/server.py`.
   menu** (`ColumnMenu` with `options=EXCHANGE_PANEL_COLUMNS`, as the tree's) to show or hide the location /
   compartment, amount, unit, comment, uncertainty (`uncertaintyText`), pedigree (the five scores, their names in the
   tooltip) and formula, all read from `/api/activity/{index}/exchanges`; the choice is kept in the browser
-  (`exchangeColumns`). There the right-click does not open the row of filter boxes of the other lists (`PopupList`'s
+  (`exchangeColumns`). There the right-click does not open the row of filter boxes of the other lists (`ListView`'s
   `onHeaderMenu`): the filter box above is enough for one dataset. A row's right-click (or Space) opens the pop-up of
   its process or flow (in a tab: a pop-up; in a pop-up: in its place, ← comes back), its (i) the exchange pop-up; its
   double-click (or Enter) makes a process the process of the tab and opens a flow in a flow tab (*Row clicks*).
   Its keys are those of the lists of the pop-ups, in a pop-up and in a tab: ↓ from the panel tabs enters it, ↑/↓ move
   between the rows (↑ on the first goes back to the tabs), Space opens the row's pop-up, **i** its exchange, Enter
   uses the row in the tab, Ctrl/⌘ + Enter in a new tab. In a tab, the card itself has these keys
-  (`dockedKeys`: `popupKeys` on its panels, `toTabs` for the way back) and the tree leaves them to it. Nothing is
+  (`dockedKeys`: `windowKeys` on its panels, `toTabs` for the way back) and the tree leaves them to it. Nothing is
   edited here: amounts change in Edit mode, in the exchange pop-up or the process form. Decision: *Explore* is the
   supply chain, computed; *Exchanges* is the dataset, recorded: one reads what the process does, the other what was
   entered. Decision (tried and dropped): an *Edit* button on this panel entering Edit mode, with the amounts edited
@@ -695,7 +695,7 @@ API in `src/lca_viewer/server.py`.
 - **Model pop-up** (the list icon at the right of a method in the *Methods* panel or a right-click on the method, with a process tab or a flow tab in
   focus; a model of the flow pop-up's *Characterisation*; not in Compare mode). Words: an LCIA **method** (EF v3.1)
   groups **models**, its impact categories (climate change…); the code calls a model a method (an index of
-  `info.methods`) and its pop-up `CategoryPopup`. The model pop-up is a model seen from its elementary flows, in the
+  `info.methods`) and its pop-up `ModelWindow`. The model pop-up is a model seen from its elementary flows, in the
   whole database. **Cycle**: process → flow (*Characterisation* of the process pop-up) → model (*Characterisation* of
   the flow pop-up: a model's right-click) → flow (the model's rows) → process (*Emitted by*), each opened in
   place of the one before, in one history (← comes back). Decision: the "elementary flow
@@ -724,15 +724,15 @@ API in `src/lca_viewer/server.py`.
   what the model has under that name (*same flow*, *same name* and its compartment, or –). API: `POST /api/category`
   (`method`, `compare`, `root`, `amount`, `unlinked_limit`; one item per flow, with `top` and `sub` compartments;
   `unlinked`: per side, `count`, `same` and `items` as in the coverage API; `locations`: whether the flows of the
-  model have a location, then each item has its `location` or null; `analysis.compare_methods`, `category_flows`,
-  `unlinked_factors`). Bug fixed: the model pop-up did not open from the *Methods* panel while a flow tab had the
-  focus (only process tabs registered the opener; a flow tab now has a pop-up stack of its own, `usePopupStack`).
+  model have a location, then each item has its `location` or null; `analysis.compare_methods`, `model_flows`,
+  `unlinked_flows`). Bug fixed: the model pop-up did not open from the *Methods* panel while a flow tab had the
+  focus (only process tabs registered the opener; a flow tab now has a pop-up stack of its own, `useWindowStack`).
 - **Model tabs**: a model pop-up becomes a tab with *Open in new tab* (⋯), **Ctrl/⌘+Enter**, or by dragging it to a tab
   list or the edge of a pane, as a flow pop-up does, wherever it was opened (a process tab, a flow tab, another model
   tab). Words: the UI calls what the pop-up and the tab show the **model card** (tooltips, menus), not a method card.
   A model tab (`ModelTab`) shows the model card in the pane, without the window chrome, and keeps its *Organize by* and
   *Compare with* (its saved state: `{ model: { method, compare, organize } }`; its title `{ name, model }`, the status
-  bar's "Model · ‹title›"). Decision: one component, `CategoryView`, draws the card for the pop-up and the tab, each
+  bar's "Model · ‹title›"). Decision: one component, `ModelView`, draws the card for the pop-up and the tab, each
   giving its own frame (a window, a pane), rather than two copies. A model tab has pop-ups of its own, as a flow tab: a
   flow opened from its rows opens its pop-up there, then the flow's process, model… in one history, and the model pop-up
   of the *Methods* panel opens there while it has the focus. A model double-clicked (or Enter) in its pop-ups (a flow's
@@ -742,7 +742,7 @@ API in `src/lca_viewer/server.py`.
   tab, opens the process in a new tab; a new tab (+) from a model tab starts with the default settings. A tab shows the
   icon and an amber top border. A method no longer in the database (another database opened with the same workspace)
   leaves the tab with a note.
-- **Lists of the pop-ups** (`PopupList`): every list of a pop-up or a flow tab — the process's *Characterisation*,
+- **Lists of the pop-ups** (`ListView`): every list of a pop-up or a flow tab — the process's *Characterisation*,
   *Used by* and *Alternatives*, the flow's *Characterisation*, *Emitted by* and *Same substance*, the model's flows and
   its factors on flows not in the model — is one component, so that they look and work alike: a filter box above the
   table at its left (all the words typed, in the text columns; shown when a list has more than 8 rows), a header that
@@ -830,11 +830,11 @@ API in `src/lca_viewer/server.py`.
   - the export of its *Explore* chart is on the card's **Explore**, at the right of the tree's foot (by *Total*;
     `TreeExport`): the tree's rows as CSV (`contributions.csv`, every method of the rows) and the **single indicator
     chart** as PNG, drawn off the page for the image (`offscreenImage`: the chart itself is not shown any more; the
-    tree is the same rows). Its menu opens upward when the window has no room below it (`PopupMenu`).
+    tree is the same rows). Its menu opens upward when the window has no room below it (`MenuButton`).
   - its *Multi indicator* chart, with a table of the same shares and their export, is in **Characterisation**
     (above, under *Characterisation*), the first sub-panel of **Contribution**.
   - its *Process*, *Flow*, *Uncharacterised* and *Rules* are the next sub-panels of **Contribution**
-    (`CONTRIBUTION_PANELS`, `ContributionPanels`; what each shows is explained in a popup on its name), with the same
+    (`IMPACTS_PANELS`, `ImpactsPanels`; what each shows is explained in a popup on its name), with the same
     computation, of the tab's process and amount. The sub-panel chosen is kept by the tab (as the side panel's tab
     was), *Characterisation* at first; ← → on the sub-panels' bar switch them (on the card's bar: the card's panels).
     Their processes are named by the *Name display* (`processLabel` on the charts' axes, `processCell` in the tables),
@@ -937,13 +937,13 @@ API in `src/lca_viewer/server.py`.
 
 - **One colour per kind of object** (`--kind-process`, `--kind-flow`, `--kind-model` of `style.css`, light and dark):
   processes and products green, flows blue, methods and models (impact categories, model cards) amber. A card's kind
-  (`--kind`, set by `.kind-process` / `.kind-flow` / `.kind-model` and the pop-up classes `flow-popup`,
-  `category-popup`) colours the line on top of its tab (`kindOfTitle`), the top border of its pop-up, its pin while
+  (`--kind`, set by `.kind-process` / `.kind-flow` / `.kind-model` and the pop-up classes `flow-window`,
+  `model-window`) colours the line on top of its tab (`kindOfTitle`), the top border of its pop-up, its pin while
   pinned and its frame while in focus; the flow icon (a drop) and the model mark take their kind's colour too.
   `--category` is the kind of models. Decision: every flow has the one colour of flows, whatever its type (a
   resource or an emission is said in its subtitle and in the icon's tooltip), and the kinds keep their colour in
   edit mode (the accent turns plum, a process stays green): the colour says what a card is, nothing else.
-- **One disclosure style** for every section that folds (`Fold`, the sections of `PopupList`, the *Factors on
+- **One disclosure style** for every section that folds (`Fold`, the sections of `ListView`, the *Factors on
   flows not in the model* of a model card, and the fold buttons `.fold-caret` of the method families, the projects
   and the *Methods library*): the header is a bar like a button (a light fill `--btn-bg`, a border `--btn-border`,
   darker on hover), its **title first, then a chevron** (`Chevron`: down while open, right while folded; the fold
@@ -951,7 +951,7 @@ API in `src/lca_viewer/server.py`.
   in a list, the section's rows are framed under its header). A section of a list shows its count only while
   folded (open, its rows count themselves). Decision: "▸ Header" did not read as a button that opens below; a
   GitHub-like bar with the arrow after the title does, and the box shows what belongs to it.
-- **The focused card** is framed in its kind's colour: the active tab of the window in focus (`card-focus` of
+- **The focused card** is framed in its kind's colour: the active tab of the window in focus (`window-focus` of
   `PaneView`: its tab outlined and the card under it framed), or the pop-up that has the focus (`:focus-within`; a
   pop-up takes the focus when it opens or is clicked), in which case the window's frame goes. The active tab of the
   window in focus shows its title in full (it wraps rather than ending in an ellipsis; the other tabs shrink first).

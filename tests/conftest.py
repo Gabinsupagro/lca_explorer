@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from lca_viewer.model import LCAModel, Method
+from lca_viewer.model import BuiltDatabase, Method
 
 
 @pytest.fixture
@@ -66,7 +66,7 @@ def linear_chain_model():
         Method(("water", "stress"), "L", np.array([0.0, 1.0])),
     ]
 
-    return LCAModel(A=A, B=B, activities=activities, flows=flows, methods=methods)
+    return BuiltDatabase(A=A, B=B, activities=activities, flows=flows, methods=methods)
 
 
 @pytest.fixture
@@ -112,7 +112,7 @@ def loop_model():
         Method(("particulates",), "kg", np.array([0.0, 1.0])),
     ]
 
-    return LCAModel(A=A, B=B, activities=activities, flows=flows, methods=methods)
+    return BuiltDatabase(A=A, B=B, activities=activities, flows=flows, methods=methods)
 
 
 @pytest.fixture
@@ -161,7 +161,7 @@ def waste_treatment_model():
         Method(("waste",), "kg", np.array([0.0, 1.0])),
     ]
 
-    return LCAModel(A=A, B=B, activities=activities, flows=flows, methods=methods)
+    return BuiltDatabase(A=A, B=B, activities=activities, flows=flows, methods=methods)
 
 
 @pytest.fixture
@@ -204,7 +204,7 @@ def non_unit_production_model():
         Method(("climate change",), "kg CO2-eq", np.array([1.0])),
     ]
 
-    return LCAModel(A=A, B=B, activities=activities, flows=flows, methods=methods)
+    return BuiltDatabase(A=A, B=B, activities=activities, flows=flows, methods=methods)
 
 
 @pytest.fixture
@@ -295,7 +295,7 @@ def grouping_model():
         Method(("cumulative energy",), "MJ", np.array([0.0, 1.0])),
     ]
 
-    return LCAModel(A=A, B=B, activities=activities, flows=flows, methods=methods)
+    return BuiltDatabase(A=A, B=B, activities=activities, flows=flows, methods=methods)
 
 
 def write_project_cache(data, folder, project: str, model, segments, modified="2026-01-01T00:00:00", methods_stamp=None):

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-from lca_viewer.model import LCAModel, Method, _factorized_solver
+from lca_viewer.model import BuiltDatabase, Method, _factorized_solver
 
 
 def _chain_model(n=400, seed=0):
@@ -22,7 +22,7 @@ def _chain_model(n=400, seed=0):
                                "location": ["GLO"] * n, "unit": ["kg"] * n})
     flows = pd.DataFrame({"name": ["x", "y", "z"], "unit": ["kg"] * 3})
     methods = [Method(("m",), "u", np.array([1.0, 2.0, 3.0]))]
-    return LCAModel(A, B, activities, flows, methods)
+    return BuiltDatabase(A, B, activities, flows, methods)
 
 
 def test_concurrent_supply_matches_serial():

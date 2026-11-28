@@ -101,7 +101,7 @@ class Row:
     id: str
     parent: str | None
     depth: int
-    kind: str  # "process", "direct", "flow", "group", "merged", "rest" (others: below cut-off or moved there)
+    kind: str  # "process", "direct", "flow", "group", "merged", "others" (others: below cut-off or moved there)
     label: str
     amount: float
     unit: str
@@ -110,7 +110,7 @@ class Row:
     expanded: bool
     node: Node | None = None
     members: list["Row"] | None = None
-    """For "rest" rows: the rows they contain."""
+    """For "others" rows: the rows they contain."""
     pinned: bool = False
     """Shown although below the cut-off, because the user pinned it."""
     moved: bool = False
@@ -302,7 +302,7 @@ class View:
             self._render(child, out, row.claimed)
 
     def _child_rows(self, row: Row) -> list[Row]:
-        if row.kind == "rest":
+        if row.kind == "others":
             # An expanded others row shows its members in place, like a group (the
             # chart then breaks it down too, as for any expanded row)
             for m in row.members:
@@ -462,7 +462,7 @@ class View:
                 id=f"{parent.id}/rest",
                 parent=parent.id,
                 depth=parent.depth + 1,
-                kind="rest",
+                kind="others",
                 label=f"others ({len(hidden)} {noun})",
                 amount=0.0,
                 unit="",

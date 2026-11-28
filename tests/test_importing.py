@@ -59,9 +59,9 @@ def test_an_adapter_file_is_checked(tmp_path):
 def test_the_page_checks_an_adapter_file(tmp_path):
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     file = tmp_path / "mine.json"
     file.write_text('{"replace": [{"source": {"name": "a"}, "target": {"name": "b"}}], "update": []}')
     found = client.get("/api/adapter-file", params={"path": str(file)})

@@ -52,4 +52,4 @@
 - "Transparent markets": option to replace market nodes by their suppliers
   in the tree (practitioners rarely care about the market node itself).
 - Text query syntax compiled to the JSON predicates.
-- Direct ecoSpold2 → `LCAModel` importer, without Brightway.
+- Direct ecoSpold2 → `BuiltDatabase` importer, without Brightway.

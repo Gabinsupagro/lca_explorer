@@ -63,7 +63,7 @@ class Method:
 
 
 @dataclass
-class LCAModel:
+class BuiltDatabase:
     """A square technosphere with metadata, independent of any LCA software.
 
     ``activities`` is a dataframe aligned with the columns of ``A`` and
@@ -296,7 +296,7 @@ class LCAModel:
             (directory / "unlinked.pkl").unlink(missing_ok=True)
 
     @classmethod
-    def load(cls, directory) -> "LCAModel":
+    def load(cls, directory) -> "BuiltDatabase":
         from pathlib import Path
         import pickle
 
