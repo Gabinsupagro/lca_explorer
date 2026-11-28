@@ -2825,6 +2825,10 @@ const EditorContext = createContext({ editing: false, staged: [], locked: [] });
 // becomes the process of a process tab, a flow the flow of a flow tab, a model the model of a model tab; anything else
 // opens in a new tab.
 const TabUseContext = createContext(null);
+// The floating windows of the workspace (``App``): { open(target, from), closeUnpinned(except), unpinnedOpen(except) }.
+// A tab or a window opens an object (a process, a flow, an impact model, an exchange) in a floating window here; the
+// windows are above the panes, not in a tab, so they stay when another tab is shown.
+const WindowsContext = createContext(null);
 const activityOf = (index, method) => request(`/api/activity/${index}?method=${method}`);
 // The gestures of a row (the same in the tree, its graph and the lists of the windows): a click selects, a right-click
 // opens its window (as Space), a double-click uses it in the tab (as Enter), Ctrl/⌘ + double-click in a new tab (as
@@ -4257,20 +4261,22 @@ const DETAIL_SECTIONS = [
 // when a link inside it was followed. A pinned window ignores clicks outside, and answers to
 // the keys only while the pointer or the focus is on it (several can be open).
 function useWindowKeys(box, onClose, onBack, pinned = false) {
-  const back = useRef(onBack), pin = useRef(pinned);
+  const back = useRef(onBack), pin = useRef(pinned), close = useRef(onClose);
   back.current = onBack;
   pin.current = pinned;
+  close.current = onClose;
   useEffect(() => {
     const mine = () => !pin.current || box.current?.matches(":hover, :focus-within");
     const onKey = (e) => {
       if (!mine()) return;
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") close.current();
       else if (e.key === "Backspace" && back.current && !e.target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         back.current();
       }
     };
-    const onDown = (e) => !pin.current && box.current && !box.current.contains(e.target) && onClose();
+    // A window not pinned closes on a press elsewhere on the page, not in another floating window
+    const onDown = (e) => !pin.current && box.current && !box.current.contains(e.target) && !e.target.closest?.(".floating-window") && close.current();
     document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onDown);
     return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("mousedown", onDown); };
@@ -4505,7 +4511,7 @@ function FloatingWindow({ target, win, label, className = "", head, width = 560,
            tabindex="-1" onKeyDown=${onKeyDown}
            style=${{ left: `${left}px`, top: `${top}px`, width: `${rect.width}px`, height: rect.height ? `${rect.height}px` : undefined,
              maxHeight: `max(160px, calc(100vh - ${top + 12}px))` }}
-           onPointerDownCapture=${() => { box.current.style.zIndex = ++windowZ; }}
+           onPointerDownCapture=${() => { box.current.style.zIndex = ++windowZ; win.onFocus?.(); }}
            onPointerDown=${(e) => e.button === 0 && e.target.closest(".window-header") && !e.target.closest("button, a, input, select, textarea") && begin(e, "move")}>
         <${WindowHeader} head=${head} menu=${menu} onBack=${onBack} pinned=${win.pinned} onPin=${win.onPin} onClose=${onClose} title="Drag to move" />
         ${children}
@@ -4538,7 +4544,7 @@ function Window({ docked, ...props }) {
 // its own Space, c, Enter and ←/→ — see ``ProcessRow`` — and ←/→ reach here only when a row
 // does not use them), or scroll a panel without rows; ↑ on the first row goes back to the
 // panels' tabs (``toTabs``: a docked window, its active tab; else the window itself); Space or c with no row closes it.
-function windowKeys({ tabs, shown, setTab, body, onClose, exchange, explorerKeys, toTabs }) {
+function windowKeys({ tabs, shown, setTab, body, onClose, exchange, toTabs }) {
   return (e) => {
     const box = e.currentTarget;
     const inTab = (e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter";  // for the explorer's selected process
@@ -4546,7 +4552,6 @@ function windowKeys({ tabs, shown, setTab, body, onClose, exchange, explorerKeys
     // A button clicked last (a panel) would also react to Space
     if (e.target !== box && e.target.matches("button")) box.focus();
     const used = () => { e.preventDefault(); e.stopPropagation(); };
-    if (explorerKeys?.current?.(e)) { used(); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const down = e.key === "ArrowDown";
       const rows = [...box.querySelectorAll(".info-body [data-nav]")];
@@ -5283,6 +5288,17 @@ function ModelWindow({ target, win, docked, info, initial, onState, onClose, onB
 
 // i on a flow: its exchange in the dataset of the process emitting it (amount, comment, uncertainty, pedigree,
 // formula), one per process (a merged or grouped emitter) and per flow (a substance over several compartments)
+const NO_ROWS = new Map();
+// An exchange in a floating window of the workspace: of a flow in datasets (``FlowExchangeWindow``), or the input of a
+// process in a tree (``ProcessWindow`` with ``target.exchange``, and what the tree gave it: ``target.context``)
+function ExchangeWindow({ target, info, method, float }) {
+  const common = { target, win: float.win, onClose: float.onClose, onBack: float.onBack };
+  if (target.flow !== undefined) return html`<${FlowExchangeWindow} ...${common} method=${method} methods=${info.methods}
+      onOpen=${(index) => float.follow({ index, row: null })} onFlow=${float.follow} />`;
+  return html`<${ProcessWindow} ...${common} model=${info} method=${method} methodInfo=${info.methods[method]}
+      rootImpact=${target.context?.rootImpact ?? 0} onFollow=${float.follow} onOpenTab=${float.openTab} onUseAsRoot=${float.useInTab} />`;
+}
+
 function FlowExchangeWindow({ target, win, method, methods, onClose, onOpen, onFlow, onBack }) {
   const flowIds = target.flows?.length ? target.flows : [target.flow];
   const [found, setFound] = useState(null);
@@ -5347,40 +5363,22 @@ function useWindowStack() {
   return { floating, update, open, close, pin, follow, back, win, keep };
 }
 
-// The window of an object of a tab's window stack: a model (``target.category``), an exchange of a flow, a flow, or a
-// process. The same in a process tab (``TabTree``) and a flow tab (``FlowTab``), so that the links inside a window cycle
-// process → flow → model → flow → process in one history (← comes back). ``follow(next)``: a link followed inside it;
-// ``scope``: the process of the tab, for the flow window's *Emitted by*; ``onOpenFlowTab``: a flow window made a tab;
-// ``onOpenModelTab``: a impact model window made a tab ({ model: { method, compare, organize } }, place);
-// ``process``: what the process window needs of the tab ({ rowsById, rootImpact, root, amount, onUseAsRoot, onOpenTab, onGoTo })
-function objectWindow(p, { stack, model, method, chartMethods, follow, scope, onOpenFlowTab, onOpenModelTab, process }) {
-  const t = p.target;
-  const common = { key: p.key, target: t, win: stack.win(p), onClose: () => stack.close(p.key), onBack: stack.back(p) };
-  if (t.category !== undefined) return html`<${ModelWindow} ...${common} info=${model} onFlow=${follow} onOpenTab=${onOpenModelTab} />`;
-  if (t.flow !== undefined && t.exchange) return html`<${FlowExchangeWindow} ...${common} method=${method} methods=${model.methods}
-      onOpen=${(index) => follow({ index, row: null })} onFlow=${follow} />`;
-  if (t.flow !== undefined) return html`<${FlowWindow} ...${common} method=${t.method ?? method} methods=${model.methods} chartMethods=${chartMethods}
-      scope=${scope} onOpen=${(index) => follow({ index, row: null })} onExchange=${follow} onModel=${(m) => follow({ category: m })}
-      onOpenTab=${onOpenFlowTab} />`;
-  if (t.index === undefined) return null;
-  return html`<${ProcessWindow} ...${common} model=${model} method=${method} methodInfo=${model.methods[method]} rootImpact=${process.rootImpact}
-      rowsById=${process.rowsById} onUseAsRoot=${process.onUseAsRoot} onOpenTab=${process.onOpenTab} root=${process.root} amount=${process.amount}
-      onFollow=${follow} onGoTo=${process.onGoTo} />`;
-}
 
 // A flow as a tab: its flow window docked in the pane (no tree). Its state: { flow: { flow, name, place, unit, resource,
 // scope, tab } }. It has floating windows of its own, as a process tab: a process, an exchange or a model opened from
 // its panels (and the impact model window of the Methods panel while it has the focus), followed from one to the next
 // in one history.
-function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab }) {
+function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab, float }) {
   const picks = useContext(PicksContext);
+  const windows = useContext(WindowsContext);
+  // A link of the window: floating, it shows it in place (← comes back); docked, in a floating window
+  const openLink = (target) => (float ? float.follow(target) : windows.open(target, id));
   const start = initial?.state?.flow || initial?.flow;
   const [current, setCurrent] = useState(start.flow);
   const [scope] = useState(start.scope || null);
   const scoped = !!start.scope;
   const [tab, setTab] = useState(start.tab || null);
   const [info, setInfo] = useState(null);  // the flow, as its window read it (``onInfo``)
-  const stack = useWindowStack();
   useEffect(() => {
     if (!info) return;
     const flow = { flow: current, name: info.name, place: info.place, unit: info.unit, resource: info.resource, scope: scoped ? scope : null, tab };
@@ -5389,35 +5387,31 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
   }, [info, scoped, tab]);
   // The Methods panel opens the impact model window of the tab in focus, the Tabs panel the window of the tab's object:
   // a flow tab answers both (the impact model window could not open while a flow tab had the focus)
-  MODEL_WINDOW_OPENERS[id] = (category, x, y) => stack.open({ category, x, y });
-  WINDOW_OPENERS[id] = (x, y) => stack.open({ flow: current, x, y });
+  MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);
+  WINDOW_OPENERS[id] = (x, y) => windows.open({ flow: current, x, y }, id);
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
-  const process = {
-    rowsById: new Map(), rootImpact: 0, root: null, amount: 1, onUseAsRoot: null, onGoTo: () => {},
-    onOpenTab: (r, place) => onOpenTab(id, r, place),
-  };
-  // A double-click (Enter) on a row: a flow becomes the flow of this tab; a process or a model opens in a new tab
+  const closeOthers = () => windows.closeUnpinned(float?.key);
+  // A double-click (Enter) on a row: a flow becomes the flow of this window; a process or a model opens in a new tab
   const use = {
-    process: (index) => activityOf(index, picks.method).then((found) => { stack.close(); onOpenTab(id, found); }).catch(() => {}),
+    process: (index) => activityOf(index, picks.method).then((found) => { closeOthers(); onOpenTab(id, found); }).catch(() => {}),
     flow: (target, inTab) => {
-      stack.close();
+      closeOthers();
       if (inTab) onOpenTab(id, { ...target, scope: scoped ? scope : null });
       else if (target.flow !== current) setCurrent(target.flow);
     },
-    model: (method) => { stack.close(); onOpenTab(id, { model: { method } }); },
+    model: (method) => { closeOthers(); onOpenTab(id, { model: { method } }); },
   };
   return html`
     <${TabUseContext.Provider} value=${use}>
     <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
-      <${FlowWindow} docked target=${{ flow: start.flow }} current=${current} setCurrent=${setCurrent} panel=${tab} setPanel=${setTab} onInfo=${setInfo}
-        method=${picks.method} methods=${model.methods} chartMethods=${picks.chartMethods} scope=${scope}
-        onFlow=${(flow, e) => stack.open({ flow, ...at(e) })}
-        onOpen=${(index, e) => stack.open({ index, row: null, ...at(e) })}
-        onExchange=${(target, e) => stack.open({ ...target, ...at(e) })}
-        onModel=${(category, e) => stack.open({ category, ...at(e) })} />
-      ${stack.floating.map((p) => objectWindow(p, { stack, model, method: picks.method, chartMethods: picks.chartMethods, scope,
-        follow: (next) => stack.follow(p.key, next), process,
-        onOpenFlowTab: (f, place) => onOpenTab(id, f, place), onOpenModelTab: (m, place) => onOpenTab(id, m, place) }))}
+      <${FlowWindow} docked=${!float} target=${{ flow: start.flow, flows: start.flows, labels: start.labels, ...(float ? float.target : {}) }}
+        win=${float?.win} onClose=${float?.onClose} onBack=${float?.onBack} onOpenTab=${float ? (root, place) => float.onDock(place) : undefined}
+        current=${current} setCurrent=${setCurrent} panel=${tab} setPanel=${setTab} onInfo=${setInfo}
+        method=${start.method ?? picks.method} methods=${model.methods} chartMethods=${picks.chartMethods} scope=${scope}
+        onFlow=${(flow, e) => openLink({ flow, ...at(e) })}
+        onOpen=${(index, e) => openLink({ index, row: null, ...at(e) })}
+        onExchange=${(target, e) => openLink({ ...target, ...at(e) })}
+        onModel=${(category, e) => openLink({ category, ...at(e) })} />
     </div>
     <//>`;
 }
@@ -5429,42 +5423,38 @@ const modelTitle = (info, method) => ({ name: info.methods[method] ? methodTitle
 // (``method``: an index of ``info.methods``). It has floating windows of its own, as a flow tab: a flow opened from its
 // rows opens its window there, then the flow's processes, models… in one history (and the impact model window of the
 // Methods panel while it has the focus). Its title: { name, model: method } (the status bar shows "Model · ‹title›").
-function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab }) {
+function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab, float }) {
   const picks = useContext(PicksContext);
+  const windows = useContext(WindowsContext);
+  const openLink = (target) => (float ? float.follow(target) : windows.open(target, id));
+  const closeOthers = () => windows.closeUnpinned(float?.key);
   const start = initial?.state?.model || initial?.model;
   const [method, setMethod] = useState(start.method);
   const m = model.methods[method];
   const kept = useRef({ compare: start.compare ?? null, organize: start.organize || "" });
-  const stack = useWindowStack();
   const save = (shown = method) => onSave(id, { model: { method: shown, ...kept.current } });
   useEffect(() => { if (m) onTitle(id, modelTitle(model, method)); }, [m, picks.nameFormat]);
   // A double-click (Enter) on a row: a model becomes the model of this tab (its *Organize by* kept, no comparison);
   // a process or a flow opens in a new tab
   const use = {
-    process: (index) => activityOf(index, picks.method).then((found) => { stack.close(); onOpenTab(id, found); }).catch(() => {}),
-    flow: (target) => { stack.close(); onOpenTab(id, target); },
+    process: (index) => activityOf(index, picks.method).then((found) => { closeOthers(); onOpenTab(id, found); }).catch(() => {}),
+    flow: (target) => { closeOthers(); onOpenTab(id, target); },
     model: (next, inTab) => {
-      stack.close();
+      closeOthers();
       if (inTab) onOpenTab(id, { model: { method: next } });
       else if (next !== method) { kept.current = { ...kept.current, compare: null }; setMethod(next); save(next); }
     },
   };
-  MODEL_WINDOW_OPENERS[id] = (category, x, y) => stack.open({ category, x, y });
+  MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
-  const process = {
-    rowsById: new Map(), rootImpact: 0, root: null, amount: 1, onUseAsRoot: null, onGoTo: () => {},
-    onOpenTab: (r, place) => onOpenTab(id, r, place),
-  };
   return html`
     <${TabUseContext.Provider} value=${use}>
     <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
       ${!m ? html`<${EmptyState}>This model is not in this database.<//>` : html`
-        <${ModelWindow} docked target=${{ category: method }} info=${model} initial=${kept.current}
+        <${ModelWindow} docked=${!float} target=${{ category: method, ...(float ? float.target : {}) }} info=${model} initial=${kept.current}
+          win=${float?.win} onClose=${float?.onClose} onBack=${float?.onBack} onOpenTab=${float ? (root, place) => float.onDock(place) : undefined}
           onState=${(state) => { kept.current = state; save(); }}
-          onFlow=${(target, e) => stack.open({ ...target, ...at(e) })} />`}
-      ${stack.floating.map((p) => objectWindow(p, { stack, model, method: picks.method, chartMethods: picks.chartMethods, scope: null,
-        follow: (next) => stack.follow(p.key, next), process,
-        onOpenFlowTab: (f, place) => onOpenTab(id, f, place), onOpenModelTab: (mt, place) => onOpenTab(id, mt, place) }))}
+          onFlow=${(target, e) => openLink({ ...target, ...at(e) })} />`}
     </div>
     <//>`;
 }
@@ -5586,11 +5576,13 @@ function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse })
 // the tab's tree adds: { characterisation: the multi indicator chart and table under the totals, contribution(node,
 // label): the Impacts panel, its first sub-panel *Multi indicator* the window's own (``node``), contributionTab: the
 // sub-panel shown }; ``onDown``: ↓ on the panel bar while *Explore* is shown (into the tree).
-function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, rowsById, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, tree, onDown, treePanels }) {
-  const idle = !!docked && !active;
+function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, rowsById = NO_ROWS, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, tree, onDown, treePanels, onDock }) {
+  // ``tree``: the window of a process with its tree (a tab, or a floating window of the workspace): the same panels
+  // floating or docked; without it, an exchange (``target.exchange``)
+  const full = !!tree;
+  const idle = full && !active;
   const exchange = !!target.exchange;
   const use = useContext(TabUseContext);  // a double-click (Enter) on a flow or a model of its lists
-  const explorerKeys = useRef(null);  // set by the explorer of the Exchanges tab: asked first for the keys
   const [info, setInfo] = useState(null);
   const [error, setError] = useState(null);
   const [users, setUsers] = useState(null);
@@ -5612,7 +5604,8 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   // (several under a merged row), also when the row is in a group or an others row
   const [exchanges, setExchanges] = useState(null);
   const [link, setLink] = useState(null);
-  const parentMetas = target.row ? (target.row.kind === "process" ? suppliedTo(target.row, rowsById) : []) : target.parents || [];
+  // An exchange of a tree row: what its tree gave it (``target.context``: the processes it is an input of, its path, its name)
+  const parentMetas = target.context?.parents || (target.row ? (target.row.kind === "process" ? suppliedTo(target.row, rowsById) : []) : target.parents || []);
   const parentKey = parentMetas.map((m) => m.index).join(",");
   useEffect(() => {
     setExchanges(null);
@@ -5657,9 +5650,9 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   const own = (patch) => quickEdit(ctx, info.database, info.code, patch);
   const inDataset = (meta) => ({ locked: ctx.locked.includes(meta.database), change: (patch) => quickEdit(ctx, meta.database, meta.code, patch) });
   const row = target.row;
-  const renamed = target.direct ? rowsById.get(row?.parent)?.custom : row?.custom;  // a name given to its row (✎)
-  const path = [];
-  for (let r = row; r; r = rowsById.get(r.parent)) if (r.meta && r.kind === "process") path.unshift(r.meta.name);
+  const renamed = target.context ? target.context.renamed : target.direct ? rowsById.get(row?.parent)?.custom : row?.custom;  // a name given to its row (✎)
+  const path = target.context?.path || [];
+  if (!target.context) for (let r = row; r; r = rowsById.get(r.parent)) if (r.meta && r.kind === "process") path.unshift(r.meta.name);
   const d = info?.details || {};
   const production = exchanges?.production;
   const asMeta = (a) => ({ index: a.index, name: a.name, location: a.location });
@@ -5753,8 +5746,8 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   // direct emissions row opens on its emissions), then its exchanges as the dataset records them, its impacts, what
   // makes its score (a tab's window only: the Impacts panel, of the tab's process and amount), users, alternatives,
   // information (what the process is, and its description)
-  const tabs = (info || docked) && !exchange ? [
-    (docked || exchanges?.available) && { id: "explore", label: "Explore", icon: "explore" },
+  const tabs = (info || full) && !exchange ? [
+    full && { id: "explore", label: "Explore", icon: "explore" },
     info && exchanges && { id: "exchanges", label: "Exchanges", count: exchanges.available ? (production ? 1 : 0) + exchanges.inputs.length + exchanges.flows.length : null, icon: "exchanges" },
     info && !treePanels?.contribution && { id: "characterisation", label: "Impacts", count: totalMethods.length, icon: "impacts" },
     treePanels?.contribution && { id: "contribution", label: "Impacts", icon: "impacts" },
@@ -5806,16 +5799,17 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   return html`
     <${Window} docked=${docked} target=${target} win=${win} label=${exchange ? "Exchange" : "Process"}
       className=${exchange ? "process-window exchange-window" : "process-window"} onClose=${onClose} onBack=${onBack}
-      onDock=${info && !exchange && !docked ? (place) => { onOpenTab(info, place); onClose(); } : null}
+      onDock=${onDock !== undefined ? onDock : info && !exchange && !docked ? (place) => { onOpenTab(info, place); onClose(); } : null}
       menu=${info && !exchange ? [
         // (docked: the process of the tab, already in a tab)
         ...(onUseAsRoot && !docked ? [{ label: "Use in this tab", title: "Show this process in the tab in focus", run: () => { onUseAsRoot(info); onClose(); } }] : []),
-        ...(docked ? [] : [{ label: "Open in new tab", title: "Open it in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => { onOpenTab(info); onClose(); } }]),
+        ...(docked ? [] : [{ label: "Open in new tab", title: "Open it in a new tab (or drag the window by its header to a tab bar or the edge of a pane)",
+          run: () => { if (onDock) onDock(null); else { onOpenTab(info); onClose(); } } }]),
         ...(ctx.editing && ctx.origin ? [{ label: "Edit…", disabled: locked,
           title: locked ? "Its database is locked: unlock it in the Projects dialog" : "Open the form of this process: the change is staged, then applied with the others",
           run: () => { ctx.openForm({ edit: { database: info.database, code: info.code } }); onClose(); } }] : []),
       ] : []}
-      onKeyDown=${docked ? dockedKeys : windowKeys({ tabs, shown, setTab, body, onClose, exchange, explorerKeys })}
+      onKeyDown=${full ? dockedKeys : windowKeys({ tabs, shown, setTab, body, onClose, exchange })}
       head=${{
         name: html`${target.direct ? "Direct emissions of " : ""}${renamed || (info ? processTitle(info) : "…")}${" "}
           ${info && html`<span class="loc-chip">${info.location}</span>`}
@@ -5826,7 +5820,7 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
       ${error && html`<div class="error">${error}</div>`}
       ${(info || docked) && html`
         ${!exchange && html`<${PanelBar} panels=${tabs} current=${shown} setCurrent=${setTab} barRef=${tabsBar} label="Panels of the process"
-          onKeyDown=${docked ? ((e) => {
+          onKeyDown=${full ? ((e) => {
             if (e.key !== "ArrowDown") return;
             // ↓: into the panel, on its first row (the tree: ``onDown``)
             e.preventDefault(); e.stopPropagation();
@@ -5834,8 +5828,8 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
             const first = body.current?.querySelector("[data-nav]");
             if (first) { first.focus({ preventScroll: true }); first.scrollIntoView({ block: "nearest" }); } else body.current?.scrollBy(0, 48);
           }) : undefined} />`}
-        ${docked && html`<div class="docked-tree" style=${{ display: shown === "explore" ? "" : "none" }}>${tree}</div>`}
-        <div class="info-body" ref=${body} style=${docked && shown === "explore" ? { display: "none" } : null}>
+        ${full && html`<div class="docked-tree" style=${{ display: shown === "explore" ? "" : "none" }}>${tree}</div>`}
+        <div class="info-body" ref=${body} style=${full && shown === "explore" ? { display: "none" } : null}>
           ${shown === "tree" && html`
             <section>
               <h4>${row ? "In this tree" : "Exchange"}</h4>
@@ -5855,10 +5849,6 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
               ${link && !link.some((l) => l.inputs.some(hasExchangeMeta)) && html`
                 <p class="text muted">No comment or uncertainty recorded for this exchange.</p>`}
             </section>`}
-          ${exchanges?.available && !docked && html`
-            <${TabTree} key=${target.index} id=${`exchanges-${target.index}`} info=${model} visible=${shown === "explore"}
-              initial=${{ root: base, inherit: { method, chartMethods: [], cutoff: 500, cutoffBasis: "top", rules: [] } }}
-              embedded=${{ method, onInfo: follow, onUse: useAsRoot, keys: explorerKeys }} onSave=${() => {}} onTitle=${() => {}} />`}
           ${shown === "exchanges" && info && exchanges && html`
             <section>
               <${ProcessExchanges} index=${target.index} info=${info} exchanges=${exchanges}
@@ -7313,11 +7303,6 @@ function PanelsFollow({ title }) {
 // methods chart, the heat map). Rules: named sets, one of them active; rules scoped to a row of one tree stay in
 // their tab. Kept per database in ``localStorage``, by method name (positions change when a model is rebuilt).
 const PICKS_KEY = `${STORAGE_KEY}.lens`;  // the key of the browser storage keeps its first name
-// The options of the view as kept in the preferences; a window's explorer lists its exchanges by section, in full names
-// The view of the explorer in a window (the exchanges of a process): the plain tree, in the sections of the form of a new
-// process, whatever the options of the tabs are
-const PLAIN_VIEW = { ...DEFAULT_VIEW, organize: "type", organizeFlows: "type", groupByRules: true, columns: DEFAULT_COLUMNS };
-const initialView = (embedded) => (embedded ? { ...PLAIN_VIEW, recipe: { ...DEFAULT_RECIPE } } : preferredView());
 // An option as the preferences keep it (see DEFAULT_VIEW), back to its value (the default when it does not read)
 function loadOption(key, fallback) {
   if (typeof fallback === "boolean") return loadPreference(key, fallback ? "1" : "0") === "1";
@@ -7620,14 +7605,14 @@ const tabKeys = (ids, current, setCurrent) => (e) => {
 // shown are those of the tab in focus, which its own component puts in its slot (``groups-<tab id>``); in Compare mode
 // they are those of the workspace's set (``view``: a tab's view, where the colours picked for rules are kept).
 // ``focusedTab``: the process tab whose rules are shown, ``follow``: the line that says so when it is not the tab in focus.
-function LeftSidebar({ info, picks, tab, setTab, tabs, focusedTab, follow, comparing, view, compareTabs, flowTabs = [], compare, setCompare, paneApi, onCollapse, adder, onModel }) {
+function LeftSidebar({ info, picks, tab, setTab, tabs, focusedTab, follow, comparing, view, compareTabs, flowTabs = [], compare, setCompare, paneApi, floatApi, onCollapse, adder, onModel }) {
   const methods = picks.method < info.methods.length;
   return html`
     <${PanelBar} className="sidebar-bar" label="Panels of the left sidebar" current=${tab} setCurrent=${setTab}
       panels=${[["processes", "Tabs", "tabs"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"]].map(([id, label, icon]) => ({ id, label, icon, tip: PANEL_TIPS[id] }))}
       tools=${html`<button class="collapse-side" onClick=${onCollapse} title="Hide the left sidebar (Ctrl/⌘ + ←)" aria-label="Hide the left sidebar"><${SidebarIcon} open left /></button>`} />
     <div class="panel" style=${{ display: tab === "processes" ? "" : "none" }}>
-      <${TabsPanel} tabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} paneApi=${paneApi}
+      <${TabsPanel} tabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} paneApi=${paneApi} floatApi=${floatApi}
         naming=${picks.naming} setNaming=${picks.setNaming} />
     </div>
     <div class="panel methods-panel" style=${{ display: tab === "methods" ? "" : "none" }}>
@@ -7688,10 +7673,10 @@ const ROOT_SETTERS = {};  // tab id -> the function that makes a process the pro
 const VIEW_OPTIONS_OPENERS = {};  // process tab id -> the function that opens the window of the tab's view options at (x, y): the Tabs panel, key v
 // ``initial``: { state } a saved view, { inherit, root? } settings taken from another tab,
 // or { defaultRoot: true } (first start: the model's default process)
-// ``embedded``: the left sidebar alone (header, list and bars, without the right sidebar), inside the Exchanges tab of a
-// process window, rooted at that process and with a state of its own: { onInfo(target): a process or flow opened from
-// a row replaces the content of the window, onUse(meta): Enter on a process, keys: ref the window asks first for its keys }
-function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewTab, onCloseTab, embedded }) {
+// ``float``: a floating window of the workspace (App: { win, target, onClose, onBack, onDock, follow, useInTab, … }),
+// else a tab: the same process window, with the same tree and panels
+function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewTab, onCloseTab, float }) {
+  const windows = useContext(WindowsContext);
   // Edit mode: merges, custom names and replaced suppliers only change how the view looks, not the data: they are
   // left out (and kept in the tab, for the view mode); pins, cut-off and groups stay
   const editor = useContext(EditorContext);
@@ -7712,16 +7697,15 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // and has rules of its own.
   const picks = useContext(PicksContext);
   const [ownRules, setOwnRules] = useState([]);
-  const method = embedded ? (embedded.method ?? picks.method) : picks.method;
-  const chartMethods = embedded ? [] : picks.chartMethods;
-  const rules = useMemo(() => (embedded ? ownRules : [...picks.rules, ...ownRules]), [picks.rules, ownRules]);
+  const method = picks.method;
+  const chartMethods = picks.chartMethods;
+  const rules = useMemo(() => [...picks.rules, ...ownRules], [picks.rules, ownRules]);
   function setRules(next) {
     const list = typeof next === "function" ? next(rules) : next;
-    if (!embedded && list.length > rules.length && view.groupByRules === false) {
+    if (list.length > rules.length && view.groupByRules === false) {
       setView({ ...view, groupByRules: true });
       setUndo({ message: "Group by rules is on again: the rule you added groups the tree." });
     }
-    if (embedded) { setOwnRules(list); return; }
     const shared = list.filter((r) => r.scope === "*");
     if (!sameJson(shared, picks.rules)) picks.setRules(shared);
     setOwnRules(list.filter((r) => r.scope !== "*"));
@@ -7732,34 +7716,46 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // Never under 0 (nor not a number, from an old or hand-edited save): 0 is the least, all rows with an impact shown
   const setCutoff = (v) => setCutoffState(Number.isFinite(+v) && +v > 0 ? +v : 0);
   const [cutoffBasis, setCutoffBasis] = useState("parent");
-  const [ownView, setView] = useState(() => initialView(embedded));
+  const [ownView, setView] = useState(() => preferredView());
   // The names follow the Name display of the workspace (the Tabs panel), not the tab: ``view.naming`` and
   // ``view.recipe`` come from the picks, for every reader of the view
   const view = useMemo(() => ({ ...ownView, ...viewNaming(picks?.naming || DEFAULT_NAMING) }), [ownView, picks?.naming]);
-  const [display, setDisplay] = useState(() => (embedded ? "list" : loadPreference("display", "list")));
+  const [display, setDisplay] = useState(() => loadPreference("display", "list"));
   const [orientation, setOrientation] = useState(() => loadPreference("orientation", "horizontal"));
   const [cycles, setCycles] = useState(() => loadPreference("cycles", "off") === "on");
   // kept once changed, not at the first render (the defaults of a first start are not written: see DEFAULT_VIEW_COLUMNS)
   const viewChanged = useRef(false);
   useEffect(() => {
     if (!viewChanged.current) { viewChanged.current = true; return; }
-    if (!embedded) saveViewPreferences({ view, display, orientation, cycles });
+    saveViewPreferences({ view, display, orientation, cycles });
   }, [view, display, orientation, cycles]);
   const [undo, setUndo] = useState(null);
-  // Windows: see useWindowStack (the same in a flow tab)
+  // The members of its others, merged and group rows: tool windows of its own (``useWindowStack``); the objects (a
+  // process, a flow, a model, an exchange) open in the floating windows of the workspace (``WindowsContext``), or, in a
+  // floating window, in place (← comes back)
   const stack = useWindowStack();
   const floating = stack.floating;
-  const infoTarget = floating.find((p) => !p.pinned)?.target;
-  // An embedded explorer hands processes and flows to the window it is in; only bundles (others, merged, group) open here
-  const openInfo = (target) => (embedded && !target.bundle ? handOver(target) : stack.open(target));
-  // The window of a row of this tree has no row of its own in the window's view: what it needs of it (the process
-  // it is an input of) goes along
-  function handOver(target) {
-    const { row, x, y, ...rest } = target;
-    embedded.onInfo({ ...rest, row: null, ...(row?.kind === "process" ? { parents: suppliedTo(row, rowsById) } : {}) });
+  const infoTarget = floating.find((p) => !p.pinned)?.target || (windows?.unpinnedOpen(float?.key) ? {} : null);
+  const openInfo = (target) => {
+    if (target.bundle) return stack.open(target);
+    const next = withContext(target);
+    return float ? float.follow(next) : windows.open(next, id);
+  };
+  // What the window of a row needs of this tree goes along: an exchange, its row's place in the tree; a flow, the
+  // process of this window as its scope
+  function withContext(target) {
+    const { row } = target;
+    if (target.exchange && row) {
+      const path = [];
+      for (let r = row; r; r = rowsById.get(r.parent)) if (r.meta && r.kind === "process") path.unshift(r.meta.name);
+      return { ...target, context: { parents: row.kind === "process" ? suppliedTo(row, rowsById) : [], path, rootImpact,
+        renamed: target.direct ? rowsById.get(row.parent)?.custom : row.custom } };
+    }
+    if (target.flow !== undefined && !target.scope && root) return { ...target, scope: { index: root.index, name: root.name, location: root.location, amount } };
+    return target;
   }
-  const closeInfo = stack.close;
-  const outerUse = useContext(TabUseContext);  // embedded: the tab's (a flow of its tree opens in a flow tab)
+  // Without a key: the windows not pinned (its own, and the workspace's but this one)
+  const closeInfo = (key) => { stack.close(key); if (!key) windows?.closeUnpinned(float?.key); };
   const [focus, setFocus] = useState(null);
   const focusTimer = useRef(null);
   const [expanded, setExpanded] = useState(new Set());
@@ -7790,7 +7786,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const [optionsWindow, setOptionsWindow] = useState(null);
   const openViewOptions = (x, y) => setOptionsWindow((p) => ({ x, y, rect: p?.rect ?? null, pinned: p?.pinned ?? false }));
   useEffect(() => {
-    if (embedded) return;
     // key v: the tab in focus (``detail.id``), else the tree clicked last
     const show = (e) => (e.detail?.id ?? keyboardOwner) === id && openViewOptions(...viewOptionsPlace(id));
     document.addEventListener("lca:custom-view", show);
@@ -7833,7 +7828,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     const same = found.same && (sameLayout || !saved.layout);
     setRoot(target); setAmount(saved.amount ?? 1);
     setCutoff(saved.cutoff ?? DEFAULT_CUTOFF); setCutoffBasis(saved.cutoffBasis || "parent");
-    setOwnRules(embedded ? [] : same ? (saved.rules || []).filter((r) => r.scope !== "*") : []);
+    setOwnRules(same ? (saved.rules || []).filter((r) => r.scope !== "*") : []);
     setExpanded(new Set(same ? saved.expanded : [String(target.index)]));
     setPinned(new Set(same ? saved.pinned || [] : []));
     setOthers(new Set(same ? saved.others || [] : []));
@@ -7852,14 +7847,13 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     if (base) {
       setCutoff(base.cutoff ?? DEFAULT_CUTOFF);
       setCutoffBasis(base.cutoffBasis || "parent");
-      if (embedded) setOwnRules((base.rules || []).filter((rule) => rule.scope === "*"));
     }
     if (initial?.root) selectRoot(initial.root);
     else if (initial?.defaultRoot && i.default_root) selectRoot(i.default_root);
     else document.querySelector(".top-bar .fu-input input")?.focus({ preventScroll: true });
   }
 
-  if (!embedded) {
+  {
     ROOT_SETTERS[id] = (r) => { keyboardOwner = id; selectRoot(r); };
     WINDOW_OPENERS[id] = (x, y) => root && openInfo({ index: root.index, row: null, x, y });
     MODEL_WINDOW_OPENERS[id] = (category, x, y) => openInfo({ category, x, y });
@@ -7874,7 +7868,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setMerges([]);
     setUngrouped(new Set());
     setSubstitutions({});
-    setOwnRules((current) => (embedded ? current.filter((rule) => rule.scope === "*") : []));
+    setOwnRules([]);
     setSelection(new Set());
     setUndo(null);
   }
@@ -7906,7 +7900,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       merges.length && plural(merges.length, "merge"), view.groupProducts && "group by product",
       Object.keys(substitutions).length && plural(Object.keys(substitutions).length, "replaced input"),
       Object.keys(labels).length && plural(Object.keys(labels).length, "custom name")].filter(Boolean).join(", ");
-    setUndo({ message: `View reset${removed ? ` (${removed} removed)` : ""}${!embedded && picks.rules.length ? `; the rule set ${picks.set} of the workspace stays (Rules panel)` : ""}.`,
+    setUndo({ message: `View reset${removed ? ` (${removed} removed)` : ""}${picks.rules.length ? `; the rule set ${picks.set} of the workspace stays (Rules panel)` : ""}.`,
       undoable: !!removed });  // folding alone is no step to undo
     setExpanded(new Set([String(root.index)]));
     setPinned(new Set());
@@ -7941,12 +7935,12 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     undoBase.current = step;
     const e = step.edits;
     setRoot(e.root); setAmount(e.amount);
-    if (!embedded) {
+    {
       picks.setMethod(e.method); picks.setChartMethods(e.chartMethods);
       const shared = e.rules.filter((r) => r.scope === "*");
       if (!sameJson(shared, picks.rules)) picks.setRules(shared);
     }
-    setOwnRules(embedded ? e.rules : e.rules.filter((r) => r.scope !== "*"));
+    setOwnRules(e.rules.filter((r) => r.scope !== "*"));
     setCutoff(e.cutoff); setCutoffBasis(e.cutoffBasis); setView(e.view);
     setPinned(new Set(e.pinned)); setOthers(new Set(e.others)); setMerges(e.merges); setSubstitutions(e.substitutions); setLabels(e.labels);
     setUngrouped(new Set(e.ungrouped)); setExpanded(new Set(step.expanded)); setSelection(new Set());
@@ -8188,7 +8182,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setDisplay("list");
     setCutoff(DEFAULT_CUTOFF);
     setCutoffBasis("parent");
-    if (!embedded) picks.resetDefaults();
+    picks.resetDefaults();
     setUndo({ message: "Default settings loaded." });
   }
   async function loadView(file) {
@@ -8200,7 +8194,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       if (!found) throw new Error(`${saved.root.name} (${saved.root.location}) is not in this database.`);
       const { target, same: sameModel } = found;
       // The method, the models shown together and the rules of the file are the workspace's now (the rules as a set of their own)
-      if (!embedded) {
+      {
         const named = (names) => (names || []).map((n) => methodNamed(info, n)).filter((i) => i >= 0);
         if (saved.method && methodNamed(info, saved.method) >= 0) picks.setMethod(methodNamed(info, saved.method));
         if (saved.chartMethods && named(saved.chartMethods).length) picks.setChartMethods(named(saved.chartMethods));
@@ -8240,8 +8234,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // opens in a flow tab (a process tab cannot show it); a bundle has nothing to use. True when it was used
   function useRow(row, inTab = false) {
     if (row.kind === "process" && row.meta) {
-      if (inTab) { if (embedded) embedded.onUse(row.meta, true); else onOpenTab(id, row.meta); }
-      else if (embedded) embedded.onUse(row.meta);
+      if (inTab) onOpenTab(id, row.meta);
       else if (row.meta.index !== root?.index) { closeInfo(); selectRoot(row.meta); }
       return true;
     }
@@ -8265,7 +8258,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
         : typed === "ArrowDown" ? "ArrowRight" : typed === "ArrowUp" ? "ArrowLeft" : typed;
     // t: a new tab like this one; w: close this tab (the tabs of the workspace, not the windows')
     if ((key === "t" || key === "w") && !e.shiftKey) {
-      if (embedded) return false;
       if (key === "t") onNewTab(id); else onCloseTab(id);
       return true;
     }
@@ -8314,7 +8306,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
           ? (() => { const siblings = rows.filter((r) => r.parent === row.parent); return siblings[siblings.indexOf(row) + (key === "ArrowDown" ? 1 : -1)]; })()
           : rows[found + (key === "ArrowDown" ? 1 : -1)];
         if (next) moveTo(next);
-        else if (key === "ArrowUp" && !embedded) {  // above the top row: the panel selection (Process, Used by…)
+        else if (key === "ArrowUp") {  // above the top row: the panel selection (Process, Used by…)
           setSelection(new Set());
           treeSection.current?.closest(".docked-window")?.querySelector(".panel-bar button.active")?.focus();
         }
@@ -8381,23 +8373,13 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   }
   const treeKey = useRef(onTreeKey);
   treeKey.current = onTreeKey;
-  // Embedded: the window asks this panel first for its keys. ↑ on the top row unselects it, and with no row selected ←/→
-  // (and ↑) are the window's: they switch its panel
-  if (embedded) {
-    embedded.keys.current = (e) => {
-      if (e.key === "ArrowUp" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (!selection.size) return false;
-        if (cursor.current.id === data.rows[0]?.id) { setSelection(new Set()); return true; }
-      }
-      return (e.key === "ArrowLeft" || e.key === "ArrowRight") && !selection.size ? false : treeKey.current(e);
-    };
-  }
   useEffect(() => {
-    if (embedded) return;
     const onKey = (e) => {
-      // A window that has the focus has its own keys
-      // (and a row of a panel of the tab's window: the window's keys, ``dockedKeys``)
-      if (keyboardOwner !== id || e.target.closest?.("input, textarea, select, [contenteditable], .floating-window, .docked-window > .window-header, .docked-window > .panel-bar, .docked-window > .info-body")) return;
+      // Another floating window that has the focus has its own keys; so has a row of a panel of this window (the
+      // window's keys, ``dockedKeys``), floating or docked
+      const own = box.current?.contains(e.target);
+      if (keyboardOwner !== id || e.target.closest?.("input, textarea, select, [contenteditable], .window > .window-header, .window > .panel-bar, .window > .info-body")
+        || (!own && e.target.closest?.(".floating-window"))) return;
       // A tree button clicked last (▸, a chip) would also react to Space
       if (document.activeElement?.tagName === "BUTTON" && treeSection.current?.contains(document.activeElement)) document.activeElement.blur();
       if (treeKey.current(e)) e.preventDefault();
@@ -8422,7 +8404,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const methodInfo = info.methods[method];
   // A double-click (Enter) on a row of its lists and windows: a process becomes the process of the tab; a flow or a
   // model opens in a new tab (a process tab cannot show it), with this tab's process as the flow's scope
-  const tabUse = embedded ? outerUse : {
+  const tabUse = {
     process: (index, inTab) => activityOf(index, method).then((found) => {
       closeInfo();
       if (inTab) onOpenTab(id, found);
@@ -8434,11 +8416,11 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     },
     model: (m) => { closeInfo(); onOpenTab(id, { model: { method: m } }); },
   };
-  // One floating window: the members of an others, merged or group row, or an object window (``objectWindow``)
+  // The members of an others, merged or group row: a tool window of this tree (the objects are the workspace's windows)
   function renderWindow(p) {
     const t = p.target;
     const bundle = t.bundle ? findRow(t.bundle) : null;
-    const follow = (next) => (embedded ? handOver(next) : stack.follow(p.key, next));
+    const follow = (next) => openInfo({ ...next, x: (t.x ?? 200) + 40, y: (t.y ?? 140) + 40 });
     const common = { key: p.key, target: t, win: stack.win(p), onClose: () => closeInfo(p.key), onBack: stack.back(p) };
     if (bundle?.kind === "others") return html`<${MembersWindow} ...${common} row=${bundle} rows=${data.rows} rootImpact=${rootImpact}
         cutoff=${cutoff} cutoffBasis=${cutoffBasis} pinned=${pinned} setPinned=${setPinned} others=${others} setOthers=${setOthers} view=${view}
@@ -8453,12 +8435,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
         onMember=${(part) => follow(part.flow !== undefined
           ? { flow: part.flow, activities: (bundle.emitters || []).map((m) => m.index) }
           : { index: part.index, row: null, parents: suppliedTo(bundle, rowsById) })} />`;
-    if (t.bundle) return null;
-    return objectWindow(p, { stack, model: info, method, chartMethods, follow,
-      scope: root && !embedded ? { index: root.index, name: root.name, location: root.location, amount } : t.scope || null,
-      onOpenFlowTab: embedded ? null : (f, place) => onOpenTab(id, f, place),
-      onOpenModelTab: embedded ? null : (m, place) => onOpenTab(id, m, place),
-      process: { rowsById, rootImpact, root, amount, onUseAsRoot: selectRoot, onOpenTab: (r, place) => onOpenTab(id, r, place), onGoTo: (index) => goTo(index) } });
+    return null;
   }
   // The options of the view: in their window (View)
   const cutoffBare = html`
@@ -8470,7 +8447,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       ${Object.entries(CUTOFF_MODES).map(([key, mode]) => html`<option value=${key} title=${mode.hint}>${mode.label}</option>`)}
     </select>`;
   const viewBar = html`<${ViewBar} view=${view} setView=${setDisplayView} fields=${info.group_by_fields}
-    legend=${colorLegend(allData.rows, view)} onPick=${embedded ? undefined : picks.pickColor} onColours=${embedded ? undefined : picks.showColours} />`;
+    legend=${colorLegend(allData.rows, view)} onPick=${picks.pickColor} onColours=${picks.showColours} />`;
   // The options of the view, in a window of their own (the button of the tab's row in the Tabs panel, key v)
   const viewOptionsActions = html`
     <button class="icon-plain" disabled=${!root} onClick=${resetView} aria-label="Reset the view" title="Reset: the process alone, undoable"><${ResetIcon} /></button>
@@ -8492,7 +8469,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     </div>`;
   // The tree, the first panel of the process of the tab (its window's panels are the others)
   const treeNode = html`
-    <section class="tree-section" ref=${treeSection} onMouseDown=${() => { if (!embedded) keyboardOwner = id; }}>
+    <section class="tree-section" ref=${treeSection} onMouseDown=${() => { keyboardOwner = id; }}>
           ${undo && html`<${Notice} place="tree" message=${undo.message} action=${undo.undoable ? "Undo" : null}
             onAction=${() => { setUndo(null); undoLast(); }} onDismiss=${() => setUndo(null)} />`}
           ${error && html`<div class="error">${error}</div>`}
@@ -8522,7 +8499,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
               <span class="hint selected-total" title="Selected processes, merged processes and groups of processes: a row inside another selected one is not counted again">
                 Selected (${selectedTotals.count} ${selectedTotals.count === 1 ? "process" : "processes"}): ${selectedTotals.amounts} · impact ${fmt(selectedTotals.impact)} ${methodInfo.unit}
               </span>`}
-            ${!embedded && allData.rows.length > 0 && html`
+            ${allData.rows.length > 0 && html`
               <span class="spacer"></span>
               <${TreeExport} data=${allData} info=${info} method=${method} view=${view} />`}
           </div>
@@ -8541,7 +8518,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     global: () => html`<${GlobalPanel} info=${info} root=${root} amount=${amount} method=${method} rules=${rules} view=${view}
       rule=${picks.attribution} setRule=${picks.setAttribution} onLocate=${goTo} onInfo=${openProcessInfo} />`,
   }[contributionTab];
-  const treePanels = !embedded && {
+  const treePanels = {
     characterisation: html`<${MultiIndicator} key=${editing ? "edit" : "view"} data=${allData} info=${info} chartMethods=${chartMethods}
       view=${view} onPickMethods=${() => picks.show("methods")} />`,
     contributionTab,
@@ -8550,11 +8527,12 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   };
   return html`
     <${TabUseContext.Provider} value=${tabUse}>
-    <div class=${`fu-view ${embedded ? "embedded" : ""}`} ref=${box} style=${{ display: visible ? "" : "none" }}>
-      ${!embedded && root
-        ? html`<${ProcessWindow} docked active=${visible} tree=${treeNode} target=${{ index: root.index, row: null }} win=${{}} model=${info}
-            method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${() => {}} onBack=${null}
-            onUseAsRoot=${selectRoot} onOpenTab=${(r, place) => onOpenTab(id, r, place)} root=${root} amount=${amount}
+    <div class="fu-view" ref=${box} style=${{ display: visible ? "" : "none" }}>
+      ${root
+        ? html`<${ProcessWindow} docked=${!float} active=${visible} tree=${treeNode} target=${{ index: root.index, row: null, ...(float ? float.target : {}) }}
+            win=${float ? float.win : {}} model=${info} onDock=${float ? float.onDock : undefined}
+            method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${float ? float.onClose : () => {}} onBack=${float ? float.onBack : null}
+            onUseAsRoot=${float ? float.useInTab : selectRoot} onOpenTab=${(r, place) => onOpenTab(id, r, place)} root=${root} amount=${amount}
             onFollow=${(next) => openInfo(next)} onGoTo=${(index) => goTo(index)}
             onDown=${() => {  // ↓ on the panel selection: back to the tree, on its top row
               keyboardOwner = id;
@@ -8562,19 +8540,19 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
               const top = data.rows[0];
               if (top) { cursor.current = { id: top.id, index: 0 }; anchor.current = top.id; setSelection(new Set([top.id])); }
             }} treePanels=${treePanels} />`
-        : treeNode}
-      ${floating.map(renderWindow)}
-      ${!embedded && optionsWindow && html`<${PagePortal}>
+        : !float && treeNode}
+      ${floating.length > 0 && html`<${PagePortal}>${floating.map(renderWindow)}<//>`}
+      ${optionsWindow && html`<${PagePortal}>
         <${ViewOptionsWindow} target=${optionsWindow} title=${root ? `${root.name} (${root.location})` : "No process yet"}
           win=${{ rect: optionsWindow.rect, pinned: optionsWindow.pinned,
             onPin: () => setOptionsWindow((p) => p && { ...p, pinned: !p.pinned }), onRect: (rect) => setOptionsWindow((p) => p && { ...p, rect }) }}
           actions=${viewOptionsActions} onClose=${() => setOptionsWindow(null)}>${viewOptions}<//>
       <//>`}
-      ${!embedded && html`<${Portal} slot=${`groups-${id}`}>
+      <${Portal} slot=${`groups-${id}`}>
         <${GroupPanel} info=${info} rules=${rules} setRules=${setRules} view=${view} setView=${setView}
           selectedRow=${selectedRows.length === 1 ? selectedRows[0] : null}
           shared=${{ set: picks.set }} extras=${ruleExtras(picks)} />
-      <//>`}
+      <//>
     </div>
     <//>`;
 }
@@ -8966,23 +8944,27 @@ const COMPARE_TITLES = {
 // panel to open it in a new tab. What each does is in its tooltip.
 // ``paneApi``: { panes, current: the pane used last, select(pane, tab), focus(pane), close(tab), closePane(pane), drag(tab),
 // move(tab, pane, zone, before), openProcess(index, pane, zone), reopen(at), history: [{ at, label }] of what was closed, dragging: tab }
-function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, naming, setNaming }) {
+function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, floatApi = { windows: [], current: null }, naming, setNaming }) {
   const { labels, fullLabels, common, chosen, baseline } = compareSelection(tabs, compare);
   const [over, setOver] = useState(null);  // where a drop would go: { pane, before } or { fresh: true }
   const set = (patch) => setCompare((c) => ({ ...c, ...patch }));
-  // The tab shown in its pane first (a hidden tab has no window to see), then its window
-  const showTab = (pane, t) => { paneApi.select(pane.id, t.id); paneApi.focus(pane.id); };
-  const openWindow = (e, pane, t) => {
+  // The tab shown in its pane first (a hidden tab has no window to see), then its window; a floating window takes the focus
+  const showTab = (pane, t, float) => {
+    if (float) { floatApi.focus(float.key); return; }
+    paneApi.select(pane.id, t.id); paneApi.focus(pane.id);
+  };
+  const openWindow = (e, pane, t, float) => {
     e.preventDefault?.();
+    if (float) { showTab(pane, t, float); return; }  // it is a window already
     const [x, y] = pointOf(e);
     showTab(pane, t);
     setTimeout(() => WINDOW_OPENERS[t.id]?.(x, y), 60);
   };
   // The view options of the tab: the tab shown first, as a click on its name, then its window beside the button
-  const openViewOptions = (e, pane, t) => {
+  const openViewOptions = (e, pane, t, float) => {
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
-    showTab(pane, t);
+    showTab(pane, t, float);
     VIEW_OPTIONS_OPENERS[t.id]?.(r.right, r.top - 8);
   };
   const lastPane = paneApi.panes[paneApi.panes.length - 1];
@@ -9007,18 +8989,30 @@ function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, naming, 
       else paneApi.move(paneApi.dragging, lastPane.id, "right", null);
     },
   };
-  // The rows: the tabs of each pane, a process tab (``tabs``), a flow tab or a model tab (``flowTabs``)
-  const rows = paneApi.panes.flatMap((pane) => pane.tabs.map((id) => {
-    const t = tabs.find((x) => x.id === id) || flowTabs.find((x) => x.id === id);
-    return t && { t, pane, kind: t.flow ? "flow" : t.model ? "model" : "process" };
-  }).filter(Boolean));
-  const nameOf = (r) => (r.kind === "flow" ? r.t.flow.name : r.kind === "model" ? r.t.title?.name || "Model" : labels[r.t.id]);
+  // The rows: the tabs of each pane, a process tab (``tabs``), a flow tab or a model tab (``flowTabs``); then the
+  // floating windows (``float``: its entry), the same kinds and the exchanges
+  const kindOf = (t) => (t.exchange ? "exchange" : t.flow ? "flow" : t.model ? "model" : "process");
+  const rows = [
+    ...paneApi.panes.flatMap((pane) => pane.tabs.map((id) => {
+      const t = tabs.find((x) => x.id === id) || flowTabs.find((x) => x.id === id);
+      return t && { t, pane, kind: kindOf(t) };
+    }).filter(Boolean)),
+    ...floatApi.windows.map((w) => {
+      const t = w.id ? tabs.find((x) => x.id === w.id) || flowTabs.find((x) => x.id === w.id) : { id: w.key, exchange: w.target };
+      return t && { t, pane: null, float: w, kind: kindOf(t) };
+    }).filter(Boolean),
+  ];
+  const exchangeName = (target) => `Exchange · ${target.context?.path?.[target.context.path.length - 1] || target.row?.meta?.name || "of a flow"}`;
+  const nameOf = (r) => (r.kind === "flow" ? r.t.flow.name : r.kind === "model" ? r.t.title?.name || "Model" : r.kind === "exchange" ? exchangeName(r.t.exchange) : labels[r.t.id]);
   const sections = (shown) => paneApi.panes.map((pane, n) => ({
     key: pane.id, label: html`<span title="A pane of the workspace">Pane ${n + 1}</span>`, items: shown.filter((r) => r.pane === pane),
     className: `pane-section ${paneApi.panes.length > 1 && pane.id === paneApi.current ? "focused" : ""} ${over?.pane === pane.id && !over.before ? "drop-here" : ""}`,
     props: target(pane), count: plural(pane.tabs.length, "tab"),
     actions: html`<button class="close-tab" onClick=${() => paneApi.closePane(pane.id)} aria-label=${`Close pane ${n + 1}`} title="Close this pane and its tabs; Undo brings them back">×</button>`,
-  })).filter((section) => section.items.length);
+  })).filter((section) => section.items.length).concat(shown.some((r) => r.float) ? [{
+    key: "floating", label: html`<span title="The floating windows, above the panes">Floating</span>`, items: shown.filter((r) => r.float),
+    className: `pane-section floating-section ${floatApi.current ? "focused" : ""}`, count: plural(floatApi.windows.length, "window"),
+  }] : []);
   const mark = {
     kind: "cycle",
     state: (r) => (r.kind !== "process" ? null : r.t === baseline ? "main" : chosen.includes(r.t) ? "ticked" : "off"),
@@ -9029,9 +9023,12 @@ function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, naming, 
   };
   const name = (r) => (r.kind === "flow" ? html`<${FlowIcon} resource=${r.t.flow.resource} /> ${flowTitleNames(r.t.flow).main}${flowTitleNames(r.t.flow).qual && html` <span class="muted">${flowTitleNames(r.t.flow).qual}</span>`}`
     : r.kind === "model" ? html`<span class="model-mark"><${ModelIcon} /></span> ${nameOf(r)}`
+    : r.kind === "exchange" ? html`<span class="muted">${nameOf(r)}</span>`
     : html`<span class="dot" style=${{ background: compareColor(tabs.indexOf(r.t)) }}></span>${labels[r.t.id]}`);
-  const tip = (r) => (r.kind === "flow" ? `Flow: ${r.t.flow.name} (${r.t.flow.place})` : r.kind === "model" ? `Impact model: ${nameOf(r)}` : fullLabels[r.t.id]);
+  const tip = (r) => (r.kind === "flow" ? `Flow: ${r.t.flow.name} (${r.t.flow.place})` : r.kind === "model" ? `Impact model: ${nameOf(r)}`
+    : r.kind === "exchange" ? nameOf(r) : fullLabels[r.t.id]) + (r.float ? `, floating${r.float.pinned ? " (pinned)" : ""}` : "");
   const current = paneApi.panes.find((q) => q.id === paneApi.current) || lastPane;
+  const focusedFloat = floatApi.windows.find((w) => w.key === floatApi.current);
   return html`
     <div class="sidebar-menu" ...${target(current)}>
       ${naming && html`<${NameDisplay} naming=${naming} setNaming=${setNaming} example=${tabs[0]?.state.root} />`}
@@ -9043,18 +9040,20 @@ function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, naming, 
       </div>
       <${ListView} className="tabs-list" noun="tab" rows=${rows} rowKey=${(r) => r.t.id} sections=${sections} mark=${mark} nameWidth=${90}
         empty="No process yet." filterLabel="Filter the tabs" match=${nameOf}
-        selected=${current?.active ?? null} onSelect=${(r) => showTab(r.pane, r.t)} onUse=${(r) => showTab(r.pane, r.t)}
-        onOpen=${(r, e) => { if (r.kind === "process") openWindow(e, r.pane, r.t); }}
+        selected=${focusedFloat ? focusedFloat.id || focusedFloat.key : current?.active ?? null}
+        onSelect=${(r) => showTab(r.pane, r.t, r.float)} onUse=${(r) => showTab(r.pane, r.t, r.float)}
+        onOpen=${(r, e) => { if (r.kind === "process" || r.float) openWindow(e, r.pane, r.t, r.float); }}
         hint="Click: show it · Right-click or Space: the window of its process · Drag: move it to another pane"
-        rowClass=${(r) => `tab-row ${r.kind}-row ${r.pane.active === r.t.id ? "shown" : ""} ${r.kind === "process" && !chosen.includes(r.t) ? "off" : ""} ${over?.pane === r.pane.id && over.before === r.t.id ? "drop-before" : ""}`}
-        drag=${(r) => ({ draggable: "true", onDragStart: (e) => { e.dataTransfer.setData("text/plain", r.t.id); e.dataTransfer.effectAllowed = "move"; paneApi.drag(r.t.id); },
+        rowClass=${(r) => `tab-row ${r.kind}-row ${r.float ? (r.float.key === floatApi.current ? "shown" : "") : r.pane.active === r.t.id ? "shown" : ""} ${r.kind === "process" && !chosen.includes(r.t) ? "off" : ""} ${!r.float && over?.pane === r.pane.id && over.before === r.t.id ? "drop-before" : ""}`}
+        drag=${(r) => (r.float ? {} : { draggable: "true", onDragStart: (e) => { e.dataTransfer.setData("text/plain", r.t.id); e.dataTransfer.effectAllowed = "move"; paneApi.drag(r.t.id); },
           onDragEnd: () => { paneApi.drag(null); setOver(null); }, ...target(r.pane, r.t.id) })}
         columns=${[
           { key: "name", label: "Tab", sort: false, value: nameOf, cell: name, tip },
           { key: "actions", label: "", kind: "actions", sort: false, width: 52, value: () => "", cell: (r) => html`
-            ${r.kind === "process" && html`<button class="view-options-btn" data-view-options=${r.t.id} onClick=${(e) => openViewOptions(e, r.pane, r.t)} aria-label=${`View options of ${labels[r.t.id]}`}
+            ${r.kind === "process" && html`<button class="view-options-btn" data-view-options=${r.t.id} onClick=${(e) => openViewOptions(e, r.pane, r.t, r.float)} aria-label=${`View options of ${labels[r.t.id]}`}
               title="View options: display, cut-off, organise, group, colours, rows (v for the tab in focus)"><${SlidersIcon} /></button>`}
-            <button class="close-tab" onClick=${(e) => { e.stopPropagation(); paneApi.close(r.t.id); }} aria-label=${`Close ${nameOf(r)}`} title="Close it (w); Undo brings it back">×</button>` },
+            <button class="close-tab" onClick=${(e) => { e.stopPropagation(); if (r.float) floatApi.close(r.float.key); else paneApi.close(r.t.id); }} aria-label=${`Close ${nameOf(r)}`}
+              title=${r.float ? "Close the window" : "Close it (w); Undo brings it back"}>×</button>` },
         ]} />
       ${dragging && html`<div class="pane-new ${over?.fresh ? "drop-here" : ""}" ...${fresh}>Drop here: a new pane</div>`}
     </div>`;
@@ -9622,7 +9621,13 @@ function App() {
   const states = useRef({});  // tab id → its saved view (what a remounted tab starts from)
   const starts = useRef({});  // tab id → how a tab without a saved view starts
   const current = useRef({});
-  current.current = { layout, focus };
+  // The floating windows, above the workspace (docs/ui.md, *Floating windows*): { key, id } a window with a state of its
+  // own, as a tab's (a process, a flow, an impact model: ``states`` / ``starts``), or { key, target } an exchange (what
+  // its tree gave it, ``target.context``); ``back``: what it showed before (←), ``pinned``, ``rect``, ``at``: where it
+  // opened. At most one is not pinned: opening another replaces it.
+  const [floating, setFloating] = useState([]);
+  const [floatFocus, setFloatFocus] = useState(null);  // the key of the floating window in focus, else null (a pane's tab)
+  current.current = { layout, focus, floating };
   // Where the open database was built from (Brightway): the project that is edited
   const origin = databases?.find((d) => d.key === DATABASE)?.brightway || null;
   const editing = mode === "edit" && !!origin;
@@ -9698,7 +9703,9 @@ function App() {
     }).catch((e) => setRebuilding({ status: "failed", error: e.message })), 700);
     return () => clearTimeout(timer);
   }, [rebuilding]);
-  const focusedRoot = layout && focus ? titles[panesOf(layout).find((p) => p.id === focus)?.active] : null;
+  // The window in focus: a floating one, else the active tab of the pane in focus
+  const focusedId = floating.find((w) => w.key === floatFocus)?.id ?? (floatFocus || !layout || !focus ? null : panesOf(layout).find((p) => p.id === focus)?.active);
+  const focusedRoot = focusedId ? titles[focusedId] : null;
   const [dataset, setDataset] = useState(null);
   useEffect(() => {
     setDataset(null);
@@ -9711,8 +9718,10 @@ function App() {
     return () => { live = false; };
   }, [editing, origin?.folder, origin?.project, focusedRoot?.index, stagedView.locked.join("|")]);
   const editor = { editing, origin, staged: stagedChanges, locked: stagedView.locked, stale, stage, openForm: setDatasetOpen };
-  const persist = () => current.current.layout && saveWorkspace({ layout: current.current.layout, focus: current.current.focus, tabs: states.current });
-  useEffect(persist, [layout, focus]);
+  // The pinned floating windows with a state of their own are kept with the workspace, as the tabs
+  const persist = () => current.current.layout && saveWorkspace({ layout: current.current.layout, focus: current.current.focus, tabs: states.current,
+    floating: (current.current.floating || []).filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at })) });
+  useEffect(persist, [layout, focus, floating]);
 
   useEffect(() => {
     serverRequest("/api/databases").catch(() => null).then((list) => {
@@ -9735,6 +9744,8 @@ function App() {
           : s?.model ? modelTitle(i, s.model.method) : null])));
         setLayout(saved.layout);
         setFocus(panesOf(saved.layout).some((p) => p.id === saved.focus) ? saved.focus : panesOf(saved.layout)[0].id);
+        setFloating((saved.floating || []).filter((w) => states.current[w.id])
+          .map((w) => ({ key: newId("w"), id: w.id, back: [], pinned: true, rect: w.rect || null, at: w.at || { x: 200, y: 120 } })));
       } else {
         // First start, or a view saved before tabs existed
         const id = newId("t"), old = loadSaved();
@@ -9779,6 +9790,86 @@ function App() {
       return next;
     });
   }
+  // ---- floating windows
+  // What a floating window shows of ``target``, opened from window ``from``: { id } (a process, a flow, an impact model:
+  // a state of its own, which a tab could have) or { target } (an exchange)
+  async function windowContent(target, from) {
+    if (target.exchange) return { target };
+    const id = newId("t");
+    if (target.category !== undefined) starts.current[id] = { model: { method: target.category } };
+    else if (target.flow !== undefined) {
+      starts.current[id] = { flow: { flow: target.flow, flows: target.flows, labels: target.labels, method: target.method,
+        scope: target.scope || null, tab: target.tab || null } };
+    } else {
+      const found = await request(`/api/activity/${target.index}?method=${picks.method}`);
+      starts.current[id] = startFrom(from, found);
+    }
+    return { id };
+  }
+  const forget = (content) => { if (content?.id) { delete states.current[content.id]; delete starts.current[content.id]; } };
+  const forgetWindow = (w) => { forget(w); w.back.forEach(forget); };
+  const windowsApi = {
+    open: async (target, from) => {
+      let content;
+      try { content = await windowContent(target, from); } catch { return; }
+      const key = newId("w");
+      setFloating((list) => {
+        list.filter((w) => !w.pinned).forEach(forgetWindow);
+        return [...list.filter((w) => w.pinned), { key, ...content, back: [], pinned: false, rect: null, at: { x: target.x ?? 240, y: target.y ?? 140 } }];
+      });
+      setFloatFocus(key);
+    },
+    // The window not pinned, but window ``except`` (the one asking)
+    closeUnpinned: (except) => setFloating((list) => {
+      if (!list.some((w) => !w.pinned && w.key !== except)) return list;
+      list.filter((w) => !w.pinned && w.key !== except).forEach(forgetWindow);
+      return list.filter((w) => w.pinned || w.key === except);
+    }),
+    unpinnedOpen: (except) => (current.current.floating || []).some((w) => !w.pinned && w.key !== except),
+  };
+  // A link followed inside floating window ``key``: it shows ``target`` in place, ← comes back
+  async function followWindow(key, target) {
+    const w = current.current.floating.find((x) => x.key === key);
+    if (!w) return;
+    let content;
+    try { content = await windowContent(target, w.id); } catch { return; }
+    setFloating((list) => list.map((x) => (x.key === key
+      ? { key, ...content, back: [...x.back, x.id ? { id: x.id } : { target: x.target }], pinned: x.pinned, rect: x.rect, at: x.at } : x)));
+  }
+  const backWindow = (key) => setFloating((list) => list.map((x) => {
+    if (x.key !== key || !x.back.length) return x;
+    forget(x);
+    const previous = x.back[x.back.length - 1];
+    return { key, ...previous, back: x.back.slice(0, -1), pinned: x.pinned, rect: x.rect, at: x.at };
+  }));
+  function closeWindow(key) {
+    setFloating((list) => { const w = list.find((x) => x.key === key); if (w) forgetWindow(w); return list.filter((x) => x.key !== key); });
+    setFloatFocus((f) => (f === key ? null : f));
+  }
+  // Pinned, it stays; unpinned, it is the one window not pinned (another one not pinned closes)
+  const pinWindow = (key) => setFloating((list) => {
+    const w = list.find((x) => x.key === key);
+    if (!w) return list;
+    if (!w.pinned) return list.map((x) => (x.key === key ? { ...x, pinned: true } : x));
+    list.filter((x) => !x.pinned).forEach(forgetWindow);
+    return list.filter((x) => x.pinned || x.key === key).map((x) => (x.key === key ? { ...x, pinned: false } : x));
+  });
+  const moveWindow = (key, rect) => setFloating((list) => list.map((x) => (x.key === key ? { ...x, rect } : x)));
+  // Docked: the same window, with its state, becomes a tab of a pane (``place``: { pane, zone }, else the pane in focus)
+  function dockWindow(key, place) {
+    const w = current.current.floating.find((x) => x.key === key);
+    if (!w?.id) return;
+    w.back.forEach(forget);
+    setFloating((list) => list.filter((x) => x.key !== key));
+    setFloatFocus((f) => (f === key ? null : f));
+    setLayout((l) => {
+      const paneId = place?.pane && panesOf(l).some((q) => q.id === place.pane) ? place.pane : current.current.focus;
+      const pane = panesOf(l).find((q) => q.id === paneId);
+      const next = insertTab(l, paneId, w.id, place?.zone || "center", pane.tabs[pane.tabs.indexOf(pane.active) + 1] ?? null);
+      setFocus(paneOfTab(next, w.id).id);
+      return next;
+    });
+  }
   // What was closed, the last first: a notice offers to bring it back, and the Tabs panel while any is kept
   const closedStack = useRef([]);
   const [notice, setNotice] = useState(null);  // the notice at the bottom of the page: { message }
@@ -9812,7 +9903,7 @@ function App() {
     return () => document.removeEventListener("lca-dragend", clear);
   }, []);
   const actions = {
-    focus: (paneId) => paneId !== focus && setFocus(paneId),
+    focus: (paneId) => { setFloatFocus(null); if (paneId !== focus) setFocus(paneId); },
     select: (paneId, id) => setLayout((l) => mapPanes(l, (p) => (p.id === paneId ? { ...p, active: id } : p))),
     add: (paneId) => openTab(paneId, { inherit: treeless(activeTabOf(paneId)) ? null : states.current[activeTabOf(paneId)] }),
     // Split = a copy of the active tab in a new pane (same process, to compare settings)
@@ -9965,19 +10056,23 @@ function App() {
   if (!info || !layout || !picks) return error ? html`<${EmptyState}>${error}<//>` : html`<${EmptyState} busy>Opening the database…<//>`;
   const allTabs = panesOf(layout).flatMap((p) => p.tabs);
   const showStaged = !editing && !!origin && stagedChanges.length > 0;
-  const focusedTab = activeTabOf(focus);
-  const compareTabs = allTabs.filter((id) => states.current[id]?.root).map((id) => ({ id, state: states.current[id], title: titles[id] }));
+  const focusedFloat = floating.find((w) => w.key === floatFocus) || null;
+  const focusedTab = focusedFloat?.id ?? (focusedFloat ? null : activeTabOf(focus));
+  // The floating windows with a state of their own are windows as the tabs are: compared, in the Rules panel, in focus
+  const floatIds = floating.filter((w) => w.id).map((w) => w.id);
+  const windowIds = [...allTabs, ...floatIds];
+  const compareTabs = windowIds.filter((id) => states.current[id]?.root).map((id) => ({ id, state: states.current[id], title: titles[id] }));
   // The right sidebar is Edit mode's alone (the right sidebar): in View mode a process tab's window has what it held
   const rightVisible = rightOpen && editing;
   const leftShown = leftWidthFor(leftWidth, rightVisible), rightShown = rightWidthFor(rightWidth, leftOpen ? leftShown : 0);
   // The Tabs panel lists the flow and model tabs too (with their icon; they are not compared)
-  const flowTabs = allTabs.filter(treeless).map((id) => ({ id, flow: flowOf(id), model: modelOf(id), title: titles[id] }));
+  const flowTabs = windowIds.filter(treeless).map((id) => ({ id, flow: flowOf(id), model: modelOf(id), title: titles[id] }));
   // The Rules panel is filled by process tabs (their slots groups-<id>): with a flow or model tab in focus it shows the
   // process tab last in focus (else the first open one), and says so (PanelsFollow)
   const panelsFollow = !!focusedTab && treeless(focusedTab);
   if (focusedTab && !panelsFollow) processFocus.current = [focusedTab, ...processFocus.current.filter((id) => id !== focusedTab)];
-  processFocus.current = processFocus.current.filter((id) => allTabs.includes(id));
-  const panelTab = !panelsFollow ? focusedTab : processFocus.current[0] ?? allTabs.find((id) => !treeless(id)) ?? null;
+  processFocus.current = processFocus.current.filter((id) => windowIds.includes(id));
+  const panelTab = !panelsFollow ? focusedTab : processFocus.current[0] ?? windowIds.find((id) => !treeless(id)) ?? null;
   const followNote = panelsFollow && html`<${PanelsFollow} title=${panelTab ? titles[panelTab] ?? null : undefined} />`;
   function startRightResize(e) {
     e.preventDefault();
@@ -10002,6 +10097,23 @@ function App() {
     if (inTab || !ROOT_SETTERS[focusedTab] || treeless(focusedTab)) openTab(focus, startFrom(focusedTab, r));
     else ROOT_SETTERS[focusedTab](r);
   };
+  // A new tab opened from window ``from`` (a tab: in its pane; a floating window: in the pane in focus)
+  const openTabFrom = (from, root, place) => openTab(place?.pane ?? (layout && paneOfTab(layout, from)?.id) ?? focus, startFrom(from, root), place?.zone);
+  // One floating window: a window with a state of its own (``TabTree``, ``FlowTab``, ``ModelTab``, floating), or an exchange
+  function renderFloating(w) {
+    const win = { rect: w.rect, pinned: w.pinned, onPin: () => pinWindow(w.key), onRect: (rect) => moveWindow(w.key, rect),
+      onFocus: () => setFloatFocus(w.key) };
+    const float = { key: w.key, win, target: w.at, onClose: () => closeWindow(w.key), onBack: w.back.length ? () => backWindow(w.key) : null,
+      onDock: w.id ? (place) => dockWindow(w.key, place) : null, follow: (next) => followWindow(w.key, next),
+      openTab: (found) => openTab(focus, startFrom(null, found)),
+      // Use in this tab: the process of the tab of the pane in focus
+      useInTab: (found) => { const tab = activeTabOf(focus); if (ROOT_SETTERS[tab] && !treeless(tab)) ROOT_SETTERS[tab](found); else openTab(focus, startFrom(tab, found)); } };
+    if (!w.id) return html`<${ExchangeWindow} key=${w.key} target=${w.target} info=${info} method=${picks.method} float=${float} />`;
+    const id = w.id;
+    const props = { key: id, id, info, initial: initialOf(id), visible: true, onSave, onTitle, float, onOpenTab: openTabFrom };
+    return flowOf(id) ? h(FlowTab, props) : modelOf(id) ? h(ModelTab, props)
+      : h(TabTree, { ...props, onNewTab: () => actions.add(focus), onCloseTab: () => closeWindow(w.key) });
+  }
   const renderPane = (pane) => html`
     <${PaneView} key=${pane.id} pane=${pane} focused=${pane.id === focus} multiple=${allTabs.length > 1 && panesOf(layout).length > 1}
       titles=${titles} dragging=${dragging} drop=${drop} setDrop=${setDrop} actions=${actions}>
@@ -10018,6 +10130,7 @@ function App() {
   return html`
     <${EditorContext.Provider} value=${editor}>
     <${PicksContext.Provider} value=${picksApi}>
+    <${WindowsContext.Provider} value=${windowsApi}>
     <div class=${`app ${stale ? "stale" : ""} ${editing ? "editing" : ""} ${comparing ? "comparing" : ""} ${showStaged ? "has-staged" : ""}`}>
       ${topBar(comparing ? null : html`<${ProcessSearch} root=${focusedRoot?.index === undefined ? null : focusedRoot} fields=${info.query_fields} onSelect=${pickRoot} />`)}
       ${showStaged && html`
@@ -10032,7 +10145,9 @@ function App() {
             view=${TAB_API[focusedTab] || Object.values(TAB_API)[0]} compareTabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} onCollapse=${() => setLeftOpen(false)}
             adder=${origin && DATABASE ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null}
             onModel=${(category, x, y) => MODEL_WINDOW_OPENERS[focusedTab]?.(category, x, y)}
-            paneApi=${{ panes: panesOf(layout), current: focus, select: actions.select, focus: actions.focus, close: actions.close, drag: actions.drag, move: actions.move,
+            floatApi=${{ windows: floating.map((w) => ({ key: w.key, id: w.id, target: w.target, pinned: w.pinned })), current: floatFocus,
+              focus: (key) => setFloatFocus(key), close: closeWindow, pin: pinWindow }}
+            paneApi=${{ panes: panesOf(layout), current: floatFocus ? null : focus, select: actions.select, focus: actions.focus, close: actions.close, drag: actions.drag, move: actions.move,
               closePane: actions.closePane, openProcess: actions.openProcess, reopen: actions.reopen, dragging,
               history: closedStack.current.map((list, at) => {
                 const roots = list.map((snap) => snap.state?.root || (snap.state?.flow && { name: snap.state.flow.name, location: snap.state.flow.place })
@@ -10043,6 +10158,7 @@ function App() {
         ${leftOpen && html`<div class="sidebar-resizer" onPointerDown=${startLeftResize} title="Drag to resize"></div>`}
         <div class="workspace" style=${{ display: comparing ? "none" : "" }}><${LayoutView} node=${layout} renderPane=${renderPane}
           onResize=${(id, sizes) => setLayout((l) => resizeSplit(l, id, sizes))} /></div>
+        <div class="floating-layer" style=${{ display: comparing ? "none" : "" }}>${floating.map(renderFloating)}</div>
         ${comparing && html`<${ComparisonView} info=${info} compare=${compare} setCompare=${setCompare}
           tabs=${compareTabs} />`}
         ${editing && (rightOpen
@@ -10070,6 +10186,7 @@ function App() {
       </footer>
       </div>
     </div>
+    <//>
     <//>
     <//>`;
 }

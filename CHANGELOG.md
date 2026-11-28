@@ -32,6 +32,11 @@ Changes on `dev`, not released yet.
   - every panel bar shows icons when it is narrow; every menu has the same keys, Esc closing the menu only; the rule
     set is chosen from a menu; Esc closes only the top dialog;
   - a notice (Undo) waits while the pointer is on it; *Projects* counts impact models.
+- **Floating windows are the workspace's**: they stay above the panes when another tab is shown, and a floating process
+  window is the window of a tab: its tree, its view options and *Impacts* with all its sub-panels. A press in a
+  floating window gives it the focus (status bar, keys, search, *Rules* panel); a floating process window can be
+  compared; the *Tabs* panel lists the floating windows in a group *Floating*; pinned ones are there again after a
+  reload; *Open in new tab* (or a drag to a tab bar) docks the window as it is.
 - **Databases open sooner**: a first build of ecoinvent 3.12 opens in about 14 s (it took 79 s), Agribalyse 3.1 in
   about 12 s (191 s). The tree and the impacts come first; the comments, uncertainty and pedigree of the exchanges
   are read meanwhile by several processes (*Reading exchanges…* in the top bar) and show in place when read (15 s and

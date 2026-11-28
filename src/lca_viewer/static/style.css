@@ -1206,3 +1206,9 @@ section.fold.open > h3.fold-head { border-radius: 6px 6px 0 0; }
 .fold-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 /* The unlinked flows of an impact model window: a section (Fold) under its list */
 section.fold.model-unlinked { margin-top: 10px; }
+
+/* The floating windows of the workspace (App): above the panes, not in a tab; the layer takes no room */
+.floating-layer { flex: none; width: 0; height: 0; }
+.floating-window > .docked-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.floating-window.process-window:has(> .docked-tree) { height: min(640px, calc(100vh - 80px)); }
+.tabs-list .floating-section > .section-head { font-style: italic; }

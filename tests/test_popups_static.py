@@ -27,7 +27,7 @@ def test_a_flow_tab_opens_the_model_popup_of_the_methods_panel():
 
 def test_flow_popup_opens_the_model_popup_of_its_characterisation():
     assert "onModel" in body("FlowPanels")
-    assert "onModel=${(m) => follow({ category: m })}" in body("objectWindow")
+    assert "onModel=${(category, e) => openLink({ category, ...at(e) })}" in body("FlowTab")
 
 
 def test_the_lists_of_the_popups_are_one_component():
@@ -52,17 +52,16 @@ def test_a_model_popup_docks_as_a_tab():
     assert "onDock=${asTab}" in popup
     assert '"Open in new tab"' in popup
     assert "{ model: state }" in popup
-    # every place a model pop-up opens from (process tabs, flow tabs, model tabs) can make it a tab
-    assert "onOpenTab=${onOpenModelTab}" in body("objectWindow")
-    for name in ["TabTree", "FlowTab", "ModelTab"]:
-        assert "onOpenModelTab:" in body(name), name
+    # a floating window of the workspace docks as it is (its state kept): the tab is that window
+    for name in ["FlowTab", "ModelTab"]:
+        assert "onOpenTab=${float ? (root, place) => float.onDock(place) : undefined}" in body(name), name
+    assert "onDock: w.id ? (place) => dockWindow(w.key, place) : null" in body("App")
 
 
-def test_a_model_tab_has_its_own_popups_and_answers_the_methods_panel():
+def test_a_model_tab_opens_the_floating_windows_of_the_workspace_and_answers_the_methods_panel():
     tab = body("ModelTab")
-    assert "useWindowStack()" in tab
-    assert "objectWindow(p," in tab
-    assert "MODEL_WINDOW_OPENERS[id] =" in tab
+    assert "useContext(WindowsContext)" in tab and "useWindowStack()" not in tab
+    assert "MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);" in tab
 
 
 def test_the_app_tells_model_tabs_apart():
@@ -75,8 +74,8 @@ def test_the_app_tells_model_tabs_apart():
     assert "treeless(focusedTab)" in app  # the search of the top bar opens a process in a new tab
     # titles of model tabs: { name, model } (the status bar shows "Model · ‹title›")
     assert "name: info.methods[method] ? methodTitle(info.methods[method]) : \"Model\", model: method" in APP
-    # model tabs are not compared: only tabs with a process (``root``)
-    assert "allTabs.filter((id) => states.current[id]?.root)" in app
+    # model tabs are not compared: only the windows with a process (``root``), tabs or floating
+    assert "windowIds.filter((id) => states.current[id]?.root)" in app
 
 
 def test_impact_models_are_called_impact_models_in_the_ui():
@@ -168,11 +167,11 @@ def test_the_exchanges_panel_has_the_keys_of_the_popup_lists():
     # in a tab (a docked window): the window has the keys of the floating ones on its panels, ↑ on the first row goes
     # back to the active panel of its panel bar, ↓ on the panel bar enters the panel, and the tree leaves those keys to it
     info = body("ProcessWindow")
-    assert "onKeyDown=${docked ? dockedKeys : windowKeys(" in info and "toTabs: () => tabsBar.current" in info
+    assert "onKeyDown=${full ? dockedKeys : windowKeys(" in info and "toTabs: () => tabsBar.current" in info
     assert 'const first = body.current?.querySelector("[data-nav]");' in info
     assert "if (toTabs) toTabs(); else box.focus(" in body("windowKeys")
     assert 'tabindex="-1" onKeyDown=${onKeyDown}>' in body("DockedWindow")
-    assert ".docked-window > .info-body" in body("TabTree")
+    assert ".window > .info-body" in body("TabTree")  # floating or docked
 
 
 def test_information_names_the_unit_and_the_location():
@@ -295,7 +294,7 @@ def test_the_panels_are_fitted_to_the_window():
 
 def test_a_flow_or_model_tab_shows_the_panels_of_the_last_process_tab():
     app = body("App")
-    assert "processFocus.current[0] ?? allTabs.find((id) => !treeless(id)) ?? null" in app
+    assert "processFocus.current[0] ?? windowIds.find((id) => !treeless(id)) ?? null" in app
     assert "focusedTab=${panelTab} follow=${followNote}" in app
     assert "${!comparing && follow}" in body("LeftSidebar")
     follow = body("PanelsFollow")
@@ -623,7 +622,7 @@ def test_every_window_is_one_frame_floating_or_docked():
     assert "<${WindowHeader} head=${head} menu=${menu} />" in docked
     assert "const asTab = !docked && info && onOpenTab" in body("FlowWindow")
     assert "const asTab = !docked && onOpenTab" in body("ModelWindow")
-    assert "onDock=${info && !exchange && !docked" in body("ProcessWindow")
+    assert "onDock=${onDock !== undefined ? onDock : info && !exchange && !docked" in body("ProcessWindow")
     # the keys of a docked flow or model window: those of the windows, nothing closes it
     assert "onClose: docked ? () => {} : onClose" in body("FlowWindow") and "onClose: docked ? () => {} : onClose" in body("ModelWindow")
     assert ".docked-window > .panel-bar { padding: 0 6px;" in CSS and ".docked-window > .info-body { flex: 1;" in CSS
@@ -665,3 +664,55 @@ def test_window_names_follow_the_glossary():
                  "dockAt(x, y, popup)", '"Activity information"', '"Exchange information"', "PANEL_MIN.side"]:
         assert gone not in APP, gone
     assert "WINDOW_OPENERS[t.id]" in body("TabsPanel") and "MODEL_WINDOW_OPENERS[focusedTab]" in body("App")
+
+
+def test_floating_windows_belong_to_the_workspace_not_to_a_tab():
+    # The floating windows are the workspace's (App), drawn above the panes: they stay when another tab is shown
+    app = body("App")
+    assert "const [floating, setFloating] = useState([]);" in app
+    assert '<div class="floating-layer"' in app and "${floating.map(renderFloating)}" in app
+    assert "<${WindowsContext.Provider} value=${windowsApi}>" in app
+    # a tab opens its objects there, or, floating, follows the link in place (← comes back)
+    for name in ["FlowTab", "ModelTab"]:
+        assert "const openLink = (target) => (float ? float.follow(target) : windows.open(target, id));" in body(name), name
+    tree = body("TabTree")
+    assert "return float ? float.follow(next) : windows.open(next, id);" in tree
+    assert "objectWindow" not in APP and "embedded" not in tree and "PLAIN_VIEW" not in APP
+    # an exchange of a tree row takes what its tree knows of it
+    assert "context: { parents: row.kind === \"process\" ? suppliedTo(row, rowsById) : [], path, rootImpact," in tree
+
+
+def test_a_floating_process_window_is_the_window_of_a_tab():
+    # The same component, tree and panels (Impacts and its sub-panels), floating or docked
+    app = body("App")
+    assert "h(TabTree, { ...props, onNewTab: () => actions.add(focus), onCloseTab: () => closeWindow(w.key) })" in app
+    tree = body("TabTree")
+    assert "<${ProcessWindow} docked=${!float} active=${visible} tree=${treeNode}" in tree
+    window = body("ProcessWindow")
+    assert "const full = !!tree;" in window and "full && { id: \"explore\"" in window
+    assert "${full && html`<div class=\"docked-tree\"" in window
+
+
+def test_a_floating_window_takes_the_focus_when_pressed():
+    assert "win.onFocus?.();" in body("FloatingWindow")
+    app = body("App")
+    assert "onFocus: () => setFloatFocus(w.key)" in app
+    assert "const focusedTab = focusedFloat?.id ?? (focusedFloat ? null : activeTabOf(focus));" in app
+    # a press in a pane gives the focus back to its tab
+    assert "focus: (paneId) => { setFloatFocus(null); if (paneId !== focus) setFocus(paneId); }," in app
+    # the tree of a floating window takes its keys in its window
+    assert "|| (!own && e.target.closest?.(\".floating-window\"))) return;" in body("TabTree")
+
+
+def test_the_tabs_panel_lists_the_floating_windows():
+    panel = body("TabsPanel")
+    assert '...floatApi.windows.map((w) => {' in panel
+    assert 'key: "floating", label: html`<span title="The floating windows, above the panes">Floating</span>`' in panel
+    assert "if (r.float) floatApi.close(r.float.key); else paneApi.close(r.t.id);" in panel
+    assert "floatApi=${{ windows: floating.map((w) =>" in body("App")
+
+
+def test_pinned_floating_windows_are_kept_with_the_workspace():
+    app = body("App")
+    assert "floating: (current.current.floating || []).filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at }))" in app
+    assert "setFloating((saved.floating || []).filter((w) => states.current[w.id])" in app

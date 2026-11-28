@@ -27,7 +27,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 |---|---|
 | **Top bar** | The strip at the top: the title, the database selector, *Projects*, the search, the mode switch. |
 | **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set; the Settings, Shortcuts and Source icons. |
-| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs*, *Methods* and *Rules*: what the whole workspace shares. The **right sidebar** shows in Edit mode only: the process in focus, the staged changes, *Apply and rebuild*. |
+| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods* and *Rules*: what the whole workspace shares. The **right sidebar** shows in Edit mode only: the process in focus, the staged changes, *Apply and rebuild*. |
 | **Workspace** | The space between the sidebars. It is cut into panes by splits. |
 | **Pane** | A part of the workspace with a **tab bar** and its docked windows. A **split** puts panes side by side or one above the other; the **divider** between them is dragged. |
 
@@ -35,13 +35,13 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Window** | What shows one object: a process, a flow, an impact model, an exchange. A window is **floating** (over the page: moved by its header, resized by its edges, pinned, closed) or **docked** (in a pane). Dragging a floating window onto a tab bar or a pane's edge docks it. |
+| **Window** | What shows one object: a process, a flow, an impact model, an exchange. A window is **floating** (over the panes: moved by its header, resized by its edges, pinned, closed) or **docked** (in a pane). A floating window is the workspace's, not a tab's: it stays when another tab is shown, and a floating process window has the same tree and panels as a tab. Dragging a floating window onto a tab bar or a pane's edge, or *Open in new tab*, docks it with its state. |
 | **Tab** | A docked window, by its handle in the pane's tab bar: dragged to reorder or to move it to another pane, × to close. |
 | **Object window** | A window of one object: **process window**, **flow window**, **impact model window** (short: *model window*), **exchange window**. The kind gives its colour (green, blue, amber). |
-| **Tool window** | A floating window that shows settings or a part of a row, not an object: **view options**, **members** (of an others, group or merged row). It does not dock. |
-| **Focused window** | The window the keys act on: the active tab of the pane used last, or the floating window that has the focus. It is framed in its kind's colour, and named in the focus field. |
-| **Pinned** | A floating window that stays open when another opens or when you click elsewhere. Only one unpinned floating window is open at a time. |
-| **Window history** | The objects opened one from another in the same window (process → flow → model …). ← goes back. |
+| **Tool window** | A floating window that shows settings or a part of a row, not an object: **view options**, **members** (of an others, group or merged row). It belongs to the tree it acts on, does not dock, and is not listed in the *Tabs* panel. |
+| **Focused window** | The window the keys act on: the floating window pressed last, else the active tab of the pane used last. It is framed in its kind's colour, named in the focus field, and the *Rules* panel and the search act on it. |
+| **Pinned** | A floating window that stays open when another opens or when you click elsewhere on the page, and is kept with the workspace (it is there again when the page reloads). Only one unpinned floating window is open at a time. |
+| **Window history** | The objects opened one from another in the same floating window (process → flow → model …): a link inside a floating window replaces it in place, ← goes back. A link inside a tab opens a floating window. |
 | **Window header** | A window's title lines: its kind mark, its name, its subtitle, and its icons (pin, ←, ⋯, ×). |
 
 ### 1.3 Inside a window or a sidebar

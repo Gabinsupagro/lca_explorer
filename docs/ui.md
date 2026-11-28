@@ -946,6 +946,21 @@ alike. Where an earlier part of this file describes a component of its own, the 
   model tabs did, one line more than before, so that every tab reads the same. **Tool windows** (`ToolWindow`: the
   view options, and `MembersWindow` for the members of an others, group or merged row) float, move, resize and pin,
   and do not dock.
+- **Floating windows belong to the workspace** (`App`: `floating`, `WindowsContext`), not to the tab they were opened
+  from: they are drawn above the panes (`.floating-layer`) and stay when another tab is shown. A floating process,
+  flow or impact model window has a state of its own, as a tab (`states`, `starts`), and is drawn by the component of
+  a tab (`TabTree`, `FlowTab`, `ModelTab`) with ``float``: a floating process window has its tree, its view options and
+  the *Impacts* panel with all its sub-panels, as a tab. Docking it (dragged to a tab bar or the edge of a pane, or
+  *Open in new tab*) moves that window, with its state, into the pane. A link inside a floating window replaces it in
+  place (← comes back); a link inside a tab opens a floating window, replacing the one not pinned. An exchange window
+  takes what its tree knows of the row (`target.context`: the processes it is an input of, its path, its name).
+  A press in a floating window gives it the focus: the status bar, the keys, the search and the *Rules* panel act on
+  it, and a floating process window is compared like a tab. The *Tabs* panel lists the floating windows after the
+  panes, in the group *Floating* (a click: the focus; ×: close). Pinned floating windows are kept with the workspace.
+  The tool windows stay with the tree they act on (`useWindowStack`), drawn on the page (`PagePortal`). Decision
+  (2026-11-28): the floating process window of before had a small tree of its own (the *embedded* explorer of
+  `TabTree`) and no *Impacts* sub-panels, and the windows were each tab's, hidden with it; one window, the same
+  floating or docked, is what the glossary says a window is.
 - **Panel bars** (`PanelBar`): every window's bar, the sub-panels of *Impacts*, the left sidebar and Compare. Too
   narrow for the names, a bar shows icons with counts (the name in the tooltip) and the names come back once there is
   room; ← → move between panels.
