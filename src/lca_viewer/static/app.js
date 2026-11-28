@@ -691,22 +691,22 @@ function useTip(text, aligned = true) {
     onMouseLeave: () => { leave.current = setTimeout(() => setBox(null), 80); },
   };
   const width = Math.min(360, window.innerWidth - 16);
-  const popup = box && html`<${BodyPortal}>
+  const popover = box && html`<${BodyPortal}>
     <div class="tip" role="tooltip" style=${{ left: `${Math.max(8, Math.min(box.left, window.innerWidth - width - 8))}px`, top: `${box.bottom + 6}px`, width: `${width}px` }}>${text}</div>
   <//>`;
-  return [props, popup];
+  return [props, popover];
 }
 
 // A tab whose name has its explanation in a popover
 function TabButton({ tip, children, ...props }) {
-  const [tipProps, popup] = useTip(tip, false);
-  return html`<button ...${props} ...${tipProps}>${children}</button>${popup}`;
+  const [tipProps, popover] = useTip(tip, false);
+  return html`<button ...${props} ...${tipProps}>${children}</button>${popover}`;
 }
 
 // A small (i) with an explanation in a popover
 function Popover({ text, label = "What this is" }) {
-  const [tipProps, popup] = useTip(text);
-  return html`<button class="help-btn" aria-label=${label} ...${tipProps}>i</button>${popup}`;
+  const [tipProps, popover] = useTip(text);
+  return html`<button class="help-btn" aria-label=${label} ...${tipProps}>i</button>${popover}`;
 }
 
 // ---------------------------------------------------------------- notices and states
