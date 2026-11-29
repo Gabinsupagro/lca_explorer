@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The List display of the tree (`Tree`), its columns menu, members of a row (`MembersWindow`), saved views (`SaveMenu`), the view bar and *View options* (`ViewOptionsWindow`).
+// The List display of the tree (`Tree`), its columns menu, members of a row (`MembersWindow`), saved views (`SaveMenu`), the view bar, *View options* (`ViewOptionsWindow`) and the breadcrumb of the steps (`Breadcrumb`).
 import { Fragment } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
@@ -22,7 +22,7 @@ import { dblUse, rowHint } from "./list.js";
 import { ToolWindow } from "./windows.js";
 
 export {
-  ColumnMenu, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, viewOptionsPlace, ViewOptionsWindow
+  Breadcrumb, ColumnMenu, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, viewOptionsPlace, ViewOptionsWindow
 };
 
 // ---------------------------------------------------------------- tree
@@ -380,4 +380,34 @@ function ViewOptionsWindow({ target, win, title, actions, onClose, children }) {
   return html`
     <${ToolWindow} target=${target} win=${win} label="View options" className="view-options-window" width=${430} onClose=${onClose} onBack=${null}
       head=${{ name: "View options", subtitle: title }} tools=${actions}>${children}<//>`;
+}
+
+// ---------------------------------------------------------------- breadcrumb
+// The steps of the tree, at the foot of Explore: the process it started from, then each change of the tree (merge,
+// group, others, pin, cut-off, rename, reset…). ``crumbs``: { label, detail, target, ahead }, ``target`` the count of
+// steps after it; ``at``: the target of the tree shown; ``onGo(crumb)``: back or forward to it. The steps undone are ahead
+// (greyed) until the next change. The oldest fold into "… (n)" (a menu) when the strip has no room for them.
+const CRUMB_WIDTH = 110;  // px: about one crumb and its separator
+function Breadcrumb({ crumbs, at, onGo }) {
+  const box = useRef(null);
+  const [room, setRoom] = useState(6);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => setRoom(Math.max(3, Math.floor(el.clientWidth / CRUMB_WIDTH))));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const folded = crumbs.length > room ? crumbs.slice(0, crumbs.length - room + 1) : [];
+  const shown = crumbs.slice(folded.length);
+  const crumb = (c) => html`
+    <button key=${c.target} class=${`crumb${c.target === at ? " current" : ""}${c.ahead ? " ahead" : ""}`}
+      aria-current=${c.target === at ? "step" : undefined} title=${`${c.detail}${c.target === at ? "" : c.ahead ? " (undone: click to redo)" : " (click to go back to it)"}`}
+      onClick=${() => c.target !== at && onGo(c)}>${c.label}</button>`;
+  return html`
+    <nav class="breadcrumb" ref=${box} aria-label="Steps of the tree">
+      ${folded.length > 0 && html`<${MenuButton} label=${`… (${folded.length})`} className="crumb" title="The earlier steps" menuLabel="Earlier steps"
+        items=${folded.map((c) => ({ key: c.target, label: c.label, title: c.detail, checked: c.target === at, run: () => c.target !== at && onGo(c) }))} />`}
+      ${shown.map((c, i) => html`${(i > 0 || folded.length > 0) && html`<span class="crumb-sep" aria-hidden="true">›</span>`}${crumb(c)}`)}
+    </nav>`;
 }

@@ -26,7 +26,7 @@ import { useWindowStack } from "./windows.js";
 import { methodNamed, preferredView, sameJson, saveViewPreferences } from "./picks.js";
 import { GroupPanel, ruleExtras } from "./rules.js";
 import { GraphDisplay } from "./graph.js";
-import { GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, viewOptionsPlace, ViewOptionsWindow } from "./tree.js";
+import { Breadcrumb, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, viewOptionsPlace, ViewOptionsWindow } from "./tree.js";
 import { suppliedTo } from "./exchanges.js";
 import {
   FlowContribution, GlobalPanel, ImpactsPanels, MultiIndicator, ProcessContributions, TreeExport,
@@ -158,7 +158,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     document.addEventListener("lca:custom-view", show);
     return () => document.removeEventListener("lca:custom-view", show);
   }, [id]);
-  const [groupName, setGroupName] = useState("");
 
   useEffect(() => {
     if (initial?.state?.root) restoreTab(initial.state);
@@ -267,6 +266,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       merges.length && plural(merges.length, "merge"), view.groupProducts && "group by product",
       Object.keys(substitutions).length && plural(Object.keys(substitutions).length, "replaced input"),
       Object.keys(labels).length && plural(Object.keys(labels).length, "custom name")].filter(Boolean).join(", ");
+    nextLabel.current = { label: "Reset", detail: removed ? `Removed: ${removed}` : "The process alone" };
     setUndo({ message: `View reset${removed ? ` (${removed} removed)` : ""}${picks.rules.length ? `; the rule set ${picks.set} of the workspace stays (Rules panel)` : ""}.`,
       undoable: !!removed });  // folding alone is no step to undo
     setExpanded(new Set([String(root.index)]));
@@ -288,17 +288,41 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     merges, substitutions, labels, ungrouped: [...ungrouped], view };
   const editKey = JSON.stringify(edits);
   const expandedKey = JSON.stringify([...expanded]);
+  // Each step carries the name of its change (``describeEdit``: { label, detail }, null for a change that is not of the
+  // tree, such as the impact model or a view option: undone by Ctrl+Z, but no step of the breadcrumb). The steps undone
+  // (``redoSteps``, the nearest last) are the states after them: the breadcrumb goes forward to them until the next change.
   const undoBase = useRef(null);  // the state seen last: { key, edits, expanded }
+  const [redoSteps, setRedoSteps] = useState([]);
+  const nextLabel = useRef(null);  // the name of the next step, when its change says it better than the states (Reset)
+  const namesBefore = useRef(new Map());  // the rows' names before the change, to name the rows a step moved
+  // A group or merge just made is named in place (its name preselected, in rename mode): { id, kind } of its row. The
+  // name validated finishes that step (``Group: name``, ``Merge: name``); its rename is part of it, no step of its own.
+  const naming = useRef(null);
+  const amendStep = useRef(false);  // the next change belongs to the last step (the name of the group or merge just made)
   useEffect(() => {
     const before = undoBase.current;
     undoBase.current = { key: editKey, edits, expanded: [...expanded] };
-    if (before && before.key !== editKey && before.edits.root) setUndoSteps((steps) => [...steps.slice(-99), before]);
+    if (amendStep.current && before && before.key !== editKey) amendStep.current = false;
+    else if (before && before.key !== editKey && before.edits.root) {
+      const step = { ...before, change: nextLabel.current || describeEdit(before.edits, edits, namesBefore.current) };
+      setUndoSteps((steps) => [...steps.slice(-99), step]);
+      setRedoSteps([]);
+    }
+    nextLabel.current = null;
   }, [editKey, expandedKey]);
-  // Ctrl+Z and the Undo buttons: back to the state before the last change
-  function undoLast() {
-    const step = undoSteps[undoSteps.length - 1];
-    if (!step) return false;
-    setUndoSteps(undoSteps.slice(0, -1));
+  // Back or forward to the state after ``target`` steps (the undo steps' count then): Ctrl+Z, the Undo buttons and the breadcrumb
+  function travel(target) {
+    const undo = [...undoSteps], redo = [...redoSteps];
+    let at = undoBase.current;
+    while (undo.length > target) { const s = undo.pop(); redo.push({ ...at, change: s.change }); at = s; }
+    while (undo.length < target && redo.length) { const r = redo.pop(); undo.push({ ...at, change: r.change }); at = r; }
+    if (at === undoBase.current) return false;
+    setUndoSteps(undo); setRedoSteps(redo);
+    restoreStep(at);
+    return true;
+  }
+  const undoLast = () => travel(undoSteps.length - 1);
+  function restoreStep(step) {
     undoBase.current = step;
     const e = step.edits;
     setRoot(e.root); setAmount(e.amount);
@@ -346,17 +370,47 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   }
   function rename(row, name) {
     setRenaming(null);
+    const made = naming.current?.id === row.id ? naming.current : null;
+    naming.current = null;
+    const original = baseRowNames(row, rowsById, view).main;
+    if (made) {
+      // The name of a group or merge just made (Esc or empty: its preselected name): it finishes that step
+      const final = name?.trim() || original;
+      setUndoSteps((steps) => steps.length ? [...steps.slice(0, -1), { ...steps[steps.length - 1],
+        change: { label: `${made.kind}: ${final}`, detail: `${made.kind === "Group" ? "A group" : "A merged process"} of this tree, named ${final}` } }] : steps);
+    }
     if (name === null) return;
+    // A group just made is its rule: the name is the rule's (as the Rules panel and By rule show it), its row id follows
+    const rule = made?.kind === "Group" ? manualRuleFor(row) : -1;
+    if (rule >= 0 && name.trim() && name.trim() !== original) {
+      const parent = ownerOf(row);
+      let final = name.trim();
+      for (let n = 2; rules.some((r, j) => j !== rule && r.scope === parent && r.name === final); n++) final = `${name.trim()} ${n}`;
+      amendStep.current = true;
+      setRules(rules.map((r, j) => (j === rule ? { ...r, name: final } : r)));
+      setExpanded(new Set([...expanded].map((x) => (x === row.id ? `${parent}/g:${final}` : x))));
+      return;
+    }
     const key = labelKey(row);
     const next = { ...labels };
-    const original = baseRowNames(row, rowsById, view).main;
     if (!name.trim() || name.trim() === original) delete next[key];
     else next[key] = name.trim();
+    if (made && !sameJson(next, labels)) amendStep.current = true;
     setLabels(next);
+  }
+  // A group or merge just made: its row in rename mode, its name preselected (the List display; the others keep it)
+  function nameNew(rowId, kind) {
+    if (!rowId || editing || display !== "list") return rowId;
+    naming.current = { id: rowId, kind };
+    setRenaming(rowId);
+    return rowId;
   }
 
   const rootImpact = data.rows[0]?.impacts[0] || 0;
   const rowsById = useMemo(() => new Map(data.rows.map((r) => [r.id, r])), [data]);
+  useEffect(() => {
+    namesBefore.current = new Map(data.rows.map((r) => [r.id, rowNames(r, rowsById, view).main]));
+  }, [rowsById]);
   useEffect(() => {
     setSelection((sel) => {
       const shown = [...sel].filter((id) => rowsById.has(id));
@@ -373,7 +427,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const mergeable = (r) => r.kind === "process" || r.kind === "merged" || (r.kind === "group" && r.products);
   const canMerge = (siblings && selectedRows.every(mergeable))
     || (selectedRows.length === 1 && selectedRows[0].kind === "group" && !!selectedRows[0].products);
-  const mergeSelected = () => mergeRows(selectedRows);
+  const mergeSelected = () => nameNew(mergeRows(selectedRows), "Merge");
   // Merges come before rules, so a merged group's rule no longer claims its members; a
   // manual group of this parent has no use left and is removed
   function mergeRows(rows) {
@@ -464,14 +518,14 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       setError(null);
     } catch (e) { setError(e.message); }
   }
-  function groupSelected() { return groupRows(selectedRows); }
-  // A group of sibling rows. Its name: the typed one; else the product name when the processes all
+  function groupSelected() { return nameNew(groupRows(selectedRows), "Group"); }
+  // A group of sibling rows. Its name (renamed in place once made, see nameNew): the product name when the processes all
   // deliver one product; else "group N". A default name already in use gets a number.
   function groupRows(members) {
     const parent = ownerOf(members[0]);
     const sameProduct = members.every((r) => r.kind === "process") && members.every((r) => productNameOf(r) === productNameOf(members[0]));
-    let name = groupName.trim();
-    if (!name) {
+    let name;
+    {
       const base = sameProduct ? productNameOf(members[0]) : `group ${rules.filter((r) => r.predicate?.products || r.predicate?.flows).length + 1}`;
       name = base;
       for (let n = 2; rules.some((r) => r.scope === parent && r.name === name); n++) name = `${base} ${n}`;
@@ -482,7 +536,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setRules([...rules, { name, ...rule, scope: parent }]);
     setExpanded(new Set([...expanded, `${parent}/g:${name}`]));
     setSelection(new Set());
-    setGroupName("");
     return `${parent}/g:${name}`;
   }
   const unpin = (row) => { const next = new Set(pinned); next.delete(row.id); setPinned(next); };
@@ -813,6 +866,16 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       onChange=${(e) => changeCutoffMode(e.target.value)}>
       ${Object.entries(CUTOFF_MODES).map(([key, mode]) => html`<option value=${key} title=${mode.hint}>${mode.label}</option>`)}
     </select>`;
+  // The breadcrumb: the process the steps start from, then the steps of the tree; those undone are ahead (greyed)
+  const start = undoSteps[0]?.edits.root || root;
+  const crumbs = root ? [
+    { label: start.index === root.index && data.rows[0] ? rowNames(data.rows[0], rowsById, view).main : start.name,
+      detail: `${start.name} (${start.location}): the tree as it started`, target: 0 },
+    ...undoSteps.map((s, i) => s.change && { ...s.change, target: i + 1 }),
+    ...[...redoSteps].reverse().map((r, j) => r.change && { ...r.change, target: undoSteps.length + j + 1, ahead: true }),
+  ].filter(Boolean) : [];
+  const shownAt = Math.max(...crumbs.filter((c) => c.target <= undoSteps.length).map((c) => c.target), 0);
+
   const viewBar = html`<${ViewBar} view=${view} setView=${setDisplayView} fields=${info.group_by_fields}
     legend=${colorLegend(allData.rows, view)} onPick=${picks.pickColor} onColours=${picks.showColours} />`;
   // The options of the view, in a window of their own (the button of the tab's row in the Tabs panel, key v)
@@ -851,7 +914,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
           ${selection.size > 1 && html`
             <div class="selection-bar">
               <span>${selection.size} selected · o or × moves them to others</span>
-              <input placeholder="group name" value=${groupName} onInput=${(e) => setGroupName(e.target.value)} aria-label="New group name" />
               <button disabled=${!canGroup} onClick=${groupSelected}
                 title="Bundle the selected sibling rows under one row; expanding it shows them">Group</button>
               ${!editing && html`<button disabled=${!canMerge} onClick=${mergeSelected}
@@ -861,6 +923,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
           <div class="toolbar"><span class="hint">
             ${root ? `Total: ${fmt(rootImpact)} ${methodInfo.unit}` : ""}
           </span>
+            ${crumbs.length > 1 && html`<${Breadcrumb} crumbs=${crumbs} at=${shownAt} onGo=${(c) => { setUndo(null); travel(c.target); }} />`}
             ${selectedTotals.count > 0 && html`
               <span class="spacer"></span>
               <span class="hint selected-total" title="Selected processes, merged processes and groups of processes: a row inside another selected one is not counted again">
@@ -922,4 +985,47 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       <//>
     </div>
     <//>`;
+}
+
+// The name of a step of the tree (the breadcrumb): what changed from ``a`` to ``b`` (the states of ``edits``), as
+// { label, detail }; null when it is no change of the tree (the impact model, a view option). ``names``: the rows' names
+// before the change (row id → name). Several changes at once (a cut-off resets pins): the first of this list names it.
+function describeEdit(a, b, names = new Map()) {
+  const added = (x, y) => y.filter((v) => !x.some((w) => sameJson(v, w)));
+  const rows = (ids) => {
+    const known = ids.map((id) => names.get(id)).filter(Boolean);
+    return known.length ? known.slice(0, 3).join(", ") + (ids.length > 3 ? `, … (${ids.length})` : "") : plural(ids.length, "row");
+  };
+  if (a.root?.index !== b.root?.index) return { label: `Process: ${b.root.name}`, detail: `${b.root.name} (${b.root.location})` };
+  if (a.amount !== b.amount) return { label: `Amount: ${fmt(b.amount)}`, detail: `The amount of the process: ${fmt(b.amount)}` };
+  if (a.cutoff !== b.cutoff || a.cutoffBasis !== b.cutoffBasis) {
+    const mode = CUTOFF_MODES[b.cutoffBasis] || {};
+    return { label: `Cut-off ${b.cutoff} ${mode.unit || ""}`.trim(), detail: `Cut-off: ${b.cutoff} ${mode.unit || ""} ${mode.label || ""}`.trim() };
+  }
+  const merged = added(a.merges, b.merges), unmerged = added(b.merges, a.merges);
+  if (merged.length) return { label: `Merge (${merged[0].products.length})`, detail: `${plural(merged[0].products.length, "process", "processes")} merged into one` };
+  if (unmerged.length) return { label: "Unmerge", detail: `${plural(unmerged[0].products.length, "process", "processes")} split back` };
+  const ruleOn = added(a.rules, b.rules), ruleOff = added(b.rules, a.rules);
+  if (ruleOn.length) {
+    const r = ruleOn[0], row = r.scope && r.scope !== "*";
+    return { label: `${row ? "Group" : "Rule"}: ${r.name}`, detail: row ? `${r.name}: a group of this tree` : `${r.name}: a rule of the rule set` };
+  }
+  if (ruleOff.length) return { label: `Ungroup: ${ruleOff[0].name}`, detail: `${ruleOff[0].name} removed` };
+  const toOthers = b.others.filter((id) => !a.others.includes(id)), back = a.others.filter((id) => !b.others.includes(id));
+  if (toOthers.length) return { label: `Others: ${plural(toOthers.length, "row")}`, detail: `Moved to others: ${rows(toOthers)}` };
+  const pins = b.pinned.filter((id) => !a.pinned.includes(id)), unpins = a.pinned.filter((id) => !b.pinned.includes(id));
+  if (back.length || pins.length) return { label: `Pin: ${plural((pins.length ? pins : back).length, "row")}`, detail: `Shown again: ${rows(pins.length ? pins : back)}` };
+  if (unpins.length) return { label: `Unpin: ${plural(unpins.length, "row")}`, detail: `Unpinned: ${rows(unpins)}` };
+  if (a.ungrouped.length !== b.ungrouped.length) return { label: b.ungrouped.length > a.ungrouped.length ? "Ungroup product" : "Regroup product", detail: "A group of group by product" };
+  if (!!a.view.groupProducts !== !!b.view.groupProducts) return { label: `Group by product ${b.view.groupProducts ? "on" : "off"}`, detail: "A view option of the tree" };
+  if (!sameJson(a.substitutions, b.substitutions)) {
+    const more = Object.keys(b.substitutions).length >= Object.keys(a.substitutions).length;
+    return { label: more ? "Replaced input" : "Input restored", detail: more ? "An input supplied by another process" : "An input back to its original supplier" };
+  }
+  if (!sameJson(a.labels, b.labels)) {
+    const key = Object.keys({ ...a.labels, ...b.labels }).find((k) => a.labels[k] !== b.labels[k]);
+    return b.labels[key] ? { label: `Rename: ${b.labels[key]}`, detail: `Renamed ${a.labels[key] || "a row"} to ${b.labels[key]}` }
+      : { label: "Original name", detail: `${a.labels[key]}: back to its original name` };
+  }
+  return null;
 }

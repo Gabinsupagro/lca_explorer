@@ -31,7 +31,8 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   Expand with ▸ or ±.
 - **Group / Merge**: Ctrl/⌘-click sibling rows, then *Group* (bundle them
   under one row) or *Merge* (one process with their inventories added,
-  common inputs summed); or use the *Rules* panel (quick groups, group by
+  common inputs summed). The new row opens with a name chosen for it, ready to change: Enter keeps what you typed,
+  Esc the name proposed; that is one step, *Group: name* or *Merge: name*. Or use the *Rules* panel (quick groups, group by
   location / activity type / ISIC, or your own filter).
 - **Right-click** a process for its window: its exchanges, impacts, information, and *Used by*: which processes
   use its product, and how much each takes in this product system.
@@ -46,6 +47,9 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   cut-off clears these choices; **Reset view** clears them, removes every
   group and merge (and *Group by product*) and collapses the tree. Both can be
   undone from the notice that appears.
+- **Steps**: each change of the tree (merge, group, *others*, pin, cut-off, rename, reset…) is a step in the
+  breadcrumb at the foot of *Explore*. Click a step to go back to the tree right after it; the steps after it stay
+  greyed and a click brings them back, until you change the tree again. Ctrl/⌘ + Z undoes the last change.
 - **Group by product** (view options) applies to the tree and the chart. How processes and flows are
   named (*Name display*, at the top of the *Tabs* panel: a main part and a grey part for processes and for
   flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; *Default* names a process by
