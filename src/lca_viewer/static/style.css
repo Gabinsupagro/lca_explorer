@@ -16,13 +16,19 @@
   --hover: #f0efea;
   --guide: #cbcac3;
   /* One colour per kind of object, on every window, tab, window header, chip and mark (docs/ui.md): processes and
-     products, flows, methods and models. Not the accent: they keep their colour in edit mode */
+     products, flows, methods and models. Not the accent. In edit mode the process windows take --edit instead */
   --kind-process: #2f6f5e;
   --kind-process-soft: #e3efe9;
   --kind-flow: #1f78a8;
   --kind-flow-soft: #e0eef6;
   --kind-model: #a06a12;
   --kind-model-soft: #f6ecd9;
+  /* Edit mode (its process windows) and the lines of a diff */
+  --edit: #9c3a7c;
+  --edit-soft: #f4dfeb;
+  --edit-bar: #c26aa0;
+  --diff-add: #dff3df;
+  --diff-del: #fbe0dd;
   /* The bars of the headers that fold, as buttons (GitHub's): a light fill, a border, darker on hover */
   --btn-bg: #f3f3f0;
   --btn-hover: #e9e8e3;
@@ -52,6 +58,11 @@
     --kind-flow-soft: #1d2d38;
     --kind-model: #e0b060;
     --kind-model-soft: #3a3020;
+    --edit: #e59ac8;
+    --edit-soft: #3a2232;
+    --edit-bar: #c970a6;
+    --diff-add: #1f3524;
+    --diff-del: #40231f;
     --btn-bg: #262725;
     --btn-hover: #2f302d;
     --btn-border: #40413d;
@@ -63,6 +74,7 @@
   --group: #a597e0; --merged: #7fb0e6; --selected: #3a3424; --hover: #272826; --guide: #52534d;
   --kind-process: #7cc3aa; --kind-process-soft: #24352f; --kind-flow: #6ab6e2; --kind-flow-soft: #1d2d38;
   --kind-model: #e0b060; --kind-model-soft: #3a3020; --btn-bg: #262725; --btn-hover: #2f302d; --btn-border: #40413d;
+  --edit: #e59ac8; --edit-soft: #3a2232; --edit-bar: #c970a6; --diff-add: #1f3524; --diff-del: #40231f;
 }
 
 * { box-sizing: border-box; }
@@ -81,7 +93,6 @@ input, select {
 }
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 
-.app.has-staged { grid-template-rows: auto auto 1fr auto; }
 .app { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
 header {
   display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
@@ -113,17 +124,8 @@ select.method { max-width: 300px; }
 .amount { width: 80px; }
 .cutoff { width: 64px; }
 
-/* Edit mode: the whole app turns plum (accent, bars, backgrounds) and the top bar is underlined, so that it cannot be
-   taken for the view mode (green) */
-.app.editing { --accent: #9c3a7c; --accent-soft: #f4dfeb; --bar: #c26aa0; --bg: #f9f1f6; --border: #e6d3df; --hover: #f3e6ee; --guide: #d2b9c8; background: var(--bg); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .app.editing { --accent: #e59ac8; --accent-soft: #3a2232; --bar: #c970a6; --bg: #1a1218; --panel: #241921; --border: #43303c; --hover: #2c1f28; --guide: #5e4656; }
-}
-:root[data-theme="dark"] .app.editing { --accent: #e59ac8; --accent-soft: #3a2232; --bar: #c970a6; --bg: #1a1218; --panel: #241921; --border: #43303c; --hover: #2c1f28; --guide: #5e4656; }
-.app.editing .top-bar { border-bottom: 3px solid var(--accent); }
-.mode-badge { padding: 2px 10px; border-radius: 10px; background: var(--accent); color: var(--panel); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
 
-/* Workspace: panes of tabs (split left/right or top/bottom), the left sidebar, and in Edit mode the right sidebar on the right */
+/* Workspace: panes of tabs (split left/right or top/bottom) and the left sidebar */
 .top-bar { padding: 6px 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 560px) minmax(0, 1fr); gap: 12px; align-items: center; }
 .top-bar .spacer { flex: 1; }
 .top-left, .top-right { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; min-width: 0; }
@@ -191,17 +193,11 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .fu-view .toolbar .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .fu-view .view-bar { padding: 2px 10px; }
 .tree-section { flex: 1; border-right: none; }
-.right-sidebar { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
 .sidebar-resizer { flex: none; width: 4px; cursor: col-resize; background: var(--border); }
 .sidebar-resizer:hover { background: var(--accent); }
-.sidebar-reopen { flex: none; display: flex; align-items: flex-start; border: none; border-left: 1px solid var(--border); border-radius: 0; padding: 8px 6px; color: var(--muted); }
-.sidebar-reopen:hover { color: var(--accent); }
-.edit-title button.collapse-side { display: inline-flex; align-items: center; color: var(--muted); padding: 4px 8px; background: none; border: none; flex: none; }
-.edit-title button.collapse-side:hover { color: var(--accent); }
-.edit-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 @media (max-width: 900px) {
   .body { flex-direction: column; }
-  .right-sidebar, .left-sidebar { width: auto !important; height: 50vh; border-top: 1px solid var(--border); }
+  .left-sidebar { width: auto !important; height: 50vh; border-top: 1px solid var(--border); }
   .sidebar-resizer { display: none; }
 }
 section { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
@@ -878,7 +874,7 @@ button.danger:not(.link) { background: var(--bar-negative); border-color: var(--
 .project-form { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 10px; padding: 10px 12px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
 .project-form h4 { margin: 0; font-size: 13px; }
-.project-form label, .dataset-dialog label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 12px; }
+.project-form label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 12px; }
 .project-form label.check { flex-direction: row; align-items: baseline; gap: 6px; color: var(--text); font-size: 13px; }
 .project-form fieldset { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; margin: 0; }
 .project-form legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
@@ -953,38 +949,11 @@ tr.form-row > td { padding: 0 0 4px; }
 .unlinked-list th { text-align: left; font-weight: 600; padding: 3px 6px; }
 
 /* Create dataset */
-.dialog.dataset-dialog { width: min(1100px, 100%); max-height: 92vh; }
-.dataset-dialog section h3 .muted { font-weight: 400; }
-.dataset-target, .dataset-process { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
-.dataset-target label { flex: 1 1 180px; min-width: 0; }
-.dataset-target select, .dataset-target input { max-width: 100%; color: var(--text); font-size: 13px; }
-.dataset-process label.grow { flex: 1 1 300px; }
-.dataset-dialog input, .dataset-dialog textarea { color: var(--text); font-size: 13px; }
-.dataset-dialog textarea { font: inherit; background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
-  padding: 4px 8px; resize: vertical; width: 100%; }
-.dataset-dialog details summary { cursor: pointer; margin: 6px 0; color: var(--muted); font-size: 12px; }
-.dataset-doc { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
-table.dataset-table { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
-table.dataset-table th { text-align: left; font-weight: 400; color: var(--muted); font-size: 12px; padding: 2px 4px; }
-table.dataset-table td { padding: 2px 4px; border-bottom: 1px solid var(--border); }
-table.dataset-table th.num, table.dataset-table td.num { text-align: right; width: 90px; }
-table.dataset-table td input { width: 100%; min-width: 0; }
-table.dataset-table td.node { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-table.dataset-table td.node.picking { overflow: visible; max-width: none; white-space: normal; position: relative; }
-table.dataset-table td.node button.replace { margin-left: 6px; font-size: 11px; }
-input.num { text-align: right; font-family: var(--mono); }
-input.short { width: 70px; }
+/* The picker of a process or a flow of the project (the editable panels, the New process form, the methods library) */
 .node-picker { position: relative; }
 .node-picker input { width: 100%; }
-.node-picker .search-panel { width: 100%; min-width: min(520px, 90vw); }
-@media (max-width: 640px) {
-  table.dataset-table th:nth-child(4), table.dataset-table td:nth-child(4) { display: none; }
-  table.dataset-table td.node { max-width: 140px; }
-}
-.dataset-template { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.dataset-template .node-picker { flex: 1 1 360px; }
+.node-picker .search-panel { width: 100%; min-width: min(420px, 90vw); }
 .dataset-warnings { margin: 2px 0 6px; padding-left: 18px; color: var(--muted); font-size: 12px; }
-table.dataset-table td button.link:disabled { opacity: 0.35; cursor: not-allowed; }
 .mode-switch { display: inline-flex; gap: 0; }
 .mode-switch button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .mode-switch button:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
@@ -1007,36 +976,85 @@ table.compare-table th.num { font-weight: 400; color: var(--muted); }
 table.compare-table th.tab-head { text-align: center; border-bottom: none; padding-bottom: 0; }
 table.compare-table tfoot tr.total th, table.compare-table tfoot tr.total td { border-top: 2px solid var(--border); font-weight: 600; }
 table.compare-table tfoot tr.total td.muted { font-weight: 400; }
-.edit-sidebar { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
-.edit-sidebar h3 { margin: 0 0 2px; font-size: 14px; }
-.edit-sidebar h3 .muted { font-weight: 400; }
-.edit-sidebar h4 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
-.edit-process { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 4px; }
-.edit-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.staged-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.staged-list li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; }
-.staged-title { min-width: 0; overflow-wrap: anywhere; }
-.staged-kind { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--accent-soft); margin-right: 4px; }
-.staged-kind.delete { background: var(--selected); }
-.edit-apply { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); position: sticky; bottom: 0; background: var(--panel); }
+/* The Changes panel of the left sidebar: a new process, the staged changes as git shows them, Apply */
+.changes-panel { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.changes-panel h3 { margin: 0; font-size: 14px; }
+.changes-panel h3 .muted, .changes-panel h4 .muted { font-weight: 400; }
+.changes-panel h4 { margin: 0; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.changes-panel > * { flex: none; }
+/* The New process dialog: its fields, then the template, with room under it for the results of its search */
+.dialog.new-process-dialog { width: min(640px, calc(100vw - 32px)); height: min(620px, 88vh); }
+.new-process-dialog > .dialog-body { flex: 1; min-height: 0; }
+.new-process { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.new-process .template { display: flex; flex-direction: column; gap: 4px; }
+.new-process .template p { margin: 0; }
+.new-process label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 12px; }
+.new-process label input, .new-process label select { color: var(--text); font-size: 13px; max-width: 100%; }
+.changes-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.change-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.change { border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px 6px; }
+.change-head { display: flex; align-items: center; gap: 4px; }
+.change-head button { border: none; background: none; padding: 2px 4px; }
+.change-fold .chevron { margin: 0 2px 2px; }
+.change-head .change-name { flex: 1; min-width: 0; text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.change-head .change-name:hover { text-decoration: underline; }
+.change-head .change-discard { color: var(--muted); }
+.change-database { padding-left: 22px; }
+.staged-kind { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--edit-soft); color: var(--edit); }
+.staged-kind.delete { background: var(--diff-del); color: var(--text); }
+.diff { margin-top: 4px; font-family: var(--mono); font-size: 11px; line-height: 1.5; }
+.diff-section { color: var(--muted); font-family: var(--font); font-size: 11px; margin-top: 3px; }
+.diff-line { display: flex; gap: 6px; padding: 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-line.add { background: var(--diff-add); }
+.diff-line.del { background: var(--diff-del); }
+.diff-sign { flex: none; width: 8px; }
+.edit-apply { margin-top: auto !important; padding: 8px 0; border-top: 1px solid var(--border); position: sticky; bottom: 0; background: var(--panel); }
 .edit-apply .load-job { margin: 0 0 6px; }
-/* Edit mode: values that can be changed in place, impacts that may be wrong */
-.editable { cursor: text; border-bottom: 1px dotted var(--muted); }
-.editable:hover { background: var(--accent-soft); }
-.editable.staged { border-bottom: 1px solid var(--accent, #4a9); background: var(--accent-soft); }
-.locked { cursor: not-allowed; }
-input.editing, textarea.editing { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--accent, #4a9); border-radius: 4px; padding: 0 4px; max-width: 100%; }
-textarea.editing { width: 100%; box-sizing: border-box; }
+/* A window in edit mode: the same panels and rows as in View, with fields where values are typed. A field takes the
+   room of the text it replaces: no row changes its height or its columns */
+.field { font: inherit; color: var(--text); background: var(--panel); border: 1px solid color-mix(in srgb, var(--edit) 40%, var(--border));
+  border-radius: 3px; width: 100%; min-width: 0; height: 20px; line-height: 18px; padding: 0 3px; box-sizing: border-box; vertical-align: middle; }
+.field:focus { border-color: var(--edit); outline: 1px solid var(--edit); outline-offset: -1px; }
+.field.short { width: 90px; }
+textarea.field { resize: none; overflow: hidden; white-space: pre; }
+.info-body table.kv td .field { height: 18px; line-height: 16px; vertical-align: top; }
+textarea.field.text-field { height: auto; resize: vertical; overflow: auto; white-space: pre-wrap; line-height: 1.45; padding: 2px 4px; }
+.list-view table.plist td.num .field { text-align: right; font: inherit; }
+.list-view table.plist td.name { position: relative; }
+.list-view table.plist.sectioned .name-text:has(.field), .list-view table.plist .name-text:has(.field) { flex: 1; }
+.list-view table.plist td.name:has(.node-picker), .list-view table.plist .name-text:has(.node-picker) { overflow: visible; flex: 1; }
+.replace-picker { display: flex; gap: 4px; align-items: center; }
+.replace-picker .node-picker { flex: 1; }
+.product-fields { display: flex; gap: 4px; align-items: center; }
+.product-fields .share-field { width: 52px; flex: none; text-align: right; }
+.sd2-field { display: flex; gap: 4px; align-items: center; }
+.row-actions { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: inline-flex; gap: 2px; visibility: hidden; }
+.row-actions button { padding: 0 5px; line-height: 16px; font-size: 12px; background: var(--panel); }
+tr:hover .row-actions, tr:focus-within .row-actions, .row-actions.shown { visibility: visible; }
+.row-actions button:disabled { opacity: .35; cursor: not-allowed; }
+.list-view table.plist tbody tr.added { background: var(--diff-add); }
+.list-view table.plist tbody tr.removed { background: var(--diff-del); color: var(--muted); }
+.list-view table.plist tbody tr.changed > td:first-child { box-shadow: inset 3px 0 0 var(--edit); }
+table.kv tr.changed > th, .description .changed { box-shadow: inset 3px 0 0 var(--edit); }
+.description .changed { padding-left: 6px; }
+.documentation { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.description .menu-button { display: inline-block; margin-top: 6px; }
+.add-exchange { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.add-exchange .node-picker { flex: 1; }
+p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius: 4px; background: var(--edit-soft); font-size: 12px; }
+.edit-state.warn { background: var(--selected); }
+
+.changes-panel .node-picker .search-panel { min-width: 0; }
+/* Impacts that may be wrong: the whole page (the project changed since the build), or a window being edited */
 .chip.staged { background: var(--accent-soft); }
 .edit-warning { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin: 4px 0; background: var(--selected); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.app.stale .impact, .app.stale .tree td:nth-child(3), .app.stale .tree td:nth-child(4), .app.stale .chart, .app.stale svg g .edge, .app.stale .share {
+:is(.app, .window).stale .impact, :is(.app, .window).stale .tree td:nth-child(3), :is(.app, .window).stale .tree td:nth-child(4),
+:is(.app, .window).stale .chart, :is(.app, .window).stale svg g .edge, :is(.app, .window).stale .share {
   opacity: 0.4; filter: grayscale(1); }
-.app.stale .impact:hover { opacity: 0.4; }
+:is(.app, .window).stale .impact:hover { opacity: 0.4; }
 
-/* View mode with changes staged in the project: a warning under the top bar, the Edit button counting them */
-.staged-warning { display: flex; align-items: center; gap: 12px; padding: 5px 16px; background: #fff3cd; color: #5c4400; border-bottom: 1px solid #e8c766; font-size: 12px; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .staged-warning { background: #3d3216; color: #f1d98a; border-bottom-color: #6b5a22; } }
-:root[data-theme="dark"] .staged-warning { background: #3d3216; color: #f1d98a; border-bottom-color: #6b5a22; }
+/* Changes staged in the project and not shown: a button of the top bar (it moves nothing) */
+.staged-notice { background: var(--selected); }
 
 /* SimaPro import: the user's own adapter files */
 .adapters h5 { margin: 10px 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
@@ -1316,3 +1334,11 @@ section.fold.model-unlinked { margin-top: 10px; }
   .left-sidebar.hidden .panel-bar.vertical { border-bottom: none; }
   .left-sidebar.hidden .sidebar-foot { flex-direction: row; width: auto; border-top: none; padding: 4px 6px; }
 }
+
+/* ------------------------------------------------------------------ Edit mode (a window's pencil)
+   Only the process window being edited changes colour: its tab, header line, frame and accent. */
+.window.process-window.editing, .pane.editing, .pane-tab.editing { --kind: var(--edit); }
+.window.process-window.editing { --accent: var(--edit); --accent-soft: var(--edit-soft); --bar: var(--edit-bar); }
+.window.process-window.editing > .window-header, .pane-tab.editing { background: var(--edit-soft); }
+.window-header-icons button.edit-btn { display: inline-flex; align-items: center; color: var(--muted); }
+.window-header-icons button.edit-btn.active { color: var(--edit); border-color: var(--edit); background: var(--panel); }

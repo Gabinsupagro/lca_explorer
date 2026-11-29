@@ -5,7 +5,7 @@ import { Fragment, h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { methodTitle } from "./names.js";
-import { PinIcon } from "./icons.js";
+import { PencilIcon, PinIcon } from "./icons.js";
 import { MenuButton } from "./menus.js";
 import { newId, tabTitleNames } from "./workspace.js";
 
@@ -54,8 +54,10 @@ function useWindowKeys(box, onClose, onBack, pinned = false) {
         back.current();
       }
     };
-    // A window not pinned closes on a press elsewhere on the page, not in another floating window
-    const onDown = (e) => !pin.current && box.current && !box.current.contains(e.target) && !e.target.closest?.(".floating-window") && close.current();
+    // A window not pinned closes on a press elsewhere on the page, not in another floating window (nor, while it is
+    // being edited, in the left sidebar: its changes are looked at there)
+    const onDown = (e) => !pin.current && box.current && !box.current.contains(e.target) && !e.target.closest?.(".floating-window")
+      && !(box.current.classList.contains("editing") && e.target.closest?.(".left-sidebar")) && close.current();
     document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onDown);
     return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("mousedown", onDown); };
@@ -66,6 +68,11 @@ const BackButton = ({ onBack }) => onBack && html`
 const PinButton = ({ pinned, onPin }) => html`
   <button class=${`pin ${pinned ? "active" : ""}`} onClick=${onPin} aria-pressed=${!!pinned} aria-label=${pinned ? "Unpin" : "Pin"}
     title=${pinned ? "Pinned: Esc or a click outside does not close it. Click to unpin" : "Pin: keep it open, to have several windows at once"}><${PinIcon} filled=${!!pinned} /></button>`;
+
+// The pencil of a window that can be edited (``edit``: { on, toggle, disabled?, title }): its edit mode
+const EditButton = ({ edit }) => edit && html`
+  <button class=${`edit-btn ${edit.on ? "active" : ""}`} onClick=${edit.toggle} disabled=${edit.disabled} aria-pressed=${!!edit.on}
+    aria-label=${edit.on ? "Stop editing" : "Edit"} title=${edit.title}><${PencilIcon} /></button>`;
 
 // ---------------------------------------------------------------- windows
 // One window for every kind (docs/glossary.md): an **object window** (process, flow, impact model, exchange) or a **tool
@@ -118,9 +125,9 @@ function showUndock(x, y) {
 
 // The window header, the same on every window, floating or docked: its title lines (``head``: { mark: the kind mark
 // (``FlowIcon``, ``ModelMark``; a process has none), name, nameClass?, subtitle, extra?: a line under them }) and its icons, each where it applies: ← (the window history,
-// ``onBack``), ⋯ (``menu``: [{ label, run, title, disabled }]), the pin (``onPin``), × (``onClose``). A docked window has
-// ⋯ only: it is not pinned, and the × of its tab closes it.
-function WindowHeader({ head, menu = [], onBack, pinned, onPin, onClose, title }) {
+// ``onBack``), the pencil (``edit``), ⋯ (``menu``: [{ label, run, title, disabled }]), the pin (``onPin``), ×
+// (``onClose``). A docked window has the pencil and ⋯ only: it is not pinned, and the × of its tab closes it.
+function WindowHeader({ head, edit, menu = [], onBack, pinned, onPin, onClose, title }) {
   return html`
     <div class="window-header" title=${title}>
       <div class="window-title-lines">
@@ -130,6 +137,7 @@ function WindowHeader({ head, menu = [], onBack, pinned, onPin, onClose, title }
       </div>
       <span class="window-header-icons">
         <${BackButton} onBack=${onBack} />
+        <${EditButton} edit=${edit} />
         ${menu.length > 0 && html`<${MenuButton} items=${menu} />`}
         ${onPin && html`<${PinButton} pinned=${pinned} onPin=${onPin} />`}
         ${onClose && html`<button onClick=${onClose} aria-label="Close" title="Close (Esc)">×</button>`}
@@ -143,7 +151,7 @@ function WindowHeader({ head, menu = [], onBack, pinned, onPin, onClose, title }
 // content as children. A floating window has more: ``target`` ({ x, y }: where it opens), ``win``: { rect, pinned,
 // onPin, onRect } (kept by its tab, so that a window keeps its place and size when a link inside it opens another kind
 // of window), ``width``, ``onClose``, ``onBack``, ``onDock(place)``: given when the window can dock (object windows).
-function FloatingWindow({ target, win, label, className = "", head, width = 560, menu = [], onClose, onBack, onDock, onKeyDown, children }) {
+function FloatingWindow({ target, win, label, className = "", head, edit, width = 560, menu = [], onClose, onBack, onDock, onKeyDown, children }) {
   const box = useRef(null);
   useWindowKeys(box, onClose, onBack, win.pinned);
   // A window that opens takes the keyboard (arrows, Space, c: see windowKeys); a tab undocked by hand (``win.raise``,
@@ -205,7 +213,7 @@ function FloatingWindow({ target, win, label, className = "", head, width = 560,
              maxHeight: `max(160px, calc(100vh - ${top + 12}px))` }}
            onPointerDownCapture=${() => { box.current.style.zIndex = ++windowZ; win.onFocus?.(); }}
            onPointerDown=${(e) => e.button === 0 && e.target.closest(".window-header") && !e.target.closest("button, a, input, select, textarea") && begin(e, "move")}>
-        <${WindowHeader} head=${head} menu=${menu} onBack=${onBack} pinned=${win.pinned} onPin=${win.onPin} onClose=${onClose} title="Drag to move" />
+        <${WindowHeader} head=${head} edit=${edit} menu=${menu} onBack=${onBack} pinned=${win.pinned} onPin=${win.onPin} onClose=${onClose} title="Drag to move" />
         ${children}
         ${RESIZE_EDGES.map((edge) => html`<div key=${edge} class=${`window-resize ${edge}`} onPointerDown=${(e) => e.button === 0 && begin(e, edge)}></div>`)}
       </div>
@@ -218,10 +226,10 @@ function FloatingWindow({ target, win, label, className = "", head, width = 560,
 // when clicked (``onKeyDown``: ``windowKeys``); its frame while it is the focused window is the pane's (``PaneView``).
 // The props of a floating window that a docked one has no use for (``target``, ``win``, ``onClose``, ``onBack``,
 // ``onDock``, ``width``) are ignored.
-function DockedWindow({ label, className = "", head, menu = [], onKeyDown, children }) {
+function DockedWindow({ label, className = "", head, edit, menu = [], onKeyDown, children }) {
   return html`
     <div class=${`window docked-window ${className}`} role="region" aria-label=${label} tabindex="-1" onKeyDown=${onKeyDown}>
-      <${WindowHeader} head=${head} menu=${menu} />
+      <${WindowHeader} head=${head} edit=${edit} menu=${menu} />
       ${children}
     </div>`;
 }

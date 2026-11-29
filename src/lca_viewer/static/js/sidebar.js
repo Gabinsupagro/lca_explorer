@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The left sidebar (glossary 1.1): `LeftSidebar` (its vertical panel bar and its foot), the *Tabs* panel, *Name display*, `PanelsFollow`.
+// The left sidebar (glossary 1.1): `LeftSidebar` (its vertical panel bar and its foot), the *Tabs* panel, *Name display*, `PanelsFollow`. The *Changes* panel is edit.js's.
 import { h } from "preact";
-import { useState } from "preact/hooks";
+import { useContext, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { count, plural, truncate } from "./format.js";
-import { processDrag, takeProcessDrag, VIEW_OPTIONS_OPENERS, WINDOW_OPENERS } from "./state.js";
+import { EditorContext, processDrag, takeProcessDrag, VIEW_OPTIONS_OPENERS, WINDOW_OPENERS } from "./state.js";
 import { DEFAULT_RECIPE, flowTitleNames, namingRecipe, processNames, RecipeEditor, sameRecipe } from "./names.js";
 import { FlowIcon, ModelIcon, SettingsIcon, SlidersIcon } from "./icons.js";
 import { EmptyState, Popover } from "./overlays.js";
@@ -15,6 +15,7 @@ import { ListView, pointOf } from "./list.js";
 import { MethodMenu } from "./picks.js";
 import { GroupPanel, ruleExtras } from "./rules.js";
 import { DatabaseSelect } from "./projects.js";
+import { ChangesPanel } from "./edit.js";
 import { COMPARE_TITLES, compareAll, compareColor, compareSelection, compareStep } from "./compare.js";
 
 export {
@@ -36,7 +37,8 @@ function PanelsFollow({ title }) {
 }
 
 // The left sidebar, where the processes (the processes of the tabs, their amounts, what is compared), the impact
-// methods and the group rules are chosen: *Tabs*, *Methods* and *Rules* (the rule sets and the rules). Its panel bar
+// methods and the group rules are chosen: *Tabs*, *Methods*, *Rules* (the rule sets and the rules), and *Changes*, what
+// is staged in the project (its icon counts them). Its panel bar
 // stands vertically at its left edge, as VS Code's activity bar: a click on an icon shows that panel beside it, a click
 // on the icon of the panel shown hides the panel (``open``, ``setOpen``: the sidebar is then the column alone). Its
 // **foot**, at the bottom (as Obsidian's vault switcher), holds the database selector and the Settings icon; while the
@@ -45,15 +47,17 @@ function PanelsFollow({ title }) {
 // where the colours picked for rules are kept). ``focusedTab``: the process tab whose rules are shown, ``follow``: the
 // line that says so when it is not the tab in focus. ``databases``: those loaded in the server (DatabaseSelect),
 // ``onSettings``: opens the Settings dialog.
-const SIDEBAR_PANELS = [["processes", "Tabs", "tabs"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"]];
+const SIDEBAR_PANELS = [["processes", "Tabs", "tabs"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"], ["changes", "Changes", "changes"]];
 function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, focusedTab, follow, comparing, view, compareTabs, flowTabs = [], compare, setCompare, paneApi, floatApi,
   adder, onModel, databases, onSettings }) {
   const methods = picks.method < info.methods.length;
+  const editor = useContext(EditorContext);
   const choose = (id) => { if (id === tab && open) setOpen(false); else { setTab(id); setOpen(true); } };
   return html`
     <div class="sidebar-main">
       <${PanelBar} vertical shown=${open} className="sidebar-bar" label="Panels of the left sidebar" current=${tab} setCurrent=${choose}
-        panels=${SIDEBAR_PANELS.map(([id, label, icon]) => ({ id, label, icon, tip: `${PANEL_TIPS[id]} ${id === tab && open ? "Click: hide the panel" : "Click: show it"} (Ctrl/⌘ + ← hides or shows it).` }))} />
+        panels=${SIDEBAR_PANELS.map(([id, label, icon]) => ({ id, label, icon, count: id === "changes" && editor.staged?.length ? editor.staged.length : null,
+          tip: `${PANEL_TIPS[id]} ${id === tab && open ? "Click: hide the panel" : "Click: show it"} (Ctrl/⌘ + ← hides or shows it).` }))} />
       <div class="sidebar-panels" style=${{ display: open ? "" : "none" }}>
         <div class="panel" style=${{ display: tab === "processes" ? "" : "none" }}>
           <${TabsPanel} tabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} paneApi=${paneApi} floatApi=${floatApi}
@@ -63,6 +67,7 @@ function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, foc
           ${methods && html`<${MethodMenu} info=${info} method=${picks.method} setMethod=${picks.setMethod} chartMethods=${picks.chartMethods} setChartMethods=${picks.setChartMethods}
             format=${picks.nameFormat} setFormat=${picks.setNameFormat} adder=${adder} onModel=${comparing ? null : onModel} />`}
         </div>
+        <div class="panel" style=${{ display: tab === "changes" ? "" : "none" }}><${ChangesPanel} /></div>
         <div class="groups-panel" style=${{ display: tab === "groups" ? "" : "none" }}>
           ${comparing && view && html`<${GroupPanel} info=${info} rules=${picks.rules} setRules=${picks.setRules} selectedRow=${null} view=${view.view} setView=${view.setView}
             shared=${{ set: picks.set }} extras=${ruleExtras(picks)} />`}
@@ -155,19 +160,24 @@ function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, floatApi
   };
   // The rows: the tabs of each pane, a process tab (``tabs``), a flow tab or a model tab (``flowTabs``); then the
   // floating windows (``float``: its entry), the same kinds and the exchanges
-  const kindOf = (t) => (t.exchange ? "exchange" : t.flow ? "flow" : t.model ? "model" : "process");
+  const kindOf = (t) => (t.dataset ? "dataset" : t.exchange ? "exchange" : t.flow ? "flow" : t.model ? "model" : "process");
+  const editor = useContext(EditorContext);
+  // A dataset window: named by its staged change
+  const datasetName = ({ id, database, code }) => `Dataset · ${editor.staged?.find((c) => (id ? c.id === id : c.database === database && c.code === code))
+    ?.title.replace(/^(New|Edit|Delete) /, "") ?? "a process"}`;
   const rows = [
     ...paneApi.panes.flatMap((pane) => pane.tabs.map((id) => {
       const t = tabs.find((x) => x.id === id) || flowTabs.find((x) => x.id === id);
       return t && { t, pane, kind: kindOf(t) };
     }).filter(Boolean)),
     ...floatApi.windows.map((w) => {
-      const t = w.id ? tabs.find((x) => x.id === w.id) || flowTabs.find((x) => x.id === w.id) : { id: w.key, exchange: w.target };
+      const t = w.id ? tabs.find((x) => x.id === w.id) || flowTabs.find((x) => x.id === w.id)
+        : w.target?.dataset ? { id: w.key, dataset: w.target.dataset } : { id: w.key, exchange: w.target };
       return t && { t, pane: null, float: w, kind: kindOf(t) };
     }).filter(Boolean),
   ];
   const exchangeName = (target) => `Exchange · ${target.context?.path?.[target.context.path.length - 1] || target.row?.meta?.name || "of a flow"}`;
-  const nameOf = (r) => (r.kind === "flow" ? r.t.flow.name : r.kind === "model" ? r.t.title?.name || "Model" : r.kind === "exchange" ? exchangeName(r.t.exchange) : labels[r.t.id]);
+  const nameOf = (r) => (r.kind === "dataset" ? datasetName(r.t.dataset) : r.kind === "flow" ? r.t.flow.name : r.kind === "model" ? r.t.title?.name || "Model" : r.kind === "exchange" ? exchangeName(r.t.exchange) : labels[r.t.id]);
   const sections = (shown) => paneApi.panes.map((pane, n) => ({
     key: pane.id, label: html`<span title="A pane of the workspace">Pane ${n + 1}</span>`, items: shown.filter((r) => r.pane === pane),
     className: `pane-section ${paneApi.panes.length > 1 && pane.id === paneApi.current ? "focused" : ""} ${over?.pane === pane.id && !over.before ? "drop-here" : ""}`,
@@ -187,10 +197,10 @@ function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, floatApi
   };
   const name = (r) => (r.kind === "flow" ? html`<${FlowIcon} resource=${r.t.flow.resource} /> ${flowTitleNames(r.t.flow).main}${flowTitleNames(r.t.flow).qual && html` <span class="muted">${flowTitleNames(r.t.flow).qual}</span>`}`
     : r.kind === "model" ? html`<span class="model-mark"><${ModelIcon} /></span> ${nameOf(r)}`
-    : r.kind === "exchange" ? html`<span class="muted">${nameOf(r)}</span>`
+    : r.kind === "exchange" || r.kind === "dataset" ? html`<span class="muted">${nameOf(r)}</span>`
     : html`<span class="dot" style=${{ background: compareColor(tabs.indexOf(r.t)) }}></span>${labels[r.t.id]}`);
   const tip = (r) => (r.kind === "flow" ? `Flow: ${r.t.flow.name} (${r.t.flow.place})` : r.kind === "model" ? `Impact model: ${nameOf(r)}`
-    : r.kind === "exchange" ? nameOf(r) : fullLabels[r.t.id]) + (r.float ? `, floating${r.float.pinned ? " (pinned)" : ""}` : "");
+    : r.kind === "exchange" || r.kind === "dataset" ? nameOf(r) : fullLabels[r.t.id]) + (r.float ? `, floating${r.float.pinned ? " (pinned)" : ""}` : "");
   const current = paneApi.panes.find((q) => q.id === paneApi.current) || lastPane;
   const focusedFloat = floatApi.windows.find((w) => w.key === floatApi.current);
   return html`

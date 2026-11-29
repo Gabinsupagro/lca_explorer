@@ -9,6 +9,15 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **Processes are edited in their windows** ([docs/user-guide.md](docs/user-guide.md), *Editing processes*). The
+  **pencil** at the top right of a process window (**e**) turns its edit mode on: its *Exchanges* and *Information*
+  panels keep their rows and take fields (amounts, comments, uncertainty, products, name, location, description,
+  documentation; replace, remove and add exchanges), and only that window changes colour. The *Edit* button of the top
+  bar, the right sidebar and the process form dialog are gone. Each change is staged as it is typed; the left
+  sidebar's *Changes* panel tracks them as a diff, with *Apply* and *Apply and rebuild*. *Delete* is in the **⋯**
+  menu of a process window.
+- **New process** is a button of the top bar: empty, or from an existing process as a **template**, also reached from
+  the **⋯** menu of a process window (*New process from this one…*). It opens in a window in edit mode.
 - **Settings are the app's settings** ([docs/ui.md](docs/ui.md), *Settings*): a dialog of sections, as in an editor.
   *View options*: the default view a new process tab starts with (display, cut-off, organise by, group by, color by,
   rows), or the last tab's as before; *Names*, *Methods*, *Rules*: the name display, the impact models and the rule set

@@ -66,8 +66,8 @@ Each loaded model is mounted at `/db/<key>/` with the API of `create_app`;
 
 ## Changing projects from the app
 
-The Brightway projects section of *Projects* and the *edit panel*
-panel change projects. Each change runs as `lca-viewer project …`,
+The Brightway projects section of *Projects* and the *Changes* panel
+change projects. Each change runs as `lca-viewer project …`,
 `lca-viewer import …` or `lca-viewer dataset …` in a separate process with
 `BRIGHTWAY2_DIR` set to the chosen folder (`server.create_server.cli`), as
 builds do: the server itself never imports bw2data.
@@ -177,7 +177,7 @@ builds do: the server itself never imports bw2data.
 
 ## Datasets created in the app
 
-`editing.write_dataset` writes a dataset entered in the right sidebar:
+`editing.write_dataset` writes a dataset edited in Edit mode:
 
 - **Single output**: a process with a production exchange to itself (as
   ecoinvent), in any database of the project.
@@ -239,7 +239,7 @@ builds do: the server itself never imports bw2data.
 - **Locks** are the server's (`data/locks.json`), not Brightway's: they are checked when
   changes are staged, applied, or written directly, not by `lca-viewer apply` run by hand.
 - **Staged changes** (`editing.apply_changes`): the page stages creates, edits and
-  deletes (`data/pending/<project>.json`, one file per Brightway folder and project);
+  deletes (`data/staged/<project>.json`, one file per Brightway folder and project);
   applying them runs all in order inside one `atomic()`, processes each touched database
   once at the end, and on any failure rolls back and removes the databases made for
   the batch. Later changes see earlier ones (delete the user, then the used dataset).

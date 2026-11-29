@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The workspace (glossary 1.1): panes, splits, tabs (`PaneView`, `LayoutView`), saved workspace, `newId`.
-import { useRef } from "preact/hooks";
+import { useContext, useRef } from "preact/hooks";
 import { html } from "./html.js";
 import { STORAGE_KEY } from "./api.js";
-import { processDrag, takeProcessDrag } from "./state.js";
+import { EditorContext, processDrag, takeProcessDrag } from "./state.js";
 import { flowTitleNames, processNames } from "./names.js";
 import { pick } from "./rows.js";
 import { FlowIcon, ModelIcon } from "./icons.js";
@@ -102,6 +102,7 @@ const kindOfTitle = (title) => (title?.model !== undefined ? "model" : title?.fl
 // opens as a tab of the pane ("center") or in a new pane at its edge.
 function PaneView({ pane, focused, multiple, titles, dragging, drop, setDrop, actions, children }) {
   const body = useRef(null);
+  const { isEditing } = useContext(EditorContext);  // a tab in edit mode takes its colour, and the pane that shows it
   function zoneAt(e) {
     const r = body.current.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
@@ -129,11 +130,11 @@ function PaneView({ pane, focused, multiple, titles, dragging, drop, setDrop, ac
   // its tab and its docked window, and its title in full (a floating window that has the focus takes the frame: see
   // style.css)
   return html`
-    <div class="pane ${focused && multiple ? "focused" : ""} ${focused ? "window-focus" : ""} kind-${kindOfTitle(titles[pane.active])}" onMouseDownCapture=${() => actions.focus(pane.id)}>
+    <div class="pane ${focused && multiple ? "focused" : ""} ${focused ? "window-focus" : ""} ${isEditing(pane.active) ? "editing" : ""} kind-${kindOfTitle(titles[pane.active])}" onMouseDownCapture=${() => actions.focus(pane.id)}>
       <div class="pane-tabs" role="tablist" data-pane=${pane.id} onDragOver=${over("center")} onDrop=${dropHere}>
         ${pane.tabs.map((id) => html`
           <div key=${id} role="tab" aria-selected=${id === pane.active} draggable="true"
-               class="pane-tab ${id === pane.active ? "active" : ""} kind-${kindOfTitle(titles[id])} ${drop?.pane === pane.id && drop.before === id ? "drop-before" : ""}"
+               class="pane-tab ${id === pane.active ? "active" : ""} ${isEditing(id) ? "editing" : ""} kind-${kindOfTitle(titles[id])} ${drop?.pane === pane.id && drop.before === id ? "drop-before" : ""}"
                title=${titles[id]?.model !== undefined ? `Impact model: ${titles[id].name}` : titles[id] ? `${titles[id].reference_product ? `${titles[id].reference_product} | ` : ""}${titles[id].name} (${titles[id].location})` : "New tab: choose a process"}
                onClick=${() => actions.select(pane.id, id)}
                onAuxClick=${(e) => e.button === 1 && actions.close(id)}

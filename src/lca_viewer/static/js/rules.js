@@ -6,7 +6,6 @@ import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { request } from "./api.js";
 import { loadSetting } from "./prefs.js";
-import { EditorContext } from "./state.js";
 import { defaultRules } from "./rows.js";
 import { colorHex, colorModeOf, colorOf, PALETTE, RULE_PALETTES, textOn } from "./colors.js";
 import {
@@ -86,7 +85,6 @@ const ruleText = (r) => `${r.target === "flows" ? "flows: " : ""}${r.by ? `group
 
 // ``shared``: { set } when the rules are those of a rule set of the workspace
 function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared, extras }) {
-  const { editing } = useContext(EditorContext);
   const [editIndex, setEditIndex] = useState(null);  // the rule being changed in the form below, else null
   const [queryLocked, setQueryLocked] = useState(false);  // the rule edited has a query the builder cannot show
   const form = useRef(null);

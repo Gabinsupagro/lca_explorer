@@ -36,20 +36,20 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/database-graph.js` | The database graph of a project | `DatabaseGraph` |
 | `js/storage.js` | The *Storage* dialog | `StorageDialog` |
 | `js/methods-library.js` | The methods library | `MethodsLibrary` |
-| `js/edit.js` | Edit mode: the process form, quick edits of exchanges, the right sidebar | `DatasetForm`, `Editable`, `EditSidebar`, `patchExchange` |
+| `js/edit.js` | Editing: the working copies of datasets and their diff, the fields of the windows being edited, the *New process* dialog, the *Changes* panel | `useWorking`, `Field`, `EditState`, `AddExchange`, `NewProcessDialog`, `ChangesPanel`, `datasetMenu`, `quickEdit` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
 | `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |
 | `js/exchanges.js` | Exchanges: uncertainty, pedigree, exchange window, *Exchanges* panel | `ProcessExchanges`, `ExchangeWindow`, `ExchangeMeta` |
 | `js/flow-window.js` | The flow window and flow tab | `FlowTab` |
 | `js/model-window.js` | The impact model window and tab, *Unlinked flows* | `ModelTab` |
 | `js/impacts.js` | *Impacts* and its sub-panels (*Multi indicator*, *By process*, *By flow*, *By rule*, *Uncharacterised*) | `ImpactsPanels`, `MultiIndicator`, `ProcessContributions`, `FlowContribution`, `GlobalPanel`, `UncharacterisedPanel` |
-| `js/process-window.js` | The process window and its panels | `ProcessWindow` |
+| `js/process-window.js` | The process window and its panels (*Information*), the dataset window | `ProcessWindow`, `DatasetWindow` |
 | `js/process-tab.js` | A process tab (`TabTree`): view state, tree, keys, floating windows | `TabTree` |
 | `js/compare.js` | Compare mode, compared tabs and baseline | `ComparisonView`, `compareStep` |
 | `js/sidebar.js` | The left sidebar (its vertical panel bar, its foot) and its *Tabs* panel, *Name display* | `LeftSidebar`, `PanelsFollow` |
 | `js/workspace.js` | Panes, splits and tabs; the saved workspace | `LayoutView`, `PaneView`, `newId`, `loadWorkspace` |
 | `js/dialogs.js` | The *Settings* dialog and its sections (view options, names, methods, rules, colours, shortcuts, about) | `SettingsDialog`, `SHORTCUTS` |
-| `app.js` | `App`: top bar, sidebars' widths, workspace, status bar, dialogs; the render | — |
+| `app.js` | `App`: top bar, the sidebar's width, workspace, status bar, dialogs; the render | — |
 
 ## Shared state
 
