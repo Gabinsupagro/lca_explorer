@@ -272,14 +272,20 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   **Source** icon (`</>`, the source code: `SOURCE_URL`, as the AGPL asks; it was a link of the top bar).
   Decision: the focused window's name is a label, not a button (it opened the window's window): it says what the tab in
   focus shows, and the window of a tab opens from its row of the *Tabs* panel (a right-click).
-  The **view options** belong to each process tab: the sliders icon of its row in the
-  left sidebar's *Tabs* panel opens them in a window (the tab is shown in its pane first, as a click on its name),
-  and key v in View mode opens those of **the tab in focus**, the one of the pane used last. One line
-  each and in this order: *Display* (List / Tree / Sankey), *Cut-off*, *Organise by*, *Group by*, *Color by*,
-  then *Rows*; *Reset* and *Save* are icons at the top right of the window (Save's arrow: Load, Copy, Default
-  settings). The window is drawn by the tab itself, on the page, so it stays open (pinned) while the tab is hidden;
-  flow tabs have no view options. Decision: the options were the top of the right sidebar's first panel, which showed
-  those of the tab in focus only; on each process of the *Tabs* panel, which tab they change is plain. *Group by*: *Rules*, a switch that
+  The **view options** belong to each process tab: the **view options strip** at the top of its *Explore* panel
+  (`ViewStrip`, `js/tree.js`), docked tab and floating process window alike. One line of icons, one per section and in
+  this order: *Display* (its icon is the display shown: List / Graph / Sankey), *Cut-off* (with its value), *Organise
+  by*, *Group by*, *Color by*, *Rows* (a dot when something is chosen); each icon's tip names the section and what it
+  is set to. A click on an icon shows that section's choices under the line (*Display*: List, Graph, Sankey), one
+  section at a time; a click again or Esc hides them. *Reset* and *Save ▾* are icons at the end of the line (Save's
+  arrow: Load, Copy, Default settings). The sliders icon at the start of the line collapses the strip to a thin line
+  (the sliders icon and what is set, in small grey), and expands it again; the browser keeps that choice
+  (`viewStrip`), the same for every tab. The sliders icon of a process in the left sidebar's *Tabs* panel shows its
+  tab (as a click on its name), and key v in View mode **the tab in focus** (the one of the pane used last): either
+  shows *Explore*, expands the strip and puts the focus on it (`VIEW_OPTIONS_OPENERS[id]`). Flow tabs have no view
+  options. Decision: the options were the top of the right sidebar's first panel (those of the tab in focus only),
+  then a tool window of their own (2026-11), which hid the tree it changed; in the strip they sit above the tree they
+  change, and take one line, or almost none. *Group by*: *Rules*, a switch that
   applies or not the rules of the Rules panel to the tree, which keep their place in the panel (adding a rule,
   or grouping rows, while it is off switches it on, since the group would not show); group by
   product, …: one grouping of the processes and one of the flows, since the first leaves nothing for the next), *Organise
@@ -295,7 +301,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   left sidebar; the status bar has no icon of its own for it any more (the edge of the page and Ctrl/⌘ + ← do it).
 - **First start** (nothing kept in the browser): the plain reading first, complexity when asked for. A tab is a list
   with *Amount*, *Impact* and *Share*, no cut-off, nothing grouped, the direct emissions organised by compartment, processes named by their product, no colours; the left
-  panel is closed, a tab's window on *Explore* (the tree; the view options are in their window, closed), no right sidebar
+  panel is closed, a tab's window on *Explore* (the tree, under the view options strip, expanded with no section shown), no right sidebar
   (Edit mode's). Widths follow the window until dragged (the left sidebar 340 px; the right sidebar 42 % of it, leaving the
   tree 720 px). Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` (`js/rows.js`) and `FIRST_PANELS`
   (`app.js`). Decision: a preference is written when the user changes it, not at the first render, so a default never
@@ -491,7 +497,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   themselves carry no key hints (what a sub-panel of *Impacts* shows is in a popover on its
   name). Four keys work anywhere (not while typing, in a
   window or in a dialog): **v** goes to View mode, and in View mode
-  opens the view options of the tab in focus (their window); **Ctrl/⌘ + ←** hides or shows the left sidebar and, in Edit mode, **Ctrl/⌘ + →** the right one (the right sidebar;
+  shows the view options strip of the tab in focus (*Explore*, the strip expanded); **Ctrl/⌘ + ←** hides or shows the left sidebar and, in Edit mode, **Ctrl/⌘ + →** the right one (the right sidebar;
   in View mode it does nothing: there is no right sidebar); **e** goes to Edit mode (a Brightway-built database;
   once in Edit mode, **e** is the tree's, below); **c** goes to Compare mode; **s** goes to
   the search of the top bar (as Ctrl/⌘ + K). The key of the
@@ -953,9 +959,9 @@ alike. Where an earlier part of this file describes a component of its own, the 
   the edge of a pane) or docked (`DockedWindow`: a tab). A docked window has the same header, keys and focus frame as
   a floating one, and shows ⋯ only: it is never pinned, what opens from it opens floating, and its tab's × closes it.
   Decision: the docked process window shows its header (kind mark, name, subtitle) above its panel bar, as flow and
-  model tabs did, one line more than before, so that every tab reads the same. **Tool windows** (`ToolWindow`: the
-  view options, and `MembersWindow` for the members of an others, group or merged row) float, move, resize and pin,
-  and do not dock.
+  model tabs did, one line more than before, so that every tab reads the same. **Tool windows** (`ToolWindow`:
+  `MembersWindow`, the members of an others, group or merged row) float, move, resize and pin, and do not dock (the
+  view options were one: they are now the view options strip of *Explore*).
 - **Floating windows belong to the workspace** (`App`: `floating`, `WindowsContext`), not to the tab they were opened
   from: they are drawn above the panes (`.floating-layer`) and stay when another tab is shown. A floating process,
   flow or impact model window has a state of its own, as a tab (`states`, `starts`), and is drawn by the component of
@@ -1088,7 +1094,7 @@ so tabs and splits come back on reload; a view saved before tabs existed
 opens as the first tab. A tab moved to another pane is rebuilt from its
 saved state (selection and undo are not kept).
 
-**Save ▾** (in the view options window) downloads the view as JSON; the arrow menu offers *Load view…*
+**Save ▾** (at the end of the view options strip) downloads the view as JSON; the arrow menu offers *Load view…*
 and *Copy view as JSON*. Files are `version` 2: `cutoff` is a fraction, as in
 `/api/rows` (0.05 for the 5 % shown in the page); version 1 files stored the
 percentage and still load. The `labels` of a file (`p:<activity>`, `f:<flow>`,

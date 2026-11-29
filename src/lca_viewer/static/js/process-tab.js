@@ -5,7 +5,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { activityOf, goTo, request } from "./api.js";
 import { count, download, fmt, plural } from "./format.js";
-import { loadPreference } from "./prefs.js";
+import { loadPreference, savePreference } from "./prefs.js";
 import {
   EditorContext, keyboardOwner, MODEL_WINDOW_OPENERS, PicksContext, ROOT_SETTERS, setKeyboardOwner, TAB_API,
   TabUseContext, VIEW_OPTIONS_OPENERS, WINDOW_OPENERS, WindowsContext
@@ -26,7 +26,7 @@ import { useWindowStack } from "./windows.js";
 import { methodNamed, preferredView, sameJson, saveViewPreferences } from "./picks.js";
 import { GroupPanel, ruleExtras } from "./rules.js";
 import { GraphDisplay } from "./graph.js";
-import { Breadcrumb, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, viewOptionsPlace, ViewOptionsWindow } from "./tree.js";
+import { Breadcrumb, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewStrip } from "./tree.js";
 import { suppliedTo } from "./exchanges.js";
 import {
   FlowContribution, GlobalPanel, ImpactsPanels, MultiIndicator, ProcessContributions, TreeExport,
@@ -149,12 +149,28 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const [error, setError] = useState(null);
   // The sub-panel of the window's Impacts panel (Process, Flow, Uncharacterised, Rules), kept by the tab
   const [contributionTab, setContributionTab] = useState("characterisation");
-  // The window of the view options (the Tabs panel's button, key v): { x, y, rect, pinned }, or null
-  const [optionsWindow, setOptionsWindow] = useState(null);
-  const openViewOptions = (x, y) => setOptionsWindow((p) => ({ x, y, rect: p?.rect ?? null, pinned: p?.pinned ?? false }));
+  // The view options strip at the top of Explore: collapsed to a thin line or not (the same for every tab, kept by the
+  // browser); the sliders icon of the tab in the Tabs panel and key v show it (Explore shown, the strip expanded and
+  // focused): ``VIEW_OPTIONS_OPENERS[id](x, y)``, the place unused since the options left their window
+  const [stripCollapsed, setStripCollapsed] = useState(() => loadPreference("viewStrip", "open") === "collapsed");
+  const collapseStrip = (collapsed) => { setStripCollapsed(collapsed); savePreference("viewStrip", collapsed ? "collapsed" : "open"); };
+  const strip = useRef(null);
+  const [exploreStamp, setExploreStamp] = useState(0);
+  // the strip focused once it is in sight (the tab, then Explore, are shown first)
+  const focusStrip = (tries = 15) => setTimeout(() => {
+    const first = strip.current?.querySelector("[data-section]");
+    if (!first?.offsetParent) { if (tries) focusStrip(tries - 1); return; }
+    strip.current.scrollIntoView({ block: "nearest" });
+    first.focus({ preventScroll: true });
+  }, 60);
+  const openViewOptions = () => {
+    collapseStrip(false);
+    setExploreStamp((n) => n + 1);
+    focusStrip();
+  };
   useEffect(() => {
     // key v: the tab in focus (``detail.id``), else the tree clicked last
-    const show = (e) => (e.detail?.id ?? keyboardOwner) === id && openViewOptions(...viewOptionsPlace(id));
+    const show = (e) => (e.detail?.id ?? keyboardOwner) === id && openViewOptions();
     document.addEventListener("lca:custom-view", show);
     return () => document.removeEventListener("lca:custom-view", show);
   }, [id]);
@@ -798,7 +814,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       // Another floating window that has the focus has its own keys; so has a row of a panel of this window (the
       // window's keys, ``dockedKeys``), floating or docked
       const own = box.current?.contains(e.target);
-      if (keyboardOwner !== id || e.target.closest?.("input, textarea, select, [contenteditable], .window > .window-header, .window > .panel-bar, .window > .info-body")
+      if (keyboardOwner !== id || e.target.closest?.("input, textarea, select, [contenteditable], .view-strip-box, .window > .window-header, .window > .panel-bar, .window > .info-body")
         || (!own && e.target.closest?.(".floating-window"))) return;
       // A tree button clicked last (▸, a chip) would also react to Space
       if (document.activeElement?.tagName === "BUTTON" && treeSection.current?.contains(document.activeElement)) document.activeElement.blur();
@@ -857,7 +873,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
           : { index: part.index, row: null, parents: suppliedTo(bundle, rowsById) })} />`;
     return null;
   }
-  // The options of the view: in their window (View)
+  // The options of the view: in the view options strip (View)
   const cutoffBare = html`
     <label><${NumberInput} class="cutoff" value=${cutoff} min=${cutoffBasis === "top" ? 1 : 0} max=${cutoffBasis === "top" ? undefined : 100}
       step=${cutoffBasis === "top" ? 1 : 0.5} onValue=${(v) => changeCutoff(v)} aria-label="Cut-off"
@@ -876,29 +892,17 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   ].filter(Boolean) : [];
   const shownAt = Math.max(...crumbs.filter((c) => c.target <= undoSteps.length).map((c) => c.target), 0);
 
-  const viewBar = html`<${ViewBar} view=${view} setView=${setDisplayView} fields=${info.group_by_fields}
-    legend=${colorLegend(allData.rows, view)} onPick=${picks.pickColor} onColours=${picks.showColours} />`;
-  // The options of the view, in a window of their own (the button of the tab's row in the Tabs panel, key v)
-  const viewOptionsActions = html`
-    <button class="icon-plain" disabled=${!root} onClick=${resetView} aria-label="Reset the view" title="Reset: the process alone, undoable"><${ResetIcon} /></button>
-    <${SaveMenu} icon disabled=${!root} onSave=${exportView} onLoad=${loadView} onCopy=${copyView} onDefaults=${loadDefaults} />`;
-  const viewOptions = html`
-    <div class="view-options">
-      <div class="view-group" role="group" aria-label="Display">
-        <span class="view-group-label">Display</span>
-        <span class="segmented">
-          ${[["list", "List", "Table"], ["graph", "Graph", "Boxes"], ["sankey", "Sankey", "Bands"]].map(([k, label, hint]) => html`
-            <button class=${display === k ? "primary" : ""} title=${hint} onClick=${() => setDisplay(k)}>${label}</button>`)}
-        </span>
-      </div>
-      <div class="view-group" role="group" aria-label="Cut-off">
-        <span class="view-group-label">Cut-off</span>
-        ${cutoffBare}
-      </div>
-      ${viewBar}
-    </div>`;
+  // The view options strip, at the top of Explore (Reset and Save ▾ at the end of its line)
+  const viewStrip = html`<${ViewStrip} collapsed=${stripCollapsed} onCollapse=${collapseStrip} strip=${strip}
+    display=${display} setDisplay=${setDisplay} cutoff=${cutoffBare} cutoffText=${`${cutoff} ${CUTOFF_MODES[cutoffBasis].unit}`}
+    bar=${{ view, setView: setDisplayView, fields: info.group_by_fields, legend: colorLegend(allData.rows, view),
+      onPick: picks.pickColor, onColours: picks.showColours }}
+    actions=${html`
+      <button class="icon-plain" disabled=${!root} onClick=${resetView} aria-label="Reset the view" title="Reset: the process alone, undoable"><${ResetIcon} /></button>
+      <${SaveMenu} icon disabled=${!root} onSave=${exportView} onLoad=${loadView} onCopy=${copyView} onDefaults=${loadDefaults} />`} />`;
   // The tree, the first panel of the process of the tab (its window's panels are the others)
   const treeNode = html`
+    ${viewStrip}
     <section class="tree-section" ref=${treeSection} onMouseDown=${() => { setKeyboardOwner(id); }}>
           ${undo && html`<${Notice} place="tree" message=${undo.message} action=${undo.undoable ? "Undo" : null}
             onAction=${() => { setUndo(null); undoLast(); }} onDismiss=${() => setUndo(null)} />`}
@@ -964,7 +968,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
             method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${float ? float.onClose : () => {}} onBack=${float ? float.onBack : null}
             onUseAsRoot=${float ? float.useInTab : selectRoot} onOpenTab=${(r, place) => onOpenTab(id, r, place)} root=${root} amount=${amount}
             onFollow=${(next) => openInfo(next)} onGoTo=${(index) => goTo(index)}
-            onDown=${() => {  // ↓ on the panel selection: back to the tree, on its top row
+            explore=${exploreStamp} onDown=${() => {  // ↓ on the panel selection: back to the tree, on its top row
               setKeyboardOwner(id);
               document.activeElement?.blur();
               const top = data.rows[0];
@@ -972,12 +976,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
             }} treePanels=${treePanels} />`
         : !float && treeNode}
       ${floating.length > 0 && html`<${PagePortal}>${floating.map(renderWindow)}<//>`}
-      ${optionsWindow && html`<${PagePortal}>
-        <${ViewOptionsWindow} target=${optionsWindow} title=${root ? `${root.name} (${root.location})` : "No process yet"}
-          win=${{ rect: optionsWindow.rect, pinned: optionsWindow.pinned,
-            onPin: () => setOptionsWindow((p) => p && { ...p, pinned: !p.pinned }), onRect: (rect) => setOptionsWindow((p) => p && { ...p, rect }) }}
-          actions=${viewOptionsActions} onClose=${() => setOptionsWindow(null)}>${viewOptions}<//>
-      <//>`}
       <${Portal} slot=${`groups-${id}`}>
         <${GroupPanel} info=${info} rules=${rules} setRules=${setRules} view=${view} setView=${setView}
           selectedRow=${selectedRows.length === 1 ? selectedRows[0] : null}

@@ -1022,20 +1022,31 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .adapters .adapter-add { display: flex; gap: 6px; align-items: flex-start; }
 .adapters .adapter-add .path-input { flex: 1; }
 
-/* Tabs panel: the amount under each functional unit; View panel: the options of the tab in focus */
-/* The options of the view: the top of the Custom view panel, a label and its settings on each line */
 .bottom { display: flex; flex-direction: column; min-width: 0; }
-.view-options { display: flex; flex-direction: column; gap: 2px; padding: 0 0 6px; min-width: 0; }
-.view-options .view-bar { padding: 0; }
-.view-options .view-group { margin: 3px 0; }
-.view-options .cutoff { width: 56px; }
-.view-options h3 { font-size: 12px; margin: 8px 0 4px; color: var(--muted); font-weight: 600; }
-.view-options .row { margin-bottom: 4px; }
-.view-options .view-bar { padding: 0; }
-/* Tabs panel: a frame for each window (pane) of the workspace, the one used last in the accent colour */
-/* The window of a tab's view options: Reset and Save ▾ above the options */
+/* The toolbar of a tool window: its buttons above its body */
 .window-toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 14px 0; flex: none; }
-.view-options-window .info-body { padding-top: 2px; }
+
+/* The view options strip, at the top of Explore: one line of icons (one per section), the choices of the section
+   open under it; collapsed, a thin line (the sliders icon and what is set) */
+.view-strip-box { flex: none; border-bottom: 1px solid var(--border); background: var(--panel); min-width: 0; }
+.view-strip { display: flex; align-items: center; gap: 2px; padding: 2px 8px; min-width: 0; }
+.view-strip > .spacer { flex: 1; }
+.view-strip button.view-strip-icon, .view-strip-toggle { position: relative; border: 1px solid transparent; background: none; padding: 3px 5px;
+  color: var(--muted); display: inline-flex; align-items: center; gap: 3px; border-radius: 6px; line-height: 1; }
+.view-strip button.view-strip-icon:hover, .view-strip-toggle:hover { color: var(--accent); background: var(--hover); border-color: transparent; }
+.view-strip button.view-strip-icon.open { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.view-strip-icon.set::after { content: ""; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.view-strip-value { font-size: 11px; font-variant-numeric: tabular-nums; }
+.view-strip .split button, .view-strip > .icon-plain { padding-top: 2px; padding-bottom: 2px; }
+.view-strip-panel { padding: 0 10px 4px 12px; min-width: 0; }
+.view-strip-panel .view-bar { padding: 0; border: none; background: none; }
+.view-strip-panel .view-group { margin: 2px 0; }
+.view-strip-panel .cutoff { width: 56px; }
+.view-strip-panel .segmented button { display: inline-flex; align-items: center; gap: 4px; }
+.view-strip-panel .view-bar .color-legend { padding-left: 0; }
+.view-strip-box.collapsed .view-strip-toggle { width: 100%; padding: 0 8px; height: 16px; border-radius: 0; gap: 6px; }
+.view-strip-box.collapsed .view-strip-toggle svg { width: 12px; height: 12px; flex: none; }
+.view-strip-summary { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 /* The ⋯ menu of a window */
 .menu-button { display: inline-flex; }

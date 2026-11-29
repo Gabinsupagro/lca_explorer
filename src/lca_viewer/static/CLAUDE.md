@@ -38,7 +38,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/methods-library.js` | The methods library | `MethodsLibrary` |
 | `js/edit.js` | Edit mode: the process form, quick edits of exchanges, the right sidebar | `DatasetForm`, `Editable`, `EditSidebar`, `patchExchange` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
-| `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, *View options* | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewOptionsWindow` |
+| `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |
 | `js/exchanges.js` | Exchanges: uncertainty, pedigree, exchange window, *Exchanges* panel | `ProcessExchanges`, `ExchangeWindow`, `ExchangeMeta` |
 | `js/flow-window.js` | The flow window and flow tab | `FlowTab` |
 | `js/model-window.js` | The impact model window and tab, *Unlinked flows* | `ModelTab` |

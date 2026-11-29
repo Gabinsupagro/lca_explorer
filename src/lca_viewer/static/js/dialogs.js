@@ -15,7 +15,7 @@ export {
 const SHORTCUTS = [
   ["Anywhere", [
     ["Ctrl/⌘ + K", "Search a process in the top bar: Enter shows it in the tab, Ctrl/⌘ + Enter opens it in a new tab"],
-    ["v", "View mode; when already in View mode, the view options of the tab in focus (as its sliders button in the Tabs panel)"],
+    ["v", "View mode; when already in View mode, the view options strip of the tab in focus, at the top of Explore (as its sliders icon in the Tabs panel)"],
     ["e", "Edit mode (a Brightway-built database); when already in Edit mode, open the form of the selected process, as below"],
     ["c", "Compare mode"],
     ["s", "Search a process in the top bar (as Ctrl/⌘ + K)"],

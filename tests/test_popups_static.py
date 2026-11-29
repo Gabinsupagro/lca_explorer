@@ -133,10 +133,14 @@ def test_right_click_on_a_tree_flow_row_opens_its_popup_not_a_menu():
 
 
 def test_view_options_open_from_each_process_of_the_processes_panel():
-    # The view options left the side panel: each process row opens those of its tab, drawn by the tab on the page
+    # The view options are a strip at the top of Explore; each process row of the Tabs panel shows that of its tab
     assert "VIEW_OPTIONS_OPENERS[t.id]" in body("TabsPanel")
     assert "VIEW_OPTIONS_OPENERS[id] =" in body("TabTree")
-    assert "<${ViewOptionsWindow}" in body("TabTree") and "<${PagePortal}>" in body("TabTree")
+    tab = body("TabTree")
+    assert "<${ViewStrip}" in tab and "ViewOptionsWindow" not in APP
+    assert tab.index("${viewStrip}") < tab.index('<section class="tree-section"')  # above the tree, in Explore
+    assert "collapseStrip(false)" in tab and 'savePreference("viewStrip"' in tab  # shown by v; collapsed kept by the browser
+    assert "explore=${exploreStamp}" in tab and 'setTab("explore")' in body("ProcessWindow")
     assert "VIEW_OPTIONS_OPENERS" not in body("FlowTab")  # flow tabs have no view options
     assert "header=${viewOptions}" not in body("TabTree")
     # key v: the view options of the tab in focus
@@ -813,7 +817,6 @@ def test_the_members_of_a_row_are_one_tool_window():
     assert 'row.kind === "others" ? othersMembers(' in members
     windows = body("TabTree").split("function renderWindow(p)")[1].split("\n  }\n")[0]
     assert windows.count("<${MembersWindow} ...${common}") == 2 and "win: stack.win(p)" in windows
-    assert "<${ToolWindow}" in body("ViewOptionsWindow")
     assert ".tool-window { --kind: var(--muted); }" in CSS
     assert ".members-window .details-list tr.member { cursor: pointer; }" in CSS
 
@@ -875,3 +878,18 @@ def test_pinned_floating_windows_are_kept_with_the_workspace():
     app = body("App")
     assert "floating: (current.current.floating || []).filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at }))" in app
     assert "setFloating((saved.floating || []).filter((w) => states.current[w.id])" in app
+
+
+def test_the_view_options_strip_is_one_line_of_icons():
+    # One icon per section; a click shows its choices under the line (one at a time), again or Esc hides them
+    strip = body("ViewStrip")
+    for key in ["display", "cutoff", "organize", "group", "color", "rows"]:
+        assert f'["{key}", ' in APP.split("const VIEW_SECTIONS =")[1].split(";")[0]
+    assert "setOpen((o) => (o === key ? null : key))" in strip
+    assert 'e.key !== "Escape" || !open' in strip and "e.stopPropagation()" in strip
+    assert "<${ViewIcon} name=${key === \"display\" ? display : key} />" in strip  # the display's icon is the display shown
+    assert "<${ViewBar} ...${bar} section=${open} />" in strip and "section ? sections[section]" in body("ViewBar")
+    assert 'class="view-strip-box collapsed"' in strip
+    assert ".view-strip-box {" in CSS and ".view-options-window" not in CSS
+    # The tree's keys leave the strip alone (Enter, Space on its buttons)
+    assert ".view-strip-box, .window > .window-header" in body("TabTree")
