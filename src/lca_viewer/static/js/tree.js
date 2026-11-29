@@ -14,7 +14,7 @@ import {
   sectionOf, shareOf, shortLabel
 } from "./rows.js";
 import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
-import { DiskIcon, SlidersIcon, ViewIcon } from "./icons.js";
+import { DiskIcon, ViewIcon } from "./icons.js";
 import { EmptyState, Popover } from "./overlays.js";
 import { ContextMenu, MenuButton } from "./menus.js";
 import { RenameInput } from "./controls.js";
@@ -396,11 +396,10 @@ function viewSettings(view, display, cutoffText) {
 // The view options of a process tab, at the top of its Explore panel: one line of icons, one per section (its tip names
 // it and what it is set to; the display's icon is the display shown, the cut-off's shows its value, a dot marks a
 // section where something is chosen). A click on an icon shows that section's choices under the line, one section at
-// a time; a click again or Esc hides them. ``collapsed``: the strip is a thin line (the sliders icon and what is set),
-// ``onCollapse(collapsed)``; ``display``, ``setDisplay``; ``cutoff``: the controls of the cut-off, ``cutoffText`` its
-// value ("1 %"); ``actions``: Reset and Save ▾, at the end of the line; ``bar``: the props of ``ViewBar`` (the other
+// a time; a click again or Esc hides them. ``display``, ``setDisplay``; ``cutoff``: the controls of the cut-off, ``cutoffText``
+// its value ("1 %"); ``actions``: Reset and Save ▾, at the end of the line; ``bar``: the props of ``ViewBar`` (the other
 // sections); ``strip``: a ref to the strip (the tab focuses it: key v, the sliders icon of the Tabs panel)
-function ViewStrip({ collapsed, onCollapse, display, setDisplay, cutoff, cutoffText, actions, bar, strip }) {
+function ViewStrip({ display, setDisplay, cutoff, cutoffText, actions, bar, strip }) {
   const [open, setOpen] = useState(null);
   const settings = viewSettings(bar.view, display, cutoffText);
   const summary = (key) => settings[key].join(", ");
@@ -411,13 +410,6 @@ function ViewStrip({ collapsed, onCollapse, display, setDisplay, cutoff, cutoffT
     strip.current?.querySelector(`[data-section="${open}"]`)?.focus();
     setOpen(null);
   };
-  if (collapsed) return html`
-    <div class="view-strip-box collapsed" ref=${strip}>
-      <button class="view-strip-toggle" onClick=${() => onCollapse(false)} aria-expanded="false" aria-label="Show the view options"
-        title=${`View options (v): ${VIEW_SECTIONS.map(([k, name]) => `${name}: ${summary(k) || "none"}`).join("; ")}`}>
-        <${SlidersIcon} /><span class="view-strip-summary">${VIEW_SECTIONS.map(([k]) => summary(k)).filter(Boolean).join(" · ")}</span>
-      </button>
-    </div>`;
   const panel = {
     display: html`
       <div class="view-group" role="group" aria-label="Display">
@@ -437,8 +429,6 @@ function ViewStrip({ collapsed, onCollapse, display, setDisplay, cutoff, cutoffT
   return html`
     <div class="view-strip-box" ref=${strip} onKeyDown=${keys}>
       <div class="view-strip" role="toolbar" aria-label="View options">
-        <button class="view-strip-toggle" onClick=${() => { setOpen(null); onCollapse(true); }} aria-expanded="true"
-          aria-label="Hide the view options" title="Hide the view options: a thin line"><${SlidersIcon} /></button>
         ${VIEW_SECTIONS.map(([key, name]) => html`
           <button key=${key} data-section=${key} onClick=${() => setOpen((o) => (o === key ? null : key))}
             class=${`view-strip-icon${open === key ? " open" : ""}${!["display", "cutoff"].includes(key) && settings[key].length ? " set" : ""}`}

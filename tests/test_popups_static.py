@@ -139,7 +139,8 @@ def test_view_options_open_from_each_process_of_the_processes_panel():
     tab = body("TabTree")
     assert "<${ViewStrip}" in tab and "ViewOptionsWindow" not in APP
     assert tab.index("${viewStrip}") < tab.index('<section class="tree-section"')  # above the tree, in Explore
-    assert "collapseStrip(false)" in tab and 'savePreference("viewStrip"' in tab  # shown by v; collapsed kept by the browser
+    assert "collapseStrip" not in tab and "stripCollapsed" not in tab  # always shown: no thin line any more
+    assert "Hide the view options" not in body("ViewStrip") and "view-strip-toggle" not in body("ViewStrip")
     assert "explore=${exploreStamp}" in tab and 'setTab("explore")' in body("ProcessWindow")
     assert "VIEW_OPTIONS_OPENERS" not in body("FlowTab")  # flow tabs have no view options
     assert "header=${viewOptions}" not in body("TabTree")
@@ -214,21 +215,72 @@ def test_every_list_chooses_its_columns_on_a_right_click_of_its_headers():
     assert "cells: html`" not in APP and "foot(columns)" in plist
 
 
-def test_the_filter_of_a_list_is_its_box_and_the_conditions_of_the_search():
+def test_the_filter_of_a_list_is_its_box_and_a_builder_of_conditions():
     plist = body("ListView")
-    # the box is the first condition, its button shows the others: the search's own builder, with the list's columns
-    assert ("<${QueryBuilder} query=${filters} setQuery=${update} fields=${[ANY_TEXT, ...fields.map((c) => c.key)]}"
+    # the box is the words of the text columns (never saved); the conditions are a builder (filters.js) in groups, on the
+    # list's columns, as the search's; the Filter and Sort buttons open their panel under the toolbar
+    assert ("<${FilterGroup} group=${conditions} onChange=${setConditions} fields=${[ANY_TEXT, ...fields.map((c) => c.key)]}"
             " schema=${schema} source=${source} />") in plist
-    assert 'class="list-filter" type="search"' in plist and "onClick=${toggleConditions}" in plist
-    assert 'conditions: [newCondition(ANY_TEXT, "contains", text)]' in APP
-    # a filter made by the server (the coverage lists) still gets the words of the box
-    assert "if (setQuery && wordsFor(next) !== wordsFor(filters)) setQuery(wordsFor(next));" in plist
-    # the search's components take the fields of a list; the top bar's search keeps the database's
+    assert 'class="list-filter" type="search"' in plist and 'onClick=${() => togglePanel("filter")}' in plist
+    assert 'onClick=${() => togglePanel("sort")}' in plist and "<${SortEditor}" in plist
+    assert 'conditions: [newCondition(ANY_TEXT, "contains", text)]' not in APP and "+ condition" not in plist
+    # a filter made by the server (the coverage lists) still gets the words of the box, and the box tells the server
+    assert "if (setQuery && value !== text) setQuery(value);" in plist
+    assert "if (query !== undefined && query !== text) setTextState(query);" in plist
+    # the builder's groups and the search's conditions: the search's components take the fields of a list; the top bar's keeps the database's
     for name in ("Condition", "QueryBuilder", "FieldHelp"):
         assert "schema = databaseSchema(flows)" in body(name), name
-    assert "schema.next()" in body("QueryBuilder") and "schema.ops(" in body("Condition")
+    assert "schema.next()" in body("FilterGroup") and "schema.ops(" in body("Condition")
     assert "<${QueryBuilder} query=${filters} setQuery=${setFilters} fields=${fields} />" in body("ProcessSearch")
-    assert ".list-conditions {" in CSS and ".list-filter-box {" in CSS
+    assert ".list-conditions {" in CSS and ".list-filter-box {" in CSS and ".filter-group.nested {" in CSS
+
+
+def test_the_toolbar_of_a_list_keeps_the_defaults_of_the_list():
+    plist = body("ListView")
+    # the saved default of a list (its conditions and sort keys) under its columnsKey, with its owner's in the same menu
+    assert "useDefault(columnsKey ? `list.${columnsKey}` : null" in plist
+    assert "toStored: (v) => ({ filter: storedGroup(v.filter), sort: storedSort(v.sort) })" in plist
+    assert "<${DefaultsMenu} state=${menu} />" in plist and "bothDefaults(defaults, ownerDefaults)" in plist
+    assert "menu.custom || !!ownerDefaults?.changed" in plist  # the toolbar shows when there is a default to undo
+    # a click on a header sorts by that key (again: the other way); the rank shows when there are several
+    assert "else setSort([newSortKey(c.key, c.kind === \"num\" || c.kind === \"share\")]);" in plist
+    assert "${sortBy.length > 1 ? ` ${i + 1}` : \"\"}" in plist
+    # the columns: the Columns button opens the column menu under itself (the header's right-click too)
+    assert "const openColumns = (e) =>" in plist and "onClick=${openColumns}" in plist
+    # the impacts lists: their cut-off and grouping are saved with the list's conditions and sort, by its one menu
+    contributions = body("ContributionList")
+    assert "ownerDefaults=${defaults}" in contributions and "DefaultsMenu" not in contributions
+    assert "key=${what}" in contributions  # another grouping is another list: its own saved default
+    assert 'useDefault("impacts.processes", PROCESSES_DEFAULT' in body("ProcessContributions")
+    assert 'useDefault("impacts.flows", FLOWS_DEFAULT' in body("FlowContribution")
+    assert "defaults=${defaults}" in body("ProcessContributions") and "defaults=${defaults}" in body("FlowContribution")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_two_defaults_under_one_menu_save_only_what_changed():
+    start = APP.index("const bothDefaults = ")
+    source = APP[start:APP.index("// The *Default ▾* menu", start)]
+    script = source + """
+const log = [];
+const state = (name, changed, custom) => ({ changed, custom, save: () => log.push(`save ${name}`),
+  reset: () => log.push(`reset ${name}`), restore: () => log.push(`restore ${name}`) });
+const one = state("list", false, false);
+const both = bothDefaults(one, state("cut", true, false));
+both.save(); both.restore();
+console.log(JSON.stringify([bothDefaults(one) === one, both.changed, both.custom, log]));
+"""
+    import json
+
+    assert json.loads(run_node(script)) == [True, True, False, ["save cut", "restore list", "restore cut"]]
+
+
+def test_default_settings_all_clears_the_saved_defaults_of_the_lists():
+    settings = body("SettingsDialog")
+    # the footer: a reset also when only a list default is saved; the confirm says so; then the defaults are removed
+    assert "disabled=${!anyChanged && !hasDefaults()}" in settings
+    assert "clearDefaults();" in settings and "The defaults saved for the lists" in settings
+    prefs = (STATIC / "js" / "prefs.js").read_text(encoding="utf-8")
+    assert "function clearDefaults(" in prefs and 'const DEFAULT_PREFIX = "lca_viewer.settings.default.";' in prefs
 
 
 def list_block() -> str:
@@ -245,6 +297,88 @@ const loadPreference = (k, fallback) => store[k] ?? fallback;
 {ops}
 {APP[start:end]}
 """
+
+
+def filters_block() -> str:
+    """The pure part of the builder of the lists (filters.js: the groups and the sort keys), to run in node after ``list_block``."""
+    start = APP.index("let groupIds = 0;")
+    end = APP.index("\nfunction FilterGroup(")
+    return APP[start:end]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_group_of_conditions_tests_the_rows_all_any_none_and_nested():
+    script = list_block() + filters_block() + """
+const rows = [
+  { name: "carbon dioxide", unit: "kg", amount: 12.3 },
+  { name: "methane", unit: "kg", amount: 0.12 },
+  { name: "water", unit: "m3", amount: null },
+];
+const cols = {
+  name: { key: "name", label: "Flow", value: (r) => r.name },
+  unit: { key: "unit", label: "Unit", kind: "unit", value: (r) => r.unit },
+  amount: { key: "amount", label: "Amount", kind: "num", value: (r) => r.amount },
+};
+const leaf = (c) => listTest(c, cols[c.field], (r) => r.name);
+const group = (combinator, items) => ({ id: 0, combinator, items });
+const cond = (field, op, value) => newCondition(field, op, value);
+const names = (g) => { const t = groupTest(g, leaf); return t ? rows.filter(t).map((r) => r.name) : null; };
+console.log(JSON.stringify({
+  all: names(group("all", [cond("unit", "eq", "kg"), cond("amount", "gt", "1")])),
+  any: names(group("any", [cond("unit", "eq", "m3"), cond("amount", "lt", "1")])),
+  none: names(group("none", [cond("unit", "eq", "kg"), cond("name", "startswith", "car")])),
+  nested: names(group("all", [cond("unit", "eq", "kg"), group("none", [cond("name", "contains", "methane")])])),
+  nestedAny: names(group("any", [group("all", [cond("unit", "eq", "kg"), cond("amount", "lt", "1")]), cond("unit", "eq", "m3")])),
+  emptyValues: names(group("all", [cond("unit", "eq", " "), cond("amount", "gt", "abc")])),
+  emptyGroup: names(group("all", [])),
+  emptyNested: names(group("none", [group("any", [])])),
+  noneOfEmptyValue: names(group("none", [cond("unit", "eq", "")])),
+  unknownField: names(group("all", [cond("gone", "eq", "x"), cond("unit", "eq", "kg")])),
+}));
+"""
+    import json
+
+    got = json.loads(run_node(script))
+    assert got["all"] == ["carbon dioxide"] and got["any"] == ["methane", "water"]
+    assert got["none"] == ["water"] and got["nested"] == ["carbon dioxide"]
+    assert got["nestedAny"] == ["methane", "water"]
+    # no value: no test, so no filter at all (every row is kept)
+    assert got["emptyValues"] is None and got["emptyGroup"] is None and got["emptyNested"] is None
+    assert got["noneOfEmptyValue"] is None
+    # a condition on a column the list has not: ignored
+    assert got["unknownField"] == ["carbon dioxide", "methane"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_saved_group_is_kept_without_ids_and_restored_with_new_ones():
+    script = list_block() + filters_block() + """
+const saved = { combinator: "any", items: [
+  { field: "unit", op: "eq", value: "kg" },
+  { combinator: "none", items: [{ field: "name", op: "contains", value: "methane" }] },
+] };
+const back = restoredGroup(saved);
+const groupIdList = [back.id, back.items[1].id], conditionIdList = [back.items[0].id, back.items[1].items[0].id];
+console.log(JSON.stringify({
+  same: JSON.stringify(storedGroup(back)) === JSON.stringify(saved),
+  distinct: new Set(groupIdList).size === 2 && new Set(conditionIdList).size === 2,
+  shape: [back.combinator, back.items.length, back.items[1].combinator, back.items[1].items.length],
+  bad: storedGroup(restoredGroup({ combinator: "xor", items: [null, 5, "x", { field: 3, op: "eq" }, { field: "unit", op: "eq", value: 7 }, { items: "no" }] })),
+  missing: storedGroup(restoredGroup(null)),
+  empty: storedGroup(emptyGroup()),
+  count: [countConditions(back), countConditions(restoredGroup({ items: [{ field: "a", op: "eq", value: " " }, { field: "a", op: "eq", value: "x" },
+    { items: [{ field: "b", op: "eq", value: "y" }] }] }))],
+  sort: storedSort(restoredSort([{ key: "amount", desc: true }, { key: 4 }, null, "x"])),
+}));
+"""
+    import json
+
+    got = json.loads(run_node(script))
+    assert got["same"] is True and got["distinct"] is True
+    assert got["shape"] == ["any", 2, "none", 1]
+    assert got["bad"] == {"combinator": "all", "items": [{"field": "unit", "op": "eq", "value": ""}]}
+    assert got["missing"] == {"combinator": "all", "items": []} and got["empty"] == {"combinator": "all", "items": []}
+    assert got["count"] == [2, 2]
+    assert got["sort"] == [{"key": "amount", "desc": True}]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
@@ -464,11 +598,15 @@ def test_a_flow_or_model_tab_shows_the_panels_of_the_last_process_tab():
 
 
 def test_app_js_parses(tmp_path):
-    for path in FILES:
+    checks = {}
+    for path in FILES:  # one node per file (--check takes one), all at once
         copy = tmp_path / f"{path.stem}.mjs"  # an ES module (its imports)
         copy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-        result = subprocess.run(["node", "--check", str(copy)], capture_output=True, text=True)
-        assert result.returncode == 0, f"{path.name}: {result.stderr}"
+        checks[path.name] = subprocess.Popen(["node", "--check", str(copy)], stdout=subprocess.PIPE,
+                                             stderr=subprocess.PIPE, text=True)
+    for name, process in checks.items():
+        _, stderr = process.communicate()
+        assert process.returncode == 0, f"{name}: {stderr}"
 
 
 def test_the_processes_panel_marks_compare_and_baseline_in_one_box():
@@ -482,9 +620,12 @@ def test_the_processes_panel_marks_compare_and_baseline_in_one_box():
 
 
 def test_name_display_is_a_setting_of_the_lens_not_of_the_tabs():
-    assert "naming: (!stored?.naming && defaultNaming()) || namingOf(stored?.naming)" in body("initPicks")  # else the default of Settings › Names
-    assert "naming: picks.naming" in body("savePicks")
-    assert "<${NameDisplay}" in body("TabsPanel")
+    # the names are the app's settings (Settings › Names): the picks are fed from them, and saved with none of them
+    assert "migrateNames(stored)" in body("initPicks")
+    assert "naming: defaultNaming() || { recipe: { ...DEFAULT_RECIPE } }" in body("initPicks")  # else the default of Settings › Names
+    assert "nameFormat: defaultNameFormat()" in body("initPicks")
+    assert "naming" not in body("savePicks") and "nameFormat" not in body("savePicks")
+    assert "NameDisplay" not in body("TabsPanel") and "function NameDisplay(" not in APP
     assert 'aria-label="Names"' not in body("ViewBar") and "RecipeEditor" not in body("ViewBar")
     # the readers of a tab's view get the names of the picks
     assert "viewNaming(picks?.naming" in body("TabTree")
@@ -524,12 +665,16 @@ console.log(JSON.stringify(out));
     ]
 
 
-def test_name_display_is_a_recipe_builder_with_a_default_button():
-    # No preset buttons any more: the recipe of processes and of flows, always, and Default
-    display = body("NameDisplay")
+def test_name_display_is_a_recipe_builder_in_settings():
+    # No preset buttons any more: the recipe of processes and of flows, always; the names are set in Settings › Names,
+    # and the database open follows at once
+    display = body("NameSettings")
     assert "<${RecipeEditor}" in display and "kinds=" not in display
     assert "segmented" not in display and "PROCESS_NAMINGS" not in display and "FLOW_NAMINGS" not in display
-    assert "setNaming({ recipe: { ...DEFAULT_RECIPE } })" in display and ">Default</button>" in display
+    assert "picks?.setNaming({ recipe: merged })" in display and "picks?.setNameFormat(next)" in display
+    assert "example-main" in display and "flowTitleNames(SAMPLE_FLOW, { recipe })" in display
+    assert "PicksButtons" not in display  # no *Take from this database* / *Apply to this database* any more
+    assert 'key === "names" && picks' in body("SettingsDialog") and "setNameFormat({ ...DEFAULT_NAME_FORMAT })" in body("SettingsDialog")
     assert "Default</button>" not in body("RecipeEditor")
 
 
@@ -889,7 +1034,92 @@ def test_the_view_options_strip_is_one_line_of_icons():
     assert 'e.key !== "Escape" || !open' in strip and "e.stopPropagation()" in strip
     assert "<${ViewIcon} name=${key === \"display\" ? display : key} />" in strip  # the display's icon is the display shown
     assert "<${ViewBar} ...${bar} section=${open} />" in strip and "section ? sections[section]" in body("ViewBar")
-    assert 'class="view-strip-box collapsed"' in strip
+    assert "collapsed" not in strip and "onCollapse" not in strip  # always one line: no collapsed strip
     assert ".view-strip-box {" in CSS and ".view-options-window" not in CSS
+    assert ".view-strip-toggle" not in CSS and ".view-strip-summary" not in CSS and ".view-strip-box.collapsed" not in CSS
     # The tree's keys leave the strip alone (Enter, Space on its buttons)
     assert ".view-strip-box, .window > .window-header" in body("TabTree")
+
+
+def exchange_sections_script() -> str:
+    # The sections of the Exchanges panel as the page has them: the form's sections (edit.js's DATASET_SECTIONS, read by
+    # EXCHANGE_SECTIONS) and the functions that build the sections. ``plural`` is format.js's without the separators.
+    start = APP.index("const DATASET_SECTIONS = [")
+    sections = APP[start:APP.index("];", start) + 2]
+    chunk = APP[APP.index("const EXCHANGE_SECTIONS = ["):APP.index("\nfunction ProcessExchanges(")]
+    return sections + "\n" + chunk + "\nconst plural = (n, one) => `${n} ${one}${n === 1 ? \"\" : \"s\"}`;\n"
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_exchanges_sections_nest_by_compartment_and_drop_the_empty_ones():
+    import json
+
+    script = exchange_sections_script() + """
+const row = (section, compartment) => ({ section, compartment });
+const shown = [
+  row("product"), row("technosphere"), row("technosphere"), row("waste"), row("avoided"), row("resource"),
+  row("emission", "water"), row("emission", "air"), row("emission", "air"), row("emission", ""), row("emission", "Soil"),
+  row("emission", "biosphere"),
+];
+const flat = (sections) => sections.map((s) => ({ key: s.key, label: s.label, parent: s.parent ?? null, depth: s.depth || 0,
+  n: s.items.length, count: s.count ?? null }));
+console.log(JSON.stringify({
+  nested: flat(exchangeSections(shown, "nested")),
+  form: flat(exchangeSections(shown, "form")),
+  onlyProducts: flat(exchangeSections([row("product")], "nested")),
+  none: flat(exchangeSections([], "nested")),
+  noAvoided: exchangeSections([row("technosphere"), row("emission", "air")], "nested").map((s) => s.key),
+  noCompartment: exchangeSections([row("emission", "")], "nested").map((s) => s.label),
+}));
+"""
+    got = json.loads(run_node(script))
+    nested = [(s["key"], s["label"], s["parent"], s["depth"], s["n"], s["count"]) for s in got["nested"]]
+    assert nested == [
+        ("tech", "Technosphere", None, 0, 0, "5 exchanges"),
+        ("tech:product", "Products", "tech", 1, 1, "1 exchange"),
+        ("tech:in", "Inputs", "tech", 1, 2, "2 exchanges"),
+        ("tech:waste", "Outputs (waste)", "tech", 1, 1, "1 exchange"),
+        ("tech:avoided", "Avoided products", "tech", 1, 1, "1 exchange"),
+        ("elem", "Elementary", None, 0, 0, "7 exchanges"),
+        ("elem:in", "Inputs", "elem", 1, 1, "1 exchange"),
+        ("elem:out", "Outputs", "elem", 1, 0, "6 exchanges"),
+        # air, water and soil first, the other compartments after them, no compartment last
+        ("elem:out:air", "Air", "elem:out", 2, 2, "2 exchanges"),
+        ("elem:out:water", "Water", "elem:out", 2, 1, "1 exchange"),
+        ("elem:out:Soil", "Soil", "elem:out", 2, 1, "1 exchange"),
+        ("elem:out:biosphere", "Biosphere", "elem:out", 2, 1, "1 exchange"),
+        ("elem:out:", "No compartment", "elem:out", 2, 1, "1 exchange"),
+    ]
+    # the form: its sections in the order of the process form, the empty ones dropped
+    assert [(s["key"], s["n"]) for s in got["form"]] == [
+        ("product", 1), ("technosphere", 2), ("resource", 1), ("emission", 6), ("waste", 1), ("avoided", 1)]
+    assert all(s["count"] is None and s["depth"] == 0 for s in got["form"])
+    assert [(s["key"], s["parent"], s["n"], s["count"]) for s in got["onlyProducts"]] == [
+        ("tech", None, 0, "1 exchange"), ("tech:product", "tech", 1, "1 exchange")]
+    assert got["none"] == []
+    assert got["noAvoided"] == ["tech", "tech:in", "elem", "elem:out", "elem:out:air"]
+    assert got["noCompartment"] == ["Elementary", "Outputs", "No compartment"]
+
+
+def test_the_exchanges_panel_setting_chooses_the_sections():
+    # The Settings' view section has the setting (*Default settings* clears it); the panel reads it, the list keeps
+    # its key per layout; the nested headers are drawn by the list's sections, not by the panel
+    dialogs = body("SettingsDialog") + body("ViewSettings")
+    assert '"exchangeSections"' in APP.split("const SECTION_SETTINGS")[1].split(";")[0]
+    assert "exchangeSections: useSetting(\"exchangeSections\")" in dialogs
+    assert "<h4>Exchanges panel</h4>" in dialogs and 'label="Sections"' in dialogs
+    assert 'value=${exchangeSections === "form" ? "form" : "nested"}' in dialogs
+    assert 'setExchangeSections(k === "form" ? "form" : null)' in dialogs  # the default is saved as null
+    panel = body("ProcessExchanges")
+    assert 'loadSetting("exchangeSections", "nested")' in panel and "exchangeSections(shown, layout)" in APP
+    assert "dataset-${index}-${layout}" in panel
+    plist = body("ListView")
+    assert "underFolded(section)" in plist and "data-depth=${section.depth || 0}" in plist
+    assert "depth=${depth}" in plist and "top.map((r) => row(r))" in plist
+
+
+def test_the_graph_and_sankey_controls_are_the_orientation_and_fit_view():
+    # No Cycles toggle (the Graph always shows each process once) and no 100 % button
+    graph = body("GraphDisplay")
+    assert ">Fit view</button>" in graph and "100 %</button>" not in graph and ">Cycles</button>" not in graph
+    assert "if (!sankey) return layoutGraph(rows, orientation, rootImpact, shareBasis);" in graph
+    assert "function layoutTree(" not in APP and "setCycles" not in APP and 'savePreference("cycles"' not in APP

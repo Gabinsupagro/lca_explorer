@@ -20,17 +20,18 @@ export {
 };
 
 // The database selector (the foot of the left sidebar, as Obsidian's vault switcher): the name of the database shown,
-// a click opens the databases loaded in the server; switching reloads the page on the other one. ``compact``: its icon
-// alone, the name in its tooltip (the left sidebar's panel hidden). Its menu opens upward when there is no room below.
-function DatabaseSelect({ databases, compact = false }) {
+// a click opens the databases loaded in the server; switching reloads the page on the other one. Its last line, after a
+// separator, opens the Projects dialog (``onProjects``). ``compact``: its icon alone, the name in its tooltip (the left
+// sidebar's panel hidden). Its menu opens upward when there is no room below.
+function DatabaseSelect({ databases, compact = false, onProjects }) {
   const open = databases?.find((d) => d.key === DATABASE);
   if (!open) return null;
   const shown = compact ? html`<${DatabaseIcon} />` : undefined;
-  if (databases.length < 2) return html`<span class=${`database-title ${compact ? "compact" : ""}`} title=${`The database open: ${open.title}`}>
-    ${compact ? shown : open.title}</span>`;
   return html`<${MenuSelect} className=${`database ${compact ? "compact" : ""}`} label="Database" display=${shown}
-    title=${`${compact ? `${open.title}. ` : ""}The database open: choose another one loaded in the server`}
-    value=${DATABASE} options=${databases.map((d) => ({ value: d.key, label: d.title }))} onChange=${openDatabase} />`;
+    title=${`${compact ? `${open.title}. ` : ""}The database open: choose another one loaded in the server, or open a new one`}
+    value=${DATABASE} options=${databases.map((d) => ({ value: d.key, label: d.title }))} onChange=${openDatabase}
+    extra=${[{ separator: true }, { key: "open-new", label: "Open new…",
+      title: "Projects: open, add, rename, lock or remove a database", run: () => onProjects() }]} />`;
 }
 
 // A file chosen in the page, sent to the server (data/uploads) for an import: resolves to its path there

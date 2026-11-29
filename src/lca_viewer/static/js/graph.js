@@ -70,23 +70,6 @@ function graphSize(nodes) {
   return { width: Math.max(...nodes.map((n) => n.x)) + BOX.w, height: Math.max(...nodes.map((n) => n.y)) + BOX.h };
 }
 
-// One node per row, one edge per parent → child
-function layoutTree(rows, orientation, share, ofTotal) {
-  const nodes = rows.map((row) => ({ key: row.id, row, rows: [row], share: share(row) }));
-  const byId = new Map(nodes.map((n) => [n.key, n]));
-  const children = new Map();
-  for (const n of nodes) {
-    const parent = byId.get(n.row.parent);
-    if (!parent) continue;
-    if (!children.has(parent)) children.set(parent, []);
-    children.get(parent).push(n);
-  }
-  tidyLayout(nodes[0], (n) => children.get(n) || [], orientation);
-  const edges = nodes.filter((n) => byId.has(n.row.parent))
-    .map((n) => ({ key: n.key, from: byId.get(n.row.parent), to: n, rows: [n.row], share: ofTotal(n.row) }));
-  return { nodes, edges, ...graphSize(nodes) };
-}
-
 // Key of the graph node a row belongs to: a process is one node wherever it is used;
 // rows under it (direct emissions, flows, groups, others) are keyed by that node
 function nodeKey(r, keys) {
@@ -110,7 +93,7 @@ function outerImpacts(rows, rowById) {
 }
 
 // Supply chain graph: a process used in several places is one node with several edges
-// into it, and a loop is an edge back to a node already shown (a cycle). Laid out as
+// into it, and a loop is an edge back to a node already shown (a cycle). The *Graph* display. Laid out as
 // the tidy tree of a breadth-first spanning tree (each node at its shortest depth); the
 // other edges are drawn on top. A node's amount sums its places, its impact counts
 // loops once; its share follows the basis when it has one parent, else of the total.
@@ -270,11 +253,10 @@ function sankeyMarks({ graph, byId, view, colors, selection, focus, onSelect, on
     })}`;
 }
 
-function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, view, orientation: chosenOrientation, setOrientation, cycles: chosenCycles, setCycles, sankey, focus }) {
+function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, view, orientation: chosenOrientation, setOrientation, sankey, focus }) {
   const { editing } = useContext(EditorContext);
   // The Sankey is a tree drawn left to right
   const orientation = sankey ? "horizontal" : chosenOrientation;
-  const cycles = chosenCycles && !sankey;
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const colors = useMemo(() => groupColors(rows, view), [rows, view.groupColors, view.colorBy, paletteStamp]);
   const container = useRef(null);
@@ -284,11 +266,11 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
   // total, so that the main supply paths stand out
   const graph = useMemo(() => {
     if (!rows.length) return { nodes: [], edges: [] };
-    if (cycles) return layoutGraph(rows, orientation, rootImpact, shareBasis);
+    if (!sankey) return layoutGraph(rows, orientation, rootImpact, shareBasis);
     const ofTotal = (r) => (rootImpact ? r.impacts[0] / rootImpact : 0);
     const share = (r) => shareOf(r, byId, rootImpact, shareBasis);
-    return sankey ? layoutSankey(rows, rootImpact, share, ofTotal) : layoutTree(rows, orientation, share, ofTotal);
-  }, [rows, orientation, cycles, sankey, rootImpact, shareBasis, byId]);
+    return layoutSankey(rows, rootImpact, share, ofTotal);
+  }, [rows, orientation, sankey, rootImpact, shareBasis, byId]);
   const size = (n) => ({ w: n.w ?? BOX.w, h: n.h ?? BOX.h });
   const rootId = rows[0]?.id;
 
@@ -306,7 +288,7 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
       : { k, x: el.clientWidth / 2 - (root.x + w / 2) * k, y: margin });
   }
   // Re-fit when the process, the orientation or the layout changes, not on every expand
-  useEffect(() => fit(true), [rootId, orientation, cycles, sankey]);
+  useEffect(() => fit(true), [rootId, orientation, sankey]);
   // Centre once on a node found from elsewhere ("Go to in tree"), when it has been laid out
   const centredOn = useRef(null);
   useEffect(() => {
@@ -350,14 +332,11 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
          onPointerMove=${onPointerMove} onPointerUp=${onPointerUp}>
       <div class="graph-controls">
         ${!sankey && html`
-          <button class=${cycles ? "primary" : ""} onClick=${() => setCycles(!cycles)}
-            title="Show each process once: a process used in several places has several edges into it, and loops become cycles">Cycles</button>
           <button class=${orientation === "horizontal" ? "primary" : ""} onClick=${() => setOrientation("horizontal")}
             title="Root on the left">→</button>
           <button class=${orientation === "vertical" ? "primary" : ""} onClick=${() => setOrientation("vertical")}
             title="Root on top">↓</button>`}
-        <button onClick=${() => fit(false)}>Fit</button>
-        <button onClick=${() => setTransform((t) => ({ ...t, k: 1 }))}>100 %</button>
+        <button onClick=${() => fit(false)} title="The whole tree in view">Fit view</button>
       </div>
       <svg width="100%" height="100%">
         <g transform=${`translate(${transform.x},${transform.y}) scale(${transform.k})`}>

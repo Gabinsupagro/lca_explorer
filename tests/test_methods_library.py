@@ -339,6 +339,7 @@ def test_flows_found_by_code_in_another_biosphere():
     assert matcher.find("biosphere3", "zzz", "Carbon dioxide, fossil", ["water"], "kg")[0] is None
 
 
+@pytest.mark.slow
 def test_a_build_and_an_addition_with_library_methods(project, client):
     """Library methods are chosen at build like the project's, enter the model's characterisation, and an edit of
     one makes the build outdated; one is added to the open model too."""

@@ -9,7 +9,7 @@ import { pick } from "./rows.js";
 import { BodyPortal } from "./overlays.js";
 
 export {
-  describePredicate, emptyQuery, fieldLabel, FLOW_FIELD_LABELS, newCondition, NUMBER_OPS, OPS, QueryBuilder,
+  Condition, describePredicate, emptyQuery, fieldLabel, FLOW_FIELD_LABELS, newCondition, NUMBER_OPS, OPS, QueryBuilder,
   toPredicate, usesExchange
 };
 

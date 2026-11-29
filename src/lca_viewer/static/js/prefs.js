@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Preferences kept in the browser: `loadPreference`, `savePreference`, `loadOption`, `saveOption`; the app settings (the
-// *Settings* dialog): `loadSetting`, `saveSetting`.
+// *Settings* dialog): `loadSetting`, `saveSetting`; the defaults saved for the lists (`default.<name>`): `hasDefaults`,
+// `clearDefaults`.
 import { STORAGE_KEY } from "./api.js";
 
 export {
-  loadOption, loadPreference, loadSaved, loadSetting, saveOption, savePreference, saveSetting
+  clearDefaults, hasDefaults, loadOption, loadPreference, loadSaved, loadSetting, saveOption, savePreference, saveSetting
 };
 
 // The single view saved before tabs existed (read once, to open it as the first tab)
@@ -41,4 +42,25 @@ function saveSetting(name, value) {
     if (value == null) localStorage.removeItem(`lca_viewer.settings.${name}`);
     else localStorage.setItem(`lca_viewer.settings.${name}`, JSON.stringify(value));
   } catch { /* storage unavailable */ }
+}
+// The defaults saved for the lists (``useDefault``, filters.js): the settings named ``default.<name>``
+const DEFAULT_PREFIX = "lca_viewer.settings.default.";
+function savedDefaultKeys() {
+  const keys = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(DEFAULT_PREFIX)) keys.push(key);
+    }
+  } catch { /* storage unavailable */ }
+  return keys;
+}
+function hasDefaults() {
+  return savedDefaultKeys().length > 0;
+}
+// Every default saved for a list is removed: the lists go back to their built-in filters and sorts
+function clearDefaults() {
+  for (const key of savedDefaultKeys()) {
+    try { localStorage.removeItem(key); } catch { /* storage unavailable */ }
+  }
 }
