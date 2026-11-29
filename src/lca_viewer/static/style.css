@@ -590,12 +590,11 @@ header { gap: 10px; }
 .sidebar-foot .menu-button { flex: 1; min-width: 0; }
 .sidebar-foot .menu-select.database { flex: 1; max-width: none; justify-content: space-between; font-weight: 600; border-color: transparent; background: none; }
 .sidebar-foot .menu-select.database:hover { background: var(--hover); }
-.sidebar-foot .database-title { flex: 1; min-width: 0; padding: 3px 8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-foot .sidebar-settings { flex: none; display: inline-flex; align-items: center; border: none; background: none; color: var(--muted); padding: 5px 6px; border-radius: 4px; }
 .sidebar-foot .sidebar-settings:hover { color: var(--text); background: var(--hover); }
 .left-sidebar.hidden .sidebar-foot { flex-direction: column; width: 40px; padding: 4px 0; gap: 2px; }
 .left-sidebar.hidden .sidebar-foot .menu-button { flex: none; }
-.sidebar-foot .menu-select.database.compact, .sidebar-foot .database-title.compact { flex: none; display: inline-flex; padding: 5px 6px; color: var(--muted); }
+.sidebar-foot .menu-select.database.compact { flex: none; display: inline-flex; padding: 5px 6px; color: var(--muted); }
 .sidebar-foot .menu-select.database.compact .menu-caret { display: none; }
 .sidebar-foot .menu-select.database.compact:hover { color: var(--text); }
 /* The status bar: the panel and its summary at the left, the options of the views and the shortcuts at the right */
@@ -644,11 +643,20 @@ table.results tr.selected td { background: var(--selected); }
 /* The filter box and its button, which shows the conditions on the columns (those of the search) under them */
 .list-filter-box { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
 .list-filter-box .list-filter { min-width: 0; }
-.list-conditions-toggle { flex: none; font-size: 12px; white-space: nowrap; }
-.list-conditions-toggle.on { border-color: var(--accent); color: var(--accent); }
+/* The toolbar's buttons (Filter, Sort, Columns, Default ▾) are small; the panel under them holds the builder of the conditions
+   (groups nested with a left rule) or the sort keys */
+.list-tool { flex: none; font-size: 12px; white-space: nowrap; }
+.list-tool.on { border-color: var(--accent); color: var(--accent); }
 .list-conditions { margin: 0 0 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
 .list-conditions .query-builder .row { margin: 4px 0; }
 .list-conditions .condition select, .list-conditions .condition input { max-width: 160px; min-width: 0; }
+.filter-group { display: flex; flex-direction: column; gap: 2px; }
+.filter-group .row { margin: 3px 0; }
+.filter-group.nested { margin: 4px 0 4px 6px; padding: 2px 0 2px 10px; border-left: 2px solid var(--border); }
+.filter-group .filter-head select { max-width: 200px; }
+.filter-group .filter-remove { margin-left: auto; }
+.filter-group .filter-add { gap: 6px; }
+.sort-editor .sort-row select { max-width: 200px; min-width: 0; }
 .list-summary { margin: 2px 0 6px; }
 /* The Exchanges panel of a process window: a comment on one line, all of it in its tooltip */
 .exchange-list table.plist td.text { color: var(--muted); font-size: 12px; }
@@ -704,6 +712,7 @@ table.results tr.selected td { background: var(--selected); }
 .list-view table.plist tr.list-section td:only-child { box-shadow: inset 0 0 0 1px var(--btn-border); }
 .list-view table.plist tr.list-section:hover td { background: var(--btn-hover); }
 .list-view table.plist tr + tr.list-section td { border-top: 6px solid transparent; }
+.list-view table.plist tr.list-section[data-depth]:not([data-depth="0"]) td { border-top-width: 2px; }
 .list-view table.plist tr.list-section td .muted { font-weight: 400; }
 .list-view table.plist .section-count { margin-left: 4px; }
 .list-view table.plist.sectioned tr.list-section ~ tr:not(.list-section) > td:first-child { box-shadow: inset 1px 0 0 var(--btn-border); }
@@ -804,7 +813,6 @@ table.results tr.muted td { color: var(--muted); }
 .members-window .details-list tr.member:hover td { background: var(--hover); }
 
 /* Load database: dialog over the app, or the start page when nothing is loaded */
-.database-title { font-weight: 600; }
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 50000; display: flex; align-items: flex-start; justify-content: center;  /* above windows, which rise as they are clicked */
   padding: 6vh 16px 16px; background: rgba(0,0,0,.28);
@@ -1020,6 +1028,8 @@ textarea.field { resize: none; overflow: hidden; white-space: pre; }
 .info-body table.kv td .field { height: 18px; line-height: 16px; vertical-align: top; }
 textarea.field.text-field { height: auto; resize: vertical; overflow: auto; white-space: pre-wrap; line-height: 1.45; padding: 2px 4px; }
 .list-view table.plist td.num .field { text-align: right; font: inherit; }
+.list-view table.plist td.unit .field { font-size: 11px; padding: 0 2px; }  /* a unit in full in its narrow column */
+.list-view table.plist td.unit:has(.field) { padding: 0 2px; }
 .list-view table.plist td.name { position: relative; }
 .list-view table.plist.sectioned .name-text:has(.field), .list-view table.plist .name-text:has(.field) { flex: 1; }
 .list-view table.plist td.name:has(.node-picker), .list-view table.plist .name-text:has(.node-picker) { overflow: visible; flex: 1; }
@@ -1067,13 +1077,13 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .window-toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 14px 0; flex: none; }
 
 /* The view options strip, at the top of Explore: one line of icons (one per section), the choices of the section
-   open under it; collapsed, a thin line (the sliders icon and what is set) */
+   open under it */
 .view-strip-box { flex: none; border-bottom: 1px solid var(--border); background: var(--panel); min-width: 0; }
 .view-strip { display: flex; align-items: center; gap: 2px; padding: 2px 8px; min-width: 0; }
 .view-strip > .spacer { flex: 1; }
-.view-strip button.view-strip-icon, .view-strip-toggle { position: relative; border: 1px solid transparent; background: none; padding: 3px 5px;
+.view-strip button.view-strip-icon { position: relative; border: 1px solid transparent; background: none; padding: 3px 5px;
   color: var(--muted); display: inline-flex; align-items: center; gap: 3px; border-radius: 6px; line-height: 1; }
-.view-strip button.view-strip-icon:hover, .view-strip-toggle:hover { color: var(--accent); background: var(--hover); border-color: transparent; }
+.view-strip button.view-strip-icon:hover { color: var(--accent); background: var(--hover); border-color: transparent; }
 .view-strip button.view-strip-icon.open { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .view-strip-icon.set::after { content: ""; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .view-strip-value { font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -1084,9 +1094,6 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .view-strip-panel .cutoff { width: 56px; }
 .view-strip-panel .segmented button { display: inline-flex; align-items: center; gap: 4px; }
 .view-strip-panel .view-bar .color-legend { padding-left: 0; }
-.view-strip-box.collapsed .view-strip-toggle { width: 100%; padding: 0 8px; height: 16px; border-radius: 0; gap: 6px; }
-.view-strip-box.collapsed .view-strip-toggle svg { width: 12px; height: 12px; flex: none; }
-.view-strip-summary { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 /* The ⋯ menu of a window */
 .menu-button { display: inline-flex; }
@@ -1267,13 +1274,10 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .storage-bulk { margin: 4px 0 12px; }
 .graph-form .chart { border: 1px solid var(--border); border-radius: 4px; }
 
-/* Name display of processes and flows (the top of the Tabs panel): narrow, so the recipe fields stack */
+/* Name display of processes and flows (Settings › Names): the recipe fields stack */
 .name-display .recipe-field { min-width: 0; flex-basis: 100%; }
 .name-display .recipe .recipe-kind { width: auto; flex-basis: 100%; }
 .name-display .example-main { color: var(--text); }
-.name-display .name-display-foot { justify-content: space-between; align-items: baseline; flex-wrap: nowrap; }
-.name-display .name-display-foot .note { margin: 0; min-width: 0; }
-.name-display .name-display-foot button { flex: none; }
 /* A status of the top bar (Status): under way (.busy: its exchanges being read) or failed (.failed: a rebuild) */
 .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .status.failed { color: var(--bar-negative); }

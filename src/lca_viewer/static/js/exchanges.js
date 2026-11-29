@@ -4,7 +4,8 @@
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { request } from "./api.js";
-import { fmt, fmtAmount, unit } from "./format.js";
+import { fmt, fmtAmount, plural, unit } from "./format.js";
+import { loadSetting } from "./prefs.js";
 import { flowTitleNames, processNames } from "./names.js";
 import { fromNature } from "./rows.js";
 import { FlowIcon } from "./icons.js";
@@ -121,8 +122,8 @@ function suppliedTo(row, rowsById) {
   return p?.kind === "process" && p.meta ? [p.meta] : p?.kind === "merged" ? p.metas || [] : [];
 }
 
-// The Exchanges panel of a process window: its exchanges as its dataset records them, in the sections of a dataset
-// (its products, then DATASET_SECTIONS, in that order). The type of an input is read as the tree reads it
+// The Exchanges panel of a process window: its exchanges as its dataset records them, each in a section of a dataset
+// (its products, then DATASET_SECTIONS), drawn in the layout of the setting (``exchangeSections``). The type of an input is read as the tree reads it
 // (``flowTypeOf``): from a waste treatment, waste; a substitution or a negative input, an avoided product; waste and
 // avoided products are shown positive.
 const EXCHANGE_SECTIONS = [["product", "Products"], ...DATASET_SECTIONS.map(([key, label]) => [key, label])];
@@ -135,6 +136,33 @@ function inputSection(e) {
 const oneLine = (text) => (text || "").replace(/\s+/g, " ").trim();
 const pedigreeText = (e) => (e?.pedigree ? PEDIGREE.map(([k]) => e.pedigree[k] ?? "–").join(",") : "");
 const pedigreeTip = (e) => (e?.pedigree ? PEDIGREE.map(([k, label]) => `${label} ${e.pedigree[k] ?? "–"}`).join(" · ") : undefined);
+// The sections of the default layout ("nested", the Exchanges panel's setting): the technosphere (products, inputs,
+// waste to treatment, avoided products) and the elementary flows (resources as inputs, emissions as outputs,
+// one sub-section per compartment, air, water and soil first). The sections of the form are ``EXCHANGE_SECTIONS``.
+// A section with no row is dropped; a parent counts the rows of its children.
+const COMPARTMENT_ORDER = ["air", "water", "soil"];
+const compartmentRank = (c) => (!c ? 99 : COMPARTMENT_ORDER.includes(c.toLowerCase()) ? COMPARTMENT_ORDER.indexOf(c.toLowerCase()) : 50);
+function exchangeSections(shown, layout) {
+  const of = (section) => shown.filter((r) => r.section === section);
+  if (layout === "form") return EXCHANGE_SECTIONS.map(([key, label]) => ({ key, label, items: of(key) })).filter((s) => s.items.length);
+  const emissions = of("emission");
+  const compartments = [...new Set(emissions.map((r) => r.compartment || ""))]
+    .sort((a, b) => compartmentRank(a) - compartmentRank(b) || a.localeCompare(b));
+  const all = [
+    { key: "tech", label: "Technosphere", items: [] },
+    { key: "tech:product", label: "Products", parent: "tech", depth: 1, items: of("product") },
+    { key: "tech:in", label: "Inputs", parent: "tech", depth: 1, items: of("technosphere") },
+    { key: "tech:waste", label: "Outputs (waste)", parent: "tech", depth: 1, items: of("waste") },
+    { key: "tech:avoided", label: "Avoided products", parent: "tech", depth: 1, items: of("avoided") },
+    { key: "elem", label: "Elementary", items: [] },
+    { key: "elem:in", label: "Inputs", parent: "elem", depth: 1, items: of("resource") },
+    { key: "elem:out", label: "Outputs", parent: "elem", depth: 1, items: [] },
+    ...compartments.map((c) => ({ key: `elem:out:${c}`, label: c ? `${c.charAt(0).toUpperCase()}${c.slice(1)}` : "No compartment",
+      parent: "elem:out", depth: 2, items: emissions.filter((r) => (r.compartment || "") === c) })),
+  ];
+  const total = (s) => s.items.length + all.filter((c) => c.parent === s.key).reduce((n, c) => n + total(c), 0);
+  return all.filter((s) => total(s) > 0).map((s) => ({ ...s, count: plural(total(s), "exchange") }));
+}
 // A process named by the *Name display* (``processNames``: by default its product, the location as the chip); its
 // tooltip gives the activity and the product. A flow likewise.
 const named = (m) => {
@@ -143,7 +171,7 @@ const named = (m) => {
 };
 const namedFlow = (f) => {
   const n = flowTitleNames({ name: f.name, place: (f.categories || []).join(", ") });
-  return { name: n.main, place: n.qual, full: [f.name, ...(f.categories || [])].join(" · ") };
+  return { name: n.main, place: n.qual, compartment: f.categories?.[0] || "", full: [f.name, ...(f.categories || [])].join(" · ") };
 };
 // The rows of the exchanges the built database records (``/api/activity/{index}/exchanges``)
 function builtRows(index, info, exchanges) {
@@ -186,7 +214,8 @@ function editedRows(info, working, built) {
   const rowOf = (e, held, at) => {
     const found = built[at];
     const same = !!found && linkedTo(found, e.node.database, e.node.code);  // not replaced by another
-    return { section: e.section, ...(same ? { kind: found.kind, name: found.name, place: found.place, full: found.full, index: found.index, ex: found.ex }
+    return { section: e.section, ...(same ? { kind: found.kind, name: found.name, place: found.place, compartment: found.compartment, full: found.full,
+      index: found.index, ex: found.ex }
       : { ...nameOf(e.section, e.node), ex: {} }), node: e.node, unit: e.node.unit,
       amount: held ? Number(held.amount) : null, shown: held ? Number(held.amount) : null, comment: held?.comment };
   };
@@ -228,8 +257,8 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
   const built = builtRows(index, info, exchanges);
   const rows = edit ? editedRows(info, edit, built) : built;
   const fields = !!edit && !edit.readOnly && !edit.locked && !edit.deleted;
-  const sections = (shown) => EXCHANGE_SECTIONS.map(([key, label]) => ({ key, label, items: shown.filter((r) => r.section === key) }))
-    .filter((s) => s.items.length);
+  const layout = loadSetting("exchangeSections", "nested");
+  const sections = (shown) => exchangeSections(shown, layout);
   if (!edit && !exchanges.available) return html`<p class="muted">${exchanges.pending
     ? "Reading the exchanges of the database (comments, uncertainty)… they show here in a moment."
     : "This model has no exchanges recorded: build it again to see them."}</p>`;
@@ -292,7 +321,7 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
     { key: "place", label: "Location / compartment", kind: "chip", title: "After the name: the location of a process, the compartment of a flow",
       value: (r) => r.place || "", cell: (r) => (!r.place ? "" : r.kind === "flow" ? html` <span class="muted small">${r.place}</span>` : html` <span class="loc-chip">${r.place}</span>`) },
     { key: "amount", label: "Amount", kind: "num", format: fmtAmount, title: "As recorded in the dataset (waste and avoided products positive)", value: (r) => r.shown, cell: edit ? amountCell : undefined },
-    { key: "unit", label: "Unit", kind: "unit", width: 60, value: (r) => unit(r.unit), cell: edit ? unitCell : undefined },
+    { key: "unit", label: "Unit", kind: "unit", width: 72, value: (r) => unit(r.unit), cell: edit ? unitCell : undefined },
     { key: "comment", label: "Comment", width: 220, title: "Comment on the exchange, on one line (hover it for all of it; i: the exchange window)",
       value: (r) => oneLine(r.comment), tip: (r) => r.comment?.trim() || undefined, cell: edit ? commentCell : undefined },
     { key: "uncertainty", label: "Uncertainty", width: 200, hidden: true, title: "Uncertainty distribution recorded on the exchange", value: (r) => uncertaintyText(r.ex) || "", cell: edit ? uncertaintyCell : undefined },
@@ -303,7 +332,7 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
   // a row of the dataset with no process or flow of the built database (added, replaced) has no window to open
   const opens = (run) => run && ((r, e) => r.index !== undefined && run(r, e));
   return html`
-    <${ListView} key=${`dataset-${index ?? "new"}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
+    <${ListView} key=${`dataset-${index ?? "new"}-${layout}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
       className=${`exchange-list ${fields ? "fields" : ""}`} empty="The dataset records no exchange." match=${(r) => `${r.name} ${r.full} ${r.comment || ""}`}
       filter=${built.length ? built.length > 8 : undefined} rowClass=${(r) => r.mark || ""}
       onOpen=${opens(onOpen)} onInfo=${onExchange} hasInfo=${(r) => !r.own && r.index !== undefined} onUse=${opens(onUse)} columns=${columns} columnsKey="exchangeColumns" />

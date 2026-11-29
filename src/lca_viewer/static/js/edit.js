@@ -402,7 +402,8 @@ function EditState({ working }) {
 }
 
 // Under the exchanges of a dataset being edited: one more of a section (a process or a flow searched in the project),
-// or a co-product. ``onAdd()``: a row is added.
+// or a co-product. ``onAdd()``: a row is added. Each section has a picker of its own (``key``): its filters are those
+// of processes or of flows.
 function AddExchange({ working, onAdd }) {
   const ctx = useContext(EditorContext);
   const project = useProject(ctx);
@@ -416,7 +417,7 @@ function AddExchange({ working, onAdd }) {
     <div class="add-exchange" onKeyDown=${fieldKeys}>
       <${MenuSelect} label="What to add" value=${section} options=${options} onChange=${setSection} />
       ${chosen
-        ? html`<${NodePicker} folder=${ctx.origin.folder} project=${ctx.origin.project} kind=${chosen[2]} placeholder=${chosen[3]}
+        ? html`<${NodePicker} key=${section} folder=${ctx.origin.folder} project=${ctx.origin.project} kind=${chosen[2]} placeholder=${chosen[3]}
             onPick=${(node) => { onAdd(); change((f) => f.exchanges.push({ section, node, amount: "", comment: "", sd2: "" })); }} />`
         : html`<button onClick=${() => change((f) => f.products.push({ name: "", amount: "1", unit: f.products[0].unit, allocation: "0", comment: "" }))}>+ Co-product</button>`}
       <datalist id="bw-units">${BW_UNITS.map((u) => html`<option value=${u} />`)}</datalist>

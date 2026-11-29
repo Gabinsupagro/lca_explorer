@@ -10,7 +10,7 @@ import { dragProcess, EditorContext, PicksContext, TabUseContext } from "./state
 import { methodLabel, processTitle } from "./names.js";
 import { rowAmount } from "./rows.js";
 import { EmptyState } from "./overlays.js";
-import { PanelBar } from "./controls.js";
+import { Fold, PanelBar } from "./controls.js";
 import { dblUse, listCell, ListColumnsContext, ListView, NameCell, rowHint } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
 import {
@@ -447,6 +447,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   const characterisationNode = info && html`
             <section>
               ${!characterised ? html`<${EmptyState} busy>Reading its impacts…<//>` : html`
+                <${Fold} id="impacts.multi.totals" title="Totals">
                 <${ListView} key=${`totals-${target.index}`} noun="model" rows=${totals} rowKey=${(t) => t.method} columnsKey="multiIndicatorColumns"
                   rowClass=${(t) => (t.method === method ? "current" : "")}
                   onOpen=${(t, e) => follow({ category: t.method }, e)} onUse=${use && ((t, inTab) => use.model(t.method, inTab))}
@@ -456,7 +457,8 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
                       tip: (t) => `${model.methods[t.method].name.join(" | ")} [${model.methods[t.method].unit}]: its impact model window`,
                       chip: (t) => (t.method === method ? html`<span class="muted">main</span>` : "") },
                     { key: "cumulative", label: "Total", kind: "num", title: "Per unit of the product, its whole product system included", value: (t) => t.cumulative },
-                  ]} />`}
+                  ]} />
+                <//>`}
             </section>
             ${!idle && treePanels?.characterisation}`;
   return html`

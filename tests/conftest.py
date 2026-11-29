@@ -11,6 +11,24 @@ import scipy.sparse as sp
 from lca_viewer.model import BuiltDatabase, Method
 
 
+def pytest_addoption(parser):
+    parser.addoption("--slow", action="store_true", help="also run the slow tests (the page's flows through the API, "
+                     "each job a separate lca-viewer process: about 75 s)")
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "slow: runs lca-viewer jobs in separate processes; skipped without --slow")
+
+
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("--slow"):
+        return
+    skip = pytest.mark.skip(reason="slow: run with --slow")
+    for item in items:
+        if "slow" in item.keywords:
+            item.add_marker(skip)
+
+
 @pytest.fixture
 def linear_chain_model():
     """Simple linear chain: wheat -> flour -> bread.

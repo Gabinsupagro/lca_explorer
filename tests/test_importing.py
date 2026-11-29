@@ -127,6 +127,9 @@ def toy_project(tmp_path):
     pytest.importorskip("bw2io")
     pytest.importorskip("bw_simapro_csv")
     import bw2data as bd
+    from bw2io.data import get_simapro_water_migration_data
+    from bw2io.units import get_default_units_migration_data
+    from bw2io.migrations import Migration
     from bw2data.tests import _close_sqlite_handles
 
     bd.config.dont_warn = True
@@ -134,6 +137,9 @@ def toy_project(tmp_path):
     _close_sqlite_handles()
     bd.projects.change_base_directories(base_dir=tmp_path, base_logs_dir=tmp_path, project_name="toy", update=False)
     bd.projects._is_temp_dir = True
+    # The two migrations of bw2io the SimaPro import applies; bi.create_core_migrations() (as a real import) takes 25 s
+    Migration("default-units").write(get_default_units_migration_data(), "Convert to default units")
+    Migration("simapro-water").write(get_simapro_water_migration_data(), "Change SimaPro water flows to more standard names")
 
     flows = {
         "co2": ("Carbon dioxide, fossil", ("air",)),

@@ -1,0 +1,42 @@
+# A version tag (git tag v1.7.0 && git push origin v1.7.0) runs the full tests (--slow, Linux and Windows);
+# the GitHub release is published only when they pass, with the version's section of CHANGELOG.md as its notes.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+    with:
+      slow: true
+
+  publish:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # the lines under "## <version> - <date>", up to the next "## "
+          awk -v v="$version" '
+            /^## / { if (found) exit; if (index($0, "## " v " ") == 1 || $0 == "## " v) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::No section '## $version' in CHANGELOG.md"
+            exit 1
+          fi
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            echo "A release of $GITHUB_REF_NAME exists already: left as it is"
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "LCA Explorer ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          fi

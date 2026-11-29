@@ -233,7 +233,7 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
       <//>
       ${extras?.ruleSet}
 
-      <${Fold} id="quick" title="Quick groups" open=${false}>
+      <${Fold} id="quick" title="Quick rules" open=${false}>
         <div class="row">${PRESETS.map((p) => {
           const key = ruleKey(p.rule);
           const used = colorModeOf(view) === "group" && rules.some((r) => !r.disabled && r.target !== "flows" && ruleKey(r) === key);
