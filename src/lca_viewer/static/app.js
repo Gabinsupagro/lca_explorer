@@ -15,13 +15,13 @@ import {
 import { applyNaming, DEFAULT_NAME_FORMAT, DEFAULT_NAMING, methodLabel, nameFormat } from "./js/names.js";
 import { applyPalette, RULE_PALETTES } from "./js/colors.js";
 import { defaultRules } from "./js/rows.js";
-import { KeyboardIcon, PaletteIcon, SidebarIcon, SourceIcon } from "./js/icons.js";
+import { KeyboardIcon, SidebarIcon, SourceIcon } from "./js/icons.js";
 import { EmptyState, Notice, Status } from "./js/overlays.js";
 import { KeyedLabel } from "./js/controls.js";
 import { FocusField, showUndock, undockedRect, undockPoint, undockStyle } from "./js/windows.js";
 import { ProcessSearch } from "./js/search.js";
 import { familyOf, initPicks, methodSummary, savePicks } from "./js/picks.js";
-import { DatabaseSelect, ProjectsDialog } from "./js/projects.js";
+import { ProjectsDialog } from "./js/projects.js";
 import { bwQuery, DatasetForm, datasetUrl, EditSidebar } from "./js/edit.js";
 import { ExchangeWindow } from "./js/exchanges.js";
 import { FlowTab } from "./js/flow-window.js";
@@ -35,22 +35,25 @@ import {
 } from "./js/workspace.js";
 import { SettingsDialog, ShortcutsDialog } from "./js/dialogs.js";
 
-// The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left sidebar (processes, methods, rules)
-// opens with its icon, the method or rule set of the status bar, or Ctrl/⌘ + ←. The right sidebar is Edit mode's (View
+// The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left sidebar's panel (processes, methods,
+// rules) is hidden, its column of icons shown: the panel opens with an icon, the method or rule set of the status bar, or
+// Ctrl/⌘ + ←. The right sidebar is Edit mode's (View
 // mode has none), open when Edit mode starts (``rightOpen``); Ctrl/⌘ + → hides or shows it there. Until a panel is resized by
 // hand its width follows the window: the right sidebar 42 % of it, leaving the tree at least 720 px (its three columns and
 // names); a width dragged is kept, and fitted to a smaller window.
-const FIRST_PANELS = { leftOpen: false, rightOpen: true, leftWidth: 340 };
-const PANEL_MIN = { left: 260, right: 280 };
+const FIRST_PANELS = { leftOpen: false, rightOpen: true, leftWidth: 380 };  // the left sidebar's width: its column and its panel
+const PANEL_MIN = { left: 300, right: 280 };
 // The panels never push the page wider than the window: the workspace between them keeps WORKSPACE_MIN, the rest
-// (less the resizers, or the buttons that reopen a closed panel) is what the two panels can share. The left sidebar is
+// (less the resizers, the button that reopens the right sidebar, or the left sidebar's column while its panel is hidden)
+// is what the two panels can share. The left sidebar is
 // fitted first (leaving the right sidebar its minimum), the right sidebar takes at most what is left; a window too small
 // for both minimums squeezes the workspace, and below that ``.body`` clips rather than scrolls.
 const WORKSPACE_MIN = 360;
-const PANEL_EDGE = { open: 4, closed: 30 };  // a resizer, or the button that reopens the panel
+// A resizer, the button that reopens the right sidebar, the left sidebar's column (``.panel-bar.vertical``, its panel hidden)
+const PANEL_EDGE = { open: 4, closed: 30, column: 41 };
 const viewportWidth = () => document.documentElement.clientWidth || window.innerWidth;
 const panelRoom = (leftOpen, rightOpen) => viewportWidth() - WORKSPACE_MIN
-  - PANEL_EDGE[leftOpen ? "open" : "closed"] - PANEL_EDGE[rightOpen ? "open" : "closed"];
+  - PANEL_EDGE[leftOpen ? "open" : "column"] - PANEL_EDGE[rightOpen ? "open" : "closed"];
 const clampWidth = (width, min, max) => Math.max(min, Math.min(width, max));
 // The left sidebar's width shown (``width``: as dragged, or null), the right sidebar open or not
 const leftWidthFor = (width, rightOpen) => clampWidth(width ?? FIRST_PANELS.leftWidth, PANEL_MIN.left,
@@ -135,7 +138,8 @@ function App() {
   const [rightWidth, setRightWidth] = useState(() => keptWidth("sideWidth"));
   useChangeSaved("sideOpen", rightOpen ? "1" : "0");
   useChangeSaved("sideWidth", rightWidth ? String(rightWidth) : "");
-  // The left sidebar: the impact methods and the group rules (the picks of the workspace)
+  // The left sidebar: the impact methods and the group rules (the picks of the workspace). ``leftOpen``: its panel shown
+  // (hidden, the sidebar is its column of icons), ``leftTab``: the panel shown
   const [leftOpen, setLeftOpen] = useState(() => loadPreference("leftOpen", FIRST_PANELS.leftOpen ? "1" : "0") === "1");
   const [leftWidth, setLeftWidth] = useState(() => keptWidth("leftWidth"));
   const [leftTab, setLeftTab] = useState(() => { const t = loadPreference("leftTab", "processes"); return t === "compare" || t === "view" ? "processes" : t; });
@@ -156,7 +160,7 @@ function App() {
     opened.current = { left: leftOpen, right: rightOpen, mounted: true };
     if (!was.mounted) return;
     const focusOn = (selector) => setTimeout(() => document.querySelector(selector)?.focus({ preventScroll: true }), 40);
-    if (leftOpen && !was.left) focusOn(".left-sidebar .tabs button.active");
+    if (leftOpen && !was.left) focusOn(".left-sidebar .panel-bar-list button.active");
     if (rightOpen && !was.right) focusOn(".right-sidebar .edit-title button");
   }, [leftOpen, rightOpen]);
   const processFocus = useRef([]);  // the process tabs, last in focus first (what the side and Rules panels show for a flow or model tab)
@@ -203,7 +207,7 @@ function App() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [mode, editing, !!origin]);
-  // Ctrl/⌘ + ← and →: hide or show the left sidebar and, in Edit mode, the right one (the right sidebar; View mode has none)
+  // Ctrl/⌘ + ← and →: hide or show the left sidebar's panel and, in Edit mode, the right one (the right sidebar; View mode has none)
   // (not while typing: there they move by word)
   const editingRef = useRef(false);
   editingRef.current = editing;
@@ -555,7 +559,6 @@ function App() {
     <header class="top-bar">
       <div class="top-left">
       <h1>LCA Explorer</h1>
-      <${DatabaseSelect} databases=${databases} />
       ${databases && html`<button onClick=${() => setProjectsOpen(true)}
         title="Projects: open, add, rename, lock or remove a database">Projects</button>`}
       ${editing && html`<span class="mode-badge" title="Edit mode: changes are staged, then made together in the project">Edit mode</span>`}
@@ -693,10 +696,10 @@ function App() {
           <button onClick=${() => { setMode("edit"); setRightOpen(true); }}>Review and apply in Edit mode</button>
         </div>`}
       <div class="body">
-        ${!leftOpen && html`<button class="sidebar-reopen left" onClick=${() => setLeftOpen(true)} title="Show the left sidebar: Tabs, Methods and Rules (Ctrl/⌘ + ←)" aria-label="Show the left sidebar"><${SidebarIcon} left /></button>`}
-        <aside class="left-sidebar" style=${{ width: `${leftShown}px`, display: leftOpen ? "" : "none" }}>
-          <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote} comparing=${comparing}
-            view=${TAB_API[focusedTab] || Object.values(TAB_API)[0]} compareTabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} onCollapse=${() => setLeftOpen(false)}
+        <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
+          <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote} comparing=${comparing}
+            databases=${databases} onSettings=${() => setSettingsOpen(true)}
+            view=${TAB_API[focusedTab] || Object.values(TAB_API)[0]} compareTabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare}
             adder=${origin && DATABASE ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null}
             onModel=${(category, x, y) => MODEL_WINDOW_OPENERS[focusedTab]?.(category, x, y)}
             floatApi=${{ windows: floating.map((w) => ({ key: w.key, id: w.id, target: w.target, pinned: w.pinned })), current: floatFocus,
@@ -734,7 +737,6 @@ function App() {
         <button class="status-field" onClick=${() => picksApi.show("groups")} title="The rule set shared by all tabs">
           <span class="status-label">Rules</span><span class="status-text">${picks.set} · ${picksApi.rules.filter((r) => !r.disabled).length}</span></button>
         <span class="spacer"></span>
-        <button class="status-button" onClick=${() => setSettingsOpen(true)} aria-label="Settings" title="Settings: the colours (rules, types, locations…)"><${PaletteIcon} /></button>
         <button class="status-button" onClick=${() => setShortcutsOpen(true)} aria-label="Shortcuts" title="Keyboard shortcuts"><${KeyboardIcon} /></button>
         <a class="status-button" href=${SOURCE_URL} target="_blank" rel="noopener noreferrer" aria-label="Source code"
           title="Source code of LCA Explorer, free software under the GNU AGPL 3.0 or later"><${SourceIcon} /></a>

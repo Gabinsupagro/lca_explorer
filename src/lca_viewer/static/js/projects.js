@@ -6,7 +6,7 @@ import { html } from "./html.js";
 import { DATABASE, goTo, openDatabase, serverRequest } from "./api.js";
 import { count, elapsed, plural } from "./format.js";
 import { loadPreference, savePreference } from "./prefs.js";
-import { GearIcon, LockIcon, PlusIcon, RefreshIcon, StorageIcon } from "./icons.js";
+import { DatabaseIcon, GearIcon, LockIcon, PlusIcon, RefreshIcon, StorageIcon } from "./icons.js";
 import { EmptyState, Modal, Popover } from "./overlays.js";
 import { MenuButton, MenuSelect } from "./menus.js";
 import { ListView } from "./list.js";
@@ -19,11 +19,17 @@ export {
   DatabaseSelect, PathInput, ProjectsDialog, uploadFile
 };
 
-function DatabaseSelect({ databases }) {
-  // The databases loaded in the server; switching reloads the page on the other one
-  if (!databases || !databases.some((d) => d.key === DATABASE)) return null;
-  if (databases.length < 2) return html`<span class="database-title">${databases[0].title}</span>`;
-  return html`<${MenuSelect} className="database" label="Database" title="The database open: choose another one loaded in the server"
+// The database selector (the foot of the left sidebar, as Obsidian's vault switcher): the name of the database shown,
+// a click opens the databases loaded in the server; switching reloads the page on the other one. ``compact``: its icon
+// alone, the name in its tooltip (the left sidebar's panel hidden). Its menu opens upward when there is no room below.
+function DatabaseSelect({ databases, compact = false }) {
+  const open = databases?.find((d) => d.key === DATABASE);
+  if (!open) return null;
+  const shown = compact ? html`<${DatabaseIcon} />` : undefined;
+  if (databases.length < 2) return html`<span class=${`database-title ${compact ? "compact" : ""}`} title=${`The database open: ${open.title}`}>
+    ${compact ? shown : open.title}</span>`;
+  return html`<${MenuSelect} className=${`database ${compact ? "compact" : ""}`} label="Database" display=${shown}
+    title=${`${compact ? `${open.title}. ` : ""}The database open: choose another one loaded in the server`}
     value=${DATABASE} options=${databases.map((d) => ({ value: d.key, label: d.title }))} onChange=${openDatabase} />`;
 }
 

@@ -46,7 +46,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/process-window.js` | The process window and its panels | `ProcessWindow` |
 | `js/process-tab.js` | A process tab (`TabTree`): view state, tree, keys, floating windows | `TabTree` |
 | `js/compare.js` | Compare mode, compared tabs and baseline | `ComparisonView`, `compareStep` |
-| `js/sidebar.js` | The left sidebar and its *Tabs* panel, *Name display* | `LeftSidebar`, `PanelsFollow` |
+| `js/sidebar.js` | The left sidebar (its vertical panel bar, its foot) and its *Tabs* panel, *Name display* | `LeftSidebar`, `PanelsFollow` |
 | `js/workspace.js` | Panes, splits and tabs; the saved workspace | `LayoutView`, `PaneView`, `newId`, `loadWorkspace` |
 | `js/dialogs.js` | *Shortcuts* and *Settings* | `ShortcutsDialog`, `SettingsDialog`, (`SHORTCUTS` inside) |
 | `app.js` | `App`: top bar, sidebars' widths, workspace, status bar, dialogs; the render | — |

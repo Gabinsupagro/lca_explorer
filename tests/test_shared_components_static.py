@@ -23,7 +23,13 @@ def test_one_panel_bar():
     bar = body("PanelBar")
     # icons when too narrow, measured against the width the names take; ← → between panels everywhere
     assert "new ResizeObserver(fit)" in bar and "setNarrow(true)" in bar and "<${PanelIcon} name=${p.icon} />" in bar
-    assert "tabKeys(panels.map((p) => p.id), current, setCurrent)(e)" in bar
+    assert "tabKeys(panels.map((p) => p.id), current, setCurrent, vertical)(e)" in bar
+    # the left sidebar's panel bar stands vertically (icons, ↑ ↓); a click on the icon of the panel shown hides it
+    assert "const icons = narrow || vertical;" in bar
+    side = body("LeftSidebar")
+    assert "<${PanelBar} vertical shown=${open}" in side and "if (id === tab && open) setOpen(false)" in side
+    assert "<${DatabaseSelect} databases=${databases} compact=${!open} />" in side and "onClick=${onSettings}" in side
+    assert "<${DatabaseSelect}" not in body("App") and "sidebar-reopen left" not in APP
     # every panel has an icon
     for line in re.findall(r"\{ id: \"[a-z]+\", label: [^\n]*", body("ProcessWindow")):
         assert "icon:" in line, line
