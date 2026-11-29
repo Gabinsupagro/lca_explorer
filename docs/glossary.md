@@ -26,7 +26,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | Term | What it is |
 |---|---|
 | **Top bar** | The strip at the top: the title, *Projects*, the search, the mode switch. |
-| **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set; the Shortcuts and Source icons. |
+| **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set. |
 | **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods* and *Rules*: what the whole workspace shares. Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **database selector** (the name of the database shown; a click chooses another one loaded) and the Settings icon; icons only while the panel is hidden. The **right sidebar** shows in Edit mode only: the process in focus, the staged changes, *Apply and rebuild*. |
 | **Workspace** | The space between the sidebars. It is cut into panes by splits. |
 | **Pane** | A part of the workspace with a **tab bar** and its docked windows. A **split** puts panes side by side or one above the other (a tab dragged to a pane's edge); the **divider** between them is dragged. |
@@ -69,7 +69,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Dialog** | A window that blocks the page until it is closed (Esc, ×, a click beside it): *Projects*, *Storage*, *Settings*, *Shortcuts*, the process form, the attribution help. |
+| **Dialog** | A window that blocks the page until it is closed (Esc, ×, a click beside it): *Projects*, *Storage*, *Settings*, the process form, the attribution help. |
 | **Menu** | A list of actions that opens from a button (▾, ⋯) or a right-click. |
 | **Popover** | A small box anchored to a control that explains it or lists its values: the **(i)**, the values of a search field. A **tooltip** is the browser's own hint on hover. |
 | **Step** | One change of a tab's tree (a merge, a group or rule, rows moved to others or pinned, a cut-off, a replaced input, a rename, group by product, a reset), named by what it did. Ctrl/⌘+Z undoes the last step (and the other changes of the tab: impact model, view options); a step undone stays **ahead** until the next change. |
@@ -265,7 +265,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Methods library** | Impact methods of the user's own, one JSON file per impact model in `data/methods/`, chosen at a build next to the project's. A library model has a **source** and **former names**; the **matcher** finds its flows in a project. |
 | **Staged change** | An edit collected in Edit mode, not yet written. **Apply** writes the staged changes in one transaction, then rebuilds. A **draft** is a new process kept in the browser until it is staged. |
 | **View state** | What a tab sends with each request: its root, expanded nodes, rules, merges, cut-off, pins. The server keeps no state. A **saved view** is a view state in a file. |
-| **Settings** | Preferences kept in the browser (colours, widths, sidebars). *Default settings* resets them. |
+| **Settings** | The app's settings, a dialog of sections: *View options* (the **default view** a new process tab starts with), *Names*, *Methods* and *Rules* (what a database opened with no picks yet starts with: its name display, impact models and rule set), *Colours*, *Shortcuts* (the keys, read only), *About* (version, licence, source code). Kept in the browser, the same for every database. *Default settings* resets a section, or all of them. |
 
 ---
 

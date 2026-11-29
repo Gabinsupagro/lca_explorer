@@ -268,8 +268,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 - **Status bar** (bottom of the page): at the left the **focus field**: the focused window, the active tab of the
   pane in focus or the floating window that has the focus (*Process · name (location)*, *Flow · name (compartment)*, *Model · method*; read from the
   tab's title, `focusLabel`, the name as the tab has it by the *Name display*, `tabTitleNames`; a long name ends in an ellipsis) as plain text (no click, no pointer), then the
-  main model and the rule set, each a grey field with its label, set apart by dividers (see *Look*); at the right the **Shortcuts** icon and the
-  **Source** icon (`</>`, the source code: `SOURCE_URL`, as the AGPL asks; it was a link of the top bar).
+  main model and the rule set, each a grey field with its label, set apart by dividers (see *Look*); no icons at its right
+  any more: the Settings icon is in the left sidebar's foot, and the keys and the source code (`SOURCE_URL`, as the AGPL
+  asks) are in Settings (*Shortcuts*, *About*): the status bar had an icon for each.
   Decision: the focused window's name is a label, not a button (it opened the window's window): it says what the tab in
   focus shows, and the window of a tab opens from its row of the *Tabs* panel (a right-click).
   The **view options** belong to each process tab: the **view options strip** at the top of its *Explore* panel
@@ -295,10 +296,26 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   another, *Colours…* opens the Settings dialog), *Rows* (hide others, collapse singletons), columns). Decision: *Rules*
   is both in *Group by* and in *Color by*, two switches: rows can be grouped by the rules, coloured by them, or both. Each tab has its own options, so in a
   split the panes can show the same process in a list and as a Sankey; the options follow the
-  pane clicked. The options of the last tab changed are what a new tab starts with. The
+  pane clicked. A new tab starts with the **default view** of Settings (*View options*), or, if Settings says so, with
+  the options of the last tab changed; a tab opened from another keeps that one's cut-off. The
   view options are not shown in Compare mode. The tabs have no header any more: the options were above each tree, and now
-  are in one place. *Shortcuts* (keyboard) lists the keys. The main model and the rule set in use open the
+  are in one place. Settings › *Shortcuts* lists the keys. The main model and the rule set in use open the
   left sidebar; the status bar has no icon of its own for it any more (the sidebar's panel bar and Ctrl/⌘ + ← do it).
+- **Settings** (a dialog; the Settings icon of the left sidebar's foot, or *Colours…* under *Color by*, which opens its *Colours*): the
+  sections at the left, as in an editor's settings, the settings of the one chosen at the right, each with one muted
+  line saying what it does. *View options*: the default view of a new process tab (*Display*, *Cut-off*, *Organise
+  by*, *Group by*, *Color by*, *Rows*; `defaultView`, `defaultStart` in `js/rows.js`), and whether a new tab starts
+  with it or with the last tab's. *Names*: the name display of processes and flows and the name format of the impact
+  models; *Methods*: the impact models (✓ shown together, ★ the main model, by name: the models of other databases are
+  kept); *Rules*: the rule set (its name, and presets or the rules of a set copied there) — what a database opened
+  with no picks yet starts with (`initPicks`, `defaultPicks` in `js/picks.js`, `defaultRuleSet` in `js/rules.js`), and
+  what a tab's *Default settings* loads. *Take from this database* and *Apply to this database* go between these and
+  the picks of the database open. *Colours*: the palette and the colours picked (of the database open). *Shortcuts*:
+  the keys, read only (changing them is for later). *About*: the version (the server's `/api/info`), the licence, the
+  source code. Kept in the browser (`loadSetting`, `saveSetting` in `js/prefs.js`), the same for every database;
+  *Default settings* at the top of a section resets it, *Default settings (all)* at the foot every section.
+  Decision: one place for what was spread over the status bar's icons (colours, shortcuts, source) and for the
+  defaults that were the built-in ones only (or the last tab's).
 - **First start** (nothing kept in the browser): the plain reading first, complexity when asked for. A tab is a list
   with *Amount*, *Impact* and *Share*, no cut-off, nothing grouped, the direct emissions organised by compartment, processes named by their product, no colours; the left
   sidebar's panel is hidden (its panel bar shown), a tab's window on *Explore* (the tree, under the view options strip, expanded with no section shown), no right sidebar
@@ -503,7 +520,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   *Group: name* or *Merge: name*, not a step *Rename* after it. A group's name is its rule's (the *Rules* panel and
   *By rule* show it); a merged row's is a custom name. In the Graph and Sankey displays the name proposed stays.
 - **Keyboard** (the tree clicked last; not while typing in a field). The
-  **Shortcuts** icon of the status bar lists these keys, those of the windows
+  *Shortcuts* section of Settings lists these keys, those of the windows
   and those of the search fields (`SHORTCUTS` in `js/dialogs.js`); the panels
   themselves carry no key hints (what a sub-panel of *Impacts* shows is in a popover on its
   name). Four keys work anywhere (not while typing, in a
@@ -795,7 +812,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   double-click** is **Ctrl/⌘+Enter**: in a new tab (a process tab, a flow tab or a model tab). A flow tab opened from
   a process tab keeps that process as its scope (*Emitted by* in its product system). The unpinned window closes once
   its row is used. The name of a row is no link (it opened the window on a click): its tooltip says what the gestures
-  do, and the *Shortcuts* dialog lists them. Each tab gives its lists what Enter does there (`TabUseContext`:
+  do, and Settings › *Shortcuts* lists them. Each tab gives its lists what Enter does there (`TabUseContext`:
   `process`, `flow`, `model`; `dblUse` on the rows). Decision: one gesture per action, the same on every row and as
   its key, rather than a name link here, a double-click that expands there and another that opens a window; the
   members of a bundle window (others, group, merged) still open with a click.
@@ -928,7 +945,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     flows under direct emissions and split what the process groups leave in
     the *Rules* of a window's *Impacts*; "product / waste" (`flow_type`) is a field of
     processes, not of flows. The colours are settings of the workspace, the same in every tab, chart
-    and comparison: the **Settings** window (the cog of the left sidebar's foot, or *Colours…* under *Color by*) picks
+    and comparison: Settings › *Colours* (the Settings icon of the left sidebar's foot, or *Colours…* under *Color by*) picks
     one palette for every mode (automatic hues, categorical, colour-blind safe, vivid, soft, earth), given in the order
     of the rules (a location, activity type or compartment: from its name; the exchange types: in their order, or
     their own colours with *Automatic*), and lists the rules, the types and the values given a colour, to pick

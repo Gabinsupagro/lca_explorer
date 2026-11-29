@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Preferences kept in the browser (Settings): `loadPreference`, `savePreference`, `loadOption`, `saveOption`.
+// Preferences kept in the browser: `loadPreference`, `savePreference`, `loadOption`, `saveOption`; the app settings (the
+// *Settings* dialog): `loadSetting`, `saveSetting`.
 import { STORAGE_KEY } from "./api.js";
 
 export {
-  loadOption, loadPreference, loadSaved, saveOption, savePreference
+  loadOption, loadPreference, loadSaved, loadSetting, saveOption, savePreference, saveSetting
 };
 
 // The single view saved before tabs existed (read once, to open it as the first tab)
@@ -27,3 +28,17 @@ function loadOption(key, fallback) {
   } catch { return fallback; }
 }
 const saveOption = (key, value) => savePreference(key, typeof value === "boolean" ? (value ? "1" : "0") : typeof value === "string" ? value : JSON.stringify(value));
+// The app settings (the Settings dialog: the defaults of a new tab and of a database opened with no picks yet), the
+// same for every database: JSON under ``lca_viewer.settings.<name>``. ``null`` clears one: it is its default again.
+function loadSetting(name, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(`lca_viewer.settings.${name}`) ?? "null");
+    return value ?? fallback;
+  } catch { return fallback; }
+}
+function saveSetting(name, value) {
+  try {
+    if (value == null) localStorage.removeItem(`lca_viewer.settings.${name}`);
+    else localStorage.setItem(`lca_viewer.settings.${name}`, JSON.stringify(value));
+  } catch { /* storage unavailable */ }
+}

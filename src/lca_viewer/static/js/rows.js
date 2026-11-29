@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Rows of the tree as data (glossary 3.3, 3.4): columns, the default view, cut-off, sections, *Organise by*, grouping of rows, others, frontier, row labels. No components.
 import { count, fmtAmount, unit } from "./format.js";
+import { loadSetting } from "./prefs.js";
 import { groupColors } from "./colors.js";
 import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
 import { PRESETS } from "./rules.js";
@@ -10,7 +11,7 @@ import { organizeFlows } from "./model-window.js";
 
 export {
   COLUMNS, columnText, CUTOFF_DEFAULTS, CUTOFF_MODES, cutoffReason, cutoffValue, DEFAULT_COLUMNS, DEFAULT_CUTOFF,
-  DEFAULT_VIEW, defaultRules, FLOW_TYPES, flowGrouping, flowRulesOf, flowTypeOf, fromNature, frontier, groupingOf,
+  DEFAULT_RULE_LABELS, DEFAULT_START, DEFAULT_VIEW, defaultRules, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, flowRulesOf, flowTypeOf, fromNature, frontier, groupingOf,
   hasDetails, inOthers, isFlowRow, labelKey, movable, oneGrouping, ORGANIZE, ORGANIZE_FLOWS, ORGANIZE_FLOWS_HINTS,
   ORGANIZE_HINTS, organizing, ownerOf, pick, processGrouping, rowAmount, sectionOf, selectedProcessTotals,
   shareBasisOf, shareOf, shortLabel, splitRows, TREE_OPTIONS, withLabels, withOrganize, withoutOthers
@@ -106,10 +107,28 @@ const DEFAULT_VIEW = {
   groupCompartment: false, groupSubcompartment: false, groupFields: [], collapseSingletons: false, groupColors: false, colorBy: "group",
   columns: DEFAULT_VIEW_COLUMNS,
 };
+// The displays of a tab's tree (``display``): [key, label, hint]
+const DISPLAYS = [["list", "List", "Table"], ["graph", "Graph", "Boxes"], ["sankey", "Sankey", "Bands"]];
+// What a new tab starts with besides its view options: the display and the cut-off
+const DEFAULT_START = { display: "list", cutoff: DEFAULT_CUTOFF, cutoffBasis: "parent" };
+// The default view of a new tab (Settings › View options): the view options saved there over DEFAULT_VIEW; and its
+// display and cut-off (``defaultStart``), over DEFAULT_START. A value that does not read is the built-in one.
+function defaultView() {
+  const saved = loadSetting("view", {});
+  return oneGrouping({ ...DEFAULT_VIEW, ...pick(saved, Object.keys(DEFAULT_VIEW).filter((k) => k !== "naming")) });
+}
+function defaultStart() {
+  const saved = loadSetting("view", {});
+  return {
+    display: DISPLAYS.some(([k]) => k === saved.display) ? saved.display : DEFAULT_START.display,
+    cutoff: Number.isFinite(+saved.cutoff) && +saved.cutoff > 0 ? +saved.cutoff : DEFAULT_START.cutoff,
+    cutoffBasis: saved.cutoffBasis in CUTOFF_MODES ? saved.cutoffBasis : DEFAULT_START.cutoffBasis,
+  };
+}
 // The options the rows of a tree depend on (sent to /api/rows): kept with each tab, for the comparison of the tabs' trees
 const TREE_OPTIONS = ["groupProducts", "groupByRules", "groupSubstance", "groupCompartment", "groupSubcompartment", "groupFields", "collapseSingletons"];
 const pick = (object, keys) => Object.fromEntries(keys.filter((k) => k in object).map((k) => [k, object[k]]));
-// The rules a workspace starts with
+// The rules a workspace starts with (unless Settings › Rules says otherwise: ``defaultRuleSet``)
 const DEFAULT_RULE_LABELS = ["Transport", "Electricity", "Heat & fuels", "Infrastructure", "Waste treatment"];
 const defaultRules = () => DEFAULT_RULE_LABELS.map((label) => ({ scope: "*", ...PRESETS.find((q) => q.label === label).rule }));
 const columnText = (c, r) => (c.text ? c.text(r) : r[c.id]) || "";

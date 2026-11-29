@@ -482,7 +482,7 @@ def test_the_processes_panel_marks_compare_and_baseline_in_one_box():
 
 
 def test_name_display_is_a_setting_of_the_lens_not_of_the_tabs():
-    assert "naming: namingOf(stored?.naming)" in body("initPicks")
+    assert "naming: (!stored?.naming && defaultNaming()) || namingOf(stored?.naming)" in body("initPicks")  # else the default of Settings › Names
     assert "naming: picks.naming" in body("savePicks")
     assert "<${NameDisplay}" in body("TabsPanel")
     assert 'aria-label="Names"' not in body("ViewBar") and "RecipeEditor" not in body("ViewBar")

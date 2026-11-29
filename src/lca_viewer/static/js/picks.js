@@ -1,25 +1,27 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The picks of the left sidebar (impact models, rule set, names) and the *Methods* panel: `initPicks`, `savePicks`, `ImpactModelList`, `modelCycle`, `MethodMenu`, `AddMethods`, the reference model.
+// The picks of the left sidebar (impact models, rule set, names) and the *Methods* panel: `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `modelCycle`, `MethodMenu`, `ModelNameFormat`, `AddMethods`, the reference model.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { DATABASE, serverRequest, STORAGE_KEY } from "./api.js";
 import { count, plural, truncate } from "./format.js";
-import { loadOption, loadPreference, saveOption, savePreference } from "./prefs.js";
+import { loadOption, loadPreference, loadSetting, saveOption, savePreference } from "./prefs.js";
 import {
   DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, METHOD_TOKENS, methodLabel, methodPath, methodTitle, nameFormat,
   namingOf
 } from "./names.js";
 import { RULE_PALETTES } from "./colors.js";
-import { DEFAULT_VIEW, defaultRules, oneGrouping, withOrganize } from "./rows.js";
+import { DEFAULT_VIEW, defaultStart, defaultView, oneGrouping, withOrganize } from "./rows.js";
+import { defaultRuleSet } from "./rules.js";
 import { EmptyState, Popover } from "./overlays.js";
 import { MenuButton } from "./menus.js";
 import { Fold } from "./controls.js";
 import { ListView, pointOf } from "./list.js";
 
 export {
-  familyOf, ImpactModelList, initPicks, LibraryCoverage, methodKey, MethodMenu, methodNamed, methodSummary,
-  preferredView, RECIPE_PREFERENCES, ReferenceMenu, sameJson, savePicks, saveViewPreferences, useReferenceMethod
+  defaultNameFormat, defaultNaming, defaultPicks, familyOf, ImpactModelList, initPicks, LibraryCoverage, methodKey, MethodMenu,
+  methodNamed, methodSummary, modelCycle, ModelNameFormat, preferredStart, preferredView, RECIPE_PREFERENCES, ReferenceMenu, sameJson,
+  savePicks, saveViewPreferences, useReferenceMethod
 };
 
 // The forms of the Brightway projects section: a new project (empty, or from a backup such as
@@ -129,10 +131,16 @@ function ReferenceMenu({ info, value, onChange, choices, exclude }) {
 // their tab. Kept per database in ``localStorage``, by method name (positions change when a model is rebuilt).
 const PICKS_KEY = `${STORAGE_KEY}.lens`;  // the key of the browser storage keeps its first name
 const RECIPE_PREFERENCES = { main: "recipeMain", secondary: "recipeSecondary", flowMain: "recipeFlowMain", flowSecondary: "recipeFlowSecondary" };
-const preferredView = () => oneGrouping(withOrganize({
+// What a new tab starts with (Settings › View options, *A new tab starts with*): the default view (``defaultView``,
+// ``defaultStart``), or the view options of the last tab changed (kept by ``saveViewPreferences``). A tab restored when
+// the page opens (``restored``) keeps only part of its view (its cut-off and grouping): the rest is the last tab's.
+const fromLastTab = (restored) => restored || loadSetting("newTab", "default") === "last";
+const preferredView = (restored) => (fromLastTab(restored) ? oneGrouping(withOrganize({
   ...Object.fromEntries(Object.entries(DEFAULT_VIEW).map(([key, fallback]) => [key, loadOption(key, fallback)])),
   recipe: Object.fromEntries(Object.entries(RECIPE_PREFERENCES).map(([part, key]) => [part, loadPreference(key, DEFAULT_RECIPE[part])])),
-}, { splitByType: loadPreference("splitByType", "0") === "1", ...(loadPreference("organize", "") ? { organize: true } : {}) }));
+}, { splitByType: loadPreference("splitByType", "0") === "1", ...(loadPreference("organize", "") ? { organize: true } : {}) })) : defaultView());
+// Its display and cut-off; the last tab's display, if so (its cut-off is not kept)
+const preferredStart = (restored) => (fromLastTab(restored) ? { ...defaultStart(), display: loadPreference("display", defaultStart().display) } : defaultStart());
 // The names are not a preference of the tabs any more (the Name display of the picks): ``naming`` and the recipe
 // preferences are only read once, to start the picks (namingOf)
 function saveViewPreferences({ view, display, orientation, cycles }) {
@@ -145,23 +153,46 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const methodNamed = (info, name) => info.methods.findIndex((m) => m.name.join("|") === (name || []).join("|"));
 const familyOf = (info, k) => info.methods.flatMap((m, i) => (familyKey(m) === familyKey(info.methods[k]) ? [i] : []));
 
-// The picks of the workspace: what was kept, else that of ``seed`` (the first tab of a workspace saved before the picks)
+// The defaults of the picks (Settings › Names, Methods, Rules): what a database opened with no picks yet starts with,
+// and *Default settings*. The impact models are kept by name ({ main, shown }), for every database: those this one has;
+// none, its default model and the models of its impact method.
+const defaultNameFormat = () => ({ ...DEFAULT_NAME_FORMAT, ...loadSetting("modelNames", {}) });
+function defaultNaming() {
+  const saved = loadSetting("naming", null);
+  return saved && typeof saved === "object" ? { recipe: { ...DEFAULT_RECIPE, ...saved } } : null;
+}
+function defaultModels(info) {
+  const saved = loadSetting("methods", null);
+  const shown = [...new Set((saved?.shown || []).map((n) => methodNamed(info, n)).filter((i) => i >= 0))];
+  let method = saved?.main ? methodNamed(info, saved.main) : -1;
+  if (method < 0) method = shown.length ? shown[0] : info.default_method;
+  return { method, chartMethods: shown.length ? [...new Set([method, ...shown])].sort((a, b) => a - b) : familyOf(info, method) };
+}
+function defaultPicks(info) {
+  const { name, rules } = defaultRuleSet();
+  return { ...defaultModels(info), set: name, rules, nameFormat: defaultNameFormat(), naming: defaultNaming() || { recipe: { ...DEFAULT_RECIPE } } };
+}
+
+// The picks of the workspace: what was kept, else that of ``seed`` (the first tab of a workspace saved before the
+// picks), else the defaults of Settings (``defaultPicks``)
 function initPicks(info, seed) {
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem(PICKS_KEY) || "null"); } catch { /* none */ }
   const sameLayout = seed?.layout === info.layout;
   const seeded = (name, k) => { const i = name ? methodNamed(info, name) : -1; return i >= 0 ? i : sameLayout && k < info.methods.length ? k : -1; };
-  let method = stored ? methodNamed(info, stored.method) : seed ? seeded(seed.methodName, seed.method) : -1;
+  const first = stored || seed ? null : defaultModels(info);
+  let method = stored ? methodNamed(info, stored.method) : seed ? seeded(seed.methodName, seed.method) : first.method;
   if (method < 0) method = info.default_method;
   const chart = stored ? (stored.chartMethods || []).map((n) => methodNamed(info, n))
-    : seed?.chartMethods ? seed.chartMethods.map((k, n) => seeded(seed.chartMethodNames?.[n], k)) : null;
+    : seed?.chartMethods ? seed.chartMethods.map((k, n) => seeded(seed.chartMethodNames?.[n], k)) : first?.chartMethods ?? null;
   const seeded_rules = (seed?.rules || []).filter((r) => r.scope === "*");
-  const sets = stored?.sets && Object.keys(stored.sets).length ? stored.sets : { Default: seeded_rules.length ? seeded_rules : defaultRules() };
+  const ruleSet = defaultRuleSet();
+  const sets = stored?.sets && Object.keys(stored.sets).length ? stored.sets : seeded_rules.length ? { Default: seeded_rules } : { [ruleSet.name]: ruleSet.rules };
   return {
     method, chartMethods: chart ? chart.filter((k) => k >= 0) : familyOf(info, method), sets, set: stored?.set in sets ? stored.set : Object.keys(sets)[0],
     attribution: stored?.attribution === "direct" ? "direct" : "first_match",  // of the impacts to the rules: the Rules contribution and Compare
-    nameFormat: { ...DEFAULT_NAME_FORMAT, ...(stored?.nameFormat || {}) },
-    naming: namingOf(stored?.naming),  // the Name display of processes and flows (the Tabs panel)
+    nameFormat: { ...defaultNameFormat(), ...(stored?.nameFormat || {}) },
+    naming: (!stored?.naming && defaultNaming()) || namingOf(stored?.naming),  // the Name display of processes and flows (the Tabs panel)
     palettes: stored?.palettes && typeof stored.palettes === "object" ? stored.palettes : {},  // the user's own: name -> colours
     palette: stored?.palette in RULE_PALETTES || stored?.palette in (stored?.palettes || {}) ? stored.palette : "auto",
     // colours picked for rules, by rule name (or field, for a group-by rule); before, a preference of the tabs' views
@@ -228,25 +259,7 @@ function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, no
       ${note && html`<p class="note">${note}</p>`}
       ${format && html`<${Fold} id="nameformat" title="Name display" open=${false}
         actions=${html`<${Popover} text="How a method is named in titles, headers, files and the several-methods charts" label="About the name" />`}>
-        <div class="view-group" role="group" aria-label="Name format">
-          <span class="segmented">
-            ${[["parts", "Parts", "Pick the parts"], ["custom", "Custom", "Your format"]].map(([k, label, hint]) => html`
-              <button class=${format.mode === k ? "primary" : ""} title=${hint} onClick=${() => setFormat({ ...format, mode: k })}>${label}</button>`)}
-          </span>
-        </div>
-        ${format.mode === "parts" ? html`
-          <div class="row">
-            ${[...(info.methods.some((m) => methodPath(m).source) ? [["source", "Source", "ecoinvent-3.10.1: the release the method came with"]] : []),
-              ["family", "Family", "EF v3.1"], ["category", "Category", "Climate change"], ["indicator", "Indicator", "GWP100"], ["unit", "Unit", "kg CO₂ eq"]].map(([k, label, hint]) => html`
-              <label title=${hint}><input type="checkbox" checked=${format[k]} onChange=${(e) => setFormat({ ...format, [k]: e.target.checked })} /> ${label}</label>`)}
-          </div>` : html`
-          <div class="row">
-            <input class="recipe-input" value=${format.recipe} onInput=${(e) => setFormat({ ...format, recipe: e.target.value })} aria-label="Format of the method names" />
-          </div>
-          <div class="row tokens">
-            ${METHOD_TOKENS.map((t) => html`<button class="token" onClick=${() => setFormat({ ...format, recipe: `${format.recipe} {${t}}`.trim() })}>{${t}}</button>`)}
-            <button onClick=${() => setFormat({ ...format, recipe: DEFAULT_NAME_FORMAT.recipe })} title="The default format">Default</button>
-          </div>`}
+        <${ModelNameFormat} format=${format} setFormat=${setFormat} sources=${info.methods.some((m) => methodPath(m).source)} />
         <p class="note">${methodTitle(info.methods[method])}</p>
       <//>`}
       <${Fold} id="impactmodels" className="impact-models" title="Impact models" open=${true}
@@ -258,6 +271,31 @@ function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, no
         ${adder && html`<${AddMethods} info=${info} ...${adder} />`}
       <//>
     </div>`;
+}
+
+// The name format of the impact models (the Methods panel's *Name display*, and Settings › Names): parts to show, or a
+// format of tokens. ``sources``: the *Source* part is offered (a method of an ecoinvent release, or of the library)
+function ModelNameFormat({ format, setFormat, sources = true }) {
+  return html`
+    <div class="view-group" role="group" aria-label="Name format">
+      <span class="segmented">
+        ${[["parts", "Parts", "Pick the parts"], ["custom", "Custom", "Your format"]].map(([k, label, hint]) => html`
+          <button class=${format.mode === k ? "primary" : ""} title=${hint} onClick=${() => setFormat({ ...format, mode: k })}>${label}</button>`)}
+      </span>
+    </div>
+    ${format.mode === "parts" ? html`
+      <div class="row">
+        ${[...(sources ? [["source", "Source", "ecoinvent-3.10.1: the release the method came with"]] : []),
+          ["family", "Family", "EF v3.1"], ["category", "Category", "Climate change"], ["indicator", "Indicator", "GWP100"], ["unit", "Unit", "kg CO₂ eq"]].map(([k, label, hint]) => html`
+          <label title=${hint}><input type="checkbox" checked=${format[k]} onChange=${(e) => setFormat({ ...format, [k]: e.target.checked })} /> ${label}</label>`)}
+      </div>` : html`
+      <div class="row">
+        <input class="recipe-input" value=${format.recipe} onInput=${(e) => setFormat({ ...format, recipe: e.target.value })} aria-label="Format of the method names" />
+      </div>
+      <div class="row tokens">
+        ${METHOD_TOKENS.map((t) => html`<button class="token" onClick=${() => setFormat({ ...format, recipe: `${format.recipe} {${t}}`.trim() })}>{${t}}</button>`)}
+        <button onClick=${() => setFormat({ ...format, recipe: DEFAULT_NAME_FORMAT.recipe })} title="The default format">Default</button>
+      </div>`}`;
 }
 
 // More impact methods for the open database, from its Brightway project: their factors are read and only their impacts

@@ -23,9 +23,42 @@ def top_bar() -> str:
     return APP[start:APP.index("</header>", start)]
 
 
-def test_the_source_link_is_an_icon_of_the_status_bar():
-    assert "SOURCE_URL" in status_bar() and "<${SourceIcon}" in status_bar()
+def test_the_source_link_and_the_shortcuts_are_in_settings():
+    # Settings › About links the source code; Settings › Shortcuts lists the keys: the status bar has no icon for them
+    assert "SOURCE_URL" not in status_bar() and "SourceIcon" not in status_bar() and "KeyboardIcon" not in status_bar()
     assert "SOURCE_URL" not in top_bar() and "source-link" not in APP
+    assert "href=${SOURCE_URL}" in body("AboutSettings") and "info?.version" in body("AboutSettings")
+    assert "SHORTCUTS.map(" in body("ShortcutSettings")
+    assert "ShortcutsDialog" not in APP and "shortcutsOpen" not in APP
+
+
+def test_settings_is_a_dialog_of_sections():
+    dialog = body("SettingsDialog")
+    sections = APP[APP.index("const SECTIONS = ["):APP.index("];", APP.index("const SECTIONS = ["))]
+    for key in ['"view"', '"names"', '"methods"', '"rules"', '"colours"', '"shortcuts"', '"about"']:
+        assert key in sections, key
+    assert "section" in dialog.split(")")[0] and 'class="settings-nav"' in dialog and "resetAll" in dialog
+    # the Colours… links open its Colours section; the status bar's icon its first one
+    assert 'showColours: () => setSettingsOpen("colours")' in body("App")
+    assert "section=${settingsOpen}" in body("App")
+    # each section resets its own settings; each setting says in one line what it does
+    assert "<${SectionHead}" in body("ViewSettings") and "onReset=${onReset}" in body("ViewSettings")
+    assert '<p class="setting-hint">' in body("Setting")
+
+
+def test_the_defaults_of_settings_start_new_tabs_and_databases():
+    # a new tab's view and its reset follow Settings › View options
+    assert ": defaultView());" in APP[APP.index("const preferredView = "):]  # unless Settings says: the last tab's
+    tab = body("TabTree")
+    assert "useState(() => preferredStart(!!initial?.state).display)" in tab and "useState(() => preferredStart().cutoff)" in tab
+    assert "setView({ ...defaultView(), recipe:" in tab and "...DEFAULT_VIEW, recipe" not in tab
+    assert "loadSetting(\"view\", {})" in body("defaultView")
+    # a database opened with no picks yet starts with the models, rule set and names of Settings
+    picks = body("initPicks")
+    assert "defaultModels(info)" in picks and "defaultRuleSet()" in picks and "defaultNameFormat()" in picks and "defaultNaming()" in picks
+    assert "defaultPicks(info)" in body("App")
+    css = (STATIC / "style.css").read_text(encoding="utf-8")
+    assert ".settings-nav" in css and ".setting-hint" in css and ".dialog.shortcuts-dialog" not in css
 
 
 def test_no_shut_down_button_closing_the_last_tab_stops_the_app():
