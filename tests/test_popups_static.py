@@ -1,5 +1,6 @@
 """Checks of the pop-ups in the page's script (no browser here): what an API test cannot see."""
 
+import re
 import shutil
 import subprocess
 
@@ -7,60 +8,105 @@ import pytest
 
 from lca_viewer.server import STATIC
 
-APP = (STATIC / "app.js").read_text(encoding="utf-8")
+from page_source import APP, FILES, body  # noqa: E402,F401
 
-
-def body(name: str) -> str:
-    """The source of a top-level function of app.js, up to the next one."""
-    start = APP.index(f"\nfunction {name}(")
-    end = APP.find("\nfunction ", start + 1)
-    return APP[start:end]
 
 
 def test_a_flow_tab_opens_the_model_popup_of_the_methods_panel():
     # The Methods panel opens the model pop-up through the opener of the tab in focus: a flow tab had none, so the
     # pop-up did not open while a flow had the focus
-    assert "CATEGORY_OPENERS[focusedTab]" in APP
-    assert "CATEGORY_OPENERS[id] =" in body("FlowTab")
-    assert "CATEGORY_OPENERS[id] =" in body("FUView")
+    assert "MODEL_WINDOW_OPENERS[focusedTab]" in APP
+    assert "MODEL_WINDOW_OPENERS[id] =" in body("FlowTab")
+    assert "MODEL_WINDOW_OPENERS[id] =" in body("TabTree")
 
 
 def test_flow_popup_opens_the_model_popup_of_its_characterisation():
-    assert "onCategory" in body("FlowPanels")
-    assert "onCategory=${(m) => follow({ category: m })}" in body("objectPopup")
+    assert "onModel" in body("FlowPanels")
+    assert "onModel=${(category, e) => openLink({ category, ...at(e) })}" in body("FlowTab")
 
 
 def test_the_lists_of_the_popups_are_one_component():
-    for name in ["FlowPanels", "CategoryView", "InfoPopup", "UnlinkedFactors"]:
-        assert "<${PopupList}" in body(name), name
+    for name in ["FlowPanels", "ModelView", "ProcessWindow", "UnlinkedFlows"]:
+        assert "<${ListView}" in body(name), name
         assert 'class="flows' not in body(name), name  # the tables each panel drew itself
     assert "SortableTable" not in APP
 
 
-def test_the_model_card_is_one_component_for_the_popup_and_the_tab():
-    # The pop-up and the tab draw the same card; each gives its own chrome (a window, a pane)
-    assert "<${CategoryView}" in body("CategoryPopup")
-    assert "<${CategoryView}" in body("ModelTab")
-    assert "<${PopupWindow}" not in body("ModelTab")
-    assert "<${PopupWindow}" not in body("CategoryView")
+def test_the_model_window_is_one_component_floating_and_docked():
+    # A model tab is the impact model window docked: the same component, in a docked window frame
+    assert "<${ModelView}" in body("ModelWindow")
+    assert "<${ModelWindow} docked" in body("ModelTab")
+    assert "<${ModelView}" not in body("ModelTab")
+    assert "<${FloatingWindow}" not in body("ModelTab")
+    assert "<${FloatingWindow}" not in body("ModelView")
+    assert "<${Window} docked=${docked}" in body("ModelWindow")
 
 
 def test_a_model_popup_docks_as_a_tab():
-    popup = body("CategoryPopup")
+    popup = body("ModelWindow")
     assert "onDock=${asTab}" in popup
     assert '"Open in new tab"' in popup
     assert "{ model: state }" in popup
-    # every place a model pop-up opens from (process tabs, flow tabs, model tabs) can make it a tab
-    assert "onOpenTab=${onOpenModelTab}" in body("objectPopup")
-    for name in ["FUView", "FlowTab", "ModelTab"]:
-        assert "onOpenModelTab:" in body(name), name
+    # a floating window of the workspace docks as it is (its state kept): the tab is that window
+    for name in ["FlowTab", "ModelTab"]:
+        assert "onOpenTab=${float ? (root, place) => float.onDock(place) : undefined}" in body(name), name
+    assert "onDock: w.id ? (place) => dockWindow(w.key, place) : null" in body("App")
 
 
-def test_a_model_tab_has_its_own_popups_and_answers_the_methods_panel():
+def test_a_tab_dropped_where_it_would_not_dock_floats():
+    pane = body("PaneView")
+    # the zones: a tab bar and a pane's edge dock; the rest of a pane (or an edge of its own pane, when it is the only
+    # tab there) floats; a process dragged from a row still opens in the pane
+    assert 'if (!dragging || !titles[dragging]) return edge || "center";' in pane  # an empty tab has no window to float
+    assert "if (!titles[id] || !paneOfTab(current.current.layout, id)) return;" in body("App")
+    assert 'return edge && !(pane.tabs.length === 1 && pane.tabs[0] === dragging) ? edge : "float";' in pane
+    assert 'if (drop.zone === "float") actions.float(dragging, e.clientX, e.clientY);' in pane
+    assert 'drop.zone !== "float" && html`<div class="drop-zone' in pane  # the float hint is the App's, not a zone
+    assert 'if (z === "float") showUndock(e.clientX, e.clientY);' in pane
+    app = body("App")
+    # the reverse of dockWindow: the same window id, pinned, at the drop point, in focus; its pane closes if empty
+    assert "setFloating((list) => [...list, { key, id, back: [], pinned: true, rect: undockedRect(x, y), at: { x, y } }]);" in app
+    assert "setLayout((l) => layoutAfter(removeFromPane(l, paneOfTab(l, id).id, id)));" in app
+    float = app[app.index("    float: (id, x, y) =>"):app.index("    // A process opened in a new tab")]
+    assert "setFloatFocus(key);" in float and "delete states.current" not in float  # its state stays
+    # it rises above the other windows and takes the keys once drawn, though pinned
+    assert "raised.current = key;" in float and "raise: raised.current === w.key" in app
+    assert "if (!win.pinned || win.raise) box.current?.focus({ preventScroll: true });" in body("FloatingWindow")
+    assert "layoutAfter(mapPanes(l, (q) => (q.id === paneId ? null : q)))" in app  # closePane shares the helper
+    # over a floating window too, with the hint
+    assert "...${undockOver}" in app and "actions.float(dragging, e.clientX, e.clientY)" in app
+    assert '<div class="window-dock window-undock"' in app and "<span>Float here</span>" in app
+    # a saved workspace keeps the undocked window as any pinned floating window (rect, at)
+    assert "filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at }))" in app
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_an_undocked_tab_is_held_by_its_header_inside_the_page():
+    import json
+
+    script = APP[APP.index("const UNDOCKED = "):APP.index("// Where the dragged tab is")] + """
+const window = { innerWidth: 1200, innerHeight: 800 };
+console.log(JSON.stringify([undockedRect(400, 300), undockedRect(1190, 790), undockedRect(0, 0)]));
+"""
+    out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert out[0] == {"left": 352, "top": 286, "width": 640, "height": 460}  # the pointer on its header
+    assert out[1] == {"left": 548, "top": 328, "width": 640, "height": 460}  # kept inside the page
+    assert out[2] == {"left": 12, "top": 12, "width": 640, "height": 460}
+
+
+def test_the_tab_bar_has_no_split_buttons():
+    # splitting is by dragging a tab to a pane's edge
+    assert "SplitIcon" not in APP and "actions.split" not in APP and "split: (paneId" not in APP
+    assert "Split right" not in APP and "Split down" not in APP
+    assert '<span class="spacer"></span>' not in body("PaneView")
+    css = (STATIC / "style.css").read_text(encoding="utf-8")
+    assert ".pane-tabs .icon" not in css and ".pane-tabs .spacer" not in css
+
+
+def test_a_model_tab_opens_the_floating_windows_of_the_workspace_and_answers_the_methods_panel():
     tab = body("ModelTab")
-    assert "usePopupStack()" in tab
-    assert "objectPopup(p," in tab
-    assert "CATEGORY_OPENERS[id] =" in tab
+    assert "useContext(WindowsContext)" in tab and "useWindowStack()" not in tab
+    assert "MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);" in tab
 
 
 def test_the_app_tells_model_tabs_apart():
@@ -73,43 +119,41 @@ def test_the_app_tells_model_tabs_apart():
     assert "treeless(focusedTab)" in app  # the search of the top bar opens a process in a new tab
     # titles of model tabs: { name, model } (the status bar shows "Model · ‹title›")
     assert "name: info.methods[method] ? methodTitle(info.methods[method]) : \"Model\", model: method" in APP
-    # model tabs are not compared: only tabs with a process (``root``)
-    assert "allTabs.filter((id) => states.current[id]?.root)" in app
+    # model tabs are not compared: only the windows with a process (``root``), tabs or floating
+    assert "windowIds.filter((id) => states.current[id]?.root)" in app
 
 
-def test_model_cards_are_called_model_cards_in_the_ui():
-    assert "Its model pop-up" not in APP
-    assert "its model pop-up`" not in APP
-    assert "method card" not in APP.lower()
-    assert 'label="Model card"' in body("CategoryPopup")
+def test_impact_models_are_called_impact_models_in_the_ui():
+    assert "model pop-up" not in APP.lower() and "model card" not in APP.lower() and "method card" not in APP.lower()
+    assert 'label="Impact model"' in body("ModelWindow")
 
 
 def test_right_click_on_a_tree_flow_row_opens_its_popup_not_a_menu():
-    assert "flowMenu" not in body("FUView")
+    assert "flowMenu" not in body("TabTree")
 
 
 def test_view_options_open_from_each_process_of_the_processes_panel():
     # The view options left the side panel: each process row opens those of its tab, drawn by the tab on the page
-    assert "VIEW_OPTIONS_OPENERS[t.id]" in body("ProcessesPanel")
-    assert "VIEW_OPTIONS_OPENERS[id] =" in body("FUView")
-    assert "<${ViewOptionsPopup}" in body("FUView") and "<${PagePortal}>" in body("FUView")
+    assert "VIEW_OPTIONS_OPENERS[t.id]" in body("TabsPanel")
+    assert "VIEW_OPTIONS_OPENERS[id] =" in body("TabTree")
+    assert "<${ViewOptionsWindow}" in body("TabTree") and "<${PagePortal}>" in body("TabTree")
     assert "VIEW_OPTIONS_OPENERS" not in body("FlowTab")  # flow tabs have no view options
-    assert "header=${viewOptions}" not in body("FUView")
+    assert "header=${viewOptions}" not in body("TabTree")
     # key v: the view options of the tab in focus
     assert 'new CustomEvent("lca:custom-view", { detail: { id } })' in body("App")
 
 
 def test_a_process_card_has_explore_then_exchanges():
     # The tree (a tab) and the explorer (a pop-up) are the Explore panel; the dataset's exchanges come second
-    info = body("InfoPopup")
-    assert 'label: "Process" }' not in info and "`Exchanges · ${" in info
-    assert info.index('{ id: "explore", label: "Explore" }') < info.index('{ id: "exchanges", label:')
+    info = body("ProcessWindow")
+    assert '{ id: "process", label:' not in info and '{ id: "exchanges", label: "Exchanges", count: exchanges.available ?' in info
+    assert info.index('{ id: "explore", label: "Explore", icon: "explore" }') < info.index('{ id: "exchanges", label:')
     assert "<${ProcessExchanges}" in info
 
 
 def test_the_exchanges_panel_follows_the_sections_of_the_process_form():
     panel = body("ProcessExchanges")
-    assert "<${PopupList}" in panel and "sections=${sections}" in panel
+    assert "<${ListView}" in panel and "sections=${sections}" in panel
     assert 'const EXCHANGE_SECTIONS = [["product", "Products"], ...DATASET_SECTIONS' in APP
 
 
@@ -126,8 +170,8 @@ def test_edit_mode_is_entered_from_the_top_bar():
     switch = switch[:switch.index("</span>")]
     assert 'label="View"' in switch and 'label="Compare"' in switch and 'label="Edit"' in switch
     assert '`has-key ${editing ? "primary" : ""}`' in switch and "disabled=${!origin}" in switch
-    assert "(${pending.length} staged)" in switch  # the count of staged changes, on the button
-    assert "const editor = { editing, origin, pending, locked: pendingView.locked, stale, stage, openForm: setDatasetOpen };" in app
+    assert "(${stagedChanges.length} staged)" in switch  # the count of staged changes, on the button
+    assert "const editor = { editing, origin, staged: stagedChanges, locked: stagedView.locked, stale, stage, openForm: setDatasetOpen };" in app
     assert "enterEdit" not in APP and "ctx.setMode" not in APP
     assert "Review and apply in Edit mode" in app  # the staged-changes warning still enters it
 
@@ -137,55 +181,169 @@ def test_the_exchanges_panel_shows_comments_in_a_column():
     assert '{ key: "comment", label: "Comment"' in panel and "value: (r) => oneLine(r.comment)" in panel
     assert "tip: (r) => r.comment?.trim()" in panel  # all of it in the tooltip
     assert "comment-mark" not in panel
-    assert 'const DEFAULT_EXCHANGE_COLUMNS = ["place", "amount", "unit", "comment"];' in APP
+    # shown at first: the location (after the name), the amount, the unit, the comment; the others are hidden
+    for key in ("uncertainty", "pedigree", "formula"):
+        line = next(x for x in panel.splitlines() if f'{{ key: "{key}"' in x)
+        assert "hidden: true" in line, key
+    for key in ("place", "amount", "unit", "comment"):
+        line = next(x for x in panel.splitlines() if f'{{ key: "{key}"' in x)
+        assert "hidden" not in line, key
+    assert '{ key: "place", label: "Location / compartment", kind: "chip"' in panel
 
 
-def test_the_exchanges_panel_has_a_columns_menu():
-    panel = body("ProcessExchanges")
-    assert "onHeaderMenu=${" in panel and "<${ColumnMenu}" in panel and "options=${EXCHANGE_PANEL_COLUMNS}" in panel
-    assert 'savePreference("exchangeColumns"' in panel and 'loadPreference("exchangeColumns"' in body("loadExchangeColumns")
-    columns = APP[APP.index("const EXCHANGE_PANEL_COLUMNS = ["):]
-    columns = columns[:columns.index("];")]
-    for id_ in ("place", "amount", "unit", "comment", "uncertainty", "pedigree", "formula"):
-        assert f'{{ id: "{id_}"' in columns
-    # the menu takes other columns than the tree's; the tree's stays the default
-    assert "function ColumnMenu({ at, columns, onChange, onClose, options = COLUMNS })" in APP
+def test_every_list_chooses_its_columns_on_a_right_click_of_its_headers():
+    plist = body("ListView")
+    # the right-click on the headers opens the column menu of the list (the tree's ColumnMenu), no row of filter boxes
+    assert "<thead onContextMenu=${headerMenu}>" in plist and "<${ColumnMenu} at=${columnMenu}" in plist
+    assert "filter-row" not in APP and "filter-row" not in CSS and "setFilters((f) => (f ? null : {}))" not in APP
+    assert "Right-click: filter" not in APP and '"Right-click: choose the columns."' in plist
+    assert "onHeaderMenu" not in APP and "EXCHANGE_PANEL_COLUMNS" not in APP
+    assert "function ColumnMenu({ at, columns, onChange, onClose, onReset, options = COLUMNS })" in APP
+    # kept in the browser, one key per list; the Exchanges panel keeps its key
+    assert "useState(() => readColumnChoice(columnsKey))" in plist and "savePreference(columnsKey, JSON.stringify(next))" in plist
+    assert 'columnsKey="exchangeColumns"' in body("ProcessExchanges")
+    keys = re.findall(r'columnsKey[=:] ?"([A-Za-z]+)"', APP)
+    assert len(keys) == len(set(keys)) and len(keys) >= 18, keys
+    # the rows that draw their own cells take the columns shown; section headers give their cells by column
+    assert "useContext(ListColumnsContext) || panel.columns" in body("ProcessRow")
+    assert "<${ListColumnsContext.Provider} value=${columns}>" in plist
+    assert "cells: html`" not in APP and "foot(columns)" in plist
 
 
-def test_popup_list_header_menu_replaces_the_filter_row_only_when_asked():
-    plist = body("PopupList")
-    assert "if (onHeaderMenu) onHeaderMenu(e); else setFilters((f) => (f ? null : {}));" in plist
-    assert '"Right-click: filter by column."' in plist  # the default, elsewhere
+def test_the_filter_of_a_list_is_its_box_and_the_conditions_of_the_search():
+    plist = body("ListView")
+    # the box is the first condition, its button shows the others: the search's own builder, with the list's columns
+    assert ("<${QueryBuilder} query=${filters} setQuery=${update} fields=${[ANY_TEXT, ...fields.map((c) => c.key)]}"
+            " schema=${schema} source=${source} />") in plist
+    assert 'class="list-filter" type="search"' in plist and "onClick=${toggleConditions}" in plist
+    assert 'conditions: [newCondition(ANY_TEXT, "contains", text)]' in APP
+    # a filter made by the server (the coverage lists) still gets the words of the box
+    assert "if (setQuery && wordsFor(next) !== wordsFor(filters)) setQuery(wordsFor(next));" in plist
+    # the search's components take the fields of a list; the top bar's search keeps the database's
+    for name in ("Condition", "QueryBuilder", "FieldHelp"):
+        assert "schema = databaseSchema(flows)" in body(name), name
+    assert "schema.next()" in body("QueryBuilder") and "schema.ops(" in body("Condition")
+    assert "<${QueryBuilder} query=${filters} setQuery=${setFilters} fields=${fields} />" in body("ProcessSearch")
+    assert ".list-conditions {" in CSS and ".list-filter-box {" in CSS
+
+
+def list_block() -> str:
+    """The pieces of the lists' filter and columns, with what they use, to run in node."""
+    start = APP.index("// The columns of a list that can be hidden")
+    end = APP.index("\nfunction ListView(")
+    ops = APP[APP.index("const OPS = "):APP.index("const NUMBER_FIELDS = ")]
+    return f"""
+let conditionIds = 0;
+const newCondition = (field = "name", op = "contains", value = "") => ({{ id: ++conditionIds, field, op, value }});
+const createContext = () => ({{}});
+const store = {{}};
+const loadPreference = (k, fallback) => store[k] ?? fallback;
+{ops}
+{APP[start:end]}
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_conditions_of_a_list_test_its_rows():
+    script = list_block() + """
+const rows = [
+  { name: "carbon dioxide", unit: "kg", amount: 12.3, share: 0.6 },
+  { name: "methane", unit: "kg", amount: 0.12, share: 0.3 },
+  { name: "water", unit: "m3", amount: null, share: 0.1 },
+];
+const cols = {
+  name: { key: "name", label: "Flow", value: (r) => r.name },
+  unit: { key: "unit", label: "Unit", kind: "unit", value: (r) => r.unit },
+  amount: { key: "amount", label: "Amount", kind: "num", value: (r) => r.amount },
+  share: { key: "share", label: "Share", kind: "share", value: (r) => r.share },
+};
+const text = (r) => r.name;
+const names = (field, op, value) => { const t = listTest({ field, op, value }, cols[field], text); return t ? rows.filter(t).map((r) => r.name) : null; };
+const schema = listSchema(Object.values(cols));
+console.log(JSON.stringify({
+  words: names("*", "contains", "car diox"),
+  gt: names("amount", "gt", "10"), lt: names("amount", "lt", "1"), eq: names("amount", "eq", "0.12"), ne: names("amount", "ne", "12.3"),
+  share: names("share", "ge", "30"), unit: names("unit", "eq", "KG"), oneOf: names("unit", "in", "m3, t"),
+  starts: names("name", "startswith", "meth"), empty: names("amount", "gt", " "), bad: names("amount", "gt", "abc"),
+  ops: [schema.ops("*").map(([o]) => o), schema.ops("unit").map(([o]) => o), schema.ops("amount").map(([o]) => o)],
+  next: [schema.next().field, schema.next().op], help: [schema.help("unit"), schema.help("amount"), schema.help("*")],
+  label: [schema.label("*"), schema.label("amount")],
+  values: columnValues(rows, cols.unit, "", 10).items,
+}));
+"""
+    import json
+
+    got = json.loads(run_node(script))
+    assert got["words"] == ["carbon dioxide"]
+    assert got["gt"] == ["carbon dioxide"] and got["lt"] == ["methane"] and got["eq"] == ["methane"]
+    assert got["ne"] == ["methane", "water"]  # a row with no number is not equal to it
+    assert got["share"] == ["carbon dioxide", "methane"]  # shares in %
+    assert got["unit"] == ["carbon dioxide", "methane"] and got["oneOf"] == ["water"] and got["starts"] == ["methane"]
+    assert got["empty"] is None and got["bad"] is None  # no value: no test
+    assert got["ops"] == [["contains"], ["eq", "ne", "in"], ["lt", "le", "gt", "ge", "eq", "ne"]]
+    assert got["next"] == ["amount", "gt"] and got["help"] == [True, False, False]
+    assert got["label"] == ["any text column", "Amount"]
+    assert got["values"] == [{"value": "kg", "count": 2}, {"value": "m3", "count": 1}]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_columns_chosen_in_a_list_are_kept_and_read_back():
+    script = list_block() + """
+const cols = [
+  { key: "name", label: "Exchange" }, { key: "amount", label: "Amount" }, { key: "unit", label: "Unit" },
+  { key: "formula", label: "Formula", hidden: true }, { key: "actions", label: "", kind: "actions" },
+];
+const options = cols.filter(choosable);
+const shown = (choice) => options.filter((c) => columnShown(choice, c)).map((c) => c.key);
+store.exchangeColumns = JSON.stringify(["amount", "formula"]);  // as the Exchanges panel kept it before
+const legacy = readColumnChoice("exchangeColumns");
+const chosen = chooseColumns({ shown: ["inChain"], hidden: [] }, options, ["unit"]);
+store.other = "not json";
+console.log(JSON.stringify({
+  options: options.map((c) => c.key), first: shown(NO_CHOICE), legacy: shown(legacy),
+  chosen, after: shown(chosen), unreadable: readColumnChoice("other"), none: readColumnChoice(undefined),
+}));
+"""
+    import json
+
+    got = json.loads(run_node(script))
+    assert got["options"] == ["amount", "unit", "formula"]  # not the name, not the buttons
+    assert got["first"] == ["amount", "unit"]  # hidden at first: the formula
+    assert got["legacy"] == ["amount", "formula"]  # an array: the columns shown, the others hidden
+    assert got["chosen"] == {"shown": ["inChain", "unit"], "hidden": ["amount", "formula"]}  # one not there now keeps its choice
+    assert got["after"] == ["unit"]
+    assert got["unreadable"] == {"shown": [], "hidden": []} and got["none"] == {"shown": [], "hidden": []}
 
 
 def test_the_exchanges_panel_has_the_keys_of_the_popup_lists():
-    plist = body("PopupList")
+    plist = body("ListView")
     # Enter: the process of the tab; Ctrl/⌘+Enter: of a new tab
     assert "onUse(r, inTab)" in plist and 'const inTab = (e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter";' in plist
     assert "onUse=${onUse}" in body("ProcessExchanges")  # processes and flows (Row clicks)
     # its rows are named by the Name display, as the tree and the tabs are
     assert "processNames(m)" in body("ProcessExchanges") and "flowTitleNames(" in body("ProcessExchanges")
-    # in a tab (a docked card): the card has the keys of the pop-ups on its panels, ↑ on the first row goes back to the
-    # active panel tab, ↓ on the tabs enters the panel, and the tree leaves those keys to the card
-    info = body("InfoPopup")
-    assert "onKeyDown=${docked ? dockedKeys : popupKeys(" in info and "toTabs: () => tabsBar.current" in info
+    # in a tab (a docked window): the window has the keys of the floating ones on its panels, ↑ on the first row goes
+    # back to the active panel of its panel bar, ↓ on the panel bar enters the panel, and the tree leaves those keys to it
+    info = body("ProcessWindow")
+    assert "onKeyDown=${full ? dockedKeys : windowKeys(" in info and "toTabs: () => tabsBar.current" in info
     assert 'const first = body.current?.querySelector("[data-nav]");' in info
-    assert "if (toTabs) toTabs(); else box.focus(" in body("popupKeys")
-    assert '<div class="docked-panels" onKeyDown=${onKeyDown}>' in body("DockedShell")
-    assert ".docked-panels > .info-body" in body("FUView")
+    assert "if (toTabs) toTabs(); else box.focus(" in body("windowKeys")
+    assert 'tabindex="-1" onKeyDown=${onKeyDown}>' in body("DockedWindow")
+    assert ".window > .info-body" in body("TabTree")  # floating or docked
 
 
 def test_information_names_the_unit_and_the_location():
-    info = body("InfoPopup")
+    info = body("ProcessWindow")
     assert "unitWithQuantity(info.unit)" in info and "info.location_name" in info
     assert '<tr><th>Location</th><td>${info.location ? html`<span class="loc-chip">' not in info
 
 
 def test_pin_is_an_icon_of_the_header_not_a_menu_item():
-    window = body("PopupWindow")
-    assert "<${PinButton} pinned=${win.pinned} onPin=${win.onPin} />" in window
+    header = body("WindowHeader")
+    assert "${onPin && html`<${PinButton} pinned=${pinned} onPin=${onPin} />`}" in header
+    assert "pinned=${win.pinned} onPin=${win.onPin}" in body("FloatingWindow")
     assert 'label: win.pinned ? "Unpin" : "Pin"' not in APP and "pin-mark" not in APP
-    assert "menu.length > 0" in window  # no empty ⋯ menu once Pin left it
+    assert "menu.length > 0" in header  # no empty ⋯ menu once Pin left it
     assert "aria-pressed=${!!pinned}" in APP and "<${PinIcon} filled=${!!pinned} />" in APP
 
 
@@ -193,30 +351,35 @@ def test_row_gestures_are_the_same_everywhere():
     # A click selects, a right-click is Space (its pop-up), a double-click is Enter (used in the tab), Ctrl/⌘ +
     # double-click is Ctrl/⌘+Enter (a new tab): on the rows of the pop-up lists, of ProcessRow, and of the tree's list,
     # graph and Sankey
-    for name in ["PopupList", "ProcessRow", "Tree", "TreeGraph", "sankeyMarks"]:
+    for name in ["ListView", "ProcessRow", "Tree", "GraphDisplay", "sankeyMarks"]:
         assert "dblUse(" in body(name), name
     assert "onDblClick=${() => r.expandable" not in APP  # the graph's double-click expanded; ± does
     assert "onDblClick=${() => expandable && setOpen(!open)}" not in body("ProcessRow")
     assert 'href="#"' not in body("NameCell")  # the name is no link: a click selects the row
-    assert "onUse(r, inTab)" in body("PopupList")  # Enter and Ctrl/⌘+Enter on a row of a list
-    assert "return useRow(row, inTab);" in body("FUView")  # Enter and the double-click of the tree are one
-    assert 'row.kind === "flow" && row.flow && tabUse' in body("FUView")  # a flow of the tree: a flow tab
+    assert "onUse(r, inTab)" in body("ListView")  # Enter and Ctrl/⌘+Enter on a row of a list
+    assert "return useRow(row, inTab);" in body("TabTree")  # Enter and the double-click of the tree are one
+    assert 'row.kind === "flow" && row.flow && tabUse' in body("TabTree")  # a flow of the tree: a flow tab
 
 
 def test_each_tab_says_what_a_double_click_does_there():
-    for name in ["FUView", "FlowTab", "ModelTab"]:
+    for name in ["TabTree", "FlowTab", "ModelTab"]:
         assert "<${TabUseContext.Provider} value=" in body(name), name
     assert "const [method, setMethod] = useState(start.method);" in body("ModelTab")  # a model replaces the tab's
     assert "else if (target.flow !== current) setCurrent(target.flow);" in body("FlowTab")  # a flow replaces the tab's
-    for name in ["FlowPanels", "CategoryView", "InfoPopup"]:
+    for name in ["FlowPanels", "ModelView", "ProcessWindow"]:
         assert "useContext(TabUseContext)" in body(name), name
     assert "use.model(f.method, inTab)" in body("FlowPanels") and "use.process(p.index, inTab)" in body("FlowPanels")
-    assert "use.model(t.method, inTab)" in body("InfoPopup")
-    assert "use.flow({ flow: it.flows[0] }, inTab)" in body("CategoryView")
+    assert "use.model(t.method, inTab)" in body("ProcessWindow")
+    assert "use.flow({ flow: it.flows[0] }, inTab)" in body("ModelView")
 
 
 def test_a_right_click_on_a_method_opens_its_model_card():
-    assert "onContextMenu=${onCategory ? (e) => { e.preventDefault(); onCategory(i, e.clientX, e.clientY); }" in body("MethodTree")
+    # the impact models are a list: right-click or Space opens the impact model window, double-click or Enter makes
+    # the model the main one; no list icon of its own
+    menu = body("MethodMenu")
+    assert "onOpen=${onModel ? (r, e) => { const [x, y] = pointOf(e); onModel(r.key, x, y); } : null}" in menu
+    assert "onUse=${(r) => makeMain(r.key)}" in menu
+    assert "model-open" not in APP and "function MethodTree(" not in APP and "function MethodPicker(" not in APP
 
 
 def test_the_flow_characterisation_has_no_rank_column():
@@ -224,35 +387,35 @@ def test_the_flow_characterisation_has_no_rank_column():
 
 
 def test_the_focused_card_of_the_status_bar_is_plain_text():
-    card = body("FocusedCard")
-    assert "<button" not in card and "onClick" not in card and '<span class="status-field focused-card"' in card
-    assert "<${FocusedCard} info=${info} title=${titles[focusedTab]} />" in body("App")
+    card = body("FocusField")
+    assert "<button" not in card and "onClick" not in card and '<span class="status-field focus-field"' in card
+    assert "<${FocusField} info=${info} title=${titles[focusedTab]} />" in body("App")
 
 
 def test_the_shortcuts_list_the_mouse_gestures():
     shortcuts = APP[APP.index("const SHORTCUTS = ["):APP.index("\nfunction Modal(")]
     assert '["Double-click", "Use it in the tab (as Enter)"]' in shortcuts
     assert '["Ctrl/⌘ + double-click", "Open it in a new tab (as Ctrl/⌘ + Enter)"]' in shortcuts
-    assert '["Right-click", "Its pop-up (as Space)"]' in shortcuts
+    assert '["Right-click", "Its window (as Space)"]' in shortcuts
 
 
-def test_view_mode_has_no_side_panel_its_panels_are_the_cards():
+def test_view_mode_has_no_right_sidebar_its_panels_are_the_windows():
     # The side panel of View mode left: its contributions are the Contribution panel of a process tab's card (sub-panels
     # Characterisation first, then Process, Flow, Uncharacterised, Rules), its Explore chart's export is on the card's
     # Explore panel, its multi indicator chart and table are in Characterisation; the right panel is Edit mode's
-    assert ('const CONTRIBUTION_PANELS = [["characterisation", "Characterisation"], ["chart", "Process"], ["flows", "Flow"], '
-            '["missing", "Uncharacterised"], ["global", "Rules"]];') in APP
+    assert ('const IMPACTS_PANELS = [["characterisation", "Multi indicator"], ["chart", "By process"], ["flows", "By flow"], '
+            '["global", "By rule"], ["missing", "Uncharacterised"]];') in APP
     for gone in ("SIDE_PANELS", "SidePanelTabs", "SidePanelTabIcon", "function ChartPanel", "onCollapseSide", "side-slot"):
         assert gone not in APP, gone
-    fu = body("FUView")
+    fu = body("TabTree")
     assert "slot=${`side-${id}`}" not in fu and "slot=${`groups-${id}`}" in fu
-    assert "<${TreeExport} data=${allData}" in fu.split("const treeNode")[1].split("</section>`;")[0] and "<${MultiIndicator}" in fu and "<${ContributionPanels}" in fu and "card=${cardPanels}" in fu
-    info = body("InfoPopup")
-    assert 'card?.contribution && { id: "contribution", label: "Contribution" }' in info
-    assert "${!idle && card?.characterisation}" in info
-    # in a tab's card, Characterisation is a sub-panel of Contribution (a pop-up keeps it as a panel of its own)
-    assert 'info && !card?.contribution && { id: "characterisation"' in info
-    assert "card?.contribution(characterisationNode," in info
+    assert "<${TreeExport} data=${allData}" in fu.split("const treeNode")[1].split("</section>`;")[0] and "<${MultiIndicator}" in fu and "<${ImpactsPanels}" in fu and "treePanels=${treePanels}" in fu
+    info = body("ProcessWindow")
+    assert 'treePanels?.contribution && { id: "contribution", label: "Impacts", icon: "impacts" }' in info
+    assert "${!idle && treePanels?.characterisation}" in info
+    # in a tab's window, Multi indicator is a sub-panel of Impacts (a floating window keeps it as a panel of its own)
+    assert 'info && !treePanels?.contribution && { id: "characterisation"' in info
+    assert "treePanels?.contribution(characterisationNode," in info
     assert 'useState("characterisation")' in fu and "panel=${contributionPanel ? contributionPanel() : characterisation}" in fu
 
 
@@ -266,8 +429,8 @@ def test_contribution_names_processes_by_the_name_display():
     multi = body("MultiIndicator")
     assert 'stack: "total"' in multi and 'class="results multi-table"' in multi and 'name="multi-indicator"' in multi
     app = body("App")
-    assert "const sideVisible = sideOpen && editing;" in app
-    assert '${editing && html`<aside class="sidebar"' in app
+    assert "const rightVisible = rightOpen && editing;" in app
+    assert '${editing && html`<aside class="right-sidebar"' in app
     assert 'if (e.key === "ArrowRight" && !editingRef.current) return;' in app
 
 
@@ -279,50 +442,53 @@ def test_the_tree_names_its_first_column_product():
 def test_the_panels_are_fitted_to_the_window():
     # The workspace keeps its minimum; the left panel leaves the side panel its own, the side panel takes what is left
     assert "const WORKSPACE_MIN = 360;" in APP
-    assert "panelRoom(true, sideOpen) - (sideOpen ? PANEL_MIN.side : 0)" in APP
+    assert "panelRoom(true, rightOpen) - (rightOpen ? PANEL_MIN.right : 0)" in APP
     assert "panelRoom(left > 0, true) - left" in APP
     app = body("App")
-    assert "sideWidthFor(sideWidth, leftOpen ? leftShown : 0)" in app
-    assert "sideWidthFor(width + start - ev.clientX, leftOpen ? leftShown : 0)" in app
-    assert "panelRoom(true, sideVisible) - (sideVisible ? sideShown : 0)" in app
+    assert "rightWidthFor(rightWidth, leftOpen ? leftShown : 0)" in app
+    assert "rightWidthFor(width + start - ev.clientX, leftOpen ? leftShown : 0)" in app
+    assert "panelRoom(true, rightVisible) - (rightVisible ? rightShown : 0)" in app
 
 
 def test_a_flow_or_model_tab_shows_the_panels_of_the_last_process_tab():
     app = body("App")
-    assert "processFocus.current[0] ?? allTabs.find((id) => !treeless(id)) ?? null" in app
+    assert "processFocus.current[0] ?? windowIds.find((id) => !treeless(id)) ?? null" in app
     assert "focusedTab=${panelTab} follow=${followNote}" in app
-    assert "${!comparing && follow}" in body("LensPanel")
+    assert "${!comparing && follow}" in body("LeftSidebar")
     follow = body("PanelsFollow")
     assert "the last process in focus" in follow and "This panel follows a process tab" in follow
 
 
 def test_app_js_parses(tmp_path):
-    copy = tmp_path / "app.mjs"  # an ES module (its imports)
-    copy.write_text(APP, encoding="utf-8")
-    result = subprocess.run(["node", "--check", str(copy)], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
+    for path in FILES:
+        copy = tmp_path / f"{path.stem}.mjs"  # an ES module (its imports)
+        copy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        result = subprocess.run(["node", "--check", str(copy)], capture_output=True, text=True)
+        assert result.returncode == 0, f"{path.name}: {result.stderr}"
 
 
 def test_the_processes_panel_marks_compare_and_baseline_in_one_box():
-    # One box per tab, as the methods of the Methods panel: ✓ compared, ★ the baseline (no tick and radio any more)
-    panel = body("ProcessesPanel")
-    assert "<${CompareMark}" in panel and "compareStep(tabs, compare, t.id)" in panel
+    # The Tabs panel is a list (sections: the panes) whose process tabs have the cycle mark, as the impact models:
+    # ✓ compared, ★ the baseline; a pane's header ticks all its tabs
+    panel = body("TabsPanel")
+    assert "<${ListView}" in panel and 'kind: "cycle"' in panel and "compareStep(tabs, compare, r.t.id)" in panel
+    assert "compareAll(tabs, compare, list.map((r) => r.t.id), on)" in panel
     assert 'type="radio"' not in panel and 'type="checkbox"' not in panel
-    assert "method-mark compare-mark" in body("CompareMark")
+    assert "function CompareMark(" not in APP and "method-mark" not in APP
 
 
 def test_name_display_is_a_setting_of_the_lens_not_of_the_tabs():
-    assert "naming: namingOf(stored?.naming)" in body("initLens")
-    assert "naming: lens.naming" in body("saveLens")
-    assert "<${NameDisplay}" in body("ProcessesPanel")
+    assert "naming: namingOf(stored?.naming)" in body("initPicks")
+    assert "naming: picks.naming" in body("savePicks")
+    assert "<${NameDisplay}" in body("TabsPanel")
     assert 'aria-label="Names"' not in body("ViewBar") and "RecipeEditor" not in body("ViewBar")
-    # the readers of a tab's view get the names of the lens
-    assert "viewNaming(lens?.naming" in body("FUView")
+    # the readers of a tab's view get the names of the picks
+    assert "viewNaming(picks?.naming" in body("TabTree")
     # the titles of the cards follow it
-    assert "processTitle(info)" in body("InfoPopup")
+    assert "processTitle(info)" in body("ProcessWindow")
     assert "tabTitleNames(titles[id])" in body("PaneView")
     assert "processNames(t.state.root)" in body("compareLabels")
-    assert "flowTitleNames(info)" in body("FlowHead")
+    assert "flowTitleNames(info)" in body("flowHead")
 
 
 def run_node(script: str) -> str:
@@ -405,7 +571,7 @@ console.log(JSON.stringify({ out, DEFAULT_RECIPE }));
     assert out["flow"] == {"main": "Carbon dioxide", "qual": "air, urban air"}
     assert out["bare"] == {"main": "Carbon dioxide", "qual": "air"}
     assert out["short"] == {"main": "Carbon dioxide", "qual": ""}
-    # the lens keeps the recipe alone
+    # the picks keeps the recipe alone
     assert out["fresh"] == {"recipe": default}
     assert out["wasShort"]["recipe"] == {**default, "flowSecondary": ""}
     assert out["wasCustom"]["recipe"]["main"] == "{name}"
@@ -425,15 +591,14 @@ def test_the_build_forms_tell_the_factors_library_methods_lose():
         assert "<${LibraryCoverage}" in body(name)
     coverage = body("LibraryCoverage")
     assert "are dropped" in coverage and "biosphere" in coverage
-    assert "m.matched < m.factors" in body("MethodPicker")
+    assert "m.matched < m.factors" in body("ImpactModelList")
 
 
 def test_the_sections_of_a_popup_list_fold_with_the_side_arrows():
     # Exchanges (and any list with sections): a section's header is a stop of up/down, right unfolds it (unfolded: goes
     # to its first row), left folds it; left on a row goes to its header; the shortcuts say so
-    src = body("PopupList")
-    assert 'class="list-section" ...${headerNav(section.key)}' in src
-    assert '"data-nav": true' in src and "sectionKeys(k)" in src
+    src = body("ListView")
+    assert 'class=${`list-section ${section.className || ""}`} data-nav' in src and "onKeyDown=${sectionKeys(section)}" in src
     assert 'groups && (e.key === "ArrowLeft" || e.key === "ArrowRight")' in src and "go(headerOf(e.currentTarget))" in src
     assert "fold their section" in APP.split("const SHORTCUTS")[1].split("];")[0]
 
@@ -441,14 +606,14 @@ def test_the_sections_of_a_popup_list_fold_with_the_side_arrows():
 def test_used_by_expands_to_all_the_users_of_a_row():
     # Below a row of Used by, every user, as on the first level: keeping only those of the tab's supply chain said
     # "No activity uses it." of a process outside it (see test_used_by_lists_the_users_of_a_process_outside_...)
-    src = body("InfoPopup")
+    src = body("ProcessWindow")
     users_of = src[src.index("const usersOf"):src.index("const inChain")]
     assert "Math.abs(c.flow) > 1e-12" not in users_of
     assert "items: found.users, more: found.count - found.users.length" in users_of
 
 
 def test_the_alternatives_name_the_product_in_their_first_header():
-    assert 'label: `Processing ${alternatives?.product' in body("InfoPopup")
+    assert 'label: `Processing ${alternatives?.product' in body("ProcessWindow")
 
 
 CSS = (STATIC / "style.css").read_text(encoding="utf-8")
@@ -459,36 +624,254 @@ def test_every_fold_has_its_title_then_a_chevron():
     fold = body("Fold")
     assert "${title}<${Chevron} open=${shown} />" in fold and '<div class="fold-body">' in fold
     assert '<span class="caret">' not in APP  # the ▸/▾ before the title
-    section = body("PopupList")
-    assert "${section.label}<${Chevron} open=${!folded.has(section.key)} />" in section
-    assert ".fold-caret::before" in CSS and '.fold-caret[aria-expanded="true"]::before' in CSS  # the other fold buttons
+    section = body("ListView")
+    assert '<span class="section-title">${section.label}</span><${Chevron} open=${open} />' in section
+    # no other fold button: the impact methods, the projects and the methods library are sections too
+    assert "fold-caret" not in APP and "fold-caret" not in CSS
     assert ".fold-body {" in CSS and "--btn-bg" in CSS and "--btn-border" in CSS
 
 
 def test_a_section_of_a_list_counts_its_rows_only_while_folded():
-    section = body("PopupList")
-    assert "${folded.has(section.key) && html`<span class=\"muted section-count\">${section.items.length} ${noun}" in section
+    section = body("ListView")
+    assert "${!open && html`<span class=\"muted section-count\">${section.count ?? `${n} ${noun}" in section
+    assert "${!shown && count != null" in body("Fold")
 
 
-def test_one_colour_per_kind_of_card():
+def test_one_colour_per_kind_of_window():
     for kind in ["process", "flow", "model"]:
         assert f"--kind-{kind}:" in CSS, kind
         assert f".kind-{kind}" in CSS, kind
-    assert "--category: var(--kind-model)" in CSS
+    assert "--category" not in CSS  # models take --kind-model
     assert "--flow-color" not in APP and "--flow-color" not in CSS  # a flow's colour no longer follows its type
     assert 'kind-${kindOfTitle(titles[id])}' in body("PaneView")
-    assert 'className="flow-popup exchange-popup"' in APP
+    assert 'className="flow-window exchange-window"' in APP
 
 
 def test_the_focused_card_is_framed_and_its_tab_title_shown_in_full():
     pane = body("PaneView")
-    assert '${focused ? "card-focus" : ""}' in pane
-    assert ".pane.card-focus .pane-tab.active { flex-shrink: 0; max-width: 100%; border: 2px solid var(--kind)" in CSS
-    assert ".pane.card-focus .pane-tab.active .pane-tab-title { white-space: normal;" in CSS
-    assert ".info-popup:focus-within { border-color: var(--kind);" in CSS
-    assert "body:has(.info-popup:focus-within) .pane.card-focus > .pane-body::after { display: none; }" in CSS
+    assert '${focused ? "window-focus" : ""}' in pane
+    assert ".pane.window-focus .pane-tab.active { flex-shrink: 0; max-width: 100%; border: 2px solid var(--kind)" in CSS
+    assert ".pane.window-focus .pane-tab.active .pane-tab-title { white-space: normal;" in CSS
+    assert ".floating-window:focus-within { border-color: var(--kind);" in CSS
+    assert "body:has(.floating-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }" in CSS
 
 
 def test_a_pinned_popup_shows_it_by_its_pin_only():
-    assert ".info-popup.pinned" not in CSS
-    assert ".info-head-actions button.pin.active { color: var(--kind); border-color: var(--kind);" in CSS
+    assert ".process-window.pinned" not in CSS and ".floating-window.pinned" not in CSS
+    assert ".window-header-icons button.pin.active { color: var(--kind); border-color: var(--kind);" in CSS
+
+
+def test_the_list_has_a_mark_column_and_a_tick_on_its_section_headers():
+    # U1, U6: the mark is a tick (on, off; partly ticked: –) or a cycle (off, ✓, ★); a section header ticks all its rows
+    src = body("ListView")
+    assert "${mark && rowMark(r)}" in src and "tickAll(section.items" in src
+    assert 'e.key === "x" && mark' in src  # x steps the mark of a row, or ticks a section
+    assert 'const MARK_SIGNS = { off: "", on: "✓", some: "–", ticked: "✓", main: "★" };' in APP
+    assert "row-mark ${kind} ${state}" in body("Mark")
+    assert ".row-mark.on, .row-mark.some, .row-mark.ticked" in CSS
+
+
+def test_the_impact_models_are_one_list_everywhere():
+    # the Methods panel (cycle) and the models chosen at a build, a copy or an addition (tick)
+    assert "<${ImpactModelList} rows=${rows} mark=${mark}" in body("MethodMenu")
+    for name in ("BuildForm", "LibraryForm", "AddMethods"):
+        assert "<${ImpactModelList} methods=" in body(name), name
+    models = body("ImpactModelList")
+    assert "<${ListView}" in models and "sections=${sections}" in models and 'kind: "unit"' in models
+    assert "picking ? tickMark(chosen, setChosen) : cycle" in models
+
+
+def test_sections_fold_by_their_header_everywhere():
+    # U2: the projects table and the methods library are sections; the unlinked flows are a Fold
+    dialog = body("ProjectsDialog")
+    assert "isFolded=${(name) => !unfolded.has(name)} onFold=${toggleProject}" in dialog
+    assert 'savePreference("unfoldedProjects"' in dialog
+    assert '<${Fold} className="methods-library"' in body("MethodsLibrary")
+    assert 'savePreference("methodsLibraryOpen"' in body("MethodsLibrary")
+    assert '<${Fold} className="model-unlinked"' in body("UnlinkedFlows")
+    assert "model-unlinked > .fold-toggle" not in CSS
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_tick_of_a_section_and_the_cycle_of_the_models():
+    import json
+
+    script = "const html = () => null;\n" + APP[APP.index("const tickOf = "):APP.index("// A cell after the name")] + body("modelCycle") + """
+const methodLabel = (m) => m.name.join(" | ");
+const out = [tickOf([1, 2], () => "on"), tickOf([1, 2], (r) => (r === 1 ? "ticked" : "off")), tickOf([1, 2], () => "off")];
+let main = 0, selected = [0, 1];
+const cycle = () => modelCycle({ main, setMain: (i) => { main = i; }, selected, setSelected: (s) => { selected = s; } });
+cycle().mark.step({ key: 2 }); out.push([main, selected]);          // off -> shown together
+cycle().mark.step({ key: 1 }); out.push([main, selected]);          // ticked -> main, the main before stays ticked
+cycle().makeMain(2); out.push([main, [...selected].sort()]);        // a double-click: the main model
+cycle().mark.setAll([{ key: 0 }, { key: 1 }, { key: 2 }], false); out.push([main, selected]);  // the main stays ticked
+console.log(JSON.stringify(out));
+"""
+    assert json.loads(run_node(script)) == ["on", "some", "off", [0, [0, 1, 2]], [1, [0, 1, 2]], [2, [0, 1, 2]], [2, [2]]]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_pane_ticks_all_its_tabs_and_keeps_a_baseline():
+    import json
+
+    script = body("compareSelection") + body("compareStep") + body("compareAll") + """
+const compareLabels = () => ({ short: {}, full: {}, common: null });
+const tabs = [{ id: "a" }, { id: "b" }, { id: "c" }];
+console.log(JSON.stringify([
+  compareAll(tabs, { chosen: ["a"], baseline: "a" }, ["b", "c"], true),
+  compareAll(tabs, { chosen: ["a", "b", "c"], baseline: "b" }, ["b", "c"], false),
+  compareAll(tabs, { chosen: ["b"], baseline: "b" }, ["b"], false),
+]));
+"""
+    assert json.loads(run_node(script)) == [
+        {"chosen": ["a", "b", "c"], "baseline": "a"},
+        {"chosen": ["a"], "baseline": "a"},
+        {"chosen": ["b"], "baseline": "b"},
+    ]
+
+
+def test_the_lists_built_apart_are_lists():
+    # U3: the coverage lists, the contributions, the Tabs panel, the rules, the projects, the storage, the library
+    for name in ("CoverageList", "ContributionList", "TabsPanel", "GroupPanel", "ProjectsDialog", "StorageDialog",
+                 "MethodsLibrary", "CurateNames", "MethodEditor"):
+        assert "<${ListView}" in body(name) or "${list({" in body(name), name
+    for gone in ("function CoverageTable(", "function FlowSearch(", "function MethodSelect(", '<ul class="rules">',
+                 "storage-table", "coverage-tree", 'class="process-row', "pane-group", "method-filter", "method-tree"):
+        assert gone not in APP, gone
+    assert "selectable=${false}" in body("StorageDialog")  # no rows of objects: no selection, no gestures
+    # the coverage filter box is the server's search, its sections are kept folded in the browser as before
+    coverage = body("CoverageList")
+    assert "query=${query} setQuery=${setQuery}" in coverage and "isFolded=${isFolded} onFold=${fold}" in coverage
+    assert 'loadPreference("foldedUnits"' in body("useFoldedUnits")
+    # Compare with (not in a form): a menu, not a native list
+    assert "<${MenuButton}" in body("ReferenceMenu") and "<select" not in body("ReferenceMenu")
+
+
+def test_a_row_takes_no_keys_typed_in_its_fields_and_the_filter_sends_no_form():
+    src = body("ListView")
+    assert 'e.target.closest("input, textarea, select, [contenteditable]")' in src
+    assert 'else if (e.key === "Enter") e.preventDefault();' in src  # in a form (the build's picker)
+    assert 'type="button" class="link"' in src
+
+
+def test_list_rows_look_alike_outside_windows():
+    # the list's look is the list's own, not that of the windows' bodies
+    assert ".info-body table.plist" not in CSS and ".list-view table.plist tr.selected > td" in CSS
+
+
+
+
+def test_every_window_is_one_frame_floating_or_docked():
+    # One window (docs/glossary.md, U4): a process, flow or impact model window is one component, drawn floating or
+    # docked by ``Window``; a tab is that window docked, not a component of its own
+    assert "return docked ? h(DockedWindow, props) : h(FloatingWindow, props);" in body("Window")
+    for name in ["ProcessWindow", "FlowWindow", "ModelWindow"]:
+        assert "<${Window} docked=${docked}" in body(name), name
+    assert "<${ProcessWindow} docked" in body("TabTree")
+    assert "<${FlowWindow} docked" in body("FlowTab") and "<${FlowPanels}" not in body("FlowTab")
+    assert "<${ModelWindow} docked" in body("ModelTab")
+    # the frames of before: the process tab's, the flow tab's, the model tab's (its own frame and empty keys)
+    for gone in ["function ObjectWindow", "docked-panels", "flow-tab", "model-tab", "model-window-body", "function WindowFrame",
+                 "function OthersWindow", "function FlowHead"]:
+        assert gone not in APP, gone
+        assert gone not in CSS, gone
+    # a docked window: its kind's class (its colour), focusable for its keys; it does not dock again nor close itself
+    docked = body("DockedWindow")
+    assert 'class=${`window docked-window ${className}`}' in docked and 'tabindex="-1"' in docked
+    assert "<${WindowHeader} head=${head} menu=${menu} />" in docked
+    assert "const asTab = !docked && info && onOpenTab" in body("FlowWindow")
+    assert "const asTab = !docked && onOpenTab" in body("ModelWindow")
+    assert "onDock=${onDock !== undefined ? onDock : info && !exchange && !docked" in body("ProcessWindow")
+    # the keys of a docked flow or model window: those of the windows, nothing closes it
+    assert "onClose: docked ? () => {} : onClose" in body("FlowWindow") and "onClose: docked ? () => {} : onClose" in body("ModelWindow")
+    assert ".docked-window > .panel-bar { padding: 0 6px;" in CSS and ".docked-window > .info-body { flex: 1;" in CSS
+
+
+def test_every_window_has_one_header():
+    # One window header (U11): kind mark, name, subtitle, then ←, ⋯, pin, × where they apply, floating or docked
+    assert APP.count('class="window-header"') == 1
+    header = body("WindowHeader")
+    for part in ["${head.mark}${head.name}", "window-subtitle", "<${BackButton} onBack=${onBack} />", "<${MenuButton} items=${menu} />",
+                 "<${PinButton}", 'aria-label="Close"']:
+        assert part in header, part
+    assert "<${WindowHeader} head=${head} menu=${menu} onBack=${onBack} pinned=${win.pinned} onPin=${win.onPin} onClose=${onClose}" in body("FloatingWindow")
+    assert 'e.target.closest(".window-header")' in body("FloatingWindow")  # the header moves a floating window
+    assert ".floating-window > .window-header { cursor: move;" in CSS and ".info-head { cursor: move" not in CSS
+    # the heads of the kinds: data for the header, not markup of their own
+    assert "return {\n    mark: html`<${FlowIcon}" in body("flowHead")
+    assert 'mark: html`<span class="kind-mark model"' in body("ModelView")
+    assert "head=${{\n        name: html`${target.direct" in body("ProcessWindow")
+    assert 'class="info-head"' not in body("FloatingWindow") + body("DockedWindow") + body("ProcessWindow") + body("FlowWindow")
+
+
+def test_the_members_of_a_row_are_one_tool_window():
+    # The members of an others, group or merged row: one tool window (move, resize, pin; it does not dock)
+    tool = body("ToolWindow")
+    assert "<${FloatingWindow}" in tool and "onDock" not in tool and "className=${`tool-window ${className}`}" in tool
+    members = body("MembersWindow")
+    assert '<${ToolWindow} target=${target} win=${win} label="Members" className="members-window"' in members
+    assert 'row.kind === "others" ? othersMembers(' in members
+    windows = body("TabTree").split("function renderWindow(p)")[1].split("\n  }\n")[0]
+    assert windows.count("<${MembersWindow} ...${common}") == 2 and "win: stack.win(p)" in windows
+    assert "<${ToolWindow}" in body("ViewOptionsWindow")
+    assert ".tool-window { --kind: var(--muted); }" in CSS
+    assert ".members-window .details-list tr.member { cursor: pointer; }" in CSS
+
+
+def test_window_names_follow_the_glossary():
+    for gone in ["POPUP_OPENERS", "CATEGORY_OPENERS", "POPUP_MIN", "optionsPop", "card=${", "card?.", "treeSlot", "windowPanels",
+                 "dockAt(x, y, popup)", '"Activity information"', '"Exchange information"', "PANEL_MIN.side"]:
+        assert gone not in APP, gone
+    assert "WINDOW_OPENERS[t.id]" in body("TabsPanel") and "MODEL_WINDOW_OPENERS[focusedTab]" in body("App")
+
+
+def test_floating_windows_belong_to_the_workspace_not_to_a_tab():
+    # The floating windows are the workspace's (App), drawn above the panes: they stay when another tab is shown
+    app = body("App")
+    assert "const [floating, setFloating] = useState([]);" in app
+    assert '<div class="floating-layer"' in app and "${floating.map(renderFloating)}" in app
+    assert "<${WindowsContext.Provider} value=${windowsApi}>" in app
+    # a tab opens its objects there, or, floating, follows the link in place (← comes back)
+    for name in ["FlowTab", "ModelTab"]:
+        assert "const openLink = (target) => (float ? float.follow(target) : windows.open(target, id));" in body(name), name
+    tree = body("TabTree")
+    assert "return float ? float.follow(next) : windows.open(next, id);" in tree
+    assert "objectWindow" not in APP and "embedded" not in tree and "PLAIN_VIEW" not in APP
+    # an exchange of a tree row takes what its tree knows of it
+    assert "context: { parents: row.kind === \"process\" ? suppliedTo(row, rowsById) : [], path, rootImpact," in tree
+
+
+def test_a_floating_process_window_is_the_window_of_a_tab():
+    # The same component, tree and panels (Impacts and its sub-panels), floating or docked
+    app = body("App")
+    assert "h(TabTree, { ...props, onNewTab: () => actions.add(focus), onCloseTab: () => closeWindow(w.key) })" in app
+    tree = body("TabTree")
+    assert "<${ProcessWindow} docked=${!float} active=${visible} tree=${treeNode}" in tree
+    window = body("ProcessWindow")
+    assert "const full = !!tree;" in window and "full && { id: \"explore\"" in window
+    assert "${full && html`<div class=\"docked-tree\"" in window
+
+
+def test_a_floating_window_takes_the_focus_when_pressed():
+    assert "win.onFocus?.();" in body("FloatingWindow")
+    app = body("App")
+    assert "onFocus: () => setFloatFocus(w.key)" in app
+    assert "const focusedTab = focusedFloat?.id ?? (focusedFloat ? null : activeTabOf(focus));" in app
+    # a press in a pane gives the focus back to its tab
+    assert "focus: (paneId) => { setFloatFocus(null); if (paneId !== focus) setFocus(paneId); }," in app
+    # the tree of a floating window takes its keys in its window
+    assert "|| (!own && e.target.closest?.(\".floating-window\"))) return;" in body("TabTree")
+
+
+def test_the_tabs_panel_lists_the_floating_windows():
+    panel = body("TabsPanel")
+    assert '...floatApi.windows.map((w) => {' in panel
+    assert 'key: "floating", label: html`<span title="The floating windows, above the panes">Floating</span>`' in panel
+    assert "if (r.float) floatApi.close(r.float.key); else paneApi.close(r.t.id);" in panel
+    assert "floatApi=${{ windows: floating.map((w) =>" in body("App")
+
+
+def test_pinned_floating_windows_are_kept_with_the_workspace():
+    app = body("App")
+    assert "floating: (current.current.floating || []).filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at }))" in app
+    assert "setFloating((saved.floating || []).filter((w) => states.current[w.id])" in app

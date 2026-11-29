@@ -2,7 +2,7 @@
 
 Impact methods of the user's own, kept by the app, edited in *Projects*, and chosen at a build next to the methods
 of the Brightway project. Code: `lca_viewer/methods_library.py` (storage, matching, CSV, API), `MethodsLibrary`,
-`LibraryForm`, `AddReport`, `CurateNames` and `MethodEditor` in `static/app.js`; tests:
+`LibraryForm`, `AddReport`, `CurateNames` and `MethodEditor` in `static/js/methods-library.js`; tests:
 `tests/test_methods_library.py`.
 
 ## Storage
@@ -161,7 +161,7 @@ their factors are on flows of the project (`matched`, `factors`) and the flow da
 (`databases`), and the project's flow databases (`biosphere`); `BuildForm` and `AddMethods` put them after the project's methods in the
 picker. The chosen names go to the build as before (`--methods-file`); for those of the library the server writes
 their factors on the project's node ids (`build_entries`, matched as above) to a second file, `--library-file`, which
-the build process registers (`methods_library.register_file`). `brightway.method_factors` and `_unlinked_factors`
+the build process registers (`methods_library.register_file`). `brightway.method_factors` and `_unlinked_flows`
 read a registered method from it instead of `bd.Method(name).load()`, so a library method enters `methods.pkl`, the
 characterisation matrix and the columns of `G` like a project method. A build of library methods only works too (the
 matrices are read with no Brightway method).

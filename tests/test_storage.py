@@ -48,7 +48,7 @@ def test_database_links_counted_and_kept(tmp_path):
 def library(tmp_path, linear_chain_model, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     monkeypatch.setenv("BRIGHTWAY2_DIR", str(tmp_path / "bw"))  # no projects there
     data = tmp_path / "data"
@@ -68,7 +68,7 @@ def library(tmp_path, linear_chain_model, monkeypatch):
     # A project cache: ei, and fg on it
     cache = write_project_cache(data, tmp_path / "bw", "p", linear_chain_model, [(["ei"], [0]), (["fg"], [1, 2])])
     (cache / "segments" / "fg-unfinished").mkdir()
-    return TestClient(create_library(data)), data, model, cache
+    return TestClient(create_server(data)), data, model, cache
 
 
 def test_storage_lists_and_deletes(library):
@@ -108,7 +108,7 @@ def test_storage_lists_and_deletes(library):
     assert [m["title"] for m in sources.catalog(data)] == ["imported"]
     assert client.post("/api/storage/delete", json={"kind": "all"}).status_code == 200
     assert not cache.exists() and not model.exists() and sources.catalog(data) == []
-    assert json.loads((data / "models.json").read_text()) == []
+    assert json.loads((data / "catalog.json").read_text()) == []
 
 
 def test_an_open_segment_is_closed_first(library):

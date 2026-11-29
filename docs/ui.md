@@ -1,7 +1,7 @@
 # User interface
 
-Code: `src/lca_viewer/static/` (`index.html`, `app.js`, `style.css`),
-API in `src/lca_viewer/server.py`.
+Code: `src/lca_viewer/static/` (`index.html`, `app.js` and its modules in `js/`, `style.css`; which module holds
+what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca_viewer/server.py`.
 
 ![Tree and contribution chart](img/tree-and-chart.png)
 
@@ -113,7 +113,7 @@ API in `src/lca_viewer/server.py`.
   page shows progress and can stop, and no request holds the library for long. Decision: the coverage said at build,
   where the release mismatch matters, not only in a row's tooltip: most factors dropped on an older biosphere are of
   flows it lacks (harmless), but those of flows renamed or removed since are impacts lost.
-- **Process form** (opened from the edit panel): a wide dialog to enter
+- **Process form** (opened from the right sidebar): a wide dialog to enter
   a process as in SimaPro: target (folder, project, database or new one),
   process and documentation, products (co-products with allocation %, their
   sum shown), then one section per exchange kind (technosphere, nature,
@@ -126,12 +126,12 @@ API in `src/lca_viewer/server.py`.
   *Start from* (same form) copies any process of the project into it
   (`GET /api/brightway/dataset`, read from the SQLite file).
 - **Mode switch** (top bar, at the right: **View / Compare / Edit**; keys v, c, e). Decision (tried and dropped): Edit
-  mode entered from a process card (an *Edit* button on its *Exchanges* panel, amounts edited there in place) instead
+  mode entered from a process window (an *Edit* button on its *Exchanges* panel, amounts edited there in place) instead
   of the top bar; the mode is the whole app's, so its switch stays with the other modes, in the top bar.
 - **Compare mode** (the middle button): the workspace and the side
   panel give way to a comparison of the processes of the open tabs (the
   tabs stay mounted, so nothing is lost when going back). The tabs to
-  compare are marked in the **Processes** tab of the left panel, with one box per tab as the methods have: **✓**
+  compare are marked in the **Processes** tab of the left sidebar, with one box per tab as the methods have: **✓**
   compared, **★** (orange) the **baseline**, the others being read against it (all tabs by default, the first one
   the baseline); the impact
   methods and the group rules are those of the workspace (see **Methods and Rules**
@@ -142,8 +142,8 @@ API in `src/lca_viewer/server.py`.
   bars the same way, chosen with the switch **By groups / By tree / By flows** (shared
   by both):
   - *By groups*: the named rules of the workspace's rule set (process rules as groups,
-    flow rules as flow groups, as in the *Rules* of a card's *Contribution* panel), and the attribution (*own
-    emissions of each group*, or *whole supply chain below the first match*, see
+    flow rules as flow groups, as in the *Rules* of a window's *Impacts* panel), and the attribution (*own
+    emissions of each group*, or *whole product system below the first match*, see
     [grouping.md](grouping.md)). The rules are edited in the *Rules* panel on the left (link under
     the groups): the same rule set as in the tabs that follow it, so a change there is seen in
     them and the other way round, without leaving Compare mode; a tab with rules of its own is not read (the
@@ -172,17 +172,17 @@ API in `src/lca_viewer/server.py`.
     under 25 % of the totals (the totals are then cut). With more than two tabs, a menu
     chooses the tab read against the baseline.
   - *Multi indicator matrix*: a heat map of tabs × the methods ticked in the *Methods* panel
-    (the methods shown together; the family of the first method to begin with); the
-    active method is the one of *Compare contributions* and *Cascade*. Each cell is the change against the baseline
+    (the models shown together; the family of the first method to begin with); the
+    main model is the one of *Compare contributions* and *Cascade*. Each cell is the change against the baseline
     (the colour stops at ±100 %; values in the tooltip), optionally with the largest
     difference first.
-  Decision: a mode of its own, not a panel of a card: a card shows
+  Decision: a mode of its own, not a panel of a window: a window shows
   one tab, and a comparison needs several. Tabs, not a new kind of object, so that
   a comparison is made of what is already open. Groups instead of tree rows so that
-  tabs with different supply chains line up (`charts.md` has the same reasoning).
+  tabs with different product systems line up (`charts.md` has the same reasoning).
   The choices are kept while the page is open, not saved.
 - **View / Edit switch** (top bar). View is the explorer. Edit opens the right
-  panel, the *edit panel* (View mode has no right panel: see **Panels of a process card**): the
+  panel, the *edit panel* (View mode has no right sidebar: see **Panels of a process window**): the
   focused tab's process with *Edit*, *Copy as new* and *Delete*, *+ New process*,
   the list of staged changes (*Open*, *Remove*), and *Apply and rebuild*. Decision:
   the results shown never change under the user's hands; edits are collected,
@@ -194,9 +194,9 @@ API in `src/lca_viewer/server.py`.
   *Apply* runs `lca-viewer apply`; with *and rebuild* and when the open database is
   affected, `/api/load` with `reopen`: the old model is served until the new one is ready, then
   the page reloads in View mode.
-- **Edit mode and the view.** `EditorContext` carries what the pop-ups and the tree need
+- **Edit mode and the view.** `EditorContext` carries what the windows and the tree need
   (mode, project, staged changes, locked databases, whether the impacts are stale). In Edit mode
-  `FUView` sends `merges: []`, `substitutions: {}`, and applies no custom
+  `TabTree` sends `merges: []`, `substitutions: {}`, and applies no custom
   names (they stay in the tab, for View). Pins, cut-off and groups stay but act on impacts that may
   be stale (greyed: `.app.stale .impact`). Edit mode is plum (`.app.editing` redefines the accent,
   bar and background variables, an EDIT MODE badge and an underlined top bar), View mode green. In
@@ -209,11 +209,11 @@ API in `src/lca_viewer/server.py`.
   it again; exchanges are found by what they link to (`input`, recorded by the build, so models
   built before need one rebuild for amounts to be editable), and an allocated process's share of
   an exchange is scaled back to the dataset's. The list has no direct editing: **e** on the selected
-  process opens its form (`DatasetForm`), where everything is changed; the pop-ups' values are still
+  process opens its form (`DatasetForm`), where everything is changed; the windows' values are still
   edited by double-click. An exchange's source is replaced in the process form
   (*replace* on its row: the exchange keeps its id, amount, comment and uncertainty; `editing._update_exchange`
   links it to the new process or flow) and, for a product, with *use instead* in the *Alternatives*
-  panel of its pop-up, which stages that replacement in the dataset(s) of the process(es) above it.
+  panel of its window, which stages that replacement in the dataset(s) of the process(es) above it.
 - **Rebuild required**: `/api/databases` gives each Brightway-built model's `outdated` (what
   changed in the project since: `sources.changes`); the top bar shows the button when it is set.
 - **Reading exchanges…**: a database opens once its impacts are computed, while its build still reads the
@@ -237,114 +237,114 @@ API in `src/lca_viewer/server.py`.
   between panes can be dragged. The two buttons at the right of a tab bar
   split right / down with a *copy* of the active tab, e.g. to compare one
   process under two methods. *Open in new tab* in the right-click
-  pop-up opens a process as the process of a new tab. A tab is a pop-up kept in the grid: the first
-  line of a tab shows the **panels of the pop-up** (*Explore*, the tree; *Exchanges*; *Characterisation*; *Used by*; *Alternatives*;
-  *Description*; *Metadata*), and dragging a pop-up by its header onto the grid makes it a tab.
-  Decision: **no right panel in View mode**: what the shared side panel showed for the tab in focus (the chart of
-  the tree's rows, the process, flow, uncharacterised and rules contributions) is in each process tab's **card**
-  (see **Panels of a process card**), so a split shows them for every pane at once and the panes keep the width
-  the side panel took. It was one shared side panel on the right, showing the active tab of the pane clicked last,
-  as in Obsidian's sidebars. The right panel is now **Edit mode's**: the *edit panel*, hidden with the side-panel
+  window opens a process as the process of a new tab. A tab is a window kept in the grid: the first
+  line of a tab shows the **panels of the window** (*Explore*, the tree; *Exchanges*; *Characterisation*; *Used by*; *Alternatives*;
+  *Description*; *Metadata*), and dragging a window by its header onto the grid makes it a tab.
+  Decision: **no right sidebar in View mode**: what the shared right sidebar showed for the tab in focus (the chart of
+  the tree's rows, the process, flow, uncharacterised and rules contributions) is in each process tab's **window**
+  (see **Panels of a process window**), so a split shows them for every pane at once and the panes keep the width
+  the right sidebar took. It was one shared right sidebar on the right, showing the active tab of the pane clicked last,
+  as in Obsidian's sidebars. The right sidebar is now **Edit mode's**: the *edit panel*, hidden with the side-panel
   icon in its title (a window with a filled panel on the right, as in VS Code and Obsidian), shown again with the
   same icon, empty, on the right edge of the page (Ctrl/⌘ + →, in Edit mode only), and resized by dragging its left
-  edge. The left and the right panels are **fitted to the window** (`leftWidthFor`, `sideWidthFor`): the workspace between them
-  keeps `WORKSPACE_MIN` (360 px), the left panel is fitted first (leaving the side panel its minimum), and the side
+  edge. The left and the right panels are **fitted to the window** (`leftWidthFor`, `rightWidthFor`): the workspace between them
+  keeps `WORKSPACE_MIN` (360 px), the left sidebar is fitted first (leaving the right sidebar its minimum), and the side
   panel takes at most what is left, when dragged, when the other one opens and when the window is resized; dragging
   one does not shrink the other. A width dragged is kept and shown fitted. A window too small for both minimums
   squeezes the workspace, and `.body` clips (`overflow-x: clip`) rather than make the page wider than the window.
-  Decision: a first version clamped each panel to the window alone, so the side panel dragged wide with the left
+  Decision: a first version clamped each panel to the window alone, so the right sidebar dragged wide with the left
   panel open pushed the page past the window's right edge.
-  Only process tabs fill the left panel's *Rules* (slots `groups-<id>`, a small portal per tab): while a
+  Only process tabs fill the left sidebar's *Rules* (slots `groups-<id>`, a small portal per tab): while a
   **flow or model tab** is in focus it shows those of the **process tab last in focus** (`App` keeps them, last
   first, in `processFocus`; else the first process tab open), under a muted line *Showing ‹process›, the last process
   in focus* (`PanelsFollow`); with no process tab open, a note that it follows a process tab. Decision: rather than
-  a blank panel (a first version left it empty), or panels of their own for flow tabs, which have their pop-up's.
+  a blank panel (a first version left it empty), or panels of their own for flow tabs, which have their window's.
 - **Top bar**: in the middle, the **search** of a process, like a command palette
   (Ctrl/⌘ + K focuses it; Enter makes the result the process of the tab in
   focus, Ctrl/⌘ + Enter opens it in a new tab); the mode switch is at the right. At the left, the title, the
   database and *Projects* (Storage is in the Projects dialog). No *Shut down* button: the app started on your own
   computer stops when its last tab closes (`lifetime.py`; the browser asks first), which is how it is shut down.
   Decision: one way to stop it, the one every browser user knows; a button did the same as closing the tab.
-- **Status bar** (bottom of the page): at the left the **focused card**, the object of the active tab of the
-  window in focus (*Process · name (location)*, *Flow · name (compartment)*, *Model · method*; read from the
-  tab's title, `focusedCardLabel`, the name as the tab has it by the *Name display*, `tabTitleNames`; a long name ends in an ellipsis) as plain text (no click, no pointer), then the
-  active method and the rule set, each a grey field with its label, set apart by dividers (see *Look*); at the right the **Settings** icon (the colours of every *Color by* mode), the **Shortcuts** icon and the
+- **Status bar** (bottom of the page): at the left the **focus field**: the focused window, the active tab of the
+  pane in focus or the floating window that has the focus (*Process · name (location)*, *Flow · name (compartment)*, *Model · method*; read from the
+  tab's title, `focusLabel`, the name as the tab has it by the *Name display*, `tabTitleNames`; a long name ends in an ellipsis) as plain text (no click, no pointer), then the
+  main model and the rule set, each a grey field with its label, set apart by dividers (see *Look*); at the right the **Settings** icon (the colours of every *Color by* mode), the **Shortcuts** icon and the
   **Source** icon (`</>`, the source code: `SOURCE_URL`, as the AGPL asks; it was a link of the top bar).
-  Decision: the focused card's name is a label, not a button (it opened the card's pop-up): it says what the tab in
-  focus shows, and the pop-up of a tab opens from its row of the *Processes* panel (a right-click).
+  Decision: the focused window's name is a label, not a button (it opened the window's window): it says what the tab in
+  focus shows, and the window of a tab opens from its row of the *Tabs* panel (a right-click).
   The **view options** belong to each process tab: the sliders icon of its row in the
-  left panel's *Processes* panel opens them in a pop-up (the tab is shown in its window first, as a click on its name),
-  and key v in View mode opens those of **the tab in focus**, the one of the window (split pane) used last. One line
+  left sidebar's *Tabs* panel opens them in a window (the tab is shown in its pane first, as a click on its name),
+  and key v in View mode opens those of **the tab in focus**, the one of the pane used last. One line
   each and in this order: *Display* (List / Tree / Sankey), *Cut-off*, *Organise by*, *Group by*, *Color by*,
-  then *Rows*; *Reset* and *Save* are icons at the top right of the pop-up (Save's arrow: Load, Copy, Default
-  settings). The pop-up is drawn by the tab itself, on the page, so it stays open (pinned) while the tab is hidden;
-  flow tabs have no view options. Decision: the options were the top of the side panel's first panel, which showed
-  those of the tab in focus only; on each process of the *Processes* panel, which tab they change is plain. *Group by*: *Rules*, a switch that
+  then *Rows*; *Reset* and *Save* are icons at the top right of the window (Save's arrow: Load, Copy, Default
+  settings). The window is drawn by the tab itself, on the page, so it stays open (pinned) while the tab is hidden;
+  flow tabs have no view options. Decision: the options were the top of the right sidebar's first panel, which showed
+  those of the tab in focus only; on each process of the *Tabs* panel, which tab they change is plain. *Group by*: *Rules*, a switch that
   applies or not the rules of the Rules panel to the tree, which keep their place in the panel (adding a rule,
   or grouping rows, while it is off switches it on, since the group would not show); group by
   product, …: one grouping of the processes and one of the flows, since the first leaves nothing for the next), *Organise
   by* (headings without grouping: the processes by type, location or activity type, the direct emissions by compartment,
   subcompartment or type; none when grouped by the same field), *Color by* (one mode, like a switch: *Rules*, *Type*, or
   in *By…* location, activity type, compartment of the flows; under it the colours in use, a click on a swatch picks
-  another, *Colours…* opens the Settings pop-up), *Rows* (hide others, collapse singletons), columns). Decision: *Rules*
+  another, *Colours…* opens the Settings dialog), *Rows* (hide others, collapse singletons), columns). Decision: *Rules*
   is both in *Group by* and in *Color by*, two switches: rows can be grouped by the rules, coloured by them, or both. Each tab has its own options, so in a
-  split the windows can show the same process in a list and as a Sankey; the pane follows the
-  window clicked. The options of the last tab changed are what a new tab starts with. The
+  split the panes can show the same process in a list and as a Sankey; the options follow the
+  pane clicked. The options of the last tab changed are what a new tab starts with. The
   view options are not shown in Compare mode. The tabs have no header any more: the options were above each tree, and now
-  are in one place. *Shortcuts* (keyboard) lists the keys. The active method and the rule set in use open the
-  left panel; the status bar has no icon of its own for it any more (the edge of the page and Ctrl/⌘ + ← do it).
+  are in one place. *Shortcuts* (keyboard) lists the keys. The main model and the rule set in use open the
+  left sidebar; the status bar has no icon of its own for it any more (the edge of the page and Ctrl/⌘ + ← do it).
 - **First start** (nothing kept in the browser): the plain reading first, complexity when asked for. A tab is a list
   with *Amount*, *Impact* and *Share*, no cut-off, nothing grouped, the direct emissions organised by compartment, processes named by their product, no colours; the left
-  panel is closed, a tab's card on *Explore* (the tree; the view options are in their pop-up, closed), no right panel
-  (Edit mode's). Widths follow the window until dragged (the left panel 340 px; the edit panel 42 % of it, leaving the
-  tree 720 px). Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` and `FIRST_PANELS` in
-  `app.js`. Decision: a preference is written when the user changes it, not at the first render, so a default never
+  panel is closed, a tab's window on *Explore* (the tree; the view options are in their window, closed), no right sidebar
+  (Edit mode's). Widths follow the window until dragged (the left sidebar 340 px; the right sidebar 42 % of it, leaving the
+  tree 720 px). Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` (`js/rows.js`) and `FIRST_PANELS`
+  (`app.js`). Decision: a preference is written when the user changes it, not at the first render, so a default never
   chosen can still change in a later version; *Default settings* (save menu) restores all of it, panels included.
-- **Left panel: Processes, Methods and Rules** (hidden and shown with its icon, the
-  edge of the page or Ctrl/⌘ + ←; in Edit mode the right panel, the edit panel, with Ctrl/⌘ + →;
-  resizable, in every mode). *Processes* lists the tabs open: one box for Compare mode, clicked in turn as a
+- **Left sidebar: Tabs, Methods and Rules** (hidden and shown with its icon, the
+  edge of the page or Ctrl/⌘ + ←; in Edit mode the right sidebar with Ctrl/⌘ + →;
+  resizable, in every mode). *Tabs* lists the tabs open: one box for Compare mode, clicked in turn as a
   method's box (`CompareMark`, the same `.method-mark`): **✓** compared, then **★** the baseline (the one before stays
   ✓), then unticked (if it was the baseline, the first other compared tab becomes the baseline; the baseline alone
   cannot be unticked); a click on the name only shows the tab. Then the sliders icon of its view options (a process
   tab; see *Status bar*) and a × that closes the tab. Decision: one control in place of a tick and a radio, as in
   the Methods panel, since the baseline is always one of the tabs compared. What each
-  does is in its tooltip, not in a text, and a right-click on a process opens its pop-up (the tab is
-  shown in its window first). The amount of a process is 1: it is no longer set in the panel.
+  does is in its tooltip, not in a text, and a right-click on a process opens its window (the tab is
+  shown in its pane first). The amount of a process is 1: it is no longer set in the panel.
   A side pane that is opened takes the focus, on its panel's tab, where ← and → switch panel. The tabs are grouped
-  in a frame for each window (split pane), the one used last in the accent colour, a click on a
-  name shows the tab in its window. They can be **dragged**: to another window, before another process, or
-  onto *Drop here: a new window*; a **×** on a window's header closes it with its tabs. A process dragged
-  from a row of the explorer, of a panel or of a pop-up (the list of *Used by*, the direct contributions,
-  the contributors of a rule or a flow) and dropped on the panel, on a tab list or on a window opens in a new
-  tab. Closing a tab or a window shows a notice with *Undo*, and the panel has an *Open history* menu at the top (what was closed, the last first: pick one to bring it back). Decision: the impact
+  in a frame for each pane, the one used last in the accent colour, a click on a
+  name shows the tab in its pane. They can be **dragged**: to another pane, before another process, or
+  onto *Drop here: a new pane*; a **×** on a pane's header closes it with its tabs. A process dragged
+  from a row of the explorer, of a panel or of a window (the list of *Used by*, the direct contributions,
+  the contributors of a rule or a flow) and dropped on the panel, on a tab bar or on a pane opens in a new
+  tab. Closing a tab or a pane shows a notice with *Undo*, and the panel has an *Open history* menu at the top (what was closed, the last first: pick one to bring it back). Decision: the impact
   methods and the group rules are chosen once for the workspace and **shared by all
   tabs**, not per tab and per panel as before (a method list in the header, another in the
-  side panel's *Process* panel (now a card's *Contribution*) and a third in Compare mode; rules copied from tab to tab,
+  right sidebar's *Process* panel (now a window's *Impacts*) and a third in Compare mode; rules copied from tab to tab,
   which then drifted apart). A first version let a tab have its own (a link in its header);
   it is dropped for now, which keeps the page simpler, and can come back. *Methods* is one
   list nested by family (fold, filter box); the coverage of a method over the whole model (its factors on flows of the model
   and on flows that are **not in the model**, which the LCA drops without a word, recorded at build in
   `unlinked.pkl`; the flows processes exchange that it has no factor for) is served by
-  `GET /api/methods/{k}/coverage?reference=&query=` (`analysis.method_coverage`), for the model pop-up to come;
+  `GET /api/methods/{k}/coverage?reference=&query=` (`analysis.method_coverage`), for the impact model window to come;
   a first version showed it in a dialog from an (i) on each method, dropped as not good enough. Each method has
   one box, clicked in turn: **✓** shown together (the *Several methods* chart, the *Multi indicator
-  matrix*; default: the family of the method), then **★** (orange) the **active method** (tree, charts,
+  matrix*; default: the family of the method), then **★** (orange) the **main model** (tree, charts,
   totals, comparison; the one before stays ✓), then unticked (the first other ticked method becomes the active
-  one; the active method alone cannot be unticked). A click on the name does the same; a right-click on a method opens
-  its model pop-up, as the list icon at its right does; the family box ticks or
-  unticks the family but the active method. Decision: one control in place of a tick and a radio at
-  the right of the row, as the active method is always one of those shown. *Rules* lists the **rule sets** (*New*, *Copy*, *Rename*,
+  one; the main model alone cannot be unticked). A click on the name does the same; a right-click on a method opens
+  its impact model window, as the list icon at its right does; the family box ticks or
+  unticks the family but the main model. Decision: one control in place of a tick and a radio at
+  the right of the row, as the main model is always one of those shown. *Rules* lists the **rule sets** (*New*, *Copy*, *Rename*,
   *Delete*); one is in use, and its rules are built below the list (the form that was in
-  the side panel's *Rules* panel, now here: it shows the rules of the tab in focus, and
+  the right sidebar's *Rules* panel, now here: it shows the rules of the tab in focus, and
   those of the workspace's set in Compare mode). The **Rule set** header and
   **Active rules** carry an (i) with what the texts said; a rule shows one line of its text, the whole
   rule in a tooltip. Rules limited to one row of a tree (from older views) mean
   nothing to other trees, so they stay in their tab (marked *this tab only*); new rules apply everywhere. *Reset view*
   clears a tab's own groups, merges and names, not the shared set. Loading a view file
   applies its tree, not its method or its set of rules (a notice says so). The explorer
-  inside a pop-up takes the method of its tab, with rules of its own.
-  **Name display of processes and flows** (a fold at the top of the *Processes* panel, as the Methods panel has for
-  methods): one setting of the workspace, kept in the lens (`naming`: `{ recipe }`), not per tab. A builder
+  inside a window takes the method of its tab, with rules of its own.
+  **Name display of processes and flows** (a fold at the top of the *Tabs* panel, as the Methods panel has for
+  methods): one setting of the workspace, kept in the picks (`naming`: `{ recipe }`), not per tab. A builder
   (`RecipeEditor`), always shown: for **processes** a main part and a grey part made of the tokens `{product}`,
   `{name}`, `{location}`, `{unit}`, `{type}`, `{isic}`, `{cpc}`, `{database}`, for **flows** the same with
   `{substance}`, `{compartment}`, `{subcompartment}`; a token is inserted in the field last focused. An example line
@@ -353,13 +353,13 @@ API in `src/lca_viewer/server.py`.
   preset buttons (*Product / Activity / Custom*, *Full / Substance / Custom*): the presets were recipes the builder
   writes in a few clicks, and two rows of buttons above it made one setting look like three; Default gives back the
   decided names. A lens saved with the buttons (`{ process, flow, recipe }`) takes their recipe (`namingOf`:
-  *Product*, *Activity*, *Full*, *Substance* as their parts, *Custom* its own recipe). The tree, the Sankey, the charts, the pop-ups, the members pop-ups, the tab titles, the rows
-  of this panel and the labels of Compare mode follow it, and so do the titles of the process and flow cards (the
-  pop-up or docked card's header, `processTitle`; `FlowHead`); a name given to a row (✎) still wins where it did.
+  *Product*, *Activity*, *Full*, *Substance* as their parts, *Custom* its own recipe). The tree, the Sankey, the charts, the windows, the members windows, the tab titles, the rows
+  of this panel and the labels of Compare mode follow it, and so do the titles of the process and flow window (the
+  window or docked window's header, `processTitle`; `FlowHead`); a name given to a row (✎) still wins where it did.
   The tabs' views get it as `view.naming` / `view.recipe` (`viewNaming`: the recipe of activity names with full
   flows is the `full` naming of before, the rest a recipe), so the readers did not change. Decision: the names were a line of
   each tab's view options (*Full / Short / Custom*), so two tabs could name the same process two ways and the titles
-  of tabs and cards did not follow; the product, more than the activity name, tells what a process makes. The old
+  of tabs and windows did not follow; the product, more than the activity name, tells what a process makes. The old
   preference is read once: *Short* becomes the product with substance-only flows, *Custom* keeps its recipe, *Full*
   (the default then) takes the new default.
   *Name display* (a section of the Methods panel) sets how a method is named in the titles, the files, the
@@ -434,7 +434,7 @@ API in `src/lca_viewer/server.py`.
   them (like **o**) moves all of them. Rows shown inside an expanded others row have **restore** instead
   (↑ in the tree view, **o** on the keyboard; with several selected, all of them):
   it moves them back from others to the main section, shown despite the cut-off ("restored ×" to
-  undo), like ticking them in the others pop-up. Row actions ("(i)", "✎", "merge", "merged ×", "ungroup",
+  undo), like ticking them in the others window. Row actions ("(i)", "✎", "merge", "merged ×", "ungroup",
   "restored ×", "×") show only on the hovered or selected row.
   **Rename** (✎, or **r** on the selected row): the name is edited in place
   (Enter or leaving the field saves, Esc cancels, **↺** or an empty name
@@ -442,7 +442,7 @@ API in `src/lca_viewer/server.py`.
   part of the tab's view like groups and merges: the database is not changed.
   A process or a flow is renamed wherever it appears (by activity / flow), a
   merged or group row where it is. The custom name replaces the main part of
-  the label in the tree, the pop-ups' titles and the chart (direct emissions
+  the label in the tree, the windows' titles and the chart (direct emissions
   and their flows follow their process's name); the grey qualifier and the
   tooltip (which gives the original name) are kept. Names are saved with the
   view and cleared by Reset view.
@@ -454,13 +454,13 @@ API in `src/lca_viewer/server.py`.
   rows it bundles — which then also replace it in the chart); click selects;
   a double-click or Enter uses a process or a flow (see *Row clicks*: a process becomes the process of the tab, a flow
   opens in a flow tab; Ctrl/⌘ + double-click or Ctrl/⌘+Enter in a new tab);
-  right-click or Space opens its **pop-up** — the **(i)** shown on the hovered
-  row, or **i**, opens the pop-up of its *exchange* (comment and uncertainty)
-  — whatever the kind: the activity pop-up below for a process or direct
-  emissions, the flow pop-up for an elementary flow, and a **members pop-up**
+  right-click or Space opens its **window** — the **(i)** shown on the hovered
+  row, or **i**, opens the window of its *exchange* (comment and uncertainty)
+  — whatever the kind: the activity window below for a process or direct
+  emissions, the flow window for an elementary flow, and a **members window**
   for a bundle (others, group, merged; nothing opens on hover or on a plain
-  click, which only selects). Members pop-ups follow the *Name display* (Processes panel);
-  clicking or right-clicking a member opens its own pop-up (← comes back).
+  click, which only selects). Members windows follow the *Name display* (Tabs panel);
+  clicking or right-clicking a member opens its own window (← comes back).
   - *Others*: what the row contains and why (below cut-off / moved);
     ticking a member **restores** it: shown again in the tree and the chart
     ("restored ×" chip to undo; *Show all* / *Hide restored*) — also how to show
@@ -469,23 +469,23 @@ API in `src/lca_viewer/server.py`.
     absolute and as a share of the row (amount shares only when every member
     delivers the same product), with Merge / Ungroup / Unmerge.
   Decision: bundles first had a panel docked under the tree (opened on
-  hover, then on click); it moved into the pop-up so that every row shows its
+  hover, then on click); it moved into the window so that every row shows its
   details the same way, with the same back navigation.
   **Reset view** goes back to the plain tree: collapsed, no pins or moved
   rows, no groups (every grouping rule, quick groups included, and *Group by
   product*), no merges and no custom names. Changing the cut-off clears pins and moved rows.
   Both show a notice saying what they removed; Ctrl/⌘+Z brings it back.
 - **Keyboard** (the tree clicked last; not while typing in a field). The
-  **Shortcuts** icon of the status bar lists these keys, those of the pop-ups
-  and those of the search fields (`SHORTCUTS` in `app.js`); the panels
-  themselves carry no key hints (what a sub-panel of *Contribution* shows is in a popup on its
+  **Shortcuts** icon of the status bar lists these keys, those of the windows
+  and those of the search fields (`SHORTCUTS` in `js/dialogs.js`); the panels
+  themselves carry no key hints (what a sub-panel of *Impacts* shows is in a popover on its
   name). Four keys work anywhere (not while typing, in a
-  pop-up or in a dialog): **v** goes to View mode, and in View mode
-  opens the view options of the tab in focus (their pop-up); **Ctrl/⌘ + ←** hides or shows the left panel and, in Edit mode, **Ctrl/⌘ + →** the right one (the edit panel;
-  in View mode it does nothing: there is no right panel); **e** goes to Edit mode (a Brightway-built database;
+  window or in a dialog): **v** goes to View mode, and in View mode
+  opens the view options of the tab in focus (their window); **Ctrl/⌘ + ←** hides or shows the left sidebar and, in Edit mode, **Ctrl/⌘ + →** the right one (the right sidebar;
+  in View mode it does nothing: there is no right sidebar); **e** goes to Edit mode (a Brightway-built database;
   once in Edit mode, **e** is the tree's, below); **c** goes to Compare mode; **s** goes to
   the search of the top bar (as Ctrl/⌘ + K). The key of the
-  exchange pop-up is **i** (info), which was **c** before.
+  exchange window is **i** (info), which was **c** before.
 
   | Key | Action |
   |---|---|
@@ -494,8 +494,8 @@ API in `src/lca_viewer/server.py`.
   | → | expand; if already expanded, go to the first child |
   | ← | collapse; if already collapsed, go to the parent |
   | ← → ↓ ↑ in the tree view with the root on top | the arrows are turned with the layout: ← → go across the processes (siblings), ↓ expands (then goes to the first child), ↑ collapses (then goes to the parent) |
-  | Space | open (or close) the row's pop-up (members pop-up for a bundle) |
-  | i | open (or close) the pop-up of the row's exchange (info): comment and uncertainty |
+  | Space | open (or close) the row's window (members window for a bundle) |
+  | i | open (or close) the window of the row's exchange (info): comment and uncertainty |
   | o | move the selection to others (inside an expanded others row: restore it) |
   | m | merge the selection, or unmerge a selected merged row |
   | g | one group: ungroup it (a "group by product" becomes an exception, put back by its regroup chip or by g on one of its processes); one process: put back its ungrouped product group, else group its same-named siblings under the product name, else nothing; several rows: group them (named after the product when they all deliver one, else "group N") |
@@ -506,7 +506,7 @@ API in `src/lca_viewer/server.py`.
   | Ctrl/⌘ + Enter | open the selected process as the process of a new tab (a flow: a flow tab); also Ctrl/⌘ + double-click |
   | Ctrl/⌘ + Z | undo the last change to the tree |
   | Esc | clear the selection |
-  | Backspace | in a pop-up: back to the previous one |
+  | Backspace | in a window: back to the previous one |
 
   After g / m the new group or merged row is selected (the same key undoes
   it); after o, unmerge or ungroup, the row now at the same position is, so
@@ -516,11 +516,11 @@ API in `src/lca_viewer/server.py`.
   selection, groups — the chart follows either). Root on the left (→) or on
   top (↓, SimaPro-like). Each box shows name, location, amount and a share
   bar; edge thickness ∝ share of the total, so the main supply paths stand
-  out. ± handle to expand, click or Ctrl/⌘-click to select, right-click for the pop-up, double-click as Enter
+  out. ± handle to expand, click or Ctrl/⌘-click to select, right-click for the window, double-click as Enter
   (Ctrl/⌘ + double-click: in a new tab), drag to pan, wheel to zoom, "Fit" for the whole tree. See below for the
   layout choice. Decision: a double-click on a box expanded it, unlike a double-click on any other row (Enter: use it
   in the tab); the ± handle expands, and the double-click is Enter everywhere (the Sankey too).
-  **Cycles** (toggle in the graph controls) draws the supply chain as a
+  **Cycles** (toggle in the graph controls) draws the product system as a
   graph rather than a tree: a process used in several places is one node
   with an edge from each place (edges between the same two nodes are
   combined), and a loop — a process reached again inside its own supply
@@ -528,7 +528,7 @@ API in `src/lca_viewer/server.py`.
   dashed edge back to the node already shown. Direct emissions, flows,
   groups and others hang under their process's node. A node shown in
   several places reads "×N": its amount is the sum of its places, its
-  impact counts a place inside another one's supply chain only once (the
+  impact counts a place inside another one's product system only once (the
   outer place's cumulative impact already includes it), and its share is of
   the total unless it has a single parent. ± expands it at its first place
   and collapses it everywhere; click, right-click and the row actions act on
@@ -541,8 +541,8 @@ API in `src/lca_viewer/server.py`.
   groups are purple, merged processes blue, direct emissions and others grey; the label beside
   each bar gives the name, qualifier, amount and share (of the total or of
   the parent, as in the other views). ▸ expands, click and
-  Ctrl/⌘-click select, right-click opens the pop-up, double-click as Enter, drag pans, wheel zooms;
-  row actions are in the selection bar and the pop-ups. Always a tree drawn
+  Ctrl/⌘-click select, right-click opens the window, double-click as Enter, drag pans, wheel zooms;
+  row actions are in the selection bar and the windows. Always a tree drawn
   left to right: the Cycles and orientation controls are hidden here.
 - **View bar** (the *Rows* of the view options): *Group by rules* (on by default), *Group by product*, *Split by flow type* (below each
   row, the rows in the sections of the form of a new process, as in the flow type colours, with a
@@ -553,7 +553,7 @@ API in `src/lca_viewer/server.py`.
   other input and no emissions of its own, such as a market of one supplier, shows as that process, and so on down
   the chain: the row is the last process, "via" the ones above it; same impacts, a shorter tree;
   `collapse_singletons` in `/api/rows`, each such row lists them as `chain`); the names, from the *Name display*
-  of the Processes panel, apply to the list, the tree view, the others panel and the chart; see
+  of the Tabs panel, apply to the list, the tree view, the others panel and the chart; see
   [charts.md](charts.md); and the colours (*Color by*, see above). *Group by
   substance* and *Group by compartment* bundle the flows under direct emissions (they were quick
   groups of the Rules panel, which are gone); with *Color by Type* the colour bar at the left of a row names its type on hover.
@@ -567,143 +567,143 @@ API in `src/lca_viewer/server.py`.
   merged or grouped emitter): the comments of flows were missing, only technosphere exchanges had them.
   `/api/rows` sends the comment as the row's `comment` and the rest as its `exchanges`, for process and flow rows alike.
 
-  **Amounts** never show more than three digits, in the list, tree view, pop-ups and chart
+  **Amounts** never show more than three digits, in the list, tree view, windows and chart
   tables: from 0.01 to 1000 as `0.0101`, `1.00`, `123`; below and above in scientific notation
-  (`5.29e-3`, `1.23e+3`), `fmtAmount` in `app.js`. Impacts keep `fmt`. The input of an edited
+  (`5.29e-3`, `1.23e+3`), `fmtAmount` in `js/format.js`. Impacts keep `fmt`. The input of an edited
   amount always has the full value.
 
   ![View settings](img/view-settings.png)
 - **Right-click a process** (list or tree view) or **Space**: the activity
-  pop-up, with panels *Explore*, *Exchanges*, *Characterisation*, *Used by*, *Alternatives* and *Information*. **i**, or the **(i)** of a row, opens instead the **exchange
-  pop-up**: only the amount and impact in this tree, the path from the root,
+  window, with panels *Explore*, *Exchanges*, *Characterisation*, *Used by*, *Alternatives* and *Information*. **i**, or the **(i)** of a row, opens instead the **exchange
+  window**: only the amount and impact in this tree, the path from the root,
   and the comment, uncertainty and pedigree of the parent's input of this
-  product. **Right-click is the same on every row of the process pane and of the pop-ups**: it opens the pop-up
-  of the row's process or flow (the members pop-up for a bundle), never a menu; the exchange the row stands for
+  product. **Right-click is the same on every row of the process pane and of the windows**: it opens the window
+  of the row's process or flow (the members window for a bundle), never a menu; the exchange the row stands for
   (comment, uncertainty, pedigree) is reached with its **(i)** (or **i**) only. Decision: a flow row of the tree
-  offered a menu (*Flow…*, *Exchange…*) and an emitter of the flow pop-up opened its exchange on a right-click,
-  unlike every other row; one gesture per object is simpler to learn. Once open, a pop-up has the keyboard: ←/→ switch panel, ↓ enters
-  the panel. *Explore* is the main view's left panel itself (see below); the
-  panels of processes *Used by* and *Alternatives* are lists of the pop-ups (see *Lists of the pop-ups* below) whose
+  offered a menu (*Flow…*, *Exchange…*) and an emitter of the flow window opened its exchange on a right-click,
+  unlike every other row; one gesture per object is simpler to learn. Once open, a window has the keyboard: ←/→ switch panel, ↓ enters
+  the panel. *Explore* is the main view's left sidebar itself (see below); the
+  panels of processes *Used by* and *Alternatives* are lists of the windows (see *Lists of the windows* below) whose
   rows expand (`ProcessRow`): ↑/↓ move between the rows (↑ on the first goes back to the panels),
   → expands a row (or goes to its first child), ← collapses it (or goes to the row it
   hangs from; where a row does not use ←/→ they switch panel), Space opens the
-  process's pop-up, **i** the pop-up of the exchange the row stands for, and **Enter**
-  makes it the process of the tab (the pop-up closes), **Ctrl/⌘+Enter** the one of a new tab. Expanding an
+  process's window, **i** the window of the exchange the row stands for, and **Enter**
+  makes it the process of the tab (the window closes), **Ctrl/⌘+Enter** the one of a new tab. Expanding an
   exchange or an alternative lists its own inputs; expanding a user, all the activities
-  using it, at every level as on the first (those of the tab's supply chain first, *In chain* telling them apart).
-  Decision: a row below another lists all its users, not only those of the tab's supply chain: keeping only those
+  using it, at every level as on the first (those of the tab's product system first, *In chain* telling them apart).
+  Decision: a row below another lists all its users, not only those of the tab's product system: keeping only those
   (with a flow above 1e-12) said "No activity uses it." of a process outside the chain, or reached by a tiny flow,
-  that its own card shows used. Esc or Space with no row selected closes the pop-up; Backspace goes back.
+  that its own window shows used. Esc or Space with no row selected closes the window; Backspace goes back.
   **Used by** (the activities consuming its product — or, for a waste
   treatment, generating the waste — with the amount per unit of their
   product and, largest first, the amount each takes in this functional
-  unit's supply chain and its share; *go to*
+  unit's product system and its share; *go to*
   to open the tree at it), the ecoinvent description, included activities, time period, classifications,
-  authors and file. *Used by* has the amount per unit and its unit and, in a process of the tab's supply chain,
+  authors and file. *Used by* has the amount per unit and its unit and, in a process of the tab's product system,
   the amount it takes in that chain, its unit and its share; its rows, like those of *Alternatives*, open with
-  Space or a right-click and are used with Enter or a double-click (*Row clicks*). The actions of the pop-up ("Use in
-  this tab", "Open in new tab", and *Edit…* in Edit mode) are in the **⋯** menu at the top right of the pop-up, not at
-  its foot; *Pin* is an icon of its own beside it (see *Pop-up windows*). The explorer of the
+  Space or a right-click and are used with Enter or a double-click (*Row clicks*). The actions of the window ("Use in
+  this tab", "Open in new tab", and *Edit…* in Edit mode) are in the **⋯** menu at the top right of the window, not at
+  its foot; *Pin* is an icon of its own beside it (see *Floating windows*). The explorer of the
   *Explore* panel shows the plain tree, whatever the options of the view are: no options of its own,
   no cut-off, no grouping.
   **Alternatives** lists the other activities producing the same product (its first column is headed *Processing
-  {product}*, the product of the card)
+  {product}*, the product of the window)
   with their cumulative impact per unit and its unit, lowest first, the current one on top whatever the order or
   the filter (rows like the others; below an expanded one, its inputs with their impact and share of it).
-  **Exchanges** (second, after *Explore*, in a tab and in a pop-up; `ProcessExchanges`): the process's exchanges as its
+  **Exchanges** (second, after *Explore*, in a tab and in a window; `ProcessExchanges`): the process's exchanges as its
   dataset records them (`/api/activity/{index}/exchanges`), in the sections of the process form and in its order:
   *Products* (the reference product, co-products), *Inputs from technosphere*, *Inputs from nature*, *Emissions*,
   *Waste to treatment*, *Avoided products*. An input is waste when its supplier is a waste treatment (`waste` in the API:
   its production is negative), an avoided product when it is a substitution or a negative input, as the tree reads
-  it; both are shown positive, as in the form. A list of the pop-ups with sections (header, foldable, the count while folded): name
+  it; both are shown positive, as in the form. A list of the windows with sections (header, foldable, the count while folded): name
   by the *Name display* (`processNames`, `flowTitleNames`: by default the product, the activity in the tooltip) with
   its grey part (the location; a flow: its compartment) as a chip, amount (`fmtAmount`), unit and the **comment**, in a column
   of its own on one line (`oneLine`; all of it in the cell's tooltip). Right-clicking the headers opens a **columns
   menu** (`ColumnMenu` with `options=EXCHANGE_PANEL_COLUMNS`, as the tree's) to show or hide the location /
   compartment, amount, unit, comment, uncertainty (`uncertaintyText`), pedigree (the five scores, their names in the
   tooltip) and formula, all read from `/api/activity/{index}/exchanges`; the choice is kept in the browser
-  (`exchangeColumns`). There the right-click does not open the row of filter boxes of the other lists (`PopupList`'s
-  `onHeaderMenu`): the filter box above is enough for one dataset. A row's right-click (or Space) opens the pop-up of
-  its process or flow (in a tab: a pop-up; in a pop-up: in its place, ← comes back), its (i) the exchange pop-up; its
+  (`exchangeColumns`). There the right-click does not open the row of filter boxes of the other lists (`ListView`'s
+  `onHeaderMenu`): the filter box above is enough for one dataset. A row's right-click (or Space) opens the window of
+  its process or flow (in a tab: a window; in a window: in its place, ← comes back), its (i) the exchange window; its
   double-click (or Enter) makes a process the process of the tab and opens a flow in a flow tab (*Row clicks*).
-  Its keys are those of the lists of the pop-ups, in a pop-up and in a tab: ↓ from the panel tabs enters it, ↑/↓ move
-  between the rows (↑ on the first goes back to the tabs), Space opens the row's pop-up, **i** its exchange, Enter
-  uses the row in the tab, Ctrl/⌘ + Enter in a new tab. In a tab, the card itself has these keys
-  (`dockedKeys`: `popupKeys` on its panels, `toTabs` for the way back) and the tree leaves them to it. Nothing is
-  edited here: amounts change in Edit mode, in the exchange pop-up or the process form. Decision: *Explore* is the
-  supply chain, computed; *Exchanges* is the dataset, recorded: one reads what the process does, the other what was
+  Its keys are those of the lists of the windows, in a window and in a tab: ↓ from the panel tabs enters it, ↑/↓ move
+  between the rows (↑ on the first goes back to the tabs), Space opens the row's window, **i** its exchange, Enter
+  uses the row in the tab, Ctrl/⌘ + Enter in a new tab. In a tab, the window itself has these keys
+  (`dockedKeys`: `windowKeys` on its panels, `toTabs` for the way back) and the tree leaves them to it. Nothing is
+  edited here: amounts change in Edit mode, in the exchange window or the process form. Decision: *Explore* is the
+  product system, computed; *Exchanges* is the dataset, recorded: one reads what the process does, the other what was
   entered. Decision (tried and dropped): an *Edit* button on this panel entering Edit mode, with the amounts edited
   in place; Edit mode stays in the top bar. A model built before exchanges were stored says to build it again.
-  **Characterisation** (third, after *Exchanges*, in a pop-up; in a tab's card, the first sub-panel of *Contribution*): the process's **total impacts** per unit of its product, one row
-  per method — the main method (on top, "main") then the methods shown together (ticked in the *Methods* panel) —
+  **Characterisation** (third, after *Exchanges*, in a window; in a tab's window, the first sub-panel of *Impacts*): the process's **total impacts** per unit of its product, one row
+  per method — the main model (on top, "main") then the models shown together (ticked in the *Methods* panel) —
   with its total (cumulative, `G`), its direct score (`U`), their unit and the direct share; a method's right-click
-  (or Space) opens its model pop-up, its double-click (or Enter) a model tab. Read from `U` and `G`: no solve. Method names follow the *Name display* of the
+  (or Space) opens its impact model window, its double-click (or Enter) a model tab. Read from `U` and `G`: no solve. Method names follow the *Name display* of the
   *Methods* panel (`methodTitle`, unit included), as in the flow's *Characterisation*. Decision: no list of the
   process's elementary flows here — they are in its *Exchanges*, and a flow's *Characterisation* leads on to the
   models. API: `GET /api/activity/{index}/characterisation?method=&limit=` (`totals`: `{direct, cumulative}`, one value
   per method of the model, in their order; also `direct`, `cumulative`, `count`, `uncharacterised` and `flows`, its
   exchanges with nature in `method`, which the panel no longer shows).
-  In a **tab's card**, under the totals: the **multi indicator** chart and table of the tree's rows (`MultiIndicator`;
-  it was the side panel's *Explore*, *Multi indicator*): the methods shown together, each as 100 % stacked bars, the
+  In a **tab's window**, under the totals: the **multi indicator** chart and table of the tree's rows (`MultiIndicator`;
+  it was the right sidebar's *Explore*, *Multi indicator*): the models shown together, each as 100 % stacked bars, the
   largest 11 rows and the rest in one; the table gives each row's share per method (its value in the method's unit in
-  the tooltip) and each method's total at its foot. The button *n methods shown together* opens the *Methods* panel;
+  the tooltip) and each method's total at its foot. The button *n models shown together* opens the *Methods* panel;
   the export (↓) gives the chart as PNG or the table as CSV (`multi-indicator.csv`: value and share per method).
   Decision: here rather than in *Explore*, since the panel is already about the process in several methods; not in a
-  pop-up's *Characterisation*, which has no tree.
+  window's *Characterisation*, which has no tree.
   Descriptions are stored in the cached model (`details.pkl`, 77 MB for
   ecoinvent, loaded on first use).
-  **Explore** (in a pop-up) is an instance of the main view's left panel (header, list, bars
-  and the keys of the list, ↑ on its top row unselects it so that ←/→ switch panel again), rooted at the pop-up's process (amount 1, its
+  **Explore** (in a window) is an instance of the main view's left sidebar (header, list, bars
+  and the keys of the list, ↑ on its top row unselects it so that ←/→ switch panel again), rooted at the window's process (amount 1, its
   inputs, direct emissions and waste below it, as in the tree) and with a state of
   its own: expanding, selection, cut-off (starting at the 500 largest rows, so that
   every input is listed), method, groups, merges, pins and names are not shared with
-  the tab, nor with another pop-up, and are kept while the pop-up stays on the
+  the tab, nor with another pane, and are kept while the window stays on the
   process. Its defaults differ from the tab's: *Split by flow type* on, every input
   listed (cut-off); its options (above its list) are the header, Collapse, Reset view, *Group
   by product* and *Split by flow type* only. Space, **i** and the **(i)** of a
-  process or flow row replace the pop-up with that process's, that exchange's or
-  that flow's pop-up (←/Backspace comes back, the explorer then starts afresh);
+  process or flow row replace the window with that process's, that exchange's or
+  that flow's window (←/Backspace comes back, the explorer then starts afresh);
   **Enter** makes the process the process of the tab, **Ctrl/⌘+Enter** of a new tab. *Reference product exchange* (production
   volume, price, carbon and water content, dry mass, …) is in *Description*; comments,
   uncertainty (distribution, σ with and without pedigree), pedigree scores, formula
-  and variable name of an exchange are in its exchange pop-up. Exchanges are stored in the cached
+  and variable name of an exchange are in its exchange window. Exchanges are stored in the cached
   model (`exchanges.sqlite`, 105 MB for ecoinvent 3.9.1, read one activity
   at a time); a model built before this has none — rebuild it to see them.
-  The activity pop-up opens on *Explore*; *Information* (what the process is, its description and the reference product
+  The activity window opens on *Explore*; *Information* (what the process is, its description and the reference product
   exchange) comes last; empty panels are not shown. **Information** starts with *Product*, *Unit* (the unit and
   what it measures: "kg · mass", "MJ · energy", "m2·a · land occupation", from `UNITS` and `QUANTITIES`),
   *Activity* and *Location* as plain text with its name ("FR · France", "RER · Europe", "GLO · Global": `location_name`
-  of `/api/activity/{index}`, from `codes.py`, as the filter builder's names). The exchange pop-up has no
-  panels or actions. Rows followed inside a pop-up (a supplier, a user, an
+  of `/api/activity/{index}`, from `codes.py`, as the filter builder's names). The exchange window has no
+  panels or actions. Rows followed inside a window (a supplier, a user, an
   exchange, a flow's emitter) replace it and are kept in a
-  history: **←** next to × (or **Backspace**) goes back; opening a pop-up
+  history: **←** next to × (or **Backspace**) goes back; opening a window
   from outside, or closing it, starts a new history.
-- **Pop-up windows** (all kinds). Drag the header to move a pop-up and any
+- **Floating windows** (all kinds). Drag the header to move a window and any
   edge or corner to resize it. The **pin** icon of its header, beside × (and ←, and the ⋯ menu when it has
-  actions), pins and unpins it (an outline, filled and bordered in the pop-up's kind colour while pinned: `PinButton`; the
-  pop-up itself has no pinned border, see *Look*). Decision: *Pin* was an item of the ⋯
+  actions), pins and unpins it (an outline, filled and bordered in the window's kind colour while pinned: `PinButton`; the
+  window itself has no pinned border, see *Look*). Decision: *Pin* was an item of the ⋯
   menu with a mark in the header once pinned; one icon that is both the switch and the state is quicker and says
-  what it does. Pinned, a pop-up stays open, so that several
-  can be side by side: a pinned pop-up ignores clicks outside and opening
-  another pop-up, and Esc / Backspace act on it only while the pointer is on
-  it; the one that is not pinned is replaced by the next you open. A pop-up
-  clicked comes to the front. Dragging an activity's pop-up onto a pane's
+  what it does. Pinned, a window stays open, so that several
+  can be side by side: a pinned window ignores clicks outside and opening
+  another pane, and Esc / Backspace act on it only while the pointer is on
+  it; the one that is not pinned is replaced by the next you open. A window
+  clicked comes to the front. Dragging an activity's window onto a pane's
   tab list opens that activity as a new tab there; dragging it to within
   ~56 px of a pane's edge opens it in a new pane on that side (a hint shows
-  where it would go before you drop). Pop-ups belong to their tab and are
+  where it would go before you drop). Windows belong to their tab and are
   not kept in saved views.
-- **Model pop-up** (the list icon at the right of a method in the *Methods* panel or a right-click on the method, with a process tab or a flow tab in
-  focus; a model of the flow pop-up's *Characterisation*; not in Compare mode). Words: an LCIA **method** (EF v3.1)
+- **Impact model window** (the list icon at the right of a method in the *Methods* panel or a right-click on the method, with a process tab or a flow tab in
+  focus; a model of the flow window's *Characterisation*; not in Compare mode). Words: an LCIA **method** (EF v3.1)
   groups **models**, its impact categories (climate change…); the code calls a model a method (an index of
-  `info.methods`) and its pop-up `CategoryPopup`. The model pop-up is a model seen from its elementary flows, in the
-  whole database. **Cycle**: process → flow (*Characterisation* of the process pop-up) → model (*Characterisation* of
-  the flow pop-up: a model's right-click) → flow (the model's rows) → process (*Emitted by*), each opened in
+  `info.methods`) and its window `ModelWindow`. The impact model window is a model seen from its elementary flows, in the
+  whole database. **Cycle**: process → flow (*Characterisation* of the process window) → model (*Characterisation* of
+  the flow window: a model's right-click) → flow (the model's rows) → process (*Emitted by*), each opened in
   place of the one before, in one history (← comes back). Decision: the "elementary flow
   database" of a method is this view, reached from the method, rather than a database of its own on the Projects
   page. The table lists the flows of the model with a factor ≠ 0: *factor*, *relative* (|factor| over the largest of
   the method among the flows of the same unit, as a bar: factors in kg and in kBq do not compare) and *emitters*
   (processes of the database with the flow in their own inventory), the largest relative factor first. Decision: not
-  in the supply chain of the process of the tab, for now (a pinned pop-up would have to follow the focus of the tab;
+  in the product system of the process of the tab, for now (a pinned window would have to follow the focus of the tab;
   the API still takes `root`). **Organize by** *Factor* (one list), *Substance*, *Compartment*, *Subcompartment* or
   *Location*: every flow keeps its row, under a section header that folds (a substance's header gives the range of its
   factors); sections come in the order of their largest flow. *Location* gathers the flows by their location
@@ -712,37 +712,37 @@ API in `src/lca_viewer/server.py`.
   rebuild to see locations*. A flow with a location has its chip by its name. Decision: organize rather than group, since summing factors makes
   no sense. A filter box, the first 300 flows then *Show all*, *Export CSV* in its ⋯ menu. **Compare with** (the
   methods of the same category name first, e.g. the climate change of another family or version, then by family)
-  calls the method of the pop-up *ref.* (a tag by its title) and the chosen one *comp.* (a tag by the select, its
+  calls the method of the window *ref.* (a tag by its title) and the chosen one *comp.* (a tag by the select, its
   unit beside it): each name shows once, where it was chosen. Columns *ref.*, *comp.*, *comp. / ref.*, with their units
   under the headers, and *only ref.* / *only comp.* for the flows one method does not characterise. When the units
   differ (EF acidification in mol H+-Eq, CML in kg SO2-Eq), the unit of comp. and that of the ratio are flagged. A flow's
-  right-click (or Space) opens its pop-up, with the factor of this model in its header, and ← comes back; its
-  double-click (or Enter) opens it in a flow tab. The pop-up
+  right-click (or Space) opens its window, with the factor of this model in its header, and ← comes back; its
+  double-click (or Enter) opens it in a flow tab. The window
   has the amber colour of models (`--kind-model`: a top border and the list icon), apart from processes. **Factors on flows
   not in the model**, folded under the table: the factors of the method (and of comp.) that the calculation drops,
   recorded when the model is built (a model built before that has none: rebuild it), the largest first, each with
   what the model has under that name (*same flow*, *same name* and its compartment, or –). API: `POST /api/category`
   (`method`, `compare`, `root`, `amount`, `unlinked_limit`; one item per flow, with `top` and `sub` compartments;
   `unlinked`: per side, `count`, `same` and `items` as in the coverage API; `locations`: whether the flows of the
-  model have a location, then each item has its `location` or null; `analysis.compare_methods`, `category_flows`,
-  `unlinked_factors`). Bug fixed: the model pop-up did not open from the *Methods* panel while a flow tab had the
-  focus (only process tabs registered the opener; a flow tab now has a pop-up stack of its own, `usePopupStack`).
-- **Model tabs**: a model pop-up becomes a tab with *Open in new tab* (⋯), **Ctrl/⌘+Enter**, or by dragging it to a tab
-  list or the edge of a pane, as a flow pop-up does, wherever it was opened (a process tab, a flow tab, another model
-  tab). Words: the UI calls what the pop-up and the tab show the **model card** (tooltips, menus), not a method card.
-  A model tab (`ModelTab`) shows the model card in the pane, without the window chrome, and keeps its *Organize by* and
+  model have a location, then each item has its `location` or null; `analysis.compare_methods`, `model_flows`,
+  `unlinked_flows`). Bug fixed: the impact model window did not open from the *Methods* panel while a flow tab had the
+  focus (only process tabs registered the opener; a flow tab now has a window stack of its own, `useWindowStack`).
+- **Impact model tabs**: a impact model window becomes a tab with *Open in new tab* (⋯), **Ctrl/⌘+Enter**, or by dragging it to a tab
+  list or the edge of a pane, as a flow window does, wherever it was opened (a process tab, a flow tab, another model
+  tab). Words: the UI calls what the window and the tab show the **impact model window** (tooltips, menus), not a method window.
+  A model tab (`ModelTab`) shows the impact model window in the pane, without the window chrome, and keeps its *Organize by* and
   *Compare with* (its saved state: `{ model: { method, compare, organize } }`; its title `{ name, model }`, the status
-  bar's "Model · ‹title›"). Decision: one component, `CategoryView`, draws the card for the pop-up and the tab, each
-  giving its own frame (a window, a pane), rather than two copies. A model tab has pop-ups of its own, as a flow tab: a
-  flow opened from its rows opens its pop-up there, then the flow's process, model… in one history, and the model pop-up
-  of the *Methods* panel opens there while it has the focus. A model double-clicked (or Enter) in its pop-ups (a flow's
+  bar's "Model · ‹title›"). Decision: one component, `ModelView`, draws the window for the window and the tab, each
+  giving its own frame (a window, a pane), rather than two copies. A model tab has windows of its own, as a flow tab: a
+  flow opened from its rows opens its window there, then the flow's process, model… in one history, and the impact model window
+  of the *Methods* panel opens there while it has the focus. A model double-clicked (or Enter) in its windows (a flow's
   *Characterisation*) replaces the model of the tab, its *Organize by* kept and no comparison; Ctrl/⌘ opens it in a new
-  tab. The *Processes* panel lists model tabs with the model icon,
+  tab. The *Tabs* panel lists model tabs with the model icon,
   without the tick and baseline of Compare mode (models are not compared); the search of the top bar, Enter on a model
   tab, opens the process in a new tab; a new tab (+) from a model tab starts with the default settings. A tab shows the
   icon and an amber top border. A method no longer in the database (another database opened with the same workspace)
   leaves the tab with a note.
-- **Lists of the pop-ups** (`PopupList`): every list of a pop-up or a flow tab — the process's *Characterisation*,
+- **Lists of the windows** (`ListView`): every list of a window or a flow tab — the process's *Characterisation*,
   *Used by* and *Alternatives*, the flow's *Characterisation*, *Emitted by* and *Same substance*, the model's flows and
   its factors on flows not in the model — is one component, so that they look and work alike: a filter box above the
   table at its left (all the words typed, in the text columns; shown when a list has more than 8 rows), a header that
@@ -750,7 +750,7 @@ API in `src/lca_viewer/server.py`.
   contained or `> 10`, `< 0.1` on numbers; Esc hides it), rows of one height (their gestures: *Row clicks*, below; the
   name is no link, its tooltip says what they do), numbers at the right with their unit in a column of their own,
   shares as bars with their percentage, foldable sections, and under it the empty state, how many rows the filters
-  leave, *Show all*. The keys are those of the pop-ups' rows (↑/↓, Space: its pop-up, i: its exchange, Enter: used in
+  leave, *Show all*. The keys are those of the windows' rows (↑/↓, Space: its window, i: its exchange, Enter: used in
   the tab, Ctrl/⌘+Enter: in a new tab). In a list with sections (*Exchanges*, a model's flows by substance…) the
   section headers are rows of ↑/↓ too: → unfolds a section (on an unfolded one: goes to its first row), ← folds it,
   Space or Enter toggles it, and ← on a row goes to its section's header; there ←/→ do not switch panel (↑ to the
@@ -760,53 +760,53 @@ API in `src/lca_viewer/server.py`.
   width: in a narrow pane it scrolls rather than squeezing the names. Decision: the *Explore* panel stays the main
   view's own list (the tree), which the others follow in row height and number style.
 - **Row clicks**, the same on every row of a process, a flow or a model: in the tree (list, tree view, Sankey) and in
-  the lists of the pop-ups and of the cards (*Used by*, *Alternatives*, *Exchanges*, the *Characterisation* of a process
+  the lists of the windows and of the windows (*Used by*, *Alternatives*, *Exchanges*, the *Characterisation* of a process
   and of a flow, *Emitted by*, *Same substance*, the model's flows). A **click** selects the row; a **right-click** is
-  **Space**: its pop-up; a **double-click** is **Enter**: it is used in the tab: a process becomes the process of a
+  **Space**: its window; a **double-click** is **Enter**: it is used in the tab: a process becomes the process of a
   process tab, a flow the flow of a flow tab, a model the model of a model tab; where the tab cannot show it (a flow
   or a model in a process tab, a process in a flow or model tab…), it opens in a new tab, as with Ctrl/⌘. **Ctrl/⌘ +
   double-click** is **Ctrl/⌘+Enter**: in a new tab (a process tab, a flow tab or a model tab). A flow tab opened from
-  a process tab keeps that process as its scope (*Emitted by* in its supply chain). The unpinned pop-up closes once
-  its row is used. The name of a row is no link (it opened the pop-up on a click): its tooltip says what the gestures
+  a process tab keeps that process as its scope (*Emitted by* in its product system). The unpinned window closes once
+  its row is used. The name of a row is no link (it opened the window on a click): its tooltip says what the gestures
   do, and the *Shortcuts* dialog lists them. Each tab gives its lists what Enter does there (`TabUseContext`:
   `process`, `flow`, `model`; `dblUse` on the rows). Decision: one gesture per action, the same on every row and as
-  its key, rather than a name link here, a double-click that expands there and another that opens a pop-up; the
-  members of a bundle pop-up (others, group, merged) still open with a click.
+  its key, rather than a name link here, a double-click that expands there and another that opens a window; the
+  members of a bundle window (others, group, merged) still open with a click.
 - **Flows, exchanges and inventory flows.** Decision: three words for three objects, used in titles, menus and
   these docs. A **flow** is the elementary flow itself, a node of the biosphere database (name, compartment, unit,
   factors), with no quantity. An **exchange** is a flow in one dataset: the amount per unit of a process, with its
-  comment, uncertainty, pedigree and formula. An **inventory flow** is a flow in a supply chain (B·s): not an object of
-  its own, but a flow opened from a process tab, whose *Emitted by* panel then adds that supply chain's amounts (no
-  line or chip says so: the columns do). Flows have an icon (a drop) in the one colour of flows (`--kind-flow`; the type in its tooltip) on their pop-up
-  header, their tab and their row of the *Processes* panel.
-- **Keys on a flow row** (the tree, an others or group panel), as on a process row: **Space** opens the **flow pop-up**,
+  comment, uncertainty, pedigree and formula. An **inventory flow** is a flow in a product system (B·s): not an object of
+  its own, but a flow opened from a process tab, whose *Emitted by* panel then adds that product system's amounts (no
+  line or chip says so: the columns do). Flows have an icon (a drop) in the one colour of flows (`--kind-flow`; the type in its tooltip) on their window
+  header, their tab and their row of the *Tabs* panel.
+- **Keys on a flow row** (the tree, an others or group panel), as on a process row: **Space** opens the **flow window**,
   **i** its **exchange** only, in the dataset of the process emitting it: header *Exchange of ‹flow› in ‹process›* (the
   flow's name links to the flow), amount, comment, uncertainty, pedigree, formula; under a merged or grouped emitter, one
   exchange per member process; for a substance row over several compartments, one per flow. A right-click opens the
-  flow pop-up, as on a process row (the exchange: its (i)). On a substance or flow of the *Contribution* panel's *Flow*, which is summed over the
-  supply chain and has no single exchange, the right-click offers *Flow…* and *Emitted by…* (the flow pop-up on its
+  flow window, as on a process row (the exchange: its (i)). On a substance or flow of the *Impacts* panel's *Flow*, which is summed over the
+  product system and has no single exchange, the right-click offers *Flow…* and *Emitted by…* (the flow window on its
   *Emitted by* panel, in the scope of the tab); in its list of emitters, *Exchange…* is the exchange of that process.
-  A flow of the *Uncharacterised* tab or of the model pop-up opens the same flow pop-up (from the model pop-up, with
+  A flow of the *Uncharacterised* tab or of the impact model window opens the same flow window (from the impact model window, with
   that model as the active one in its header).
-- **Flow pop-up** (no exchange data: that is **i**): header with the icon, the name and the compartment as plain text
+- **Flow window** (no exchange data: that is **i**): header with the icon, the name and the compartment as plain text
   (they are what the flow is, as a process's name), a location chip only when the flow carries one (regionalised flows,
   as LC-IMPACT or IMPACT World+ make; the ecoinvent biosphere databases have none), and *Flow · emission · unit* under
   it; chips switch the compartments of a substance; then the panels, as the process's:
   - *Characterisation* (the process's *Exchanges*): the models that characterise the flow, with the factor and its
-    unit; the active method highlighted. A model's right-click (or Space) opens its **model pop-up** in place (← comes
+    unit; the main model highlighted. A model's right-click (or Space) opens its **impact model window** in place (← comes
     back to the flow), its double-click (or Enter) a model tab. Decision: no *rank* column ("1st of 5", the flow by
-    |factor| among the flows of the model) any more: it said little that the model card, sorted by factor, does not;
+    |factor| among the flows of the model) any more: it said little that the impact model window, sorted by factor, does not;
     the API still gives `rank` and `of`.
   - *Emitted by* (*Taken by* for a resource; the process's *Used by*): the processes with an exchange of the flow, by
     amount per unit of their product (*Per unit*, then its *Unit*); opened from a process tab, also *In chain* (the amount
-    in that supply chain, then its unit) and *Share*, and they are ranked by it. No count above the table: the panel's
-    name has it. A process's right-click opens its pop-up, its double-click makes it the process of the tab (from a
+    in that product system, then its unit) and *Share*, and they are ranked by it. No count above the table: the panel's
+    name has it. A process's right-click opens its window, its double-click makes it the process of the tab (from a
     flow tab: of a new tab), its (i) its exchange of this flow. Drag one to a tab
     list: it opens as a tab.
   - *Same substance* (the process's *Alternatives*): the flows of the same name and unit in the other compartments,
-    with how many processes emit each and their factor in the active method only. A factor in one compartment and none
-    in another often means a method that does not cover a compartment. A right-click opens the flow's pop-up (in a flow
-    pop-up: in its place), a double-click makes it the flow of a flow tab (from a pop-up of a process tab: a new one).
+    with how many processes emit each and their factor in the main model only. A factor in one compartment and none
+    in another often means a method that does not cover a compartment. A right-click opens the flow's window (in a flow
+    window: in its place), a double-click makes it the flow of a flow tab (from a window of a process tab: a new one).
   - *Metadata*: name; substance and qualifiers read from the structure of the name ("Carbon dioxide · fossil": the parts
     after ", "); CAS number, formula, synonyms and comment as the biosphere record has them (ecoinvent: CAS for most
     flows, synonyms for about half); compartment, subcompartment, location, unit, type, database id. A model built since
@@ -816,41 +816,41 @@ API in `src/lca_viewer/server.py`.
   to read (construction products first, by unit) and is left for later, if a use asks for it.
   API: `/api/flow/{index}?method=&activities=&folder=&project=` (the flow; with `activities`, their exchanges of it),
   `/api/flow/{index}/emitters?root=&amount=&limit=`, `/api/flow/{index}/same-substance?method=`.
-- **Flow tabs**: a flow pop-up becomes a tab with *Open in new tab* (⋯), **Ctrl/⌘+Enter**, or by dragging it to a tab list or the edge of a
-  pane, as a process pop-up does. A flow tab shows the flow's panels, not a tree; it keeps the process it was opened from. A flow
-  tab has pop-ups of its own, as a process tab: a process, an exchange or a model opened from its panels opens its
-  pop-up there (a process pop-up's *Open in new tab* makes it a tab; it has no *Use in this tab*), and the model
-  pop-up of the *Methods* panel opens there while it has the focus. The *Processes* panel lists flow tabs with their icon,
+- **Flow tabs**: a flow window becomes a tab with *Open in new tab* (⋯), **Ctrl/⌘+Enter**, or by dragging it to a tab list or the edge of a
+  pane, as a process window does. A flow tab shows the flow's panels, not a tree; it keeps the process it was opened from. A flow
+  tab has windows of its own, as a process tab: a process, an exchange or a model opened from its panels opens its
+  window there (a process window's *Open in new tab* makes it a tab; it has no *Use in this tab*), and the model
+  window of the *Methods* panel opens there while it has the focus. The *Tabs* panel lists flow tabs with their icon,
   without the tick and baseline of Compare mode (flows are not compared); the search of the top bar, Enter on a flow
   tab, opens the process in a new tab. Decision: one shell for both kinds of tabs (a tab's saved state holds `root` for a
   process, `flow` for a flow), so saving, closing, *Undo* and the open history work for both.
-- **Panels of a process card** (a process tab; View mode has no right panel any more): *Explore* (the tree),
-  *Exchanges*, **Contribution**, *Used by*, *Alternatives*, *Information*. What the side panel of
+- **Panels of a process window** (a process tab; View mode has no right sidebar any more): *Explore* (the tree),
+  *Exchanges*, **Impacts**, *Used by*, *Alternatives*, *Information*. What the right sidebar of
   View mode held is there now:
-  - the export of its *Explore* chart is on the card's **Explore**, at the right of the tree's foot (by *Total*;
+  - the export of its *Explore* chart is on the window's **Explore**, at the right of the tree's foot (by *Total*;
     `TreeExport`): the tree's rows as CSV (`contributions.csv`, every method of the rows) and the **single indicator
     chart** as PNG, drawn off the page for the image (`offscreenImage`: the chart itself is not shown any more; the
-    tree is the same rows). Its menu opens upward when the window has no room below it (`PopupMenu`).
+    tree is the same rows). Its menu opens upward when the window has no room below it (`MenuButton`).
   - its *Multi indicator* chart, with a table of the same shares and their export, is in **Characterisation**
-    (above, under *Characterisation*), the first sub-panel of **Contribution**.
-  - its *Process*, *Flow*, *Uncharacterised* and *Rules* are the next sub-panels of **Contribution**
-    (`CONTRIBUTION_PANELS`, `ContributionPanels`; what each shows is explained in a popup on its name), with the same
-    computation, of the tab's process and amount. The sub-panel chosen is kept by the tab (as the side panel's tab
-    was), *Characterisation* at first; ← → on the sub-panels' bar switch them (on the card's bar: the card's panels).
+    (above, under *Characterisation*), the first sub-panel of **Impacts**.
+  - its *Process*, *Flow*, *Uncharacterised* and *Rules* are the next sub-panels of **Impacts**
+    (`IMPACTS_PANELS`, `ImpactsPanels`; what each shows is explained in a popover on its name), with the same
+    computation, of the tab's process and amount. The sub-panel chosen is kept by the tab (as the right sidebar's tab
+    was), *Characterisation* at first; ← → on the sub-panels' bar switch them (on the window's bar: the window's panels).
     Their processes are named by the *Name display* (`processLabel` on the charts' axes, `processCell` in the tables),
     as in the tree; the CSV exports keep the activity name and location, to find the dataset again.
-  Decision: one *Contribution* panel with sub-panels rather than four more panels in the card's bar, which already has
-  seven and scrolls in a narrow pane; *Characterisation* is its first sub-panel (it was a panel of the card, before
-  *Contribution*), since both read the process's score (what it is, then what makes it); before *Used by* and
-  *Alternatives*, which are about other processes. A pop-up keeps *Characterisation* as a panel of its own. The side panel's
+  Decision: one *Impacts* panel with sub-panels rather than four more panels in the window's bar, which already has
+  seven and scrolls in a narrow pane; *Characterisation* is its first sub-panel (it was a panel of the window, before
+  *Impacts*), since both read the process's score (what it is, then what makes it); before *Used by* and
+  *Alternatives*, which are about other processes. A window keeps *Characterisation* as a panel of its own. The right sidebar's
   *Explore* chart is dropped (the tree is its rows), only its export kept. The first column of the tree is
   **Product** (it was *Supply chain*): the rows are named by their product by default (*Name display*).
-  Decision: a **pop-up**'s process card has no *Contribution* (tabs only): its sub-panels need a tree and a functional
-  unit (a cut-off, rules, *Go to in tree*), which a pop-up does not have; its *Characterisation* keeps the totals only.
-  Before: the side panel's tabs were *Explore*, *Process*, *Flow*, *Uncharacterised*, *Rules* (`SIDE_PANELS`, icons
+  Decision: a **window**'s process window has no *Impacts* (tabs only): its sub-panels need a tree and a functional
+  unit (a cut-off, rules, *Go to in tree*), which a window does not have; its *Characterisation* keeps the totals only.
+  Before: the right sidebar's tabs were *Explore*, *Process*, *Flow*, *Uncharacterised*, *Rules* (`SIDE_PANELS`, icons
   in a narrow panel), once *Explore view*, *Process contribution*, *Flow contribution*, *Rules contributions*.
   - *Process* (formerly *Process contribution*): what each process contributes by its own emissions (direct contributions, wherever
-    it is in the supply chain), as a chart and as the table of the same rows, largest first; a click on a bar or a row chooses
+    it is in the product system), as a chart and as the table of the same rows, largest first; a click on a bar or a row chooses
     it in both; the filter (*Top* n, *Cut-off* %, *Cumulative* %: click its name to change the type) leaves the rest in one row
     (`/api/global/contributors` with no group). See [charts.md](charts.md).
   - *Flow* (formerly *Flow contribution*): the score split by elementary flow: the whole
@@ -860,13 +860,13 @@ API in `src/lca_viewer/server.py`.
     sums the compartments of a substance (one row per name and unit). Bar chart of the 25 largest |impacts| (the filter
     is *Top*, *Cut-off* or *Cumulative*; the rest as *others*) and a table with amount, impact and share; click a
     substance or flow (bar or row) to list the processes emitting it in the
-    supply chain, with their own amount and impact. As in *Whole supply
+    product system, with their own amount and impact. As in *Whole supply
     chain*, right-click (or double-click) one to go to it in the tree or
     open its details, or *Exchange…* for its exchange of that flow.
-    Right-click a substance or flow for its pop-up (below). API:
+    Right-click a substance or flow for its window (below). API:
     `/api/flows`, `/api/flows/contributors` (`analysis.flow_contribution`,
     `flow_contributors`).
-  - *Uncharacterised*: the flows of the same inventory that the active method has **no factor** for, which the
+  - *Uncharacterised*: the flows of the same inventory that the main model has **no factor** for, which the
     score leaves out. A table like the tree's: one foldable row per unit, named by what it measures (*Mass (kg)*,
     *Radioactivity (kBq)*, *Land occupation (m2·a)*…; amounts in different units do not add up) with its number
     of flows and their total, the flows under it, largest amount first, with how many processes of the supply
@@ -876,13 +876,13 @@ API in `src/lca_viewer/server.py`.
     a unit are found too). **Compare with** picks a reference method among those **ticked in the Methods
     panel** (e.g. the one a new method replaces; kept in `localStorage` by name, and back when it is ticked
     again): its factor is added as a column, and the flows it characterises,
-    likely gaps of the active method, come first and are highlighted, with their count in the summary and on
-    each unit's row. Right-click a flow for its pop-up; *CSV* exports the list. API: `POST
+    likely gaps of the main model, come first and are highlighted, with their count in the summary and on
+    each unit's row. Right-click a flow for its window; *CSV* exports the list. API: `POST
     /api/flows/uncharacterised` (`analysis.uncharacterised`; `query` for the search). Decisions: a tab of its
     own rather than a switch in *Flow* (first version), as it answers another question (what the
     score leaves out, not what makes it); a reference among the ticked methods, which keeps the list short, and
     chosen by the user rather than matched by category name, which differs between method families.
-  - *Rules* (in the **left panel**, *Rules*, not in the card): active rules (reorder, **edit** — the form below is filled in with
+  - *Rules* (in the **left sidebar**, *Rules*, not in the window): active rules (reorder, **edit** — the form below is filled in with
     the rule, with *Save rule* and *Cancel*; a group made from selected rows or a nested
     query can only be renamed —, remove; the eye switches a rule off and on without losing
     it, crossed out while it is off; what rules do is in the **(i)** next to *Active rules*;
@@ -899,19 +899,19 @@ API in `src/lca_viewer/server.py`.
     the selected row. *Group elementary flows* makes the same kinds of rules
     on flows (substance, compartment, subcompartment, unit), which group the
     flows under direct emissions and split what the process groups leave in
-    the *Rules* of a card's *Contribution*; "product / waste" (`flow_type`) is a field of
+    the *Rules* of a window's *Impacts*; "product / waste" (`flow_type`) is a field of
     processes, not of flows. The colours are settings of the workspace, the same in every tab, chart
-    and comparison: the **Settings** pop-up (the palette icon of the status bar, or *Colours…* under *Color by*) picks
+    and comparison: the **Settings** window (the palette icon of the status bar, or *Colours…* under *Color by*) picks
     one palette for every mode (automatic hues, categorical, colour-blind safe, vivid, soft, earth), given in the order
     of the rules (a location, activity type or compartment: from its name; the exchange types: in their order, or
     their own colours with *Automatic*), and lists the rules, the types and the values given a colour, to pick
-    another one (*reset* goes back to the palette's; choosing a palette clears them; kept in the lens's `ruleColors`,
+    another one (*reset* goes back to the palette's; choosing a palette clears them; kept in the picks's `ruleColors`,
     `type:…`, `location:…` for the others). Each rule
     of the Rules panel has its swatch too: click it to pick a colour, right-click resets it. They are kept with the
-    rule sets (`lens.ruleColors`), not in the views. A group of the analyses (*Contribution* › *Rules*, Compare) and a
+    rule sets (`lens.ruleColors`), not in the views. A group of the analyses (*Impacts* › *Rules*, Compare) and a
     bar of a tab's tree in Compare take the colour of their rule (`namedGroups(…).ruleOf`, the `rule` of the rows),
     whatever their name. A quick group in use is filled with its colour. The groups of a rule carry it in
-    the tree, graph and Sankey, and the bars of the *Contribution* panel's *Process*,
+    the tree, graph and Sankey, and the bars of the *Impacts* panel's *Process*,
     *Flow* (a substance in a named flow group) and *Rules* charts; *No colours* in the view bar switches all colours off. *Flow type
     colours* colour the rows (list, tree view, Sankey and charts) by the kind of exchange instead:
     product (the root), technosphere input, waste (output to treatment),
@@ -927,38 +927,106 @@ API in `src/lca_viewer/server.py`.
     the rest (emissions of processes outside the groups);
     add one with *Add as a group* on a substance (or a flow) in the *Flow
     contribution* tab. Clicking a group
-    lists the processes it is made of; click one for its pop-up, right-click
+    lists the processes it is made of; click one for its window, right-click
     it (or double-click) for *Go to in tree* (opens and highlights it along its
     largest supply path) or *Details*. Each group has the colour of its rule
     in *Rules* (a swatch next to the rule), and its rows carry the same
     colour in the tree.
 
+## Shared components
+
+Decision (2026-11-28): one component per concept of [glossary.md](glossary.md), so that what looks alike works
+alike. Where an earlier part of this file describes a component of its own, the one below now draws it.
+
+- **Windows** (`Window`): a process, flow or impact model window is one component, drawn floating
+  (`FloatingWindow`: moved by its header, resized by its edges, pinned, ← back, docked by dragging it to a tab bar or
+  the edge of a pane) or docked (`DockedWindow`: a tab). A docked window has the same header, keys and focus frame as
+  a floating one, and shows ⋯ only: it is never pinned, what opens from it opens floating, and its tab's × closes it.
+  Decision: the docked process window shows its header (kind mark, name, subtitle) above its panel bar, as flow and
+  model tabs did, one line more than before, so that every tab reads the same. **Tool windows** (`ToolWindow`: the
+  view options, and `MembersWindow` for the members of an others, group or merged row) float, move, resize and pin,
+  and do not dock.
+- **Floating windows belong to the workspace** (`App`: `floating`, `WindowsContext`), not to the tab they were opened
+  from: they are drawn above the panes (`.floating-layer`) and stay when another tab is shown. A floating process,
+  flow or impact model window has a state of its own, as a tab (`states`, `starts`), and is drawn by the component of
+  a tab (`TabTree`, `FlowTab`, `ModelTab`) with ``float``: a floating process window has its tree, its view options and
+  the *Impacts* panel with all its sub-panels, as a tab. Docking it (dragged to a tab bar or the edge of a pane, or
+  *Open in new tab*) moves that window, with its state, into the pane. A link inside a floating window replaces it in
+  place (← comes back); a link inside a tab opens a floating window, replacing the one not pinned. An exchange window
+  takes what its tree knows of the row (`target.context`: the processes it is an input of, its path, its name).
+  A press in a floating window gives it the focus: the status bar, the keys, the search and the *Rules* panel act on
+  it, and a floating process window is compared like a tab. The *Tabs* panel lists the floating windows after the
+  panes, in the group *Floating* (a click: the focus; ×: close). Pinned floating windows are kept with the workspace.
+  The tool windows stay with the tree they act on (`useWindowStack`), drawn on the page (`PagePortal`). Decision
+  (2026-11-28): the floating process window of before had a small tree of its own (the *embedded* explorer of
+  `TabTree`) and no *Impacts* sub-panels, and the windows were each tab's, hidden with it; one window, the same
+  floating or docked, is what the glossary says a window is.
+- **Panel bars** (`PanelBar`): every window's bar, the sub-panels of *Impacts*, the left sidebar and Compare. Too
+  narrow for the names, a bar shows icons with counts (the name in the tooltip) and the names come back once there is
+  room; ← → move between panels.
+- **Filtering and columns of a list** (2026-11-29): a click on a column header sorts; a right-click is the columns
+  menu (`ColumnMenu`: show or hide the columns, *Default columns*), the choice kept per list in the browser
+  (`columnsKey`; the Exchanges panel keeps `exchangeColumns`). The first column (the name) is always shown; a column
+  with `hidden: true` starts hidden. The filter box above the list is the first condition (any text column contains
+  the words); its button (*+ condition*, *Conditions · n*) adds the search's own condition rows (`QueryBuilder`,
+  `Condition` with a `schema` of the list's columns: text, numbers < ≤ > ≥ = ≠, shares in %, the unit), the **(i)** of a
+  column listing its values. A list filtered by the server (the coverage lists) gets the words of the box. Decision:
+  the row of filter boxes under the headers (right-click) left: one filter, above the list, as the search is.
+- **Tabs dragged out float** (2026-11-29): a tab dragged in the workspace docks on a tab bar, or on a pane's edge (a new
+  pane on that side). Dropped anywhere else (inside a pane, at an edge of its own pane when it is the only tab there,
+  or over a floating window) it is undocked: the same window, with its state, floats there, pinned and in focus; a
+  *Float here* box shows where it goes. An empty tab moves rather than floats; a pane left empty closes. Decision: the
+  split buttons of the tab bar left (splitting is a tab dragged to a pane's edge); a window placed by hand is pinned,
+  so that it does not close on the next click.
+- **Multi indicator** (2026-11-29): the totals of the impact models shown, each named with its unit per unit of the
+  product (`[kg CO2-Eq / kWh]`), no Direct, Unit or share columns, no text above the list. The sub-panels of *Impacts*:
+  *Multi indicator*, *By process*, *By flow*, *By rule*, *Uncharacterised* (last: what the score leaves out). The
+  *Methods* panel's impact models are a section (`Fold` `impact-models`), as every section.
+- **Lists** (`ListView`): every list of rows, with its filter box, sorting headers, sections and, where something is
+  chosen, a **mark** column: a tick (on, off; – partly; a section header ticks all its rows) or a cycle (off, ✓, ★;
+  key x). The impact models are one list (`ImpactModelList`), sections by impact method: the cycle in the *Methods*
+  panel (✓ shown together, ★ main; right-click or Space: the impact model window; double-click or Enter: the main
+  model), the tick in the pickers of a build, a copy or an addition. The *Tabs* panel lists the tabs by pane with the
+  cycle (✓ compared, ★ baseline; a pane's header ticks its tabs). The storage tables are lists without selection or
+  row gestures. Decision: the list icon at the right of a model left: the row gestures say the same.
+- **Sections** (`Fold`, the sections of `ListView`): the projects of *Projects*, the methods library and the unlinked
+  flows of an impact model fold like any section (see *Look*).
+- **Menus** (`MenuList`, opened by `MenuButton`, `ContextMenu` or `MenuSelect`): ticks, headings, separators, keys ↑ ↓
+  Home End; Esc closes the menu only. A native list stays only inside a form. The rule set is chosen from a menu.
+- **Dialogs** (`Modal`, `DialogHeader`, a footer for the buttons): Esc closes the top dialog only (Storage over
+  Projects) and the focus goes back where it was. The welcome page is the *Projects* dialog drawn as the page.
+- **Notices, status, empty state**: `Notice`, at the bottom of the page (a tab or a pane closed) or above the tree (a
+  cut-off change, a *Reset view* that removed something, a supplier put back), with *Undo*; it goes away after 12 s
+  and waits while the pointer is on it. `Status`: the top bar's busy (*Reading exchanges…*) and failed states.
+  `EmptyState`: what a panel or list shows when it has nothing, or while it is read.
+- **Exports** (`ExportMenu`): PNG and CSV on every chart and list; the tree's export draws its chart off the page.
+
 ## Look: kinds, folds, focus
 
 - **One colour per kind of object** (`--kind-process`, `--kind-flow`, `--kind-model` of `style.css`, light and dark):
-  processes and products green, flows blue, methods and models (impact categories, model cards) amber. A card's kind
-  (`--kind`, set by `.kind-process` / `.kind-flow` / `.kind-model` and the pop-up classes `flow-popup`,
-  `category-popup`) colours the line on top of its tab (`kindOfTitle`), the top border of its pop-up, its pin while
+  processes and products green, flows blue, methods and models (impact categories, impact model window) amber. A window's kind
+  (`--kind`, set by `.kind-process` / `.kind-flow` / `.kind-model` and the window classes `flow-window`,
+  `model-window`) colours the line on top of its tab (`kindOfTitle`), the top border of its window, its pin while
   pinned and its frame while in focus; the flow icon (a drop) and the model mark take their kind's colour too.
   `--category` is the kind of models. Decision: every flow has the one colour of flows, whatever its type (a
   resource or an emission is said in its subtitle and in the icon's tooltip), and the kinds keep their colour in
-  edit mode (the accent turns plum, a process stays green): the colour says what a card is, nothing else.
-- **One disclosure style** for every section that folds (`Fold`, the sections of `PopupList`, the *Factors on
-  flows not in the model* of a model card, and the fold buttons `.fold-caret` of the method families, the projects
+  edit mode (the accent turns plum, a process stays green): the colour says what a window is, nothing else.
+- **One disclosure style** for every section that folds (`Fold`, the sections of `ListView`, the *Factors on
+  flows not in the model* of a impact model window, and the fold buttons `.fold-caret` of the method families, the projects
   and the *Methods library*): the header is a bar like a button (a light fill `--btn-bg`, a border `--btn-border`,
   darker on hover), its **title first, then a chevron** (`Chevron`: down while open, right while folded; the fold
   buttons draw it from their `aria-expanded`), and the open content sits in a box joined to the bar (`.fold-body`;
   in a list, the section's rows are framed under its header). A section of a list shows its count only while
   folded (open, its rows count themselves). Decision: "▸ Header" did not read as a button that opens below; a
   GitHub-like bar with the arrow after the title does, and the box shows what belongs to it.
-- **The focused card** is framed in its kind's colour: the active tab of the window in focus (`card-focus` of
-  `PaneView`: its tab outlined and the card under it framed), or the pop-up that has the focus (`:focus-within`; a
-  pop-up takes the focus when it opens or is clicked), in which case the window's frame goes. The active tab of the
+- **The focused window** is framed in its kind's colour: the active tab of the window in focus (`window-focus` of
+  `PaneView`: its tab outlined and the window under it framed), or the window that has the focus (`:focus-within`; a
+  window takes the focus when it opens or is clicked), in which case the window's frame goes. The active tab of the
   window in focus shows its title in full (it wraps rather than ending in an ellipsis; the other tabs shrink first).
-  A pinned pop-up has no frame of its own: only its pin says it (filled, bordered in its kind's colour). Decision:
-  the frame is the kind's colour rather than the accent, so that it also says what the focused card is; a pinned
-  pop-up is not the focused one, so a green border on it said two things at once.
-- **Status bar fields**: the focused card, the method and the rules are grey, each with its label (*Process* /
+  A pinned window has no frame of its own: only its pin says it (filled, bordered in its kind's colour). Decision:
+  the frame is the kind's colour rather than the accent, so that it also says what the focused window is; a pinned
+  window is not the focused one, so a green border on it said two things at once.
+- **Status bar fields**: the focused window, the method and the rules are grey, each with its label (*Process* /
   *Flow* / *Model*, *Method*, *Rules*) and set apart by a divider (`status-field`, `status-label`).
 
 ## Tree graph layout
@@ -991,7 +1059,7 @@ keeps the familiar left-to-right reading of the tree.
 
 The Sankey has its own layout in the same SVG shell (pan, zoom, Fit), not
 the ECharts sankey series: ECharts lays out nodes itself, which would move
-every bar on each expansion, and has no expand, selection or pop-up
+every bar on each expansion, and has no expand, selection or window
 interactions. A column per depth; a subtree takes the height of its bar, of
 its children stacked, or of two label lines, whichever is largest, with the
 bar centred on it; bands leave the parent stacked in row order. A row too
@@ -1010,7 +1078,7 @@ so tabs and splits come back on reload; a view saved before tabs existed
 opens as the first tab. A tab moved to another pane is rebuilt from its
 saved state (selection and undo are not kept).
 
-**Save ▾** (in the view options pop-up) downloads the view as JSON; the arrow menu offers *Load view…*
+**Save ▾** (in the view options window) downloads the view as JSON; the arrow menu offers *Load view…*
 and *Copy view as JSON*. Files are `version` 2: `cutoff` is a fraction, as in
 `/api/rows` (0.05 for the 5 % shown in the page); version 1 files stored the
 percentage and still load. The `labels` of a file (`p:<activity>`, `f:<flow>`,

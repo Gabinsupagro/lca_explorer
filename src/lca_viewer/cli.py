@@ -63,14 +63,14 @@ def _chosen_methods(bd, path) -> list[tuple]:
 
 def add_methods(args) -> None:
     """Read the factors of more impact methods for a built model, on its elementary flows, to a pickle
-    that the server adds to the model (:meth:`LCAModel.add_methods`): ``{"methods", "unlinked"}``, the
+    that the server adds to the model (:meth:`BuiltDatabase.add_methods`): ``{"methods", "unlinked"}``, the
     methods and their factors on flows outside the model (``unlinked``'s ``method``: position in ``methods``)."""
     import pickle
 
     import bw2data as bd
     import pandas as pd
 
-    from .brightway import _unlinked_factors, method_factors
+    from .brightway import _unlinked_flows, method_factors
 
     bd.projects.set_current(args.project)
     _library(args)
@@ -86,7 +86,7 @@ def add_methods(args) -> None:
     loaded = method_factors(methods, flow_ids)
     print("Reading the factors of the methods on flows outside the model", flush=True)
     with open(args.output, "wb") as f:
-        pickle.dump({"methods": loaded, "unlinked": _unlinked_factors(methods, flow_ids)}, f)
+        pickle.dump({"methods": loaded, "unlinked": _unlinked_flows(methods, flow_ids)}, f)
 
 
 def _per_model(values, n: int, name: str) -> list:
@@ -505,7 +505,7 @@ def main(argv=None) -> None:
     p.set_defaults(func=delete_dataset)
 
     p = sub.add_parser("setup", help="First-time setup: records the Python that lca_explorer.cmd starts the app with")
-    p.add_argument("--data", default="data", help="Folder for the models and models.json (default: data)")
+    p.add_argument("--data", default="data", help="Folder for the models and catalog.json (default: data)")
     p.set_defaults(func=setup)
 
     p = sub.add_parser("serve", help="Serve the explorer; databases are loaded from the page, or with --model")
@@ -513,7 +513,7 @@ def main(argv=None) -> None:
                    help="Model directory loaded at start; repeat to load several (default: none, "
                         "choose them in the page with Projects)")
     p.add_argument("--data", default="data",
-                   help="Folder of the built models (models.json, cache/), offered by Projects "
+                   help="Folder of the built models (catalog.json, cache/), offered by Projects "
                         "with the projects of BRIGHTWAY2_DIR (default: data)")
     p.add_argument("--title", action="append",
                    help="Title shown in the UI; repeat for each --model, in the same order (default: directory name)")

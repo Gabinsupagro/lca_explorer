@@ -508,13 +508,13 @@ def test_methods_chosen_for_the_build_and_added_later(project, tmp_path):
     import bw2data as bd
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     bd.Method(("toy", "co2 twice")).register(unit="kg")
     bd.Method(("toy", "co2 twice")).write([(("bio", "co2"), 2.0)])
     bd.Method(("other", "water")).register(unit="m3")
     bd.Method(("other", "water")).write([(("bio", "water"), 1.0)])
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     folder = str(project)
 
     def wait(job):
@@ -559,7 +559,7 @@ def test_through_the_api(project, tmp_path):
 
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     def wait(job):
         for _ in range(600):
@@ -569,7 +569,7 @@ def test_through_the_api(project, tmp_path):
             job = client.get(f"/api/jobs/{job['id']}").json()
         raise AssertionError("job still running")
 
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     folder = str(project)
     found = client.get("/api/brightway/search", params={"folder": folder, "project": "toy", "q": "feed"}).json()
     assert [n["code"] for n in found] == ["feed"]
@@ -603,7 +603,7 @@ def test_through_the_api(project, tmp_path):
 
     uploaded = client.post("/api/upload", params={"name": "my export.CSV"}, content=b"{CSV}").json()
     assert uploaded["size"] == 5 and uploaded["path"].endswith("my-export.CSV")
-    create_library(tmp_path / "data")  # an upload left by an import that never ran is deleted at the next start
+    create_server(tmp_path / "data")  # an upload left by an import that never ran is deleted at the next start
     assert not Path(uploaded["path"]).exists()
     assert client.post("/api/brightway/import", json={"folder": folder, "project": "toy", "format": "simapro-csv",
                                                       "path": str(tmp_path / "nothing.csv"), "database": "x"}).status_code == 404
@@ -617,7 +617,7 @@ def test_edit_copy_and_delete_through_the_api(project, tmp_path):
 
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     def wait(job):
         for _ in range(900):
@@ -627,7 +627,7 @@ def test_edit_copy_and_delete_through_the_api(project, tmp_path):
             job = client.get(f"/api/jobs/{job['id']}").json()
         raise AssertionError("job still running")
 
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     folder, where = str(project), {"folder": str(project), "project": "toy"}
     first = wait(client.post("/api/brightway/dataset", json={**where, "spec": spec(products=[{"name": "milk", "amount": 1, "unit": "kilogram"}])}).json())
     assert first["status"] == "done", first
@@ -681,7 +681,7 @@ def test_staged_changes_through_the_api(project, tmp_path):
 
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     def wait(job):
         for _ in range(900):
@@ -691,7 +691,7 @@ def test_staged_changes_through_the_api(project, tmp_path):
             job = client.get(f"/api/jobs/{job['id']}").json()
         raise AssertionError("job still running")
 
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     folder, where = str(project), {"folder": str(project), "project": "toy"}
     first = wait(client.post("/api/brightway/dataset", json={**where, "spec": spec()}).json())
     assert first["status"] == "done", first
@@ -702,32 +702,32 @@ def test_staged_changes_through_the_api(project, tmp_path):
     next(e for e in edited["exchanges"] if e["code"] == "feed")["amount"] = 6
     change = {"kind": "edit", "title": "Edit dairy farm", "database": "my datasets", "code": read["code"], "spec": edited,
               "form": {"anything": "the page needs"}}
-    assert client.get("/api/brightway/pending", params=where).json()["changes"] == []
-    staged = client.post("/api/brightway/pending", json={**where, "change": change}).json()["changes"]
+    assert client.get("/api/brightway/staged", params=where).json()["changes"] == []
+    staged = client.post("/api/brightway/staged", json={**where, "change": change}).json()["changes"]
     assert len(staged) == 1 and staged[0]["id"] and staged[0]["form"] == {"anything": "the page needs"}
     # Nothing is written: the open model and the dataset are as they were
     unchanged = sources.read_dataset(project, "toy", "my datasets", read["code"])
     assert next(e for e in unchanged["exchanges"] if e["node"]["code"] == "feed")["amount"] == 4
     # The same dataset staged again takes the place of the first change; a wrong one is refused
     edited["process"] = {**edited["process"], "name": "dairy farm v2"}
-    again = client.post("/api/brightway/pending", json={**where, "change": {**change, "spec": edited}}).json()["changes"]
+    again = client.post("/api/brightway/staged", json={**where, "change": {**change, "spec": edited}}).json()["changes"]
     assert [c["spec"]["process"]["name"] for c in again] == ["dairy farm v2"]
-    bad = client.post("/api/brightway/pending", json={**where, "change": {**change, "spec": {**edited, "products": []}}})
+    bad = client.post("/api/brightway/staged", json={**where, "change": {**change, "spec": {**edited, "products": []}}})
     assert bad.status_code == 400 and "name and an amount" in bad.json()["detail"]
-    assert client.post("/api/brightway/pending", json={**where, "change": {"kind": "other"}}).status_code == 400
+    assert client.post("/api/brightway/staged", json={**where, "change": {"kind": "other"}}).status_code == 400
 
     new = {"kind": "create", "title": "Create compost", "spec": {
         "database": "my datasets", "process": {"name": "compost"}, "products": [{"name": "compost", "amount": 1, "unit": "kilogram"}],
         "exchanges": [{"section": "emission", "database": "bio", "code": "co2", "amount": 0.2}]}}
-    ids = [c["id"] for c in client.post("/api/brightway/pending", json={**where, "change": new}).json()["changes"]]
+    ids = [c["id"] for c in client.post("/api/brightway/staged", json={**where, "change": new}).json()["changes"]]
     assert len(ids) == 2
-    left = client.post("/api/brightway/pending/remove", json={**where, "id": ids[1]}).json()["changes"]
+    left = client.post("/api/brightway/staged/remove", json={**where, "id": ids[1]}).json()["changes"]
     assert [c["id"] for c in left] == ids[:1]
-    client.post("/api/brightway/pending", json={**where, "change": new})
+    client.post("/api/brightway/staged", json={**where, "change": new})
 
     job = wait(client.post("/api/brightway/apply", json={**where, "database": "my datasets"}).json())
     assert job["status"] == "done" and job["applied"] == 2 and job["key"] == key, job
-    assert client.get("/api/brightway/pending", params=where).json()["changes"] == []
+    assert client.get("/api/brightway/staged", params=where).json()["changes"] == []
     assert client.post("/api/brightway/apply", json=where).status_code == 400  # nothing staged any more
     shared = 5 * 0.1 + 6 * 0.5 + 3 * 0.2 + 3
     found = client.post(f"/db/{key}/api/search", json={"predicate": {"all": [
@@ -737,11 +737,11 @@ def test_staged_changes_through_the_api(project, tmp_path):
     assert client.post(f"/db/{key}/api/search", json={"text": "compost"}).json()["total"]
 
     # A batch that fails is not made, and stays staged to be corrected
-    client.post("/api/brightway/pending", json={**where, "change": {"kind": "delete", "title": "Delete dairy farm", "database": "my datasets", "code": read["code"]}})
-    client.post("/api/brightway/pending", json={**where, "change": {**new, "title": "Create compost 2", "spec": {**new["spec"], "database": "nowhere"}}})
+    client.post("/api/brightway/staged", json={**where, "change": {"kind": "delete", "title": "Delete dairy farm", "database": "my datasets", "code": read["code"]}})
+    client.post("/api/brightway/staged", json={**where, "change": {**new, "title": "Create compost 2", "spec": {**new["spec"], "database": "nowhere"}}})
     failed = wait(client.post("/api/brightway/apply", json=where).json())
     assert failed["status"] == "failed" and "Create compost 2" in failed["error"]
-    assert len(client.get("/api/brightway/pending", params=where).json()["changes"]) == 2
+    assert len(client.get("/api/brightway/staged", params=where).json()["changes"]) == 2
     assert sources.read_dataset(project, "toy", "my datasets", read["code"])["editable"]
 
 
@@ -751,7 +751,7 @@ def test_locked_databases_and_the_rebuild_they_require(project, tmp_path):
 
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     def wait(job):
         for _ in range(900):
@@ -761,7 +761,7 @@ def test_locked_databases_and_the_rebuild_they_require(project, tmp_path):
             job = client.get(f"/api/jobs/{job['id']}").json()
         raise AssertionError("job still running")
 
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     folder, where = str(project), {"folder": str(project), "project": "toy"}
     first = wait(client.post("/api/brightway/dataset", json={**where, "spec": spec(products=[{"name": "milk", "amount": 1, "unit": "kilogram"}])}).json())
     key = wait(client.post("/api/load", json={"brightway": folder, "project": "toy", "database": "my datasets"}).json())["key"]
@@ -779,19 +779,19 @@ def test_locked_databases_and_the_rebuild_they_require(project, tmp_path):
     assert read["locked"] is True and read["editable"] is True
     assert client.get("/api/brightway/dataset", params={**where, "database": "my datasets", "code": first["result"]["code"]}).json()["locked"] is False
     edit_bg = {"kind": "edit", "title": "Edit electricity", "database": "bg", "code": "elec", "spec": as_spec(read)}
-    refused = client.post("/api/brightway/pending", json={**where, "change": edit_bg})
+    refused = client.post("/api/brightway/staged", json={**where, "change": edit_bg})
     assert refused.status_code == 400 and "bg is locked" in refused.json()["detail"]
     delete_bg = {"kind": "delete", "title": "Delete electricity", "database": "bg", "code": "elec"}
-    assert client.post("/api/brightway/pending", json={**where, "change": delete_bg}).status_code == 400
+    assert client.post("/api/brightway/staged", json={**where, "change": delete_bg}).status_code == 400
     into_bg = client.post("/api/brightway/dataset", json={**where, "spec": spec(database="bg", new_database=False)})
     assert into_bg.status_code == 400
 
     # Unlocked, it can be edited; locked again before the changes are applied, they are refused
     client.post("/api/brightway/lock", json={**where, "database": "bg", "locked": False})
-    staged = client.post("/api/brightway/pending", json={**where, "change": edit_bg}).json()
+    staged = client.post("/api/brightway/staged", json={**where, "change": edit_bg}).json()
     assert staged["affected"] == ["bg", "my datasets"] and staged["locked"] == []
     client.post("/api/brightway/lock", json={**where, "database": "bg", "locked": True})
-    assert client.get("/api/brightway/pending", params=where).json()["locked"] == ["bg"]
+    assert client.get("/api/brightway/staged", params=where).json()["locked"] == ["bg"]
     assert client.post("/api/brightway/apply", json=where).status_code == 400
     client.post("/api/brightway/lock", json={**where, "database": "bg", "locked": False})
 
@@ -814,7 +814,7 @@ def test_import_without_the_default_biosphere(tmp_path, monkeypatch):
 
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     seen = []
 
@@ -830,7 +830,7 @@ def test_import_without_the_default_biosphere(tmp_path, monkeypatch):
     monkeypatch.setattr(subprocess, "Popen", Done)
     monkeypatch.setattr(sources, "brightway_projects", lambda folder, counts_cache=None: [{"name": "p", "databases": []}])
     monkeypatch.setattr(sources, "project_names", lambda folder: ["p"])
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     export = tmp_path / "export.csv"
     export.write_text("{CSV}")
     for i, defaults in enumerate(("3.10", None)):
@@ -857,7 +857,7 @@ def test_add_a_remote_project_through_the_api(tmp_path, monkeypatch):
 
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     seen = []
 
@@ -874,7 +874,7 @@ def test_add_a_remote_project_through_the_api(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, "brightway_projects", lambda folder, counts_cache=None: [{"name": "p", "databases": []}])
     monkeypatch.setattr(sources, "project_names", lambda folder: ["p"])
     monkeypatch.setattr(sources, "remote_projects", lambda: {"BAFU-2025-v2": "bafu.tar.gz"})
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     body = {"folder": str(tmp_path / "bw"), "project": "p", "remote": "BAFU-2025-v2"}
     job = client.post("/api/brightway/remote/add", json=body).json()
     for _ in range(100):
@@ -926,7 +926,7 @@ def test_delete_database_through_the_api(project, tmp_path):
 
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     def wait(job):
         for _ in range(600):
@@ -936,7 +936,7 @@ def test_delete_database_through_the_api(project, tmp_path):
             job = client.get(f"/api/jobs/{job['id']}").json()
         raise AssertionError("job still running")
 
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     body = {"folder": str(project), "project": "toy"}
     used = client.post("/api/brightway/databases/delete", json={**body, "database": "bio"})
     assert used.status_code == 400 and "bg" in used.json()["detail"]
@@ -955,7 +955,7 @@ def test_add_defaults_from_the_repository(tmp_path, monkeypatch):
 
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
     seen = []
 
@@ -971,7 +971,7 @@ def test_add_defaults_from_the_repository(tmp_path, monkeypatch):
     monkeypatch.setattr(subprocess, "Popen", Done)
     monkeypatch.setattr(sources, "brightway_projects", lambda folder, counts_cache=None: [{"name": "p", "databases": []}])
     monkeypatch.setattr(sources, "project_names", lambda folder: ["p"])
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
     job = client.post("/api/brightway/defaults/install", json={"folder": str(tmp_path / "bw"), "project": "p", "version": "3.10"}).json()
     for _ in range(100):
         if job["status"] != "running":

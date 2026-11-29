@@ -6,7 +6,7 @@ import pytest
 import scipy.sparse as sp
 from fastapi.testclient import TestClient
 
-from lca_viewer.model import LCAModel
+from lca_viewer.model import BuiltDatabase
 from lca_viewer.server import create_app
 from lca_viewer.tree import Tree
 from lca_viewer.view import View
@@ -21,7 +21,7 @@ def with_spanish_bread(model):
     activities = pd.concat([model.activities, pd.DataFrame([{
         "name": "bread production", "reference_product": "bread", "location": "ES", "unit": "kg",
         "isic": "10.61", "cpc": "1071"}])], ignore_index=True)
-    return LCAModel(A=A, B=B, activities=activities, flows=model.flows, methods=model.methods)
+    return BuiltDatabase(A=A, B=B, activities=activities, flows=model.flows, methods=model.methods)
 
 
 def children_of_root(view):
@@ -38,14 +38,14 @@ class TestCutoffModes:
         expected = self.magnitudes(grouping_model)
         view = View(Tree(grouping_model, 0), expanded={"0"}, cutoff=2, cutoff_basis="top")
         rows = children_of_root(view)
-        others = [r for r in rows if r.kind == "rest"]
-        kept = [abs(r.impacts[0]) for r in rows if r.kind != "rest"]
+        others = [r for r in rows if r.kind == "others"]
+        kept = [abs(r.impacts[0]) for r in rows if r.kind != "others"]
         assert len(others) == 1 and len(others[0].members) == len(expected) - 2
         assert sorted(kept, reverse=True) == pytest.approx(expected[:2])
 
     def test_top_zero_means_no_limit(self, grouping_model):
         view = View(Tree(grouping_model, 0), expanded={"0"}, cutoff=0, cutoff_basis="top")
-        assert all(r.kind != "rest" for r in children_of_root(view))
+        assert all(r.kind != "others" for r in children_of_root(view))
 
     def test_cumulative_keeps_rows_until_they_reach_the_share(self, grouping_model):
         magnitudes = self.magnitudes(grouping_model)
@@ -55,15 +55,15 @@ class TestCutoffModes:
         needed = next(n for n in range(1, len(magnitudes) + 1) if sum(magnitudes[:n]) >= target)
         view = View(Tree(grouping_model, 0), expanded={"0"}, cutoff=share, cutoff_basis="cumulative")
         rows = children_of_root(view)
-        kept = [r for r in rows if r.kind != "rest"]
-        others = [r for r in rows if r.kind == "rest"]
+        kept = [r for r in rows if r.kind != "others"]
+        others = [r for r in rows if r.kind == "others"]
         assert len(kept) == needed
         assert len(others) == 1 and len(others[0].members) == len(magnitudes) - needed
         assert sum(abs(r.impacts[0]) for r in kept) >= target
 
     def test_cumulative_zero_keeps_everything(self, grouping_model):
         view = View(Tree(grouping_model, 0), expanded={"0"}, cutoff=0, cutoff_basis="cumulative")
-        assert all(r.kind != "rest" for r in children_of_root(view))
+        assert all(r.kind != "others" for r in children_of_root(view))
 
     def test_mode_round_trips(self, grouping_model):
         view = View(Tree(grouping_model, 0), cutoff=3, cutoff_basis="top")

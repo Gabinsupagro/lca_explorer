@@ -152,7 +152,7 @@ def read_part(brightway_db, path, activities) -> int:
 
     Raw SQLite, not Brightway's ORM: 3 to 4 times faster, and the ``data`` of an exchange is unpickled as bw2data's
     ``PickleField`` does. Exchanges whose input is not a node of the project are left out (as an inner join of the
-    ORM did); those the model does not have are left out when read (:meth:`LCAModel.exchange_details`)."""
+    ORM did); those the model does not have are left out when read (:meth:`BuiltDatabase.exchange_details`)."""
     with closing(sqlite3.connect(f"{Path(brightway_db).resolve().as_uri()}?mode=ro", uri=True)) as db:
         db.execute("CREATE TEMP TABLE mine (database TEXT, code TEXT)")  # rowid - 1: the position in the run
         db.executemany("INSERT INTO mine VALUES (?, ?)", activities)

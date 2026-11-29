@@ -21,7 +21,7 @@ your Brightway (v2.5) project folder.
 - Understand contributions by grouping or merging processes into "abstract" processes, e.g. break down a
   global market food product per contributing transports, electricity input and fertiliser production.
 - Define rules (quick groups, your own from a query or a field) on processes and elementary flows to declutter
-  complex supply chains, with colours and palettes; rules live in rule sets shared by all your tabs, with an
+  complex product systems, with colours and palettes; rules live in rule sets shared by all your tabs, with an
   attribution rule (first match or direct) for the contributions.
 - Custom view, process contribution, flow contribution and rules contribution analyses; the method names in the
   results are yours to format.
@@ -43,7 +43,7 @@ your Brightway (v2.5) project folder.
 <td width="50%"><a href="docs/img/gallery/02-sankey.png"><img src="docs/img/gallery/02-sankey.png" alt="Sankey view"></a><br><b>Sankey view</b>: band thickness is proportional to impact.</td>
 </tr>
 <tr>
-<td><a href="docs/img/gallery/03-tree-graph.png"><img src="docs/img/gallery/03-tree-graph.png" alt="Tree view"></a><br><b>Tree view</b>: the supply chain as nodes and edges.</td>
+<td><a href="docs/img/gallery/03-tree-graph.png"><img src="docs/img/gallery/03-tree-graph.png" alt="Graph display"></a><br><b>Graph display</b>: the product system as nodes and links.</td>
 <td><a href="docs/img/gallery/04-rules.png"><img src="docs/img/gallery/04-rules.png" alt="Rules"></a><br><b>Rules</b>: the attribution rule, the active rules, quick groups, and your own rules from a query or a field.</td>
 </tr>
 <tr>
@@ -52,7 +52,7 @@ your Brightway (v2.5) project folder.
 </tr>
 <tr>
 <td><a href="docs/img/gallery/07-search-filters.png"><img src="docs/img/gallery/07-search-filters.png" alt="Search with filters"></a><br><b>Search with filters</b>: location, CPC and ISIC codes... the (i) lists the values, with names for the codes.</td>
-<td><a href="docs/img/gallery/08-alternatives.png"><img src="docs/img/gallery/08-alternatives.png" alt="Alternative producers"></a><br><b>Alternative producers</b>: the panels of a process (tree, used by, alternatives, description, metadata) are the first line of its tab, and of its pop-up (right-click a process).</td>
+<td><a href="docs/img/gallery/08-alternatives.png"><img src="docs/img/gallery/08-alternatives.png" alt="Alternative producers"></a><br><b>Alternative producers</b>: the panels of a process (tree, used by, alternatives, description, metadata) are the first line of its tab, and of its window (right-click a process).</td>
 </tr>
 <tr>
 <td><a href="docs/img/gallery/09-split-views.png"><img src="docs/img/gallery/09-split-views.png" alt="Split views"></a><br><b>Split screens and tabs</b>: several process views at once, one rule set for all; save and load views.</td>

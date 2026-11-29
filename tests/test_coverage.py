@@ -7,7 +7,7 @@ import scipy.sparse as sp
 from fastapi.testclient import TestClient
 
 from lca_viewer.analysis import method_coverage, uncharacterised
-from lca_viewer.model import LCAModel, Method
+from lca_viewer.model import BuiltDatabase, Method
 from lca_viewer.server import create_app
 
 
@@ -59,7 +59,7 @@ def _model(unlinked=True):
         "unit": ["kilogram"] * 3,
         "cf": [23500.0, 1.0, 273.0],
     })
-    return LCAModel(A, B, activities, flows, methods, unlinked=table if unlinked else None)
+    return BuiltDatabase(A, B, activities, flows, methods, unlinked=table if unlinked else None)
 
 
 @pytest.fixture
@@ -116,10 +116,10 @@ def test_coverage_without_recorded_factors():
 
 def test_unlinked_factors_saved_with_the_model(model, tmp_path):
     model.save(tmp_path / "m")
-    loaded = LCAModel.load(tmp_path / "m")
+    loaded = BuiltDatabase.load(tmp_path / "m")
     pd.testing.assert_frame_equal(loaded.unlinked, model.unlinked)
     _model(unlinked=False).save(tmp_path / "m")  # a rebuild without them: none left from before
-    assert LCAModel.load(tmp_path / "m").unlinked is None
+    assert BuiltDatabase.load(tmp_path / "m").unlinked is None
 
 
 def test_api_uncharacterised(model):
@@ -179,7 +179,7 @@ def test_api_search_and_unit_totals(model):
 def test_added_methods_bring_their_unlinked_factors(tmp_path):
     model = _model()
     model.save(tmp_path / "m")
-    model = LCAModel.load(tmp_path / "m")
+    model = BuiltDatabase.load(tmp_path / "m")
     acid = Method(("acidification",), "mol H+-eq", np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]))
     again = Method(("water use",), "m3", np.zeros(7))  # there already: passed over, its rows too
     fresh = Method(("land use",), "pt", np.zeros(7))
@@ -191,7 +191,7 @@ def test_added_methods_bring_their_unlinked_factors(tmp_path):
     rows = model.unlinked[model.unlinked["method"] >= 3]
     assert sorted(zip(rows["method"], rows["name"])) == [(3, "SO2"), (4, "Land A"), (4, "Land B")]
     assert method_coverage(model, 4)["unlinked"]["name"].tolist() == ["Land A", "Land B"]
-    assert len(LCAModel.load(tmp_path / "m").unlinked) == 6  # written with the model
+    assert len(BuiltDatabase.load(tmp_path / "m").unlinked) == 6  # written with the model
     # A model built without them keeps none: a few would read as all of them
     bare = _model(unlinked=False)
     bare.add_methods([acid], unlinked=unlinked)

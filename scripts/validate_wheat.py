@@ -18,7 +18,7 @@ import bw2data as bd
 import numpy as np
 
 from lca_viewer.brightway import from_brightway
-from lca_viewer.model import LCAModel
+from lca_viewer.model import BuiltDatabase
 from lca_viewer.tree import Tree
 
 PROJECT = "lca_viewer_ei391"
@@ -32,7 +32,7 @@ methods.append(("IPCC 2021", "climate change", "global warming potential (GWP100
 
 t = time.perf_counter()
 if CACHE.exists():
-    model = LCAModel.load(CACHE)
+    model = BuiltDatabase.load(CACHE)
     print(f"loaded cached model in {time.perf_counter() - t:.1f}s")
 else:
     model = from_brightway(PROJECT, DATABASE, methods)

@@ -6,7 +6,7 @@ import pytest
 import scipy.sparse as sp
 from fastapi.testclient import TestClient
 
-from lca_viewer.model import LCAModel, Method
+from lca_viewer.model import BuiltDatabase, Method
 from lca_viewer.query import search, suggest_values, derived_activities, with_derived_fields
 from lca_viewer.server import create_app
 
@@ -102,7 +102,7 @@ def search_model():
         Method(("climate change",), "kg CO2-eq", np.array([1.0])),
     ]
 
-    return LCAModel(A=A, B=B, activities=activities, flows=flows, methods=methods)
+    return BuiltDatabase(A=A, B=B, activities=activities, flows=flows, methods=methods)
 
 
 class TestSearchQuery:

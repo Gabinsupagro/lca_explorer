@@ -4,6 +4,7 @@ One file per theme; each records the decisions taken and why.
 
 | file | topic |
 |---|---|
+| [glossary.md](glossary.md) | the names to use: front-end concepts, LCA and data objects, objects to unify, renames to make |
 | [user-guide.md](user-guide.md) | using the explorer, databases, Agribalyse, shared server, manual setup, tests |
 | [roadmap.md](roadmap.md) | phases, status, next steps |
 | [architecture.md](architecture.md) | overall shape, local-first web app vs Activity Browser plugin |

@@ -8,7 +8,7 @@ the products with those of the segments it uses first (*u*), then its own (*s*),
     A_ss^T G_s = U_s^T - A_us^T G_u
 
 gives its rows of ``G`` from those of the segments it uses, which do not depend on it. Opening a database puts its
-segment and those it uses, directly or not, together into one :class:`LCAModel`.
+segment and those it uses, directly or not, together into one :class:`BuiltDatabase`.
 
 Files (``data/cache/project-<hash>/``)::
 
@@ -46,7 +46,7 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-from .model import G_CHUNK, LCAModel, Method
+from .model import G_CHUNK, BuiltDatabase, Method
 
 FORMAT = 1
 
@@ -262,7 +262,7 @@ def _model_unlinked(project_flows: pd.DataFrame, methods: list[Method], unlinked
     return pd.concat([unlinked, extra], ignore_index=True)
 
 
-def load(cache, database: str) -> LCAModel:
+def load(cache, database: str) -> BuiltDatabase:
     """The model of ``database``: its segment and those it uses, read into place (no copies of ``G``)."""
     cache = Path(cache)
     info = read_project(cache)
@@ -323,7 +323,7 @@ def load(cache, database: str) -> LCAModel:
         del stored
 
     activities = pd.concat([pd.read_pickle(folder(cache, r) / "activities.pkl") for r in segments], ignore_index=True)
-    model = LCAModel(A=A, B=B, activities=activities, flows=flows, methods=methods,
+    model = BuiltDatabase(A=A, B=B, activities=activities, flows=flows, methods=methods,
                      unlinked=_model_unlinked(project_flows, project_methods, project_unlinked, kept))
     model._G = G
     model._details_paths = [folder(cache, r) / "details.pkl" for r in segments if (folder(cache, r) / "details.pkl").exists()]
@@ -340,7 +340,7 @@ def load(cache, database: str) -> LCAModel:
     return model
 
 
-def attach_exchanges(model: LCAModel) -> bool:
+def attach_exchanges(model: BuiltDatabase) -> bool:
     """Give a model opened from a project cache the exchanges of its segments read so far (a model opened while its
     build reads them gets them when it is done); returns whether it has those of all of them."""
     origin = model.project_cache
@@ -355,7 +355,7 @@ def attach_exchanges(model: LCAModel) -> bool:
     return complete
 
 
-def method_columns(model: LCAModel, names: list[list[str]]) -> tuple[list[Method], np.ndarray, pd.DataFrame | None]:
+def method_columns(model: BuiltDatabase, names: list[list[str]]) -> tuple[list[Method], np.ndarray, pd.DataFrame | None]:
     """For a model opened from a project cache: the methods ``names`` (as the cache has them now, on the model's
     flows), their columns of ``G`` and the factors of all the model's methods on flows outside it."""
     origin = model.project_cache
@@ -380,7 +380,7 @@ def method_columns(model: LCAModel, names: list[list[str]]) -> tuple[list[Method
         del stored
     methods = [Method(project_methods[k].name, project_methods[k].unit, project_methods[k].cfs[kept]) for k in chosen]
     unlinked = None
-    if project_unlinked is not None:  # ``method``: position in ``methods``, as LCAModel.add_methods takes them
+    if project_unlinked is not None:  # ``method``: position in ``methods``, as BuiltDatabase.add_methods takes them
         whole = _model_unlinked(project_flows, project_methods, project_unlinked, kept)
         position = {k: i for i, k in enumerate(chosen)}
         unlinked = whole[whole["method"].isin(chosen)].copy()
@@ -825,7 +825,7 @@ def _build(cache: Path, info: dict, project_dir: Path, database: str, names: lis
     """:func:`build`, the exchanges left to ``reader``."""
     import bw2data as bd
 
-    from .brightway import _unlinked_factors, flow_frame, method_factors
+    from .brightway import _unlinked_flows, flow_frame, method_factors
     from .methods_library import registered
     from .sources import _methods_stamp
 
@@ -921,7 +921,7 @@ def _build(cache: Path, info: dict, project_dir: Path, database: str, names: lis
             entries.append({"name": list(n), "unit": m.unit, "token": token,
                             **({"library": registered(n)["digest"]} if registered(n) else {})})
         log("Reading the factors of the methods on flows outside the project cache")
-        unlinked = _unlinked_factors(order, flow_ids)
+        unlinked = _unlinked_flows(order, flow_ids)
         _replace_pickle(cache / "flows.pkl", flows)
         _replace_pickle(cache / "methods.pkl", loaded)
         _replace_pickle(cache / "unlinked.pkl", unlinked)

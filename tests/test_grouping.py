@@ -363,7 +363,7 @@ class TestGroupExpansion:
             # Expand to get members
             view.expand(group.id)
             rows = view.rows()
-            members = [r for r in rows if r.parent == group.id and r.kind != "rest"]
+            members = [r for r in rows if r.parent == group.id and r.kind != "others"]
             member_sum = sum(r.impacts for r in members)
             np.testing.assert_allclose(member_sum, group.impacts, rtol=1e-10)
 
@@ -384,7 +384,7 @@ class TestCutoff:
         view.expand("0")
         smallest = sorted((r for r in view.rows() if r.parent == "0"), key=lambda r: abs(r.impacts[0]))
         view.cutoff = _cutoff_between(view, "0", 2)
-        rest = next(r for r in view.rows() if r.kind == "rest")
+        rest = next(r for r in view.rows() if r.kind == "others")
         assert {m.id for m in rest.members} == {smallest[0].id, smallest[1].id}
 
     def test_is_relative_to_each_parent_not_the_root(self, grouping_model):
@@ -394,7 +394,7 @@ class TestCutoff:
             view.expand(r.id)
         full = view.rows()
         view.cutoff = 0.2
-        rest_by_parent = {r.parent: {m.id for m in r.members} for r in view.rows() if r.kind == "rest"}
+        rest_by_parent = {r.parent: {m.id for m in r.members} for r in view.rows() if r.kind == "others"}
         for parent in {r.parent for r in full if r.parent is not None}:
             children = sorted((r for r in full if r.parent == parent), key=lambda r: abs(r.impacts[0]))
             budget, cumulated, expected = 0.2 * sum(abs(c.impacts[0]) for c in children), 0.0, set()
@@ -420,7 +420,7 @@ class TestCutoff:
         view = View(Tree(grouping_model, 0))
         view.expand("0")
         view.cutoff = _cutoff_between(view, "0", 1)
-        assert not [r for r in view.rows() if r.kind == "rest"]
+        assert not [r for r in view.rows() if r.kind == "others"]
 
 
 class TestViewRoundTrip:
@@ -694,7 +694,7 @@ def test_named_groups_take_precedence_over_group_by(grouping_model):
 def test_zero_direct_rows_are_hidden():
     """A market without emissions gets no empty "direct emissions" row."""
     import scipy.sparse as sp
-    from lca_viewer.model import LCAModel, Method
+    from lca_viewer.model import BuiltDatabase, Method
 
     A = sp.csc_matrix(np.array([[1.0, 0.0], [-1.0, 1.0]]))
     B = sp.csc_matrix(np.array([[0.0, 2.0]]))  # the market (column 0) emits nothing
@@ -702,7 +702,7 @@ def test_zero_direct_rows_are_hidden():
         "name": ["market for x", "x production"], "reference_product": ["x", "x"],
         "location": ["GLO", "FR"], "unit": ["kg", "kg"], "isic": [None, None], "cpc": [None, None],
     })
-    model = LCAModel(A, B, activities, pd.DataFrame({"name": ["CO2"]}), [Method(("gwp",), "kg", np.array([1.0]))])
+    model = BuiltDatabase(A, B, activities, pd.DataFrame({"name": ["CO2"]}), [Method(("gwp",), "kg", np.array([1.0]))])
     view = View(Tree(model, 0))
     view.expand("0")
     assert [r.kind for r in view.rows()] == ["process", "process"]
@@ -730,7 +730,7 @@ def test_rest_row_lists_hidden_members_and_pins_bring_them_back(grouping_model):
     view = View(Tree(grouping_model, 0))
     view.expand("0")
     view.cutoff = _cutoff_between(view, "0", 2)  # the two smallest children go to others
-    rest = next(r for r in view.rows() if r.kind == "rest")
+    rest = next(r for r in view.rows() if r.kind == "others")
     assert len(rest.members) == 2
     assert np.allclose(rest.impacts, sum(m.impacts for m in rest.members))
 
@@ -740,7 +740,7 @@ def test_rest_row_lists_hidden_members_and_pins_bring_them_back(grouping_model):
     shown = next(r for r in rows if r.id == pinned.id)
     assert shown.pinned
     # only one row left below the cut-off: it is shown as itself, no rest row
-    assert not [r for r in rows if r.kind == "rest"]
+    assert not [r for r in rows if r.kind == "others"]
     assert np.allclose(sum(r.impacts for r in view.frontier()), view.tree.root.impacts)
     assert View.from_dict(grouping_model, view.to_dict()).pinned == {pinned.id}
 
@@ -749,7 +749,7 @@ def test_expanding_an_others_row_shows_its_members_in_place(grouping_model):
     view = View(Tree(grouping_model, 0))
     view.expand("0")
     view.cutoff = _cutoff_between(view, "0", 2)
-    rest = next(r for r in view.rows() if r.kind == "rest")
+    rest = next(r for r in view.rows() if r.kind == "others")
     assert rest.expandable and not rest.expanded
     hidden = {m.id for m in rest.members}
 
@@ -787,7 +787,7 @@ def test_rows_api_with_cutoff_and_pins_is_json_serialisable(grouping_model):
     state = {"root": [0], "expanded": ["0"], "cutoff": _cutoff_between(view, "0", 2), "method": 0, "pinned": []}
     response = client.post("/api/rows", json=state)
     assert response.status_code == 200
-    rest = [r for r in response.json()["rows"] if r["kind"] == "rest"]
+    rest = [r for r in response.json()["rows"] if r["kind"] == "others"]
     assert rest and len(rest[0]["members"]) > 1
 
     state["pinned"] = [rest[0]["members"][0]["id"]]
@@ -805,7 +805,7 @@ def test_moving_rows_to_others(grouping_model):
     view.others = {biggest.id}
     rows = view.rows()
     assert biggest.id not in [r.id for r in rows]
-    rest = next(r for r in rows if r.kind == "rest")
+    rest = next(r for r in rows if r.kind == "others")
     assert [m.id for m in rest.members] == [biggest.id] and rest.members[0].moved
     assert np.allclose(rest.impacts, biggest.impacts)
     assert np.allclose(sum(r.impacts for r in view.frontier()), view.tree.root.impacts)
@@ -822,7 +822,7 @@ def test_moved_and_cut_rows_share_one_others_row(grouping_model):
     children = [r for r in view.rows() if r.depth == 1]
     view.cutoff = _cutoff_between(view, "0", 1)  # only the smallest child is below the cut-off
     view.others = {children[0].id}  # and the biggest is moved
-    rest = [r for r in view.rows() if r.kind == "rest"]
+    rest = [r for r in view.rows() if r.kind == "others"]
     assert len(rest) == 1 and len(rest[0].members) == 2
     assert np.allclose(sum(r.impacts for r in view.frontier()), view.tree.root.impacts)
 
@@ -842,12 +842,12 @@ def test_rows_carry_metadata_for_chart_names(grouping_model):
 
 def test_activity_endpoint_and_lazy_details(grouping_model, tmp_path):
     from fastapi.testclient import TestClient
-    from lca_viewer.model import LCAModel
+    from lca_viewer.model import BuiltDatabase
     from lca_viewer.server import create_app
 
     grouping_model.details = [{"comment": f"about {i}"} for i in range(grouping_model.size)]
     grouping_model.save(tmp_path)
-    loaded = LCAModel.load(tmp_path)
+    loaded = BuiltDatabase.load(tmp_path)
     assert loaded.details is None  # not read until needed
     client = TestClient(create_app(loaded))
     info = client.get("/api/activity/1?method=0").json()
@@ -866,7 +866,7 @@ def test_cutoff_of_total_uses_the_root_score_as_budget(grouping_model):
     full = view.rows()
     view.cutoff = 0.05
     root = abs(view.tree.root.impacts[0])
-    rest_by_parent = {r.parent: {m.id for m in r.members} for r in view.rows() if r.kind == "rest"}
+    rest_by_parent = {r.parent: {m.id for m in r.members} for r in view.rows() if r.kind == "others"}
     assert rest_by_parent  # the model has small enough grandchildren
     for parent in {r.parent for r in full if r.parent is not None}:
         children = sorted((r for r in full if r.parent == parent), key=lambda r: abs(r.impacts[0]))
@@ -881,7 +881,7 @@ def test_cutoff_of_total_uses_the_root_score_as_budget(grouping_model):
         else:
             assert parent not in rest_by_parent
     # every others row stays within the budget, and totals are exact
-    assert all(abs(r.impacts[0]) <= 0.05 * root + 1e-12 for r in view.rows() if r.kind == "rest")
+    assert all(abs(r.impacts[0]) <= 0.05 * root + 1e-12 for r in view.rows() if r.kind == "others")
     assert np.allclose(sum(r.impacts for r in view.frontier()), view.tree.root.impacts)
     assert View.from_dict(grouping_model, view.to_dict()).cutoff_basis == "total"
 
@@ -1155,7 +1155,7 @@ def markets_model():
     and no emissions of its own; bread, flour and wheat emit CO2."""
     import scipy.sparse as sp
 
-    from lca_viewer.model import LCAModel, Method
+    from lca_viewer.model import BuiltDatabase, Method
 
     names = ["bread", "market for flour", "flour", "market for wheat", "wheat"]
     activities = pd.DataFrame({"name": names, "reference_product": ["bread", "flour", "flour", "wheat", "wheat"],
@@ -1165,7 +1165,7 @@ def markets_model():
     A = sp.csc_matrix(([1.0] * 5 + [-a for _, _, a in inputs], ([*range(5), *(i for i, _, _ in inputs)],
                                                                  [*range(5), *(u for _, u, _ in inputs)])), shape=(5, 5))
     B = sp.csc_matrix(([0.3, 0.5, 2.0], ([0, 0, 0], [0, 2, 4])), shape=(1, 5))
-    return LCAModel(A=A, B=B, activities=activities, flows=flows, methods=[Method(("climate change",), "kg", np.array([1.0]))])
+    return BuiltDatabase(A=A, B=B, activities=activities, flows=flows, methods=[Method(("climate change",), "kg", np.array([1.0]))])
 
 
 def test_collapse_singletons_shows_the_end_of_a_chain_of_one_process(markets_model):

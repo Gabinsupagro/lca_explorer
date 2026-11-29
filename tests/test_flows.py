@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from lca_viewer.model import LCAModel, Method
+from lca_viewer.model import BuiltDatabase, Method
 from lca_viewer.tree import Tree
 from lca_viewer.view import GroupRule, View
 
@@ -44,7 +44,7 @@ def flows_model():
         Method(("climate change",), "kg CO2-eq", np.array([1.0, 1.0, 273.0, 0.0, 0.0])),
         Method(("water use",), "m3", np.array([0.0, 0.0, 0.0, 1.0, 0.0])),
     ]
-    return LCAModel(A, B, activities, flows, methods)
+    return BuiltDatabase(A, B, activities, flows, methods)
 
 
 def _flow_view(model, **kwargs):
@@ -61,7 +61,7 @@ def test_direct_rows_expand_into_flows_that_sum_to_them(flows_model):
     direct = next(r for r in rows if r.id == "0/1/-1")
     assert direct.expandable and direct.expanded
     flows = [r for r in rows if r.parent == direct.id]
-    assert {r.kind for r in flows} == {"flow", "rest"}
+    assert {r.kind for r in flows} == {"flow", "others"}
     # nitrate has no factor in any method: left out
     assert all("Nitrate" not in r.label for r in flows)
     assert np.allclose(sum(r.impacts for r in flows), direct.impacts)  # every method

@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from lca_viewer.model import LCAModel
+from lca_viewer.model import BuiltDatabase
 from lca_viewer.server import create_app
 
 PEDIGREE = {"reliability": 2, "completeness": 3, "temporal correlation": 5,
@@ -25,7 +25,7 @@ EXCHANGES = [
 def model(linear_chain_model, tmp_path):
     linear_chain_model.exchanges = EXCHANGES
     linear_chain_model.save(tmp_path)
-    return LCAModel.load(tmp_path)
+    return BuiltDatabase.load(tmp_path)
 
 
 def test_round_trip(model):
@@ -39,7 +39,7 @@ def test_round_trip(model):
 
 def test_no_exchanges(linear_chain_model, tmp_path):
     linear_chain_model.save(tmp_path)
-    loaded = LCAModel.load(tmp_path)
+    loaded = BuiltDatabase.load(tmp_path)
     assert not loaded.has_exchanges and loaded.exchange_details(2) == []
 
 

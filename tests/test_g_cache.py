@@ -3,12 +3,12 @@
 import numpy as np
 
 from lca_viewer import model as model_module
-from lca_viewer.model import LCAModel
+from lca_viewer.model import BuiltDatabase
 
 
 def test_g_is_read_from_its_cache_the_second_time(linear_chain_model, tmp_path, monkeypatch):
     linear_chain_model.save(tmp_path)
-    first = LCAModel.load(tmp_path)
+    first = BuiltDatabase.load(tmp_path)
     G = first.G.copy()
     assert (tmp_path / "G.npy").exists() and (tmp_path / "G.json").exists()
 
@@ -16,18 +16,18 @@ def test_g_is_read_from_its_cache_the_second_time(linear_chain_model, tmp_path, 
         raise AssertionError("G was computed again")
 
     monkeypatch.setattr(model_module, "Solver", no_solve)
-    second = LCAModel.load(tmp_path)
+    second = BuiltDatabase.load(tmp_path)
     np.testing.assert_allclose(second.G, G)
 
 
 def test_g_is_computed_again_when_the_model_files_change(linear_chain_model, tmp_path):
     linear_chain_model.save(tmp_path)
-    LCAModel.load(tmp_path).G
+    BuiltDatabase.load(tmp_path).G
     # the model is built again with other amounts: the cached G is not its G
-    changed = LCAModel(A=linear_chain_model.A * 2, B=linear_chain_model.B, activities=linear_chain_model.activities,
+    changed = BuiltDatabase(A=linear_chain_model.A * 2, B=linear_chain_model.B, activities=linear_chain_model.activities,
                        flows=linear_chain_model.flows, methods=linear_chain_model.methods)
     changed.save(tmp_path)
-    reloaded = LCAModel.load(tmp_path)
+    reloaded = BuiltDatabase.load(tmp_path)
     np.testing.assert_allclose(reloaded.G, changed.G)
 
 

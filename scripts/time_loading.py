@@ -57,7 +57,7 @@ def build(args) -> None:
 
     wrap(bc.LCA, "load_lci_data", "bw2calc load_lci_data")
     wrap(exchange_store, "counts", "exchanges per activity (index)")
-    for name in ("_product_rows", "activity_frame", "flow_frame", "method_factors", "_unlinked_factors"):
+    for name in ("_product_rows", "activity_frame", "flow_frame", "method_factors", "_unlinked_flows"):
         wrap(brightway, name)
     for name in ("_database_graph", "_read_matrices", "_solve_segment", "_read_exchanges_parts"):
         if hasattr(project_cache, name):

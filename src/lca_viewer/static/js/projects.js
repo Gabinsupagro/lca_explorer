@@ -1,0 +1,793 @@
+// SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The *Projects* dialog and the database selector: projects, databases, imports, builds.
+import { useEffect, useRef, useState } from "preact/hooks";
+import { html } from "./html.js";
+import { DATABASE, goTo, openDatabase, serverRequest } from "./api.js";
+import { count, elapsed, plural } from "./format.js";
+import { loadPreference, savePreference } from "./prefs.js";
+import { GearIcon, LockIcon, PlusIcon, RefreshIcon, StorageIcon } from "./icons.js";
+import { EmptyState, Modal, Popover } from "./overlays.js";
+import { MenuButton, MenuSelect } from "./menus.js";
+import { ListView } from "./list.js";
+import { ImpactModelList, LibraryCoverage, methodKey } from "./picks.js";
+import { DatabaseGraph } from "./database-graph.js";
+import { StorageDialog } from "./storage.js";
+import { MethodsLibrary } from "./methods-library.js";
+
+export {
+  DatabaseSelect, PathInput, ProjectsDialog, uploadFile
+};
+
+function DatabaseSelect({ databases }) {
+  // The databases loaded in the server; switching reloads the page on the other one
+  if (!databases || !databases.some((d) => d.key === DATABASE)) return null;
+  if (databases.length < 2) return html`<span class="database-title">${databases[0].title}</span>`;
+  return html`<${MenuSelect} className="database" label="Database" title="The database open: choose another one loaded in the server"
+    value=${DATABASE} options=${databases.map((d) => ({ value: d.key, label: d.title }))} onChange=${openDatabase} />`;
+}
+
+// A file chosen in the page, sent to the server (data/uploads) for an import: resolves to its path there
+function uploadFile(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/upload?name=${encodeURIComponent(file.name)}`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => (xhr.status < 300 ? resolve(JSON.parse(xhr.responseText).path) : reject(new Error(xhr.responseText)));
+    xhr.onerror = () => reject(new Error("The upload failed"));
+    xhr.send(file);
+  });
+}
+
+// A path on the server's computer: typed or pasted, or a file chosen here and uploaded
+function PathInput({ value, onChange, accept, placeholder }) {
+  const [progress, setProgress] = useState(null);
+  const [error, setError] = useState(null);
+  const input = useRef(null);
+  function choose(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    setError(null);
+    setProgress(0);
+    uploadFile(file, setProgress).then((path) => { setProgress(null); onChange(path); })
+      .catch((err) => { setProgress(null); setError(err.message); });
+  }
+  return html`
+    <div class="path-input">
+      <input value=${value} placeholder=${placeholder} onInput=${(e) => onChange(e.target.value.trim().replace(/^["']|["']$/g, ""))} />
+      <input type="file" ref=${input} accept=${accept} style="display:none" onChange=${choose} />
+      <button type="button" disabled=${progress !== null} onClick=${() => input.current.click()}
+        title="Choose the file here: it is copied to the app's data folder for the import, then deleted">
+        ${progress !== null ? `Uploading ${Math.round(progress * 100)} %` : "Choose file…"}</button>
+    </div>
+    ${error && html`<div class="error">${error}</div>`}`;
+}
+
+const ECOSPOLD_NAME = (path) => {
+  // "ecoinvent 3.9.1_cutoff_ecoSpold02.7z" -> "ecoinvent-3.9.1-cutoff"
+  const name = path.split(/[\\/]/).filter(Boolean).pop() || "";
+  const version = name.match(/\d+\.\d+(\.\d+)?/)?.[0];
+  const model = ["cutoff", "apos", "consequential", "en15804"].find((m) => name.toLowerCase().replace(/[-_ ]/g, "").includes(m));
+  return version ? `ecoinvent-${version}${model ? `-${model}` : ""}` : name.replace(/\.(7z|csv)$/i, "");
+};
+
+// An ecoinvent release downloaded with the user's account, into the project. The password goes
+// to the server once (checked with ecoinvent, then kept in the system's credential store, or in
+// the server's memory only); the page only ever gets the user name back. ``biosphere``: a
+// database of the project to link to, or null for the release's own biosphere and methods.
+function EcoinventForm({ folder, project, existing, biosphere, unlinked, onJob, actions, head }) {
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState(null);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const [versions, setVersions] = useState(null);
+  const [version, setVersion] = useState("");
+  const [models, setModels] = useState(null);
+  const [model, setModel] = useState("cutoff");
+  useEffect(() => { serverRequest("/api/ecoinvent").then(setStatus).catch((e) => setError(e.message)); }, []);
+  useEffect(() => {
+    if (!status?.username || versions) return;
+    serverRequest("/api/ecoinvent/releases").then((r) => { setVersions(r.versions); setVersion(r.versions[0] || ""); })
+      .catch((e) => setError(e.message));
+  }, [status?.username]);
+  useEffect(() => {
+    setModels(null);
+    if (!version) return;
+    serverRequest(`/api/ecoinvent/releases?version=${encodeURIComponent(version)}`)
+      .then((r) => { setModels(r.system_models); if (!r.system_models.includes(model)) setModel(r.system_models[0]); })
+      .catch((e) => setError(e.message));
+  }, [version]);
+
+  function login(e) {
+    e.preventDefault();
+    setChecking(true);
+    setError(null);
+    serverRequest("/api/ecoinvent/login", { username, password, remember }).then((r) => {
+      setPassword("");
+      setVersions(r.versions);
+      setVersion(r.versions[0] || "");
+      setStatus(r);
+    }).catch((err) => setError(err.message)).finally(() => setChecking(false));
+  }
+  const logout = () => serverRequest("/api/ecoinvent/logout", {}).then((s) => { setStatus(s); setVersions(null); setVersion(""); })
+    .catch((e) => setError(e.message));
+
+  if (!status) return html`${head()}${error ? html`<div class="error">${error}</div>` : html`<${EmptyState} busy>Checking the account…<//>`}`;
+  if (!status.installed) return html`
+    ${head()}
+    <p>The download needs <code>ecoinvent_interface</code> and <code>keyring</code> in the Python environment running
+      lca_viewer: run <code>pip install ecoinvent_interface keyring</code> in it, then restart the app.</p>
+    ${actions(null)}`;
+  if (!status.username) return html`
+    ${head(html`<${Popover} text="Your ecoquery.ecoinvent.org account, with a licence for the releases." label="About the account" />`)}
+    <form class="source-form" onSubmit=${login}>
+      <label>User name <input value=${username} onInput=${(e) => setUsername(e.target.value)} autocomplete="username" autofocus /></label>
+      <label>Password <input type="password" value=${password} onInput=${(e) => setPassword(e.target.value)} autocomplete="current-password" /></label>
+      <label class="check"><input type="checkbox" checked=${remember} disabled=${!status.store} onChange=${(e) => setRemember(e.target.checked)} />
+        ${status.store ? `Remember on this computer, in ${status.store}` : "Remember: no secure credential store on this computer, kept until the app stops"}</label>
+      ${error && html`<div class="error">${error}</div>`}
+      ${actions(checking ? "Checking with ecoinvent…" : "Log in", checking || (!username.trim() || !password) && "Give your user name and password")}
+    </form>`;
+  const database = `ecoinvent-${version}-${model}`;
+  const taken = version && existing.includes(database);
+  return html`
+    ${head(html`<${Popover} text=${`Downloads the release (about 1 GB, kept for next time) and imports it as ${version ? database : "ecoinvent-<version>-<model>"} (10 to 20 minutes).`} label="About the download" />`)}
+    <form class="source-form" onSubmit=${(e) => { e.preventDefault(); onJob("/api/ecoinvent/import", { folder, project, version, system_model: model, biosphere }); }}>
+      <p class="muted small">Account <b>${status.username}</b> ${status.remembered ? `(remembered in ${status.store})` : "(until the app stops)"} ·
+        <button type="button" class="link" onClick=${logout}>${status.remembered ? "Forget it" : "Log out"}</button></p>
+      <label>Version
+        <select value=${version} onChange=${(e) => setVersion(e.target.value)} disabled=${!versions}>
+          ${!versions && html`<option>Asking ecoinvent…</option>`}
+          ${(versions || []).map((v) => html`<option value=${v}>${v}</option>`)}
+        </select></label>
+      <label>System model
+        <select value=${model} onChange=${(e) => setModel(e.target.value)} disabled=${!models}>
+          ${(models || [model]).map((m) => html`<option value=${m}>${m}</option>`)}
+        </select></label>
+      ${taken && html`<div class="error">${project} already has ${database}.</div>`}
+      ${error && html`<div class="error">${error}</div>`}
+      ${actions("Download and import", !versions || !models ? "Asking ecoinvent for its releases…" : !version ? "No release for this account"
+        : taken || unlinked)}
+    </form>`;
+}
+
+// The default biosphere and methods for an ecoinvent version named in a file or database name
+// ("ecoinvent 3.10.1_cutoff…" -> "3.10"): the same version, else the same major.minor; with 3.9,
+// biosphere3 when the project has it already (bundled with Brightway, nothing to download)
+function defaultsFor(text, versions, hasBundled) {
+  const found = (text || "").match(/\d+\.\d+(\.\d+)?/)?.[0];
+  if (!found) return null;
+  const minor = (v) => v.split(".").slice(0, 2).join(".");
+  if (minor(found) === "3.9" && hasBundled) return "bundled";
+  return versions.find((v) => v === found) || versions.find((v) => minor(v) === minor(found)) || null;
+}
+const defaultsLabel = (v) => (v === "bundled" ? "ecoinvent 3.9, bundled with Brightway (biosphere3, no download)" : `ecoinvent ${v}`);
+
+const DATABASE_SOURCES = [
+  { kind: "ecospold2", label: "ecoSpold2", hint: "An ecoinvent release (.7z) or its unpacked folder" },
+  { kind: "simapro", label: "SimaPro CSV", hint: "A process export, such as Agribalyse" },
+  { kind: "bafu", label: "BAFU", hint: "The Swiss LCI database, from files.brightway.dev" },
+  { kind: "ecoinvent", label: "ecoinvent", hint: "Downloaded with your ecoinvent account" },
+  { kind: "repository", label: "Brightway repository", hint: "Biosphere and impact methods, from files.brightway.dev" },
+  { kind: "project", label: "Another project", hint: "A database of another project, or a copy of one of this project" },
+];
+
+// The impact methods a database is built with: one list per project (its cache), those of its previous builds, else the
+// family of the default method (EF v3.1 when the project has it). The impacts of each method are computed with the
+// build: the fewer, the lighter.
+function BuildForm({ form, folder, onJob, actions }) {
+  const [listing, setListing] = useState(null);
+  const [error, setError] = useState(null);
+  const [chosen, setChosen] = useState(() => new Set());
+  useEffect(() => {
+    const q = new URLSearchParams({ folder, project: form.project, database: form.database });
+    serverRequest(`/api/brightway/methods?${q}`).then((r) => {
+      setListing({ ...r, methods: [...r.methods, ...(r.library || [])] });  // the methods library's after the project's
+      setChosen(new Set((r.selected || r.default).map(methodKey)));
+    }).catch((e) => setError(e.message));
+  }, []);
+  const names = listing ? listing.methods.filter((m) => chosen.has(methodKey(m.name))).map((m) => m.name) : [];
+  const submit = (e) => {
+    e.preventDefault();
+    onJob("/api/load", { brightway: folder, project: form.project, database: form.database, rebuild: !!form.rebuild, methods: names });
+  };
+  const verb = form.rebuild ? "Rebuild" : "Build";
+  return html`
+    <form class="project-form" onSubmit=${submit}>
+      <h4>${verb} ${form.database}: impact methods <${Popover} label="About the impact methods"
+        text="The impacts of the methods ticked are computed with the build, for every process: the fewer, the faster and the lighter (a large database with hundreds of methods takes gigabytes). The project has one list for all its databases: methods unticked are dropped from all of them (no computing), methods ticked are computed for all of them. More can be added later, in the Methods panel of the open database: only their impacts are computed then. The methods of the Methods library (below the projects) follow the project's, under the source 'library'." /></h4>
+      ${error && html`<div class="error">${error}</div>`}
+      ${!listing ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>` : html`
+        <div class="row">
+          <button type="button" onClick=${() => setChosen(new Set(listing.methods.map((m) => methodKey(m.name))))}>All ${listing.methods.length}</button>
+          <button type="button" onClick=${() => setChosen(new Set())}>None</button>
+          <span class="muted small">${listing.selected ? "Ticked: those of the project's databases built so far" : "Ticked: the family of the default method"}</span>
+        </div>
+        <${ImpactModelList} methods=${listing.methods} chosen=${chosen} setChosen=${setChosen} />
+        <${LibraryCoverage} methods=${listing.methods} chosen=${chosen} biosphere=${listing.biosphere} />`}
+      ${actions(`${verb} and open with ${names.length} ${names.length === 1 ? "method" : "methods"}`,
+        !listing ? true : !names.length && "Choose at least one impact model")}
+    </form>`;
+}
+
+function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) {
+  const project = projects?.projects.find((p) => p.name === form.project);
+  const flowDbs = (project?.databases || []).filter((d) => !d.processes).map((d) => d.name);
+  const processDbs = (project?.databases || []).filter((d) => d.processes).map((d) => d.name);
+  const [name, setName] = useState("");
+  const [origin, setOrigin] = useState("empty");  // of a new project: "empty", "remote" or "file" (a backup)
+  const [defaults, setDefaults] = useState(!flowDbs.length);  // the default biosphere and impact methods
+  const [path, setPath] = useState("");
+  const [database, setDatabase] = useState("");
+  const [biosphere, setBiosphere] = useState(flowDbs.includes("biosphere3") || !flowDbs.length ? "biosphere3" : flowDbs[0]);
+  const [linkTo, setLinkTo] = useState(processDbs.filter((d) => /ecoinvent/i.test(d)).slice(0, 1));
+  const [adapters, setAdapters] = useState(null);
+  const [chosen, setChosen] = useState(null);  // null: the defaults for linkTo
+  const [remote, setRemote] = useState(null);
+  const [remoteName, setRemoteName] = useState("BAFU-2025-v2");
+  const [confirm, setConfirm] = useState("");
+  const [copyFrom, setCopyFrom] = useState(null);  // a database of a project to copy: "project\ndatabase"
+  const [copyName, setCopyName] = useState(null);  // the name of the copy; null: the suggested one
+  const [versions, setVersions] = useState(["3.12", "3.11", "3.10", "3.9.1", "3.8"]);  // until the server answers
+  const [version, setVersion] = useState(null);  // of the default biosphere and methods; null: the detected one
+  const source = form.kind === "add" ? form.source : null;
+  useEffect(() => {
+    if (source === "ecospold2" || source === "simapro" || source === "repository") serverRequest("/api/brightway/defaults").then((r) => setVersions(r.versions)).catch(() => {});
+  }, [source]);
+  useEffect(() => { if (path && !database) setDatabase(ECOSPOLD_NAME(path)); }, [path]);
+  useEffect(() => {
+    if (source === "simapro") {
+      serverRequest(`/api/adapters?${linkTo.map((d) => `link_to=${encodeURIComponent(d)}`).join("&")}`).then(setAdapters).catch(() => setAdapters({ adapters: [], default: [] }));
+    }
+  }, [source, linkTo.join("|")]);
+  useEffect(() => { if (origin === "remote" && !remote) serverRequest("/api/brightway/remote").then(setRemote).catch(() => setRemote([])); }, [origin]);
+  const migrations = chosen ?? adapters?.default ?? [];
+  // Adapter files of the user's (randonneur datapackages, JSON), added next to randonneur_data's: { name, path, transformations }
+  const [custom, setCustom] = useState([]);
+  const [customPath, setCustomPath] = useState("");
+  const [customError, setCustomError] = useState(null);
+  const [customReading, setCustomReading] = useState(false);
+  const addCustom = () => {
+    setCustomReading(true);
+    serverRequest(`/api/adapter-file?path=${encodeURIComponent(customPath)}`)
+      .then((found) => { setCustom((list) => (list.some((c) => c.path === found.path) ? list : [...list, found])); setCustomPath(""); setCustomError(null); })
+      .catch((e) => setCustomError(e.message)).finally(() => setCustomReading(false));
+  };
+  const adapterList = [...migrations, ...custom.map((c) => c.path)];  // what the import applies, in this order
+  const toggle = (list, item) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+  const submit = (url, body) => (e) => { e.preventDefault(); onJob(url, body); };
+  // The buttons of a form; ``disabled``: false, or why the button is greyed out (true: no reason
+  // to show, the form says it already)
+  const actions = (label, disabled, danger) => html`
+    <div class="form-actions">
+      ${label && html`<button type="submit" class=${danger ? "danger" : "primary"} disabled=${!!disabled || busy}>${label}</button>`}
+      <button type="button" onClick=${onCancel}>Cancel</button>
+      ${label && (busy ? html`<span class="muted small">Wait for the job under way to end</span>`
+        : typeof disabled === "string" && html`<span class="muted small">${disabled}</span>`)}
+    </div>`;
+
+  if (form.kind === "new") return html`
+    <form class="project-form" onSubmit=${origin === "empty" ? submit("/api/brightway/projects", { folder, name: name.trim() })
+      : submit("/api/brightway/restore", origin === "remote" ? { folder, remote: remoteName, name: name.trim() || null }
+        : { folder, file: path, name: name.trim() || null })}>
+      <h4>New Brightway project</h4>
+      <label>Name <input value=${name} onInput=${(e) => setName(e.target.value)} autofocus
+        placeholder=${origin === "empty" ? "Name" : "Name in the backup"} /></label>
+      <fieldset>
+        <legend>Start from</legend>
+        <label class="check"><input type="radio" checked=${origin === "empty"} onChange=${() => setOrigin("empty")} />
+          An empty project, to add databases to: ecoSpold2, SimaPro CSV, or ecoinvent with your account</label>
+        <label class="check"><input type="radio" checked=${origin === "remote"} onChange=${() => setOrigin("remote")} />
+          A Brightway backup from files.brightway.dev</label>
+        ${origin === "remote" && html`
+          <select value=${remoteName} onChange=${(e) => setRemoteName(e.target.value)} aria-label="Project to download">
+            ${(remote || [{ name: "BAFU-2025-v2" }]).map((r) => html`<option value=${r.name}>${r.name}${r.name.startsWith("BAFU") ? " — Swiss LCI database (BAFU/UVEK)" : ""}</option>`)}
+          </select>`}
+        <label class="check"><input type="radio" checked=${origin === "file"} onChange=${() => setOrigin("file")} />
+          A Brightway backup file (.tar.gz) you downloaded or made</label>
+        ${origin === "file" && html`<${PathInput} value=${path} onChange=${setPath} accept=".gz,.tar.gz" placeholder="Path of the .tar.gz file" />`}
+      </fieldset>
+      ${actions(origin === "remote" ? "Download and create" : "Create project", origin === "empty" ? !name.trim() && "Give the project a name"
+        : origin === "file" && !path && "Give the backup file")}
+    </form>`;
+
+  if (form.kind === "add") {
+    const hasBundled = flowDbs.includes("biosphere3") && project?.methods > 0;
+    const detectedFrom = source === "ecospold2" ? database || path : linkTo.find((d) => defaultsFor(d, versions, hasBundled));
+    const detected = defaultsFor(detectedFrom, versions, hasBundled);
+    const chosenVersion = version ?? detected ?? "";
+    const already = chosenVersion === "bundled" ? hasBundled : flowDbs.includes(`ecoinvent-${chosenVersion}-biosphere`);
+    // A biosphere for the elementary flows to link to (an ecoinvent download brings its own)
+    const linked = defaults ? source === "ecoinvent" || !!chosenVersion : flowDbs.length > 0;
+    const unlinked = !linked && (defaults ? "Choose the ecoinvent version of the biosphere above" : "Tick the box above to add a biosphere");
+    const minor = (v) => (v === "bundled" ? "3.9" : v.split(".").slice(0, 2).join("."));
+    const head = (tip = null) => html`
+      <h4>Add a database to ${form.project} ${tip}</h4>
+      <div class="source-choice" role="radiogroup" aria-label="Source of the database">
+        ${DATABASE_SOURCES.map((s) => html`
+          <button type="button" role="radio" aria-checked=${source === s.kind} class=${source === s.kind ? "selected" : ""} title=${s.hint}
+            onClick=${() => onForm({ kind: "add", project: form.project, source: s.kind })}>
+            <b>${s.label}</b></button>`)}
+      </div>
+      ${source && !["repository", "bafu", "project"].includes(source) && html`
+        <label class="check"><input type="checkbox" checked=${defaults} onChange=${(e) => setDefaults(e.target.checked)} />
+          <span>Add the default biosphere and impact methods ${source === "ecoinvent"
+            && html`<${Popover} text="Those of the release: its elementary flows and impact methods." label="About the defaults" />`}</span></label>
+        ${defaults && source !== "ecoinvent" && html`
+          <label class="defaults-version">Of
+            <select value=${chosenVersion} onChange=${(e) => setVersion(e.target.value)}>
+              ${!chosenVersion && html`<option value="">Choose the ecoinvent version…</option>`}
+              ${versions.map((v) => html`<option value=${v}>${defaultsLabel(v)}${v === detected ? " (detected)" : ""}</option>`)}
+              <option value="bundled">${defaultsLabel("bundled")}${detected === "bundled" ? " (detected)" : ""}</option>
+            </select>
+            <${Popover} label="About the version" text=${`${!chosenVersion
+              ? (source === "ecospold2" ? "Not found in the file name: choose the version of the release."
+                : "No ecoinvent background ticked below: choose the ecoinvent version the export was made with.")
+              : already ? "Already in this project: nothing to add."
+                : chosenVersion === "bundled" ? "A few minutes, once per project."
+                  : `ecoinvent's elementary flows and impact methods of ${chosenVersion}, from files.brightway.dev (about 20 MB, 3 minutes), once per project.`}${version === null && detected ? ` Detected from ${source === "ecospold2" ? "the file name" : detectedFrom}.` : ""}`} />
+          </label>`}
+        ${!defaults && (flowDbs.length ? html`
+          <label>Elementary flows from
+            <select value=${biosphere} onChange=${(e) => setBiosphere(e.target.value)}>
+              ${flowDbs.map((d) => html`<option value=${d}>${d}</option>`)}
+            </select></label>`
+          : html`<p class="note">This project has no biosphere database yet: tick the box above to add one.</p>`)}`}`;
+    if (!source) return html`<div class="project-form">${head()}${actions(null)}</div>`;
+    if (source === "project") {
+      const choices = (projects?.projects || []).filter((q) => q.twofive).flatMap((q) => q.databases.filter((d) => d.processes)
+        .map((d) => ({ key: `${q.name}\n${d.name}`, project: q.name, database: d.name, depends: d.depends || [] })));
+      const picked = choices.find((c) => c.key === copyFrom) || choices[0];
+      const names = (project?.databases || []).map((d) => d.name);
+      const suggestion = picked ? (picked.project === form.project ? `${picked.database} copy` : picked.database) : "";
+      const target = (copyName ?? suggestion).trim();
+      const missing = picked ? picked.depends.filter((d) => d !== picked.database && !names.includes(d)) : [];
+      const taken = names.includes(target);
+      return html`
+        <div class="project-form">${head(html`<${Popover} text="Its processes and exchanges are copied, linked to the same databases of this project. About a minute for ecoinvent." label="About the copy" />`)}
+          <form class="source-form" onSubmit=${submit("/api/brightway/databases/copy", { folder, project: form.project,
+            database: picked?.database, new_name: target, from_project: picked?.project })}>
+            <label>Database to copy
+              <select value=${picked?.key} onChange=${(e) => { setCopyFrom(e.target.value); setCopyName(null); }}>
+                ${choices.map((c) => html`<option value=${c.key}>${c.database} · project ${c.project}${c.project === form.project ? " (this one)" : ""}</option>`)}
+              </select></label>
+            <label>Name of the copy <input value=${copyName ?? suggestion} onInput=${(e) => setCopyName(e.target.value)} /></label>
+            ${taken && html`<div class="error">${form.project} already has ${target}.</div>`}
+            ${missing.length > 0 && html`<div class="error">${form.project} has no ${missing.join(", ")}, which ${picked.database} links to: add
+              ${missing.length === 1 ? "it" : "them"} to this project first (the biosphere and impact methods: <i>Brightway repository</i>).</div>`}
+            ${actions("Copy the database", !picked ? "No database to copy" : !target ? "Give the copy a name" : taken || missing.length > 0)}
+          </form>
+        </div>`;
+    }
+    if (source === "repository") {
+      const repoVersion = version ?? versions[0] ?? "";
+      const here = repoVersion === "bundled" ? hasBundled : flowDbs.includes(`ecoinvent-${repoVersion}-biosphere`);
+      return html`
+        <div class="project-form">${head(html`<${Popover} label="About the repository" text=${`${here ? "Its biosphere is already in this project: only the missing impact methods are added."
+              : repoVersion === "bundled" ? "A few minutes, offline."
+                : `ecoinvent's elementary flows and impact methods of ${repoVersion}, from files.brightway.dev (about 20 MB, 3 minutes).`} Databases imported afterwards can link to them.`} />`)}
+          <form class="source-form" onSubmit=${submit("/api/brightway/defaults/install", { folder, project: form.project, version: repoVersion })}>
+            <label>Biosphere and impact methods of
+              <select value=${repoVersion} onChange=${(e) => setVersion(e.target.value)}>
+                ${versions.map((v) => html`<option value=${v}>${defaultsLabel(v)}</option>`)}
+                <option value="bundled">${defaultsLabel("bundled")}</option>
+              </select></label>
+            ${actions("Add from the repository", !repoVersion ? "Choose a version" : here && repoVersion === "bundled" && "Already in this project")}
+          </form>
+        </div>`;
+    }
+    if (source === "bafu") {
+      const here = processDbs.includes(remoteName);
+      const otherMethods = project?.methods > 0;
+      return html`
+        <div class="project-form">${head(html`<${Popover} label="About BAFU" text=${here ? `${remoteName} is already in this project.`
+              : `${remoteName}: the Swiss LCI database of BAFU/UVEK (11,747 processes), with its elementary flows and the 21 Ecological Scarcity 2021 methods, from files.brightway.dev (about 60 MB).`} />`)}
+          <form class="source-form" onSubmit=${submit("/api/brightway/remote/add", { folder, project: form.project, remote: remoteName })}>
+            ${!here && otherMethods && html`<p class="note">BAFU has its own elementary flows: the methods already in this project
+              score nothing on it, and its methods score nothing on the other databases.</p>`}
+            ${actions("Add BAFU", here && `${remoteName} is already in this project`)}
+          </form>
+        </div>`;
+    }
+    if (source === "ecoinvent") return html`
+      <div class="project-form">
+        <${EcoinventForm} head=${head} folder=${folder} project=${form.project} existing=${processDbs} biosphere=${defaults ? null : biosphere}
+          unlinked=${unlinked} onJob=${onJob} actions=${actions} />
+      </div>`;
+    if (source === "ecospold2") return html`
+      <div class="project-form">${head(html`<${Popover} text="About 10 minutes for ecoinvent; an archive is unpacked first (2.6 GB, deleted afterwards)." label="About the import" />`)}
+        <form class="source-form" onSubmit=${submit("/api/brightway/import", { folder, project: form.project, format: "ecospold2", path, database,
+          biosphere, defaults: defaults ? chosenVersion : null })}>
+          <label>ecoSpold2 release: the .7z archive, or the folder it was unpacked to
+            <${PathInput} value=${path} onChange=${setPath} accept=".7z" placeholder="Path of the .7z or the folder" /></label>
+          <label>Database name <input value=${database} onInput=${(e) => setDatabase(e.target.value)} placeholder="Database name" /></label>
+          ${defaults && chosenVersion && (database.match(/\d+\.\d+/)?.[0] ?? minor(chosenVersion)) !== minor(chosenVersion) && html`
+            <p class="note">The release is not ecoinvent ${minor(chosenVersion)}: with that biosphere, some elementary flows may
+              not link and some impact factors may not match.</p>`}
+          ${actions("Import", !path ? "Give the release first" : !database.trim() ? "Give the database a name" : unlinked)}
+        </form>
+      </div>`;
+    return html`
+      <div class="project-form">${head(html`<${Popover} text="Needs internet access (unit definitions). A large export takes a while: about 15 minutes for Agribalyse with its ecoinvent background." label="About the import" />`)}
+        <form class="source-form" onSubmit=${submit("/api/brightway/import", {
+          folder, project: form.project, format: "simapro-csv", path, database, biosphere, defaults: defaults ? chosenVersion : null,
+          link_to: linkTo, migrations: adapterList,
+          unlinked: form.unlinked || "fail" })}>
+          <label>SimaPro CSV export (processes)
+            <${PathInput} value=${path} onChange=${setPath} accept=".csv,.CSV" placeholder="Path of the CSV" /></label>
+          <label>Database name <input value=${database} onInput=${(e) => setDatabase(e.target.value)} placeholder="Database name" /></label>
+          <fieldset>
+            <legend>Background databases its inputs link to</legend>
+            ${processDbs.length ? processDbs.map((d) => html`
+              <label class="check"><input type="checkbox" checked=${linkTo.includes(d)} onChange=${() => { setLinkTo(toggle(linkTo, d)); setChosen(null); }} /> ${d}</label>`)
+              : html`<p class="muted small">None in this project: inputs from ecoinvent or another database will not link.</p>`}
+          </fieldset>
+          <details class="adapters" open=${adapterList.length > 0}>
+            <summary>Adapters: ${adapterList.length ? [...migrations, ...custom.map((c) => c.name)].join(", ") : "none"}</summary>
+            <${Popover} label="About adapters" text="Correspondence files (randonneur_data, PRé's SimaPro to ecoinvent names): they rename the inputs and flows to those of the background database before linking. Those of the databases chosen above are ticked." />
+            <div class="adapter-list">
+              ${(adapters?.adapters || []).map((a) => html`
+                <label class="check" title=${a.description}><input type="checkbox" checked=${migrations.includes(a.name)}
+                  onChange=${() => setChosen(toggle(migrations, a.name))} /> ${a.name}
+                  <span class="muted small">${a.source} → ${a.target}</span></label>`)}
+            </div>
+            <h5>Your own adapter</h5>
+            <${Popover} label="About your adapter" text="A file of your own in randonneur's format (a JSON datapackage of replace or update transformations with a source and a target). It is applied to the inputs left unlinked, after the others." />
+            ${custom.map((c) => html`
+              <div class="adapter-file" key=${c.path}>
+                <span><b>${c.name}</b> <span class="muted small">${Object.entries(c.transformations).map(([v, n]) => `${n} ${v}`).join(", ") || "nothing to apply"}</span></span>
+                <button type="button" class="link" aria-label="Remove" onClick=${() => setCustom(custom.filter((x) => x.path !== c.path))}>×</button>
+              </div>`)}
+            <div class="adapter-add">
+              <${PathInput} value=${customPath} onChange=${(v) => { setCustomPath(v); setCustomError(null); }} accept=".json,application/json"
+                placeholder="Path of an adapter file (.json)" />
+              <button type="button" disabled=${!customPath || customReading} onClick=${addCustom}>${customReading ? "Reading it…" : "Add this adapter"}</button>
+            </div>
+            ${customError && html`<div class="error">${customError}</div>`}
+          </details>
+          <fieldset>
+            <legend>If some inputs or flows can't be linked</legend>
+            <label class="check"><input type="radio" checked=${form.unlinked !== "drop"} onChange=${() => onForm({ ...form, unlinked: "fail" })} />
+              Stop and list them: nothing is written, to fix the links first</label>
+            <label class="check"><input type="radio" checked=${form.unlinked === "drop"} onChange=${() => onForm({ ...form, unlinked: "drop" })} />
+              Import without them, and list them</label>
+          </fieldset>
+          ${actions(form.unlinked === "drop" ? "Import without the unlinked exchanges" : "Import",
+            !path ? "Give the CSV export first" : !database.trim() ? "Give the database a name" : unlinked)}
+        </form>
+      </div>`;
+  }
+  if (form.kind === "build") return html`<${BuildForm} form=${form} folder=${folder} onJob=${onJob} actions=${actions} />`;
+  if (form.kind === "renameDb") {
+    const users = (project?.databases || []).filter((d) => d.depends.includes(form.database)).map((d) => d.name);
+    const taken = (project?.databases || []).some((d) => d.name === name.trim());
+    return html`
+      <form class="project-form" onSubmit=${submit("/api/brightway/databases/rename", { folder, project: form.project, database: form.database, new_name: name.trim() })}>
+        <h4>Rename ${form.database} <${Popover} text="The links inside the database follow its name. A model already built from it stays in the app under the old name." label="About renaming" /></h4>
+        <label>New name <input value=${name} onInput=${(e) => setName(e.target.value)} autofocus placeholder=${form.database} /></label>
+        ${users.length > 0 && html`<div class="error">${`${users.join(", ")} ${users.length === 1 ? "links" : "link"} to it: it cannot be renamed while ${users.length === 1 ? "it does" : "they do"}.`}</div>`}
+        ${taken && html`<div class="error">${form.project} already has ${name.trim()}.</div>`}
+        ${actions("Rename database", !name.trim() || name.trim() === form.database || taken || users.length > 0)}
+      </form>`;
+  }
+  if (form.kind === "renameProject" || form.kind === "copyProject") {
+    const rename = form.kind === "renameProject";
+    return html`
+      <form class="project-form" onSubmit=${submit(`/api/brightway/projects/${rename ? "rename" : "copy"}`, { folder, project: form.project, new_name: name.trim() })}>
+        <h4>${rename ? "Rename" : "Copy"} ${form.project} <${Popover} text=${rename ? "A model already built from it stays in the app under the old project name." : "Its databases and impact methods are copied: it can take a while."} label="About this" /></h4>
+        <label>${rename ? "New name" : "Name of the copy"} <input value=${name} onInput=${(e) => setName(e.target.value)} autofocus placeholder=${form.project} /></label>
+        ${actions(rename ? "Rename project" : "Copy project", !name.trim() || name.trim() === form.project)}
+      </form>`;
+  }
+  if (form.kind === "removeDb") {
+    const users = (project?.databases || []).filter((d) => d.depends.includes(form.database)).map((d) => d.name);
+    return html`
+      <form class="project-form danger" onSubmit=${submit("/api/brightway/databases/delete", { folder, project: form.project, database: form.database })}>
+        <h4>Remove ${form.database} from ${form.project}</h4>
+        <p>This deletes the database from the project, for Brightway and Activity Browser too. It cannot be undone.
+          ${(project?.databases || []).find((d) => d.name === form.database)?.processes ? "The model already built from it stays in the app." : ""}</p>
+        ${users.length > 0 && html`<div class="error">${`${users.join(", ")} ${users.length === 1 ? "links" : "link"} to it: remove ${users.length === 1 ? "it" : "them"} first.`}</div>`}
+        ${actions("Remove database", users.length > 0, true)}
+      </form>`;
+  }
+  if (form.kind === "graph") return project && html`<${DatabaseGraph} folder=${folder} project=${project} onClose=${onCancel} />`;
+  if (form.kind === "delete") return html`
+    <form class="project-form danger" onSubmit=${submit("/api/brightway/projects/delete", { folder, project: form.project, confirm })}>
+      <h4>Delete the project ${form.project}</h4>
+      <p>This deletes the project and its folder (${project?.databases.length || 0} databases), for Brightway and Activity
+        Browser too. It cannot be undone. Models already built from it stay in the app.</p>
+      <label>Type <b>${form.project}</b> to confirm <input value=${confirm} onInput=${(e) => setConfirm(e.target.value)} /></label>
+      ${actions("Delete project", confirm !== form.project, true)}
+    </form>`;
+  return null;
+}
+
+// What the Projects dialog last listed, shown at once when it opens again while it is read again
+// (the server keeps the projects too: reading them takes seconds): /api/sources, and the projects
+// of each Brightway data folder
+const projectsCache = { sources: null, folders: {} };
+
+// Projects: the databases already built open in seconds; a database of a Brightway project is first built
+// into its project's cache (data/cache/project-<hash>: once, the databases it uses with it, each kept for the
+// other databases that use them). Loads run on the server, the dialog follows them and opens the database when ready.
+// The Brightway projects can also be changed here (new, deleted, restored, databases imported).
+// The Storage dialog's button, next to + New project in the Projects dialog
+function StorageButton({ onClick }) {
+  return html`<button class="icon-plain" onClick=${onClick} aria-label="Storage"
+    title="Storage: what the project caches and Brightway projects take on disk, and what can be deleted"><${StorageIcon} /></button>`;
+}
+
+function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
+  const [sources, setSources] = useState(projectsCache.sources);
+  const [error, setError] = useState(null);
+  const [job, setJob] = useState(null);
+  const [folder, setFolder] = useState(() => loadPreference("brightwayFolder", ""));
+  const [typed, setTyped] = useState(folder);
+  const [projects, setProjects] = useState(() => projectsCache.folders[folder] || null);
+  const [projectsError, setProjectsError] = useState(null);
+  const [reading, setReading] = useState(false);  // the projects are being read again (the list shown stays)
+  const asked = useRef(folder);  // the folder whose projects were asked for last
+  const [showLog, setShowLog] = useState(false);
+  const [form, setForm] = useState(null);  // { kind, project }: a ProjectForm open
+  const [storageOpen, setStorageOpen] = useState(false);  // the Storage dialog, over this one
+  const [jobAt, setJobAt] = useState(null);  // the project a job was started from: its progress shows there
+  // The projects a database was opened from, the last one first; the ones whose databases are shown (all folded at first)
+  const [recent, setRecent] = useState(() => { try { return JSON.parse(loadPreference("recentProjects", "[]")); } catch { return []; } });
+  const [unfolded, setUnfolded] = useState(() => { try { return new Set(JSON.parse(loadPreference("unfoldedProjects", "[]"))); } catch { return new Set(); } });
+  const noteProject = (name) => {
+    const next = [name, ...recent.filter((n) => n !== name)].slice(0, 30);
+    setRecent(next);
+    savePreference("recentProjects", JSON.stringify(next));
+  };
+  // A project with a database open comes first, then the ones opened from last to first, then the others
+  const rank = (q) => (q.databases.some((d) => d.model?.key) ? -1 : recent.indexOf(q.name) >= 0 ? recent.indexOf(q.name) : 1e9);
+  const toggleProject = (name) => {
+    const next = new Set(unfolded);
+    next.has(name) ? next.delete(name) : next.add(name);
+    setUnfolded(next);
+    savePreference("unfoldedProjects", JSON.stringify([...next]));
+  };
+
+  const refresh = () => serverRequest("/api/sources").then((s) => {
+    projectsCache.sources = s;
+    setSources(s);
+    if (s.jobs.length) setJob((j) => j || s.jobs[0]);  // a load started before (dialog closed meanwhile)
+    if (!folder && s.brightway.length) setFolder(s.brightway[0].path);
+  }).catch((e) => setError(e.message));
+  useEffect(() => { refresh(); }, []);
+
+  // The projects of a folder: those listed before are shown while they are read again. ``again``:
+  // the server reads them again too (changes made outside the app), else it answers from what it keeps.
+  function listProjects(path, again = false) {
+    asked.current = path;
+    setProjectsError(null);
+    setProjects((shown) => (shown && shown === projectsCache.folders[path] ? shown : projectsCache.folders[path] || null));
+    if (!path) return;
+    setReading(true);
+    serverRequest(`/api/brightway?folder=${encodeURIComponent(path)}${again ? "&refresh=true" : ""}`)
+      .then((r) => {
+        projectsCache.folders[path] = r;
+        if (asked.current !== path) return;
+        setProjects(r);
+        savePreference("brightwayFolder", path);
+      })
+      .catch((e) => asked.current === path && setProjectsError(e.message))
+      .finally(() => asked.current === path && setReading(false));
+  }
+  useEffect(() => { if (folder) listProjects(folder); }, [folder]);
+
+  // Follow the job under way: open the database a load made ready; after a change to the
+  // projects, list them again
+  useEffect(() => {
+    if (!job?.id || job.status !== "running") return;
+    const timer = setTimeout(() => serverRequest(`/api/jobs/${job.id}`).then((j) => {
+      setJob(j);
+      if ((j.status === "done" || j.ready) && j.key) openDatabase(j.key);  // ready: open while its exchanges are read
+      else if (j.status === "done") {  // a new empty project: add its first database
+        setForm(j.project ? { kind: "add", project: j.project } : null);
+        listProjects(folder);
+      }
+    }).catch((e) => setJob({ ...job, status: "failed", error: e.message })), 700);
+    return () => clearTimeout(timer);
+  }, [job]);
+
+  // Shown as under way at once, until the server answers with the job (its checks can take a moment)
+  const startJob = (url, body, at = form?.project) => {
+    setShowLog(false);
+    setJobAt(at || null);
+    setJob({ status: "running", message: "Starting…", log: [] });
+    serverRequest(url, body).then(setJob).catch((e) => setJob({ status: "failed", error: e.message, log: [] }));
+  };
+  const start = (body) => { if (body.project) noteProject(body.project); startJob("/api/load", body, body.project); };
+  const busy = job?.status === "running" || (job?.status === "done" && !!job.key);
+  const unload = (key) => serverRequest("/api/unload", { key }).then((list) => {
+    if (key === DATABASE) { goTo("/"); return; }
+    onDatabases?.(list);
+    refresh();
+    listProjects(folder);
+  }).catch((e) => setError(e.message));
+
+  // A locked database cannot be edited, whichever database is open when one of its processes is reached
+  const [locking, setLocking] = useState(null);  // the database being locked or unlocked (dbKey)
+  const dbKey = (p, d) => `${p.name}\n${d.name}`;
+  const lockDatabase = (p, d) => {
+    setLocking(dbKey(p, d));
+    serverRequest("/api/brightway/lock", { folder: projects.folder, project: p.name, database: d.name, locked: !d.locked })
+      .then(() => { listProjects(folder); onLocks?.(); }).catch((e) => setError(e.message)).finally(() => setLocking(null));
+  };
+  // The lock of a database: shown when it is locked (a click unlocks it), else on the row's hover (a click locks it)
+  const lockButton = (p, d) => html`
+    <button class=${`lock-btn${d.locked ? " locked" : ""}`} disabled=${locking === dbKey(p, d)} onClick=${() => lockDatabase(p, d)}
+      aria-label=${d.locked ? `Unlock ${d.name}` : `Lock ${d.name}`} aria-pressed=${!!d.locked}
+      title=${d.locked ? "Locked: what this database contains cannot be edited, deleted or added to, from any database. Click to unlock it."
+        : "Lock: nothing in this database can be edited, deleted or added to, from any database"}><${LockIcon} open=${!d.locked} /></button>`;
+  // Why the row of a database cannot be opened (greyed out), or null
+  const greyed = (p, d) => (!p.twofive ? "A database of a Brightway 2 project: upgrade the project to Brightway 2.5 (Activity Browser 3) to open it"
+    : !d.processes ? "Elementary flows only (a biosphere database): nothing to open, the databases of this project link to its flows" : null);
+  const known = sources?.brightway || [];
+  const isKnown = known.some((d) => d.path === folder);
+  const dbAction = (p, d) => {
+    if (!p.twofive || !d.processes) return null;
+    const body = { brightway: projects.folder, project: p.name, database: d.name };
+    if (d.model?.key) return html`<button onClick=${() => { noteProject(p.name); openDatabase(d.model.key); }}>${d.model.key === DATABASE ? "Shown" : "Switch to"}</button>`;
+    if (d.model && !d.model.outdated) return html`<button class="primary" disabled=${busy} onClick=${() => start(body)}>Open</button>`;
+    return html`
+      <button class="primary" disabled=${busy} onClick=${() => { noteProject(p.name); setForm({ kind: "build", project: p.name, database: d.name, rebuild: !!d.model }); }}
+        title="Choose the impact methods, then build the model the app reads (about a minute for ecoinvent), kept for next time in data/cache">
+        ${d.model ? "Rebuild and open…" : "Build and open…"}</button>`;
+  };
+
+  // A double-click (Enter) on a database: what its button does (open it, switch to it, or the form of its build)
+  const useDatabase = (p, d) => {
+    if (!p.twofive || !d.processes) return;
+    if (d.model?.key) { noteProject(p.name); openDatabase(d.model.key); }
+    else if (busy) return;
+    else if (d.model && !d.model.outdated) start({ brightway: projects.folder, project: p.name, database: d.name });
+    else { noteProject(p.name); setForm({ kind: "build", project: p.name, database: d.name, rebuild: !!d.model }); }
+  };
+  // The options of a database: close it, rename it, remove it (locked with its lock icon)
+  const dbOptions = (p, d) => {
+    const open = d.model?.key;
+    const body = { brightway: projects.folder, project: p.name, database: d.name };
+    return [
+      ...(open ? [{ label: "Close (free its memory)", title: "Stop serving this database", run: () => unload(open) }] : []),
+      ...(d.model?.outdated && !open && d.processes ? [{ label: "Open the old build", disabled: busy, title: "Open the model built before the database changed", run: () => start(body) }] : []),
+      // A build up to date can still lack what newer versions record (e.g. the factors of the methods outside the model)
+      ...(d.model && !d.model.outdated && !open && d.processes ? [{ label: "Rebuild and open", disabled: busy,
+        title: "Build the model again (about a minute for ecoinvent): for what a newer version of the app records, as the method factors on flows outside the model",
+        run: () => start({ ...body, rebuild: true }) }] : []),
+      { label: "Rename…", disabled: busy || d.locked || !!open, title: d.locked ? "Unlock it first" : open ? "Close it first" : "Give the database another name", run: () => setForm({ kind: "renameDb", project: p.name, database: d.name }) },
+      { label: "Remove…", danger: true, disabled: busy || d.locked, title: "Delete this database from the project", run: () => setForm({ kind: "removeDb", project: p.name, database: d.name }) },
+    ];
+  };
+  // Built models that no database of a listed project explains (made from files, or of a database renamed since)
+  const otherModels = (sources?.models || []).filter((m) => !m.source?.project
+    || (projects && !projects.projects.some((q) => q.name === m.source.project && q.databases.some((d) => d.name === m.source.database))));
+  const jobBox = job && html`
+      <div class=${`load-job ${job.status}`}>
+        <div class="load-job-head">
+          ${job.status === "running" && html`<span class="spinner" aria-hidden="true"></span>`}
+          <span>${job.status === "failed" ? html`<b>${job.title || "It"} failed.</b> ${job.error}` : job.message}
+            ${job.status === "running" && job.seconds >= 2 && html` <span class="muted small">· ${elapsed(job.seconds)}</span>`}</span>
+          ${job.log?.length > 0 && html`<button class="link" onClick=${() => setShowLog(!showLog)}>${showLog ? "Hide details" : "Details"}</button>`}
+          ${job.status !== "running" && html`<button class="link" onClick=${() => setJob(null)}>Dismiss</button>`}
+        </div>
+        ${showLog && html`<pre class="load-log">${job.log.slice(-40).join("\n")}</pre>`}
+        ${job.report && html`
+          <div class="unlinked">
+            <p>${job.report.length}${job.report.length === 300 ? "+" : ""} distinct inputs or flows could not be linked
+              ${job.status === "done" ? "and were left out" : ""} (listed in <code>${job.report_path}</code>).
+              ${job.status === "done" ? "" : "Link them with other background databases or adapters, or import without them."}</p>
+            ${job.status !== "done" && form?.source === "simapro" && html`<button onClick=${() => { setForm({ ...form, unlinked: "drop" }); setJob(null); }}>Import without them…</button>`}
+            <div class="unlinked-list"><table class="load-table">
+              <tr><th>Type</th><th>Name</th><th>Compartment</th><th>Unit</th><th class="num">Exchanges</th></tr>
+              ${job.report.slice(0, 100).map((r) => html`<tr><td>${r.type}</td><td>${r.name}</td><td>${r.categories}</td>
+                <td>${r.unit}</td><td class="num">${r.exchanges}</td></tr>`)}
+            </table></div>
+          </div>`}
+      </div>`;
+  // The projects table: a list whose sections are the projects (folded but those kept in ``unfoldedProjects``; open while
+  // a form or a job of the project is under its header) and whose rows are their databases. A double-click (Enter) on a
+  // database opens it, or builds it.
+  const ranked = (projects?.projects || []).filter((q) => q.databases.length || q.twofive).sort((x, y) => rank(x) - rank(y));
+  const projectRows = ranked.flatMap((q) => q.databases.map((d) => ({ p: q, d })));
+  const projectSections = (shown) => ranked.map((q) => {
+    const opened = q.databases.filter((d) => d.model?.key);
+    const databases = q.databases.filter((d) => d.processes).length;
+    return {
+      key: q.name, project: q, items: shown.filter((r) => r.p === q),
+      label: html`<b class="project-name">${q.name}</b>${!q.twofive && html`<span class="muted"> · Brightway 2 project: lca_viewer reads Brightway 2.5 projects only (upgrade it in Activity Browser 3 or Brightway 2.5)</span>`}
+        ${opened.length > 0 && html` <span class="loc-chip" title="Databases of this project that are open">${opened.map((d) => d.name).join(", ")} open</span>`}`,
+      count: !q.twofive ? "" : q.databases.length ? `${plural(databases, "database")}, ${count(q.methods)} impact models` : "empty",
+      open: form?.project === q.name || jobAt === q.name,
+      lead: (form?.project === q.name || (jobAt === q.name && jobBox)) && html`${form?.project === q.name && projectForm}${jobAt === q.name && jobBox}`,
+      actions: html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this project" items=${[
+        ...(q.twofive ? [{ label: "Add database…", title: "Import a database into this project: an ecoSpold2 release, a SimaPro CSV export, BAFU, ecoinvent with your account, or a copy of one of another project",
+          run: () => setForm({ kind: "add", project: q.name }) }] : []),
+        ...(q.twofive ? [
+          { label: "Rename…", disabled: busy, title: "Give the project another name", run: () => setForm({ kind: "renameProject", project: q.name }) },
+          { label: "Copy…", disabled: busy, title: "A copy of the project, with its databases", run: () => setForm({ kind: "copyProject", project: q.name }) },
+          { label: "Databases graph…", title: "The databases of this project, which ones each uses, and what a change rebuilds", run: () => setForm({ kind: "graph", project: q.name }) }] : []),
+        { label: "Delete project…", danger: true, title: "Delete this project", run: () => setForm({ kind: "delete", project: q.name }) }]} />`,
+    };
+  }).filter((section) => section.items.length || section.open || (shown.length === projectRows.length && !section.project.databases.length));
+  // Forms on a project, and the jobs started from a project, open under its row (where it was clicked)
+  const listed = (name) => !!name && !!projects?.projects.some((p) => p.name === name);
+  const projectForm = form && html`<${ProjectForm} key=${`${form.kind}:${form.project || ""}:${form.database || ""}`} form=${form} folder=${folder}
+    projects=${projects} busy=${busy} onJob=${startJob} onCancel=${() => setForm(null)} onForm=${setForm} />`;
+
+  const content = html`
+    ${missing && html`<p class="load-missing">The database <b>${missing}</b> is not loaded (the server was restarted, or it was closed). Load it again below.</p>`}
+    ${error && html`<div class="error">${error}</div>`}
+    ${!listed(jobAt) && jobBox}
+    ${!sources ? (!error && html`<${EmptyState} busy>Looking for databases…<//>`) : html`
+      <div class="view-group load-folder" role="group" aria-label="Brightway data folder">
+        <span class="view-group-label" title="The Brightway data folder: the one with projects.db">Folder</span>
+        <select aria-label="Brightway data folder" value=${isKnown ? folder : "other"}
+          onChange=${(e) => { if (e.target.value === "other") { setTyped(folder); setFolder(""); setProjects(null); } else setFolder(e.target.value); }}>
+          ${known.map((d) => html`<option value=${d.path}>${d.label} — ${d.path}</option>`)}
+          <option value="other">Other folder…</option>
+        </select>
+        ${!isKnown && html`
+          <form class="load-other" onSubmit=${(e) => { e.preventDefault(); setFolder(typed.trim().replace(/^["']|["']$/g, "")); }}>
+            <input value=${typed} placeholder="Another Brightway data folder (the one with projects.db)"
+              onInput=${(e) => setTyped(e.target.value)} />
+            <button type="submit">List projects</button>
+          </form>`}
+      </div>
+      <section>
+        <h3 class="dialog-head">Projects <${Popover} text="Brightway 2.5 projects and their databases. Import into a project first (+, then Add database in the project's ⋯ menu), then open a database. Your own datasets: Edit mode." label="About projects" />
+          <span class="load-head-tools">
+            ${folder && html`
+              <button class="icon-plain" onClick=${() => setForm({ kind: "new" })} aria-label="New project"
+                title="New project: an empty one, to add databases to, or one from a Brightway backup (BAFU, …)"><${PlusIcon} /></button>`}
+            <${StorageButton} onClick=${() => setStorageOpen(true)} />
+            ${folder && html`
+              <button class="icon-plain" disabled=${reading} onClick=${() => { refresh(); listProjects(folder, true); }}
+                aria-label=${reading ? "Reading the projects" : "Refresh"}
+                title=${reading ? "Reading the projects…" : "Refresh: read the projects and databases again, for changes made outside the app (Activity Browser, a script…). Only the projects written since are counted again."}>
+                ${reading ? html`<span class="spinner" aria-hidden="true"></span>` : html`<${RefreshIcon} />`}</button>`}
+          </span></h3>
+        ${!listed(form?.project) && projectForm}
+        ${projectsError && html`<div class="error">${projectsError}</div>`}
+        ${folder && !projects && !projectsError && html`<${EmptyState} busy>Reading the projects…<//>`}
+        ${projects && html`
+          <${ListView} columnsKey="projectsColumns" className="projects-list" noun="database" rows=${projectRows} rowKey=${(r) => `${r.p.name}/${r.d.name}`} sections=${projectSections}
+            isFolded=${(name) => !unfolded.has(name)} onFold=${toggleProject} filterLabel="Filter the projects and databases"
+            match=${(r) => `${r.p.name} ${r.d.name}`} rowClass=${(r) => (greyed(r.p, r.d) ? "muted" : "")} rowProps=${(r) => ({ title: greyed(r.p, r.d) || undefined })}
+            onUse=${(r) => useDatabase(r.p, r.d)} hint="Double-click or Enter: open it (or build it)" empty=""
+            columns=${[
+              { key: "name", label: "Database", value: (r) => r.d.name,
+                chip: (r) => html`${r.p.twofive && lockButton(r.p, r.d)}${r.d.model?.outdated && html`<span class="chip outdated" title=${`${r.d.model.outdated}${r.d.model.key ? ": close it to rebuild it" : ""}`}>outdated</span>`}` },
+              { key: "size", label: "Size", kind: "num", width: 120, title: "Processes of a database, elementary flows of a biosphere database",
+                value: (r) => r.d.processes || r.d.flows, cell: (r) => html`<span class="muted">${r.d.processes ? `${count(r.d.processes)} processes` : `${count(r.d.flows)} flows`}</span>` },
+              { key: "actions", label: "", kind: "actions", sort: false, width: 200, value: () => "",
+                cell: (r) => html`${dbAction(r.p, r.d)}${r.p.twofive && html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this database" items=${dbOptions(r.p, r.d)} />`}` },
+            ]} />
+          ${!projects.projects.length && html`<p class="muted">No project in this folder yet: create one with <b>+</b> above.</p>`}`}
+      </section>
+      ${folder && html`<${MethodsLibrary} folder=${projects?.folder || folder} projects=${projects} />`}
+      ${otherModels.length > 0 && html`
+        <section>
+          <h3>Other models <${Popover} text="Built from files, or from a database no longer listed." label="About other models" /></h3>
+          <table class="load-table">
+            ${otherModels.map((m) => html`
+              <tr key=${m.path}>
+                <td><b>${m.title}</b>${m.source?.project && html`<div class="muted small">Project ${m.source.project}, database ${m.source.database}</div>`}</td>
+                <td class="num muted">${m.built ? "" : "not built"}</td>
+                <td class="actions">
+                  ${m.key
+                    ? html`<button onClick=${() => openDatabase(m.key)}>${m.key === DATABASE ? "Shown" : "Switch to"}</button>
+                        <button title="Stop serving this database, to free its memory" onClick=${() => unload(m.key)}>Close</button>`
+                    : html`<button class="primary" disabled=${busy || !m.built} onClick=${() => start({ path: m.path })}>Open</button>`}
+                </td>
+              </tr>`)}
+          </table>
+        </section>`}`}`;
+
+  const storage = storageOpen && html`<${StorageDialog} onClose=${() => setStorageOpen(false)} />`;
+  // Without ``onClose``: the welcome page, the same dialog drawn as the page
+  return html`<${Modal} title="Projects" className="projects-dialog" page=${!onClose} onClose=${onClose}>${content}<//>${storage}`;
+}

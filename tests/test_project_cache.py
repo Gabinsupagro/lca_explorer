@@ -260,9 +260,9 @@ def test_the_app_opens_a_database_when_its_results_are_ready(project, tmp_path):
 
     from fastapi.testclient import TestClient
 
-    from lca_viewer.server import create_library
+    from lca_viewer.server import create_server
 
-    client = TestClient(create_library(tmp_path / "data"))
+    client = TestClient(create_server(tmp_path / "data"))
 
     def wait(job):
         for _ in range(600):

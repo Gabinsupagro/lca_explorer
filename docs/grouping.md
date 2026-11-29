@@ -12,7 +12,7 @@ double counting:
    ("show the European suppliers of this market as one line").
    Purely a display concern: numbers never change.
 2. **Global grouping** — "how much does electricity contribute, anywhere in
-   the supply chain?". Groups nest (electricity → transport → electricity),
+   the product system?". Groups nest (electricity → transport → electricity),
    so an explicit attribution rule is needed.
 
 ## Tree grouping (`View` + `GroupRule`)
@@ -116,7 +116,7 @@ already summed.
 A rule does not merge its groups (a view file of an older version with a rule's
 `merge` loads, as a rule that groups): a group is merged from its row. A rule can be **disabled**
 (`GroupRule.disabled`): kept in the list and the saved view but not applied,
-in the tree or in the *Rules* analysis (a tab's *Contribution* panel), to compare with and
+in the tree or in the *Rules* analysis (a tab's *Impacts* panel), to compare with and
 without it.
 
 ![Merge](img/merge.png)
@@ -136,7 +136,7 @@ energy carriers or transport services among them):
   aircraft, ship… ("machine operation" excluded: it is a service in hours).
 
 On 1 kg of GLO wheat (feed), infrastructure is 10.0 % of EF 3.1 climate
-change (first-match rule, *Contribution* › *Rules*). In the tree, like any
+change (first-match rule, *Impacts* › *Rules*). In the tree, like any
 named group, it only bundles two or more infrastructure siblings.
 
 ### Direct emissions: elementary flows
@@ -160,7 +160,7 @@ unspecified air as one row, amounts summed) and **by compartment**, and
 Ctrl/⌘-click → Group for a manual `{"flows": [...]}` group. Flow groups are
 labelled by the value alone ("air", "Carbon dioxide, fossil"). Named flow
 rules (a predicate over flows, e.g. *Add as a group* on a substance in the
-*Contribution* › *Flow*: `{"field": "name", "op": "eq", "value": "Dinitrogen
+*Impacts* › *Flow*: `{"field": "name", "op": "eq", "value": "Dinitrogen
 monoxide"}`, all compartments) are also **flow groups** of the *Whole supply
 chain* analysis (below); `by` flow rules are not.
 
@@ -221,22 +221,22 @@ come first, as before). What an activity emits goes to its activity group or to
 a flow group, whichever is listed first:
 
 - a process group listed before a flow group keeps every flow it reaches —
-  under first match, a fertiliser's supply chain with its N2O; under direct, a
+  under first match, a fertiliser's product system with its N2O; under direct, a
   fertiliser process's own N2O;
 - a flow group listed before the process group takes its flows from it: under
   direct, `s_j · (CF_g B_g)_j` of the activities concerned; under first match,
-  the flows of the group in the whole supply chain of a matched activity,
+  the flows of the group in the whole product system of a matched activity,
   `x_j · G_g[j]` with `x_j` the amount of product reaching it and `G_g` the
   cumulative impact of the flows of the group alone, `(Aᵀ)⁻¹ (CF_g B_g)ᵀ`;
 - what no process group claims is split by the flow groups, else *other*
   (under first match, `s` is the cut supply, so emissions inside matched
-  supply chains are not counted again).
+  product systems are not counted again).
 
 A flow rule can be **on the emissions of some processes only** (an *Owning process* query in the rule form, `owner`
 in the rule, `flow_owners` in the API: a predicate over activities, e.g. `cpc_section = 1` for the N2O of agricultural
 processes). The group then takes an emission (a flow of an activity) only if the flow and the activity that emits it
 both match: in the matrices, `D_flows · B · D_owners`. Under a direct row of the tree, the rule applies only when the
-process of that row matches. *Contribution* › *Flow*, which lists the inventory of the whole supply chain, does not
+process of that row matches. *Impacts* › *Flow*, which lists the inventory of the whole product system, does not
 colour by such a rule.
 
 Each emission (a flow of an activity) then goes to one group only (the first flow group
@@ -246,7 +246,7 @@ a flow group listed before some process group needs `G_g`: one solve per such
 flow group (one right-hand side per method asked for) with `Aᵀ`, factorised on
 the first such request and kept (about 0.7 s once on ecoinvent 3.9.1, then
 nothing noticeable); flow groups listed after all process groups need none.
-A first version took the flows from the whole supply chain before the process
+A first version took the flows from the whole product system before the process
 groups always; that moved N2O reached through fertilisers out of the fertiliser
 group, which reads wrong when the fertiliser rule is listed first, and is now
 what listing the flow rule first asks for. The API computes the current method
@@ -254,7 +254,7 @@ only (`method`).
 
 Reference example (EF 3.1 climate change, wheat grain feed), with
 pesticides / fertilisers / agricultural machinery and a *Dinitrogen
-monoxide* flow group: see *Contribution* › *Rules*; the flow group is the
+monoxide* flow group: see *Impacts* › *Rules*; the flow group is the
 field N2O of the crops (the Flow tab gives all N2O, 34.1 %).
 
 ### What a group is made of, and finding it in the tree
@@ -262,7 +262,7 @@ field N2O of the crops (the Flow tab gives all N2O, 34.1 %).
 Clicking a group (bar or table row) lists its activities, largest first, from
 the same per-activity values the totals are summed from
 (`group_contributors`), so the list adds up to the group exactly. Under first
-match, a matched activity counts with its supply chain and an unmatched one
+match, a matched activity counts with its product system and an unmatched one
 ("other") with its own emissions; under direct, every activity with its own
 emissions.
 
@@ -274,7 +274,7 @@ flowing through the child, and the best path maximises the product of shares
 (Dijkstra on −log share, `main_path`). The product of shares telescopes to
 `path amount × G_target / G_root`, so this is the path delivering the most of
 the activity's product. Under first match the path does not go through
-matched activities (their supply chain belongs to their group), unless no
+matched activities (their product system belongs to their group), unless no
 other path exists. The server then expands the path, opens groups and pins
 rows hidden in "others" (`View.reveal`); the change can be undone from the
 notice.

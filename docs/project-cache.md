@@ -40,7 +40,7 @@ The app also does not show how much disk its caches and the Brightway projects t
 The cache is kept per Brightway project. It is made of **segments**: one per database, or one per group of
 databases that use each other (see [Loops between databases](#loops-between-databases)). Each segment is built
 once. Building a new database adds its segment and reuses those it depends on. Opening a database puts its
-segment and the segments it uses, directly or not, together into one `LCAModel`. The tree, views, analyses and
+segment and the segments it uses, directly or not, together into one `BuiltDatabase`. The tree, views, analyses and
 API do not change.
 
 ### Why it is exact
@@ -223,7 +223,7 @@ panel reads `G`. The impacts take 0.5 to 5 s; the slow part is the metadata of t
 exchanges, 1 GB of pickled data in Brightway's SQLite file). So the order is:
 
 1. **Tree and impacts**: matrices, activities, methods, `G` (~14 s for either database). The build logs *Results
-   ready*; the server opens the database at that line (`create_library.run`, `on_ready`): the job gets its `key`
+   ready*; the server opens the database at that line (`create_server.run`, `on_ready`): the job gets its `key`
    and `ready: true`, and the page opens it.
 2. **The exchanges' metadata**, read meanwhile by processes of their own. Until they are read, `/api/info` lists
    `pending: ["exchanges"]`, the exchanges and flow endpoints answer `pending` (not "missing"), and the top bar shows
@@ -249,7 +249,7 @@ Not taken:
   amounts in the Exchanges panel would disagree with the tree until the rebuild. The cache keeps what the model was
   built from.
 - **One SQLite file merged from the runs.** Copying 5M rows into one file costs 10 to 15 s after the parallel part;
-  a model reads one run's file per activity anyway (`LCAModel._exchange_parts`: `(start, end, file)`). The comments,
+  a model reads one run's file per activity anyway (`BuiltDatabase._exchange_parts`: `(start, end, file)`). The comments,
   stored once per file, repeat across files: ecoinvent's cache grew from 336 to 344 MB.
 
 A build stopped after *Results ready* (the app closed) leaves a database that opens without its exchanges

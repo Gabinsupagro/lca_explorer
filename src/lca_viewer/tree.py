@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .model import LCAModel
+from .model import BuiltDatabase
 
 DIRECT = -1
 
@@ -61,7 +61,7 @@ class Node:
 
 
 class Tree:
-    def __init__(self, model: LCAModel, product: int, amount: float = 1.0):
+    def __init__(self, model: BuiltDatabase, product: int, amount: float = 1.0):
         self.model = model
         self.root = Node((product,), amount, model.score(product, amount))
 

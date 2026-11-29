@@ -14,30 +14,28 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
 
 ## Using the explorer
 
-- **Tabs**: one process per tab (**+** for a new one). Drag a tab
-  onto the edge of a pane to compare side by side or one above the other,
-  or use the split buttons at the right of the tab bar. Each tab's card has its
-  panels: *Explore* (the tree), *Exchanges*, *Characterisation*, *Contribution*,
-  *Used by*, *Alternatives*, *Information*. The panel on the right is Edit mode's.
+- **Windows and tabs**: a process, a flow or an impact model opens in a **window**, floating over the page
+  (right-click or Space on a row) or docked in a pane as a **tab** (**+** for a new one, double-click or Enter on a
+  row). Drag a tab onto the edge of a pane to compare side by side or one above the other, or use the split buttons
+  at the right of the tab bar. A process window has its panels: *Explore* (the tree), *Exchanges*, *Impacts*,
+  *Used by*, *Alternatives*, *Information*. The right sidebar is Edit mode's.
 - **Search** a process at the top of the page (what you type fills a first filter, *activity name contains*;
   add filters for the location, product or classification under the box; the **(i)** of a
   filter lists its values and what codes stand for); ↑/↓ and Enter to choose.
-- Pick the **impact method** in the *Methods* panel of the left panel (click a method's box
-  in turn: ✓ shown together, ★ the active method, then unticked) and the group rules in its *Rules* tab (a rule
-  set shared by all tabs). The *Processes* tab lists the tabs open (right-click one for its pop-up). The
-  **cut-off** and the other options of the view (List / Tree, names, colours…) are in the pane that
-  the sliders icon of the status bar (or **v**) opens. **Ctrl/⌘ + ←** and **→** hide or show the left and the
-  right panel.
-- **List / Tree** switch the left panel between a table and a node-and-edge
-  view. Expand with ▸ or ±.
+- Pick the **impact models** in the *Methods* panel of the left sidebar, where they are grouped by impact method
+  (click a model's box in turn: ✓ shown together, ★ the main model, then unticked), and the group rules in its *Rules*
+  panel (a rule set shared by all tabs). The *Tabs* panel lists the tabs open (right-click one for its window). The
+  **cut-off** and the other **view options** (the display, names, colours…) open from the sliders icon of a tab in
+  the *Tabs* panel (or **v**). **Ctrl/⌘ + ←** and **→** hide or show the left and the right sidebar.
+- The **display** of the tree (view options) is **List** (a table), **Graph** (nodes and links) or **Sankey**.
+  Expand with ▸ or ±.
 - **Group / Merge**: Ctrl/⌘-click sibling rows, then *Group* (bundle them
   under one row) or *Merge* (one process with their inventories added,
   common inputs summed); or use the *Rules* panel (quick groups, group by
   location / activity type / ISIC, or your own filter).
-- **Right-click** a process for its description, metadata and main emissions,
-  and *Used by*: which activities use its product, and how much each takes
-  in this supply chain.
-- **Exchanges** (a panel of a process, in its tab or its pop-up): its exchanges as the dataset records them, in the
+- **Right-click** a process for its window: its exchanges, impacts, information, and *Used by*: which processes
+  use its product, and how much each takes in this product system.
+- **Exchanges** (a panel of a process, in its tab or its window): its exchanges as the dataset records them, in the
   sections of the process form, with their location or compartment, amount, unit and comment (hover a comment to read
   all of it). Right-click the column headers to show or hide columns, uncertainty, pedigree and formula among them.
   The arrows move between the rows; Space opens a row's process or flow, **i** the exchange, Enter makes a process
@@ -49,24 +47,26 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   group and merge (and *Group by product*) and collapses the tree. Both can be
   undone from the notice that appears.
 - **Group by product** (view options) applies to the tree and the chart. How processes and flows are
-  named (*Name display*, at the top of the *Processes* panel: a main part and a grey part for processes and for
+  named (*Name display*, at the top of the *Tabs* panel: a main part and a grey part for processes and for
   flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; *Default* names a process by
   its reference product, the location in grey, and a flow by its substance, the compartments in grey) is one setting
-  for every tab, card and chart.
+  for every tab, window and chart.
 - **Save ▾**: download the view as a file; the arrow menu loads a saved view
   back (or copies it as JSON).
 - The export (↓) at the foot of *Explore* saves the rows visible in the tree as CSV, or
-  their chart (main method) as PNG: expand, collapse or group to change them.
-  *Characterisation* charts the same rows in the methods shown together (100 % bars,
-  with their table and export).
-- *Contribution* has four sub-panels: *Process* (what each process adds by its own
-  emissions), *Flow*, *Uncharacterised* and *Rules*.
-- *Flow* splits the score by elementary flow (substance, or
-  substance and compartment) over the whole supply chain; click one to list
+  their chart (main model) as PNG: expand, collapse or group to change them.
+- *Impacts* has five sub-panels: *Multi indicator* (the process's total in each model shown together, the unit in
+  the model's name, and the tree's rows as 100 % bars, with their table and export), *By process* (what each process
+  adds by its own emissions), *By flow*, *By rule* and *Uncharacterised* (the flows no factor covers).
+- **Lists**: a right-click on the column headers chooses the columns; the filter box above a list, and its
+  *+ condition*, filter its rows as the search does.
+- **Tabs**: drag a tab to another tab bar, or to a pane's edge to split; dropped inside its pane it floats.
+- *By flow* splits the score by elementary flow (substance, or
+  substance and compartment) over the whole product system; click one to list
   the processes emitting it.
-- *Rules* (of *Contribution*) answers "how much electricity / transport / … anywhere
+- *By rule* (of *Impacts*) answers "how much electricity / transport / … anywhere
   upstream?" using the named groups, and "how much N2O outside them?" with
-  flow groups (*Add as a group* on a substance in *Flow*). Click a group (e.g. *other*) to list
+  flow groups (*Add as a group* on a substance in *By flow*). Click a group (e.g. *other*) to list
   the processes it is made of; right-click one and *Go to in tree* to open
   the tree where it sits (along its largest supply path). *Export CSV* saves
   the table of groups, and the list of a group's processes (all of them, not
@@ -99,7 +99,7 @@ their memory. Things to know:
   (bw2data 3) are listed but can't be opened: upgrade them in Activity
   Browser 3 or Brightway 2.5 first.
 - The impact methods are those of the project, and those of your methods
-  library (see below). Foreground databases work as they are: their model
+  library (see below). Foreground databases work as they are: their built database
   includes the background databases they use.
 
 ### Managing Brightway projects from the app
@@ -248,28 +248,28 @@ sittings. A dataset with co-products goes into a database made by this panel
 (Brightway's `multifunctional` backend); a single-output one can go into any
 database of the project.
 
-**View and Edit modes.** The switch in the top bar sets what the right panel is.
-*View* is the explorer on the model built from the database: fast, precalculated.
-*Edit* replaces the right panel with the edit panel for the project the open database
+**View and Edit modes.** The switch in the top bar sets the mode.
+*View* is the explorer on the built database: fast, precalculated.
+*Edit* opens the right sidebar, for the project the open database
 was built from. Nothing there writes to Brightway at once: each change is *staged*,
-and *Apply* makes them all in one transaction. *Apply and rebuild* then builds the open model
+and *Apply* makes them all in one transaction. *Apply and rebuild* then builds the open database
 again if the changes affect it (it keeps being served until the new one is ready) and goes back
 to View. The number of staged changes shows on the Edit button; they are kept by the server
 (`data/pending`), so they survive a reload.
 
 - **Impacts that may be wrong are greyed out**: in Edit mode once staged changes affect the open
   database (theirs, and the databases using them), and in either mode when the project changed
-  since the model was built. The top bar then shows **Rebuild required**, and the same goes for
+  since the database was built. The top bar then shows **Rebuild required**, and the same goes for
   the other models listed in *Projects* (*outdated*).
 - **View-only features are left out in Edit mode**: merging, custom names and replacing a
   supplier by an alternative only change how the view looks, not the data, so they are hidden
   and not applied; they come back in View.
   Pins, cut-off and groups stay; they act on the impacts of the last build.
 - **Double-click a value to change it** (the process's name or location, its reference product,
-  its unit, an input's amount, the description…), in the tree or in a pop-up. It is staged
+  its unit, an input's amount, the description…), in the tree or in a window. It is staged
   like any other change. In the tree, the name is the process's own name (the label shown may
   be its product), and the amount is the input in the dataset of the process above, not the
-  amount of this supply chain. The pop-up has an **Edit…** entry (its ⋯ menu) for the whole form.
+  amount of this product system. The window has an **Edit…** entry (its ⋯ menu) for the whole form.
 - **Lock a database** (*Projects*, in the *Options* of each database): nothing in it can be
   edited, deleted or added to, whichever database is open when one of its processes is reached.
   The lock is kept by the server (`data/locks.json`) and enforced when changes are staged and
@@ -325,7 +325,7 @@ The SimaPro export of Agribalyse carries the ecoinvent processes it uses as
 aggregated copies (`…| Cut-off, S - Copied from Ecoinvent`, about 1,800 of
 them, with 96 % of the file's elementary flows). With ecoinvent ticked as a
 background database, they are replaced by links to the real ecoinvent
-processes of the project, so the tree shows ecoinvent's supply chains.
+processes of the project, so the tree shows ecoinvent's product systems.
 Elementary flows are linked with Flowmapper's and ecoinvent's
 correspondences; with Agribalyse 3.1 and ecoinvent 3.8, about 1,500 flows
 that ecoinvent 3.8 lacks remain (pesticides in forest soil, "Biological pest
@@ -336,13 +336,13 @@ flows of its biosphere. Details:
 
 **3. Open it** in the app: **Projects**, folder *lca_viewer*, project
 `lca_viewer_ei391`, then **Build and open** next to `agribalyse-3.2`. The
-model includes the ecoinvent activities that Agribalyse uses. Without the
+built database includes the ecoinvent processes that Agribalyse uses. Without the
 app, `lca-viewer build --project lca_viewer_ei391 --database agribalyse-3.2
---output data/cache/agb32` builds the same model, and `lca-viewer serve
+--output data/cache/agb32` builds the same database, and `lca-viewer serve
 --model data/cache/agb32` serves it.
 
-Each open database takes its own memory (the Agribalyse model also holds
-ecoinvent). If memory is short, close ecoinvent: the Agribalyse model covers
+Each open database takes its own memory (the built Agribalyse database also holds
+ecoinvent). If memory is short, close ecoinvent: the built Agribalyse database covers
 both databases.
 
 ## Using the explorer on the shared server (SSH)
@@ -359,7 +359,7 @@ to log in to the server.
 If the server runs a version changed from a release (local fixes, extra
 features), the AGPL asks that its users can get that source: commit the
 changes to a public branch or fork and point `SOURCE_URL` at the top of
-`src/lca_viewer/static/app.js` to it, so the **Source** icon (`</>`) of the
+`src/lca_viewer/static/js/api.js` to it, so the **Source** icon (`</>`) of the
 status bar leads there.
 
 **1. Open a tunnel** from your computer and keep this terminal open:
@@ -394,7 +394,7 @@ browser keeps its own tree, groups and charts.
 - **Logs**: `/tmp/lca_viewer.log`.
 - **Account**: log in as `user1` (the only account on this server). The
   script uses files under `/home/user1` (code, the `lca_viewer` conda env,
-  the cached ecoinvent model), which other accounts cannot read.
+  the cached ecoinvent database), which other accounts cannot read.
 
 ## Manual setup, step by step
 

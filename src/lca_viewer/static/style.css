@@ -15,7 +15,7 @@
   --selected: #fff4d6;
   --hover: #f0efea;
   --guide: #cbcac3;
-  /* One colour per kind of object, on every card, tab, pop-up header, chip and mark (docs/ui.md): processes and
+  /* One colour per kind of object, on every window, tab, window header, chip and mark (docs/ui.md): processes and
      products, flows, methods and models. Not the accent: they keep their colour in edit mode */
   --kind-process: #2f6f5e;
   --kind-process-soft: #e3efe9;
@@ -23,8 +23,6 @@
   --kind-flow-soft: #e0eef6;
   --kind-model: #a06a12;
   --kind-model-soft: #f6ecd9;
-  --category: var(--kind-model);
-  --category-soft: var(--kind-model-soft);
   /* The bars of the headers that fold, as buttons (GitHub's): a light fill, a border, darker on hover */
   --btn-bg: #f3f3f0;
   --btn-hover: #e9e8e3;
@@ -112,7 +110,7 @@ header .fu { position: relative; flex: 1 1 300px; min-width: 240px; }
 }
 .query-builder .condition select:first-child { width: 130px; }
 select.method { max-width: 300px; }
-select.database { max-width: 220px; font-weight: 600; }
+.menu-select.database { max-width: 260px; font-weight: 600; }
 .amount { width: 80px; }
 .cutoff { width: 64px; }
 
@@ -126,7 +124,7 @@ select.database { max-width: 220px; font-weight: 600; }
 .app.editing .top-bar { border-bottom: 3px solid var(--accent); }
 .mode-badge { padding: 2px 10px; border-radius: 10px; background: var(--accent); color: var(--panel); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
 
-/* Workspace: panes of tabs (split left/right or top/bottom), the left panel, and in Edit mode the Edit panel on the right */
+/* Workspace: panes of tabs (split left/right or top/bottom), the left sidebar, and in Edit mode the right sidebar on the right */
 .top-bar { padding: 6px 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 560px) minmax(0, 1fr); gap: 12px; align-items: center; }
 .top-bar .spacer { flex: 1; }
 .top-left, .top-right { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; min-width: 0; }
@@ -160,29 +158,28 @@ select.database { max-width: 220px; font-weight: 600; }
 .pane-tab:hover { background: var(--hover); }
 .pane-tab.active { background: var(--panel); border-color: var(--border); color: var(--text); margin-bottom: -1px; padding-bottom: 6px; }
 .pane-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-/* Every tab: a line of its kind's colour on top. The active tab of the window in focus: the focused card, framed in its
-   kind's colour (the tab and the card below it), its title in full (it wraps rather than ending in an ellipsis) */
+/* Every tab: a line of its kind's colour on top. The active tab of the window in focus: the focused window, framed in its
+   kind's colour (the tab and the window below it), its title in full (it wraps rather than ending in an ellipsis) */
 .pane-tab { box-shadow: inset 0 2px 0 var(--kind); }
 .pane-tab.drop-before { box-shadow: inset 2px 0 0 var(--accent), inset 0 2px 0 var(--kind); }
 .pane-tabs .pane-tab:not(.active) { flex-shrink: 4; }
-.pane.card-focus .pane-tab.active { flex-shrink: 0; max-width: 100%; border: 2px solid var(--kind); border-bottom: none; padding-bottom: 5px; margin-bottom: 0; box-shadow: none; }
-.pane.card-focus .pane-tab.active .pane-tab-title { white-space: normal; overflow-wrap: anywhere; overflow: visible; }
-.pane.card-focus .pane-tabs { border-bottom-color: var(--kind); }
-.pane.card-focus > .pane-body::after { content: ""; position: absolute; inset: 0; z-index: 24; pointer-events: none; border: 2px solid var(--kind); border-top-width: 0; }
-/* A pop-up in focus is the focused card: the window keeps a plain frame meanwhile (its tab still in full) */
-body:has(.info-popup:focus-within) .pane.card-focus > .pane-body::after { display: none; }
-body:has(.info-popup:focus-within) .pane.card-focus .pane-tabs { border-bottom-color: var(--border); }
-body:has(.info-popup:focus-within) .pane.card-focus .pane-tab.active { border-color: var(--border); box-shadow: inset 0 2px 0 var(--kind); }
+.pane.window-focus .pane-tab.active { flex-shrink: 0; max-width: 100%; border: 2px solid var(--kind); border-bottom: none; padding-bottom: 5px; margin-bottom: 0; box-shadow: none; }
+.pane.window-focus .pane-tab.active .pane-tab-title { white-space: normal; overflow-wrap: anywhere; overflow: visible; }
+.pane.window-focus .pane-tabs { border-bottom-color: var(--kind); }
+.pane.window-focus > .pane-body::after { content: ""; position: absolute; inset: 0; z-index: 24; pointer-events: none; border: 2px solid var(--kind); border-top-width: 0; }
+/* A window in focus is the focused window: the window keeps a plain frame meanwhile (its tab still in full) */
+body:has(.floating-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }
+body:has(.floating-window:focus-within) .pane.window-focus .pane-tabs { border-bottom-color: var(--border); }
+body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { border-color: var(--border); box-shadow: inset 0 2px 0 var(--kind); }
 .pane-tab .loc { color: var(--muted); font-size: 11px; flex: none; }
 .pane-tab .close { border: none; background: none; padding: 0 4px; line-height: 1; color: var(--muted); visibility: hidden; }
 .pane-tab:hover .close, .pane-tab.active .close { visibility: visible; }
 .pane-tab .close:hover { color: var(--bar-negative); }
-.pane-tabs .new-tab, .pane-tabs .icon {
+.pane-tabs .new-tab {
   flex: none; border: none; background: none; padding: 4px 6px; margin-bottom: 2px; color: var(--muted); line-height: 1; display: inline-flex;
 }
 .pane-tabs .new-tab { font-size: 16px; }
-.pane-tabs .new-tab:hover, .pane-tabs .icon:hover { color: var(--accent); }
-.pane-tabs .spacer { flex: 1; }
+.pane-tabs .new-tab:hover { color: var(--accent); }
 .pane-body { position: relative; flex: 1; display: flex; min-height: 0; min-width: 0; }
 .drop-zone { position: absolute; z-index: 25; pointer-events: none; background: var(--accent); opacity: .18; border-radius: 4px; }
 .drop-zone.center { inset: 0; }
@@ -195,19 +192,18 @@ body:has(.info-popup:focus-within) .pane.card-focus .pane-tab.active { border-co
 .fu-view .toolbar .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .fu-view .view-bar { padding: 2px 10px; }
 .tree-section { flex: 1; border-right: none; }
-.sidebar { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
-.side-resizer { flex: none; width: 4px; cursor: col-resize; background: var(--border); }
-.side-resizer:hover { background: var(--accent); }
-.side-reopen { flex: none; display: flex; align-items: flex-start; border: none; border-left: 1px solid var(--border); border-radius: 0; padding: 8px 6px; color: var(--muted); }
-.side-reopen:hover { color: var(--accent); }
-.tabs .spacer { flex: 1; }
-.tabs button.collapse-side, .edit-title button.collapse-side { display: inline-flex; align-items: center; color: var(--muted); padding: 4px 8px; background: none; border: none; }
-.tabs button.collapse-side:hover, .edit-title button.collapse-side:hover { color: var(--accent); }
+.right-sidebar { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
+.sidebar-resizer { flex: none; width: 4px; cursor: col-resize; background: var(--border); }
+.sidebar-resizer:hover { background: var(--accent); }
+.sidebar-reopen { flex: none; display: flex; align-items: flex-start; border: none; border-left: 1px solid var(--border); border-radius: 0; padding: 8px 6px; color: var(--muted); }
+.sidebar-reopen:hover { color: var(--accent); }
+.panel-bar button.collapse-side, .edit-title button.collapse-side { display: inline-flex; align-items: center; color: var(--muted); padding: 4px 8px; background: none; border: none; flex: none; }
+.panel-bar button.collapse-side:hover, .edit-title button.collapse-side:hover { color: var(--accent); }
 .edit-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 @media (max-width: 900px) {
   .body { flex-direction: column; }
-  .sidebar, .leftbar { width: auto !important; height: 50vh; border-top: 1px solid var(--border); }
-  .side-resizer { display: none; }
+  .right-sidebar, .left-sidebar { width: auto !important; height: 50vh; border-top: 1px solid var(--border); }
+  .sidebar-resizer { display: none; }
 }
 section { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
 .toolbar {
@@ -278,67 +274,67 @@ section { display: flex; flex-direction: column; min-height: 0; border-right: 1p
 .share .fill.neg { background: var(--bar-negative); }
 .share span { width: 52px; text-align: right; font-family: var(--mono); font-size: 12px; }
 
-.tabs { display: flex; gap: 2px; padding: 8px 12px 0; background: var(--panel); border-bottom: 1px solid var(--border); }
-.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 12px; }
-.tabs button.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 500; }
+/* The panel bar (PanelBar): the panels of a window, of a sidebar, of Compare, the sub-panels of a panel. One line; too
+   narrow for the names, it shows their icons (.narrow), and scrolls if even they do not fit */
+.panel-bar { display: flex; align-items: flex-end; gap: 4px; flex: none; min-width: 0; padding: 4px 10px 0; background: var(--panel); border-bottom: 1px solid var(--border); }
+.panel-bar-list { display: flex; gap: 2px; flex: 1; min-width: 0; overflow: hidden; }
+.panel-bar.narrow .panel-bar-list { overflow-x: auto; scrollbar-width: none; }
+.panel-bar-list button { flex: none; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 5px 9px; font-size: 12px; }
+.panel-bar-list button:hover { color: var(--accent); }
+.panel-bar-list button.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 500; }
+.panel-bar.narrow .panel-bar-list button { padding: 5px 7px; }
+.panel-icon { flex: none; display: block; }
+.panel-count { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.panel-bar-list button.active .panel-count { color: inherit; }
+.panel-bar.sidebar-bar { padding: 6px 2px 0 10px; }
+.panel-bar.sub-panel-bar { padding: 0; background: none; }
 /* A flow or model tab in focus: the Rules panel shows the last process tab (PanelsFollow) */
-.panels-follow { margin: 0; padding: 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); background: var(--panel); }
-.panels-follow-empty { padding: 16px 12px; color: var(--muted); }
 .panel { overflow: auto; flex: 1; padding: 12px 16px; background: var(--panel); }
 .panel h3 { font-size: 13px; margin: 16px 0 8px; }
 .panel h3:first-child { margin-top: 0; }
 .panel p.note { color: var(--muted); margin: 4px 0 10px; }
 .chart { width: 100%; height: 420px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
-.rules { list-style: none; padding: 0; margin: 0; }
-.rules li {
-  display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--border);
-  border-radius: 6px; margin-bottom: 6px;
-}
-.rules li .desc { flex: 1; min-width: 0; overflow: hidden; }
-.rules li .desc .line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rules li small { color: var(--muted); }
-.rules li.disabled .desc { opacity: 0.5; }
-.rules li[draggable="true"] { cursor: grab; }
-.rules li .grip { color: var(--muted); user-select: none; }
+/* The rules of the Rules panel (a list): one line each, its whole text in its tooltip; dragged to reorder */
+.rules-list table.plist tr.disabled td.name { opacity: 0.5; }
+.rules-list table.plist tr[draggable="true"] { cursor: grab; }
+.rules-list table.plist tr.dragging { opacity: 0.4; }
+.rules-list table.plist tr.drop-before td { box-shadow: inset 0 3px 0 var(--accent); }
+.rules-list table.plist tr.drop-after td { box-shadow: inset 0 -3px 0 var(--accent); }
+.rules-list .grip { color: var(--muted); user-select: none; margin-right: 4px; }
+.rules-list td.actions .icon-btn { display: inline-flex; align-items: center; padding: 1px 5px; vertical-align: middle; }
+.rules-list tr.disabled td.actions .icon-btn { color: var(--muted); }
+.rules-list td.actions .swatch { vertical-align: middle; margin-right: 2px; }
 .swatch { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: baseline; }
 input.swatch { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 4px; background: none; cursor: pointer; }
 input.swatch::-webkit-color-swatch-wrapper { padding: 0; }
 input.swatch::-webkit-color-swatch { border: none; border-radius: 4px; }
 input.swatch::-moz-color-swatch { border: none; border-radius: 4px; }
-/* Discreet switch of the group colours, in the side panel's tab bar */
-/* The methods of the comparison, nested by family: a tick (heat map) and a round orange mark (the single method) each */
-.method-filter { width: 100%; box-sizing: border-box; margin-bottom: 4px; }
-.method-tree { max-height: 46vh; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; font-size: 12px; }
-.method-head, .method-row { display: flex; align-items: center; gap: 5px; padding: 1px 2px; }
-.method-head { font-weight: 600; position: sticky; top: 0; background: var(--panel); z-index: 1; }
-.method-head .name, .method-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.method-row { padding-left: 24px; }
-.method-row:hover { background: var(--hover); }
-.method-head .count { font-weight: 400; font-size: 11px; }
-.method-tree input[type=checkbox] { accent-color: var(--accent); }
-/* A method's mark, clicked in turn: empty, ✓ shown together, ★ the main method */
-.method-mark {
+/* Discreet switch of the group colours, in the right sidebar's tab bar */
+/* The mark of a row (docs/glossary.md): a box at its left. A tick: on (✓) or off, partly (–) on a section header; a
+   cycle: off, ✓ (ticked), ★ (main) */
+.row-mark {
   flex: none; width: 15px; height: 15px; padding: 0; border: 1.5px solid var(--muted); border-radius: 3px; background: none;
-  font: 700 10px/12px system-ui, sans-serif; color: var(--panel); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  font: 700 10px/12px system-ui, sans-serif; color: var(--panel); display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; vertical-align: middle;
 }
-.method-mark:hover { border-color: var(--accent); }
-.method-mark.ticked { background: var(--accent); border-color: var(--accent); }
-.method-mark.main { background: var(--bar-negative); border-color: var(--bar-negative); font-size: 11px; }
-.method-row.main .name { font-weight: 600; }
-.rules li.dragging { opacity: 0.4; }
-.rules li button.icon-btn { display: inline-flex; align-items: center; padding: 3px 6px; }
-.rules li.disabled button.icon-btn { color: var(--muted); }
-/* A popup explaining a tab or a panel, drawn on the page next to the pointer's element */
+.row-mark:hover:not(:disabled) { border-color: var(--accent); }
+.row-mark.on, .row-mark.some, .row-mark.ticked { background: var(--accent); border-color: var(--accent); }
+.row-mark.main { background: var(--bar-negative); border-color: var(--bar-negative); font-size: 11px; }
+.row-mark:disabled { opacity: .5; cursor: default; }
+/* A popover explaining a tab or a panel, drawn on the page next to the pointer's element */
 .tip {
   position: fixed; z-index: 200000; padding: 8px 10px; font-size: 12px; line-height: 1.4; font-weight: 400; pointer-events: none;
   background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
 }
-.rules li.drop-before { box-shadow: 0 -3px 0 var(--accent); }
-.rules li.drop-after { box-shadow: 0 3px 0 var(--accent); }
 .condition select, .condition input { max-width: 200px; }
 .error { color: var(--bar-negative); padding: 8px 12px; }
+/* The empty state (EmptyState): nothing to show, or waiting (.busy, an animated mark); .inline: a grey line at the top of a panel */
 .empty { color: var(--muted); padding: 24px; text-align: center; }
+.empty.busy { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.empty.inline { padding: 6px 12px; text-align: left; font-size: 12px; }
+.empty p { margin: 0 0 6px; text-align: left; }
+.groups-panel > .empty.inline { border-bottom: 1px solid var(--border); background: var(--panel); }
 table.results { border-collapse: collapse; width: 100%; margin-top: 8px; }
 table.results td, table.results th { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; }
 table.results td.num { text-align: right; font-family: var(--mono); }
@@ -444,26 +440,30 @@ table.results td.num { text-align: right; font-family: var(--mono); }
 .details-list td.num:last-child { width: 64px; }
 .details-list .loc { color: var(--muted); margin-left: 4px; }
 
-.notice {
-  display: flex; gap: 8px; align-items: center; padding: 6px 12px;
-  background: var(--accent-soft); border-bottom: 1px solid var(--border);
-}
-.notice span { flex: 1; }
+/* A notice (Notice): a message with an action (Undo) that goes away by itself; above the tree, or at the foot of the page */
+.notice { display: flex; gap: 8px; align-items: center; padding: 6px 12px; font-size: 12px; background: var(--accent-soft); }
+.notice.at-tree { border-bottom: 1px solid var(--border); }
+.notice.at-page { border-top: 1px solid var(--border); padding: 6px 14px; }
+.notice-text { flex: 1; min-width: 0; }
+.notice-action { flex: none; padding: 2px 10px; }
+.notice-close { flex: none; border: none; background: none; color: var(--muted); padding: 0 4px; font-size: 14px; }
+.notice-close:hover { color: var(--text); }
 button.link { border: none; background: none; padding: 0 4px; color: var(--accent); font-size: 12px; font-weight: 400; text-decoration: underline; }
 .toolbar input.cutoff { width: 56px; }
 
 
 
-/* Activity info pop-up (right click) */
-.info-popup {
+/* Windows (docs/glossary.md): floating over the page, or docked in a pane. One header for both (.window-header) */
+.floating-window {
   position: fixed; z-index: 30; display: flex; flex-direction: column; overflow: hidden;
   background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 12px 40px rgba(0,0,0,.22);
 }
 .info-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .info-title { font-weight: 600; font-size: 14px; }
-.info-tabs { flex-wrap: wrap; padding: 4px 10px 0; flex: none; }
-.info-tabs button { padding: 5px 8px; font-size: 12px; }
+.window-header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
+.window-title-lines { min-width: 0; }
+.window-name { font-weight: 600; font-size: 14px; }
 .info-body { overflow: auto; padding: 4px 14px 10px; }
 .info-body section { margin-top: 10px; }
 .info-body h4 { margin: 0 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
@@ -475,8 +475,8 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 .info-body table.flows th { color: var(--muted); font-weight: 400; border-bottom: 1px solid var(--border); }
 .info-body .num { text-align: right; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
 .info-actions { display: flex; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--border); }
-/* Rows of a pop-up panel that ↑/↓ move through (Space, c act on the focused one) */
-.info-popup:focus { outline: none; }
+/* Rows of a window panel that ↑/↓ move through (Space, c act on the focused one) */
+.window:focus { outline: none; }
 .info-body tr[data-nav] { cursor: pointer; }
 .info-body tr[data-nav]:hover { background: var(--hover); }
 .info-body tr[data-nav]:focus { outline: none; background: var(--hover); box-shadow: inset 3px 0 0 var(--accent); }
@@ -516,7 +516,7 @@ header { gap: 10px; }
 /* View bar: names and product grouping, for the tree and the chart */
 .view-bar { padding: 4px 12px; border-bottom: 1px solid var(--border); background: var(--panel); }
 .view-bar .row { margin: 2px 0; }
-/* The explorer of a pop-up's Exchanges tab: the main view's left panel, as tall as its rows (the pop-up scrolls) */
+/* The explorer of a window's Exchanges tab: the main view's left sidebar, as tall as its rows (the window scrolls) */
 .fu-view.embedded { flex: none; margin: 0 -14px; }
 .fu-view.embedded .tree { overflow: visible; }
 .fu-view.embedded .tree table { min-width: 460px; }
@@ -526,10 +526,6 @@ header { gap: 10px; }
 .tree tr.section td { background-color: var(--bg); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .03em; padding: 2px 8px; }
 .tree tr.section:hover td { background-color: var(--bg); }
 /* Right-click on the list's headers: its columns */
-.column-menu { position: fixed; z-index: 90; min-width: 170px; padding: 4px 0; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); }
-.column-menu label { display: flex; align-items: center; gap: 8px; padding: 3px 12px; cursor: pointer; white-space: nowrap; }
-.column-menu label:hover { background: var(--hover); }
-.column-menu-head { padding: 4px 12px 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; border-top: 1px solid var(--border); margin-top: 4px; }
 .view-bar .color-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 4px; font-size: 11px; color: var(--muted); }
 .view-bar .color-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .view-bar .color-legend i { width: 3px; height: 12px; border-radius: 1px; }
@@ -542,23 +538,38 @@ header { gap: 10px; }
 /* Save split button */
 .split { position: relative; display: inline-flex; }
 .split > button:first-child { border-radius: 6px 0 0 6px; }
-.split > .split-arrow { border-radius: 0 6px 6px 0; border-left: none; padding: 4px 6px; }
+.split .split-arrow { border-radius: 0 6px 6px 0; border-left: none; padding: 4px 6px; }
+/* The menu (MenuList, from MenuButton, ContextMenu, MenuSelect): placed by the script, inside the page */
 .menu {
-  position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; min-width: 180px;
+  position: fixed; z-index: 40000; min-width: 190px; max-width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto;
   display: flex; flex-direction: column; padding: 4px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14);
 }
-.menu button { border: none; text-align: left; padding: 6px 10px; border-radius: 4px; }
-.menu button:hover:not(:disabled) { background: var(--hover); }
+.menu button { display: flex; align-items: baseline; gap: 8px; border: none; background: none; text-align: left; padding: 6px 10px; border-radius: 4px; color: var(--text); }
+.menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--hover); outline: none; }
+.menu button.danger:not(.link) { background: none; border: none; color: var(--bar-negative); }
+.menu button.danger:disabled { color: var(--muted); }
+.menu button.danger:hover:not(:disabled) { background: var(--hover); }
+.menu button:disabled { color: var(--muted); }
+.menu-check { flex: none; width: 12px; color: var(--accent); }
+.menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-hint { flex: none; font-size: 11px; color: var(--muted); }
+.menu-heading { padding: 4px 10px 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.menu-separator { height: 1px; margin: 4px 2px; background: var(--border); }
+/* A menu that chooses a value (MenuSelect): the value, then ▾ */
+.menu-select { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; }
+.menu-select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-caret { flex: none; font-size: 10px; color: var(--muted); }
+.menu-field { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.rule-set-bar { margin: 10px 0 6px; }
 
 /* Impact methods and group rules: the menus of the top bar, and the chips of a tab's header that follow them */
-.lens-menu .note { margin: 0 0 6px; }
-/* The left panel: Methods and Groups (the group rules of the tab in focus, put in a slot by the tab) */
-.leftbar { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
-.leftbar .method-tree { max-height: none; border: none; padding: 0; }
+.sidebar-menu .note { margin: 0 0 6px; }
+/* The left sidebar: Methods and Groups (the group rules of the tab in focus, put in a slot by the tab) */
+.left-sidebar { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
 .groups-panel { flex: 1; min-height: 0; overflow: auto; }
 .groups-panel .panel { overflow: visible; flex: none; }
-.side-reopen.left { border-left: none; border-right: 1px solid var(--border); }
+.sidebar-reopen.left { border-left: none; border-right: 1px solid var(--border); }
 /* The status bar: the panel and its summary at the left, the options of the views and the shortcuts at the right */
 .status-bar { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 1px 8px; border-top: 1px solid var(--border); background: var(--panel); font-size: 12px; }
 .status-bar .spacer { flex: 1; }
@@ -566,21 +577,15 @@ header { gap: 10px; }
 .status-bar button:hover, .status-bar a.status-button:hover { color: var(--text); background: var(--hover); }
 .status-bar button.on { color: var(--accent); }
 .status-bar .status-text { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-/* The focused card (the object of the tab in focus), first: a long name ends in an ellipsis */
-.status-bar .focused-card .status-text { max-width: 32vw; }
-/* Its fields (the focused card, the method, the rules): grey, each with its label, set apart by a divider */
+/* The focused window (the object of the tab in focus), first: a long name ends in an ellipsis */
+.status-bar .focus-field .status-text { max-width: 32vw; }
+/* Its fields (the focused window, the method, the rules): grey, each with its label, set apart by a divider */
 .status-bar .status-field { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; padding: 3px 10px; color: var(--muted); border-radius: 0; }
 .status-bar .status-field:first-child { padding-left: 4px; }
 .status-bar .status-field + .status-field { border-left: 1px solid var(--border); }
 .status-bar button.status-field:hover { color: var(--text); background: var(--hover); }
 .status-bar .status-label { flex: none; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
-.lens-menu .method-tree { max-height: 50vh; }
-.rule-sets { list-style: none; margin: 0 0 6px; padding: 0; max-height: 30vh; overflow: auto; }
-.rule-sets label { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
-.rule-sets label:hover { background: var(--hover); }
-.rule-sets .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rule-sets input { accent-color: var(--accent); }
-/* Whole supply chain: what a group is made of, and "Go to in tree" */
+/* Whole product system: what a group is made of, and "Go to in tree" */
 table.results tr.clickable { cursor: pointer; }
 table.results tr.clickable:hover td { background: var(--hover); }
 table.results tr.selected td { background: var(--selected); }
@@ -596,98 +601,113 @@ table.results tr.selected td { background: var(--selected); }
 .contributors-list tbody tr:hover td { background: var(--hover); }
 .contributors-list tr.more td { color: var(--muted); cursor: default; }
 .contributors-list .loc { color: var(--muted); margin-left: 6px; }
-.menu.context { position: fixed; top: auto; right: auto; z-index: 40000; }
 @keyframes focus-flash { 0%, 40% { background-color: var(--accent-soft); } 100% { background-color: transparent; } }
 .tree tr.focus td { animation: focus-flash 4s ease-out; }
 .tree tr.focus td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .graph .node.focus > rect:first-of-type { stroke: var(--accent); stroke-width: 3; }
 
-/* Info pop-up: "Used by" */
-/* The lists of the pop-ups (PopupList, and the ProcessRow rows that expand): one look for every panel, of a process, a
+/* Info window: "Used by" */
+/* The lists of the windows (PopupList, and the ProcessRow rows that expand): one look for every panel, of a process, a
    flow or a model: the filter box above at the left, a header that sorts, rows of one height, numbers at the right with
    their unit in a column of its own, shares as bars, the empty state and notes below */
-.popup-list { margin-top: 4px; }
+.list-view { margin-top: 4px; }
 .list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 6px; }
 .list-filter { width: 240px; max-width: 100%; }
+/* The filter box and its button, which shows the conditions on the columns (those of the search) under them */
+.list-filter-box { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
+.list-filter-box .list-filter { min-width: 0; }
+.list-conditions-toggle { flex: none; font-size: 12px; white-space: nowrap; }
+.list-conditions-toggle.on { border-color: var(--accent); color: var(--accent); }
+.list-conditions { margin: 0 0 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.list-conditions .query-builder .row { margin: 4px 0; }
+.list-conditions .condition select, .list-conditions .condition input { max-width: 160px; min-width: 0; }
 .list-summary { margin: 2px 0 6px; }
-/* The Exchanges panel of a process card: a comment on one line, all of it in its tooltip */
+/* The Exchanges panel of a process window: a comment on one line, all of it in its tooltip */
 .exchange-list table.plist td.text { color: var(--muted); font-size: 12px; }
 .list-empty, .list-note { margin: 6px 0; color: var(--muted); font-size: 12px; }
-.info-body table.plist { table-layout: fixed; width: 100%; border-collapse: collapse; }
-.info-body table.plist td { height: 24px; padding: 0 6px; vertical-align: middle; }
-.info-body table.plist thead th { padding: 2px 6px 3px; vertical-align: bottom; color: var(--muted); font-weight: 400; border-bottom: 1px solid var(--border);
+.list-view table.plist { table-layout: fixed; width: 100%; border-collapse: collapse; }
+.list-view table.plist th { text-align: left; }
+/* The rows of a list, wherever it is (a window, a sidebar, a dialog): one look for hover, the keyboard and the row selected */
+.list-view table.plist tr[data-nav] { cursor: pointer; }
+.list-view table.plist tr[data-nav]:focus { outline: none; background: var(--hover); box-shadow: inset 3px 0 0 var(--accent); }
+.list-view table.plist tr.selected > td { background-color: var(--selected); }
+.list-view tr.exchange .info-btn { visibility: hidden; margin-right: 4px; vertical-align: middle; }
+.list-view tr.exchange:hover .info-btn, .list-view tr.exchange:focus .info-btn, .list-view tr.exchange .info-btn:focus-visible { visibility: visible; }
+/* The mark column: the box of each row, the tick of a section header (and of the column's header) */
+.list-view table.plist .mark-cell { padding: 0 2px 0 4px; text-align: center; overflow: visible; }
+/* A section's header: the title then the chevron, the count while folded, its actions at the right */
+.list-view table.plist .section-head { display: flex; align-items: center; min-width: 0; }
+.list-view table.plist .section-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-view table.plist .section-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-weight: 400; }
+.list-view table.plist tfoot td, .list-view table.plist tfoot th { height: 24px; padding: 0 6px; font-weight: 600; border-top: 1px solid var(--border); text-align: left; }
+.list-view table.plist tfoot .num { text-align: right; }
+.list-view table.plist tr.sub td { font-size: 11px; height: 20px; }
+.list-view table.plist tr.sub td:first-child { padding-left: 24px; }
+/* A column of buttons (the actions of a row): at the right, never cut */
+.list-view table.plist td.actions { text-align: right; white-space: nowrap; overflow: visible; }
+.list-view table.plist td.actions button + *, .list-view table.plist td.actions .menu-button + * { margin-left: 4px; }
+.list-view table.plist tr.form-row > td, .list-view table.plist tr.section-lead > td { height: auto; padding: 4px 6px 8px; white-space: normal; }
+.list-view table.plist td { height: 24px; padding: 0 6px; vertical-align: middle; }
+.list-view table.plist thead th { padding: 2px 6px 3px; vertical-align: bottom; color: var(--muted); font-weight: 400; border-bottom: 1px solid var(--border);
   cursor: pointer; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.info-body table.plist thead th.sorted { color: var(--text); }
-.info-body table.plist th.num, .info-body table.plist th.share { text-align: right; }
-.info-body table.plist td.name, .info-body table.plist td.text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.info-body table.plist td.unit { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.info-body table.plist tbody tr:hover { background: var(--hover); }
-.info-body table.plist tr.current td { font-weight: 600; }
-.info-body table.plist tr.current td.name { color: var(--accent); }
-.info-body table.plist .filter-row th { padding: 2px 4px; cursor: default; border-bottom: 1px solid var(--border); }
-.info-body table.plist .filter-row input { width: 100%; box-sizing: border-box; font-size: 12px; padding: 2px 4px; }
-.info-body table.plist .chip { font-size: 11px; padding: 0 6px; border-radius: 9px; }
+.list-view table.plist thead th.sorted { color: var(--text); }
+.list-view table.plist th.num, .list-view table.plist th.share { text-align: right; }
+.list-view table.plist td.name, .list-view table.plist td.text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-view table.plist td.unit { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-view table.plist tbody tr:hover { background: var(--hover); }
+.list-view table.plist tr.current td { font-weight: 600; }
+.list-view table.plist tr.current td.name { color: var(--accent); }
+.list-view table.plist .chip { font-size: 11px; padding: 0 6px; border-radius: 9px; }
 .name-cell { display: flex; gap: 4px; align-items: center; min-width: 0; }
 .name-cell .loc-chip, .name-cell .info-btn, .name-cell .toggle { flex: none; }
 .name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .share-cell { display: flex; align-items: center; gap: 6px; }
-.share-bar { flex: 1; min-width: 24px; height: 7px; border-radius: 3px; background: var(--hover); overflow: hidden; }
-.share-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.share-bar i.negative { background: var(--bar-negative); }
+.share-gauge { flex: 1; min-width: 24px; height: 7px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.share-gauge i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.share-gauge i.negative { background: var(--bar-negative); }
 .share-pct { flex: none; width: 44px; text-align: right; font-family: var(--mono); font-size: 12px; }
 /* A section of a list: a bar as the folds' (the title, its chevron, the count while folded), its rows in a box joined
    to it (borders drawn as inset shadows: the table's cells collapse their borders) */
-.info-body table.plist tr.list-section { cursor: pointer; }
-.info-body table.plist tr.list-section td { font-weight: 600; background: var(--btn-bg); background-clip: padding-box;
+.list-view table.plist tr.list-section { cursor: pointer; }
+.list-view table.plist tr.list-section td { font-weight: 600; background: var(--btn-bg); background-clip: padding-box;
   box-shadow: inset 0 1px 0 var(--btn-border), inset 0 -1px 0 var(--btn-border); }
-.info-body table.plist tr.list-section td:first-child { box-shadow: inset 1px 0 0 var(--btn-border), inset 0 1px 0 var(--btn-border), inset 0 -1px 0 var(--btn-border); }
-.info-body table.plist tr.list-section td:last-child { box-shadow: inset -1px 0 0 var(--btn-border), inset 0 1px 0 var(--btn-border), inset 0 -1px 0 var(--btn-border); }
-.info-body table.plist tr.list-section td:only-child { box-shadow: inset 0 0 0 1px var(--btn-border); }
-.info-body table.plist tr.list-section:hover td { background: var(--btn-hover); }
-.info-body table.plist tr + tr.list-section td { border-top: 6px solid transparent; }
-.info-body table.plist tr.list-section td .muted { font-weight: 400; }
-.info-body table.plist .section-count { margin-left: 4px; }
-.info-body table.plist.sectioned tr.list-section ~ tr:not(.list-section) > td:first-child { box-shadow: inset 1px 0 0 var(--btn-border); }
-.info-body table.plist.sectioned tr.list-section ~ tr:not(.list-section) > td:last-child { box-shadow: inset -1px 0 0 var(--btn-border); }
-.info-body table.plist.sectioned tr.list-section ~ tr:not(.list-section):is(:last-child, :has(+ tr.list-section)) > td { border-bottom: 1px solid var(--btn-border); }
-.info-body table.plist tr.in-section td.name { padding-left: 22px; }
-.category-popup .share-bar i { background: var(--category); }
-.category-controls .hint-rebuild { font-size: 12px; margin-left: 6px; }
-.info-body table.plist .toggle { flex: none; width: 14px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
-.info-body table.plist .toggle.muted { cursor: default; }
-.info-body table.plist tr.more td { font-size: 12px; }
-/* Merged / group panel: members with their amounts and impacts */
-.bundle-details .details-list td:first-child, .bundle-details .details-list th:first-child { width: auto; }
-.bundle-details .details-list th { padding: 3px 6px; color: var(--muted); font-weight: 400; text-align: left; border-bottom: 1px solid var(--border); }
-.bundle-details .details-list th.num { text-align: right; width: 110px; }
-.bundle-details .details-list .num.pct, .bundle-details .details-list td.num:last-child { width: 64px; }
-.bundle-details tr.part { cursor: pointer; }
-.bundle-details tr.part:hover { background: var(--hover); }
-.bundle-details tfoot td { font-weight: 600; border-bottom: none; }
+.list-view table.plist tr.list-section td:first-child { box-shadow: inset 1px 0 0 var(--btn-border), inset 0 1px 0 var(--btn-border), inset 0 -1px 0 var(--btn-border); }
+.list-view table.plist tr.list-section td:last-child { box-shadow: inset -1px 0 0 var(--btn-border), inset 0 1px 0 var(--btn-border), inset 0 -1px 0 var(--btn-border); }
+.list-view table.plist tr.list-section td:only-child { box-shadow: inset 0 0 0 1px var(--btn-border); }
+.list-view table.plist tr.list-section:hover td { background: var(--btn-hover); }
+.list-view table.plist tr + tr.list-section td { border-top: 6px solid transparent; }
+.list-view table.plist tr.list-section td .muted { font-weight: 400; }
+.list-view table.plist .section-count { margin-left: 4px; }
+.list-view table.plist.sectioned tr.list-section ~ tr:not(.list-section) > td:first-child { box-shadow: inset 1px 0 0 var(--btn-border); }
+.list-view table.plist.sectioned tr.list-section ~ tr:not(.list-section) > td:last-child { box-shadow: inset -1px 0 0 var(--btn-border); }
+.list-view table.plist.sectioned tr.list-section ~ tr:not(.list-section):is(:last-child, :has(+ tr.list-section)) > td { border-bottom: 1px solid var(--btn-border); }
+.list-view table.plist tr.in-section td.name { padding-left: 22px; }
+.model-window .share-gauge i { background: var(--kind-model); }
+.model-controls .hint-rebuild { font-size: 12px; margin-left: 6px; }
+.list-view table.plist .toggle { flex: none; width: 14px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.list-view table.plist .toggle.muted { cursor: default; }
+.list-view table.plist tr.more td { font-size: 12px; }
+/* The members window of a merged or group row: its members with their amounts and impacts */
+.members-window .details-list.parts td:first-child, .members-window .details-list.parts th:first-child { width: auto; }
+.members-window .details-list.parts th { padding: 3px 6px; color: var(--muted); font-weight: 400; text-align: left; border-bottom: 1px solid var(--border); }
+.members-window .details-list.parts th.num { text-align: right; width: 110px; }
+.members-window .details-list.parts .num.pct, .members-window .details-list.parts td.num:last-child { width: 64px; }
+.members-window tfoot td { font-weight: 600; border-bottom: none; }
 /* Flow contribution table */
 table.flow-results th.num { text-align: right; }
 table.flow-results td.num { white-space: nowrap; }
 table.flow-results tfoot th { font-weight: 600; border-bottom: none; }
-/* Coverage of the flows by a method: the Uncharacterised tab of the side panel */
-.method-select { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
-.method-select select { min-width: 0; max-width: 280px; }
+/* Coverage of the flows by a method: the Uncharacterised tab of the right sidebar */
+.reference-menu { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .coverage-summary { margin: 6px 0; }
 .coverage-summary .gap-count { color: var(--accent); }
-/* The coverage lists: a table like the tree's, one foldable row per unit */
-.flow-search { min-width: 0; width: 180px; }
-.coverage-tree { flex: none; overflow: visible; background: none; }
-.coverage-tree table { min-width: 0; }
-.coverage-tree tr.unit-row { cursor: pointer; }
-.coverage-tree tr.unit-row td { font-weight: 500; }
-.coverage-tree tr.unit-row .loc { font-weight: 400; }
-.coverage-tree tr.unit-row .label { flex: none; }
-.coverage-tree tr.unit-row .loc { overflow: hidden; text-overflow: ellipsis; }
-.coverage-tree td.gap-count { color: var(--accent); font-family: inherit; }
-.coverage-tree tr.gap td { background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
-.coverage-tree tr.gap:hover td { background-color: color-mix(in srgb, var(--accent) 20%, transparent); }
-.coverage-tree tr.more td { color: var(--muted); font-size: 12px; padding-left: 42px; }
+/* The coverage lists (CoverageList): one section per unit, the flows with a factor in the reference highlighted */
+.coverage-list table.plist td.gap-count { color: var(--accent); }
+.coverage-list table.plist tr.gap td { background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
+.coverage-list table.plist tr.gap:hover td { background-color: color-mix(in srgb, var(--accent) 20%, transparent); }
+.list-view table.plist tr.more td { color: var(--muted); font-size: 12px; padding-left: 22px; }
 table.results tr.muted td { color: var(--muted); }
-/* Elementary flow pop-up */
+/* Elementary flow window */
 .flow-compartments { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .flow-compartments .chip { font-size: 11px; padding: 0 8px; border-radius: 10px; }
 .flow-compartments .chip.active { background: var(--accent); border-color: var(--accent); color: var(--panel); }
@@ -722,60 +742,68 @@ table.results tr.muted td { color: var(--muted); }
 .tree .row-actions { align-items: center; }
 .info-body tr.exchange .info-btn { visibility: hidden; margin-right: 4px; vertical-align: middle; }
 .info-body tr.exchange:hover .info-btn, .info-body tr.exchange:focus .info-btn, .info-body tr.exchange .info-btn:focus-visible { visibility: visible; }
-/* Pop-up header: pin, back (after following a link) and close. The header moves the pop-up. */
-.info-head { cursor: move; user-select: none; }
-.info-head button, .info-head a { cursor: pointer; }
-.info-head-actions { display: flex; gap: 4px; flex: none; }
-.info-head-actions button.back { font-size: 14px; }
-.info-head-actions button.pin { display: inline-flex; align-items: center; color: var(--muted); }
-.info-head-actions button.pin.active { color: var(--kind); border-color: var(--kind); background: color-mix(in srgb, var(--kind) 14%, var(--panel)); }
-.info-popup.moving { user-select: none; opacity: .92; }
-/* Edges and corners that resize a pop-up */
-.pop-resize { position: absolute; z-index: 2; }
-.pop-resize.n, .pop-resize.s { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
-.pop-resize.e, .pop-resize.w { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
-.pop-resize.n { top: 0; }
-.pop-resize.s { bottom: 0; }
-.pop-resize.e { right: 0; }
-.pop-resize.w { left: 0; }
-.pop-resize.ne, .pop-resize.nw, .pop-resize.se, .pop-resize.sw { width: 12px; height: 12px; }
-.pop-resize.ne { top: 0; right: 0; cursor: nesw-resize; }
-.pop-resize.sw { bottom: 0; left: 0; cursor: nesw-resize; }
-.pop-resize.nw { top: 0; left: 0; cursor: nwse-resize; }
-.pop-resize.se { bottom: 0; right: 0; cursor: nwse-resize; }
-/* Where a dragged pop-up would open as a tab (a tab list) or in a new pane (an edge) */
-.popup-dock {
+/* The window header's icons: back (after following a link), ⋯, pin and close. A floating window's header moves it */
+.floating-window > .window-header { cursor: move; user-select: none; }
+.window-header button, .window-header a { cursor: pointer; }
+.window-header-icons { display: flex; gap: 4px; flex: none; }
+.window-header-icons button.back { font-size: 14px; }
+.window-header-icons button.pin { display: inline-flex; align-items: center; color: var(--muted); }
+.window-header-icons button.pin.active { color: var(--kind); border-color: var(--kind); background: color-mix(in srgb, var(--kind) 14%, var(--panel)); }
+.floating-window.moving { user-select: none; opacity: .92; }
+/* Edges and corners that resize a window */
+.window-resize { position: absolute; z-index: 2; }
+.window-resize.n, .window-resize.s { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.window-resize.e, .window-resize.w { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+.window-resize.n { top: 0; }
+.window-resize.s { bottom: 0; }
+.window-resize.e { right: 0; }
+.window-resize.w { left: 0; }
+.window-resize.ne, .window-resize.nw, .window-resize.se, .window-resize.sw { width: 12px; height: 12px; }
+.window-resize.ne { top: 0; right: 0; cursor: nesw-resize; }
+.window-resize.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.window-resize.nw { top: 0; left: 0; cursor: nwse-resize; }
+.window-resize.se { bottom: 0; right: 0; cursor: nwse-resize; }
+/* Where a dragged window would open as a tab (a tab list) or in a new pane (an edge); where a dragged tab would float
+   (.window-undock: the place and size it would take, following the pointer) */
+.window-dock {
   position: fixed; z-index: 100000; pointer-events: none; display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--accent) 20%, transparent); border: 2px dashed var(--accent); border-radius: 4px;
   color: var(--accent); font-weight: 600; font-size: 12px;
 }
-/* Bundle pop-ups (others, merged, group): members open their own pop-up */
+/* The members window (others, merged, group rows): a member opens its own window */
 .info-body p.note { color: var(--muted); margin: 6px 0; }
-.others-popup .details-list tr.member { cursor: pointer; }
-.others-popup .details-list tr.member:hover td { background: var(--hover); }
+.members-window .details-list tr.member { cursor: pointer; }
+.members-window .details-list tr.member:hover td { background: var(--hover); }
 
 /* Load database: dialog over the app, or the start page when nothing is loaded */
 .database-title { font-weight: 600; }
 .modal-backdrop {
-  position: fixed; inset: 0; z-index: 50000; display: flex; align-items: flex-start; justify-content: center;  /* above pop-ups, which rise as they are clicked */
+  position: fixed; inset: 0; z-index: 50000; display: flex; align-items: flex-start; justify-content: center;  /* above windows, which rise as they are clicked */
   padding: 6vh 16px 16px; background: rgba(0,0,0,.28);
 }
-.load-dialog {
+.dialog {
   display: flex; flex-direction: column; width: min(820px, 100%); max-height: 88vh; overflow: hidden;
   background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.22);
 }
-.load-body { overflow: auto; padding: 4px 16px 12px; }
-.load-dialog.shortcuts-dialog { width: min(640px, 100%); }
+/* The dialog (Modal): its header (DialogHeader), its body, its footer; .dialog-page: the welcome page, the Projects
+   dialog drawn as the page */
+.dialog:focus { outline: none; }
+.dialog-header { display: flex; flex: none; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.dialog-title { font-weight: 600; font-size: 14px; }
+.dialog-close { flex: none; }
+.dialog-body { overflow: auto; padding: 4px 16px 12px; }
+.dialog-footer { flex: none; border-top: 1px solid var(--border); padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
+.dialog-footer .load-job { margin-top: 0; }
+.dialog.dialog-page { width: auto; max-width: 820px; max-height: none; margin: 24px auto; overflow: visible; box-shadow: none; }
+.dialog-page > .dialog-body { overflow: visible; padding: 4px 20px 16px; }
+.dialog.shortcuts-dialog { width: min(640px, 100%); }
 table.shortcuts { border-collapse: collapse; width: 100%; }
 table.shortcuts td { padding: 3px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
 table.shortcuts td.keys { white-space: nowrap; font-family: var(--mono); font-size: 12px; width: 120px; padding-right: 16px; }
 .welcome { overflow: auto; }
-.load-page { max-width: 820px; margin: 24px auto; padding: 4px 20px 16px; background: var(--panel);
-  border: 1px solid var(--border); border-radius: 10px; }
-.load-page h2 { font-size: 16px; margin: 12px 0 4px; }
-.load-dialog section, .load-page section { display: block; margin-top: 14px; border-right: none; }
-.load-dialog h3, .load-page h3 { font-size: 13px; margin: 0 0 6px; }
-.load-dialog h3 .muted, .load-page h3 .muted { font-weight: 400; margin-left: 6px; }
+.dialog section { display: block; margin-top: 14px; border-right: none; }
+.dialog h3 { font-size: 13px; margin: 0 0 6px; }
+.dialog h3 .muted { font-weight: 400; margin-left: 6px; }
 .load-missing { background: var(--selected); padding: 8px 10px; border-radius: 6px; }
 .small { font-size: 12px; }
 table.load-table { width: 100%; border-collapse: collapse; }
@@ -784,11 +812,11 @@ table.load-table td.num { text-align: right; white-space: nowrap; font-size: 12p
 table.load-table td.actions { text-align: right; white-space: nowrap; width: 1%; }
 table.load-table td.actions button + button { margin-left: 4px; }
 /* A project: a band, set apart from the one above; its databases below, smaller and indented */
-table.load-table tr.project td { background: var(--hover); border-top: 8px solid var(--panel); border-bottom: none; padding: 6px; }
-table.load-table tr.database td { font-size: 13px; }
-table.load-table td.indent { padding-left: 30px; overflow-wrap: anywhere; }
 .db-name { display: inline-flex; align-items: center; gap: 4px; }
 /* The lock of a database: shown when locked, else on the row's hover */
+/* The projects table of Projects: a list whose sections are the projects; the buttons of a database at the right */
+.projects-list .chip.outdated { font-size: 11px; padding: 0 6px; border-radius: 9px; color: var(--bar-negative); border: 1px solid currentColor; background: none; }
+.projects-list table.plist td.actions button { padding: 1px 8px; }
 .lock-btn { border: none; background: none; padding: 2px 4px; color: var(--muted); display: inline-flex; align-items: center; border-radius: 5px; cursor: pointer; opacity: 0; }
 .lock-btn.locked, tr:hover .lock-btn, .lock-btn:focus-visible { opacity: 1; }
 .lock-btn.locked { color: var(--text); }
@@ -799,7 +827,7 @@ table.load-table tr.muted td { color: var(--muted); }
 .load-folder { margin: 10px 0 4px; }
 .load-folder select { flex: 1 1 260px; min-width: 0; max-width: 100%; }
 .load-other { display: flex; gap: 6px; flex: 1 1 100%; padding-left: 82px; }
-.load-head { display: flex; align-items: center; gap: 4px; }
+.dialog-head { display: flex; align-items: center; gap: 4px; }
 .load-head-tools { display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .load-head-tools .spinner { margin: 0 2px; }
 .load-other input { flex: 1; min-width: 0; }
@@ -814,7 +842,6 @@ table.load-table tr.muted td { color: var(--muted); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Brightway projects: forms (new, backup, imports, delete) */
-td.project-actions { white-space: nowrap; }
 button.link.danger, .project-form.danger h4 { color: var(--bar-negative); }
 button.danger:not(.link) { background: var(--bar-negative); border-color: var(--bar-negative); color: var(--panel); }
 .project-form { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 10px; padding: 10px 12px;
@@ -835,26 +862,22 @@ tr.form-row > td { padding: 0 0 4px; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .form-actions .spacer { flex: 1; }
 /* The methods library (Projects): its list, its forms and the editor of a method */
-.methods-library .library-title { cursor: pointer; }
-.methods-library .library-name { overflow-wrap: anywhere; }
 .project-form .name-parts { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-end; }
 .project-form .name-parts label { flex: 1 1 150px; }
 .name-part { display: flex; gap: 4px; align-items: center; }
 .name-part input { flex: 1; min-width: 0; }
 .project-form textarea { font: inherit; font-size: 13px; color: var(--text); resize: vertical; background: var(--panel);
   border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
-.method-tree.library-pick { max-height: 240px; }
-.method-tree.library-pick .method-row { padding-left: 4px; cursor: pointer; }
 .method-editor h4 { display: flex; align-items: center; gap: 6px; }
 .method-editor h4 .close { margin-left: auto; font-size: 16px; }
 .library-tools, .library-add { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-end; margin-bottom: 6px; }
 .library-tools label { flex: 0 1 260px; }
 .library-add .node-picker { flex: 1 1 300px; }
 .factor-input { width: 90px; text-align: right; font-variant-numeric: tabular-nums; }
-.factor-list { max-height: 50vh; overflow: auto; }
-table.factor-table th { text-align: left; font-weight: 600; font-size: 12px; padding: 3px 6px; color: var(--muted); }
-table.factor-table th.num { text-align: right; }
-table.factor-table td { font-size: 12px; padding: 2px 6px; }
+/* The factors of a library model (a list): its rows scroll under the filter box, each factor in a field */
+.factor-list { font-size: 12px; }
+.factor-list .list-body { max-height: 50vh; overflow: auto; }
+.factor-list .factor-input { width: 100%; box-sizing: border-box; padding: 1px 4px; }
 .paths-input { display: flex; flex-direction: column; gap: 4px; }
 .path-chip { display: flex; gap: 6px; align-items: center; font-size: 12px; padding: 1px 6px; background: var(--panel);
   border: 1px solid var(--border); border-radius: 4px; align-self: flex-start; max-width: 100%; }
@@ -865,7 +888,6 @@ table.factor-table td { font-size: 12px; padding: 2px 6px; }
 .add-report .suffix-input { width: 90px; }
 .copy-progress { display: inline-flex; align-items: center; gap: 6px; }
 .copy-progress progress { width: 140px; }
-.method-row .coverage-note { flex: none; font-size: 11px; color: var(--bar-negative); font-variant-numeric: tabular-nums; }
 .library-coverage { font-size: 12px; margin: 6px 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; }
 .library-coverage.lossy { border-color: var(--bar-negative); }
 .library-coverage p { margin: 0 0 4px; }
@@ -877,19 +899,17 @@ table.factor-table td { font-size: 12px; padding: 2px 6px; }
 .curate-tool { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .curate-tool input { width: 130px; }
 .curate-tool .sep-input { width: 40px; }
-.curate-names .row .method-filter { flex: 1; margin: 0; }
-.curate-list { max-height: 46vh; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
-table.curate-table { border-collapse: collapse; width: 100%; }
-table.curate-table th { text-align: left; font-weight: 600; font-size: 12px; padding: 3px 4px; color: var(--muted);
-  position: sticky; top: 0; background: var(--panel); z-index: 1; }
-table.curate-table td { padding: 1px 2px; }
-table.curate-table td input:not([type=checkbox]) { width: 100%; min-width: 80px; box-sizing: border-box; font-size: 12px; padding: 2px 4px; }
-table.curate-table td input.unit-input { min-width: 70px; }
-table.curate-table tr.edited td input:not([type=checkbox]) { border-color: var(--accent); }
-table.curate-table tr.problem td input:not([type=checkbox]) { border-color: var(--danger, #c0392b); }
+/* The models to curate (a list): a field per part of the name, the edited ones in the accent colour, the wrong ones red */
+.curate-list { font-size: 12px; }
+.curate-list .list-body { max-height: 46vh; overflow: auto; }
+.curate-list table.plist thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.curate-list table.plist td input { width: 100%; box-sizing: border-box; font-size: 12px; padding: 1px 4px; }
+.curate-list table.plist tr.edited td input { border-color: var(--accent); }
+.curate-list table.plist tr.problem td input { border-color: var(--danger, #c0392b); }
+.curate-list .name-text { flex: 1; }
 .curate-preview summary { cursor: pointer; font-size: 12px; }
-.curate-preview .method-tree { max-height: 30vh; margin-top: 4px; }
-.curate-preview .method-row.edited .name { color: var(--accent); }
+.curate-preview .model-list .list-body { max-height: 30vh; }
+.curate-preview .model-list tr.edited td.name { color: var(--accent); }
 .library-csv { display: flex; flex-direction: column; gap: 6px; }
 .library-csv p { margin: 0; }
 .path-input { display: flex; gap: 6px; }
@@ -902,7 +922,7 @@ table.curate-table tr.problem td input:not([type=checkbox]) { border-color: var(
 .unlinked-list th { text-align: left; font-weight: 600; padding: 3px 6px; }
 
 /* Create dataset */
-.load-dialog.dataset-dialog { width: min(1100px, 100%); max-height: 92vh; }
+.dialog.dataset-dialog { width: min(1100px, 100%); max-height: 92vh; }
 .dataset-dialog section h3 .muted { font-weight: 400; }
 .dataset-target, .dataset-process { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
 .dataset-target label { flex: 1 1 180px; min-width: 0; }
@@ -926,8 +946,6 @@ input.short { width: 70px; }
 .node-picker { position: relative; }
 .node-picker input { width: 100%; }
 .node-picker .search-panel { width: 100%; min-width: min(520px, 90vw); }
-.dataset-footer { border-top: 1px solid var(--border); padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
-.dataset-footer .load-job { margin-top: 0; }
 @media (max-width: 640px) {
   table.dataset-table th:nth-child(4), table.dataset-table td:nth-child(4) { display: none; }
   table.dataset-table td.node { max-width: 140px; }
@@ -948,9 +966,6 @@ table.dataset-table td button.link:disabled { opacity: 0.35; cursor: not-allowed
 .compare-info .note { margin: 0 0 6px; color: var(--muted); }
 .compare-info .warning { color: var(--bar-negative); margin: 0 0 6px; }
 .compare-common { margin-bottom: 6px; }
-.compare-tab { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
-.compare-tab.off .name { color: var(--muted); }
-.compare-tab .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compare-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--panel); }
 .compare-main .panel > .row { margin-bottom: 8px; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; flex: none; }
@@ -961,17 +976,17 @@ table.compare-table th.num { font-weight: 400; color: var(--muted); }
 table.compare-table th.tab-head { text-align: center; border-bottom: none; padding-bottom: 0; }
 table.compare-table tfoot tr.total th, table.compare-table tfoot tr.total td { border-top: 2px solid var(--border); font-weight: 600; }
 table.compare-table tfoot tr.total td.muted { font-weight: 400; }
-.edit-panel { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
-.edit-panel h3 { margin: 0 0 2px; font-size: 14px; }
-.edit-panel h3 .muted { font-weight: 400; }
-.edit-panel h4 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
-.edit-card { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 4px; }
+.edit-sidebar { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
+.edit-sidebar h3 { margin: 0 0 2px; font-size: 14px; }
+.edit-sidebar h3 .muted { font-weight: 400; }
+.edit-sidebar h4 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.edit-process { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 4px; }
 .edit-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.pending-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.pending-list li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; }
-.pending-title { min-width: 0; overflow-wrap: anywhere; }
-.pending-kind { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--accent-soft); margin-right: 4px; }
-.pending-kind.delete { background: var(--selected); }
+.staged-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.staged-list li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.staged-title { min-width: 0; overflow-wrap: anywhere; }
+.staged-kind { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--accent-soft); margin-right: 4px; }
+.staged-kind.delete { background: var(--selected); }
 .edit-apply { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); position: sticky; bottom: 0; background: var(--panel); }
 .edit-apply .load-job { margin: 0 0 6px; }
 /* Edit mode: values that can be changed in place, impacts that may be wrong */
@@ -983,7 +998,6 @@ input.editing, textarea.editing { font: inherit; color: var(--text); background:
 textarea.editing { width: 100%; box-sizing: border-box; }
 .chip.staged { background: var(--accent-soft); }
 .edit-warning { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin: 4px 0; background: var(--selected); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.error-inline { color: var(--danger, #c55); font-size: 12px; }
 .app.stale .impact, .app.stale .tree td:nth-child(3), .app.stale .tree td:nth-child(4), .app.stale .chart, .app.stale svg g .edge, .app.stale .share {
   opacity: 0.4; filter: grayscale(1); }
 .app.stale .impact:hover { opacity: 0.4; }
@@ -999,8 +1013,7 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .adapters .adapter-add { display: flex; gap: 6px; align-items: flex-start; }
 .adapters .adapter-add .path-input { flex: 1; }
 
-/* Processes panel: the amount under each functional unit; View panel: the options of the tab in focus */
-.process-row { padding: 3px 0 6px; border-bottom: 1px solid var(--border); }
+/* Tabs panel: the amount under each functional unit; View panel: the options of the tab in focus */
 /* The options of the view: the top of the Custom view panel, a label and its settings on each line */
 .bottom { display: flex; flex-direction: column; min-width: 0; }
 .view-options { display: flex; flex-direction: column; gap: 2px; padding: 0 0 6px; min-width: 0; }
@@ -1010,25 +1023,14 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .view-options h3 { font-size: 12px; margin: 8px 0 4px; color: var(--muted); font-weight: 600; }
 .view-options .row { margin-bottom: 4px; }
 .view-options .view-bar { padding: 0; }
-/* Processes panel: a frame for each window (pane) of the workspace, the one used last in the accent colour */
-.window-group { border: 2px solid var(--muted); border-radius: 8px; padding: 4px 10px 2px; margin-bottom: 12px; }
-.window-group.focused { border-color: var(--accent); }
-.window-head { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 2px 0 2px; }
-.window-group.focused .window-head { color: var(--accent); }
-.window-group .process-row:last-child { border-bottom: none; }
-.process-row.shown .compare-tab .name { font-weight: 600; }
-.compare-tab .name { cursor: pointer; }
-.compare-tab .close-tab { border: none; background: none; padding: 0 5px; color: var(--muted); font-size: 15px; line-height: 1; }
-.compare-tab .close-tab:hover { color: var(--bar-negative); }
-.compare-tab .view-options-btn { border: none; background: none; padding: 0 3px; color: var(--muted); display: inline-flex; align-items: center; }
-.compare-tab .view-options-btn:hover { color: var(--accent); }
-/* The pop-up of a tab's view options: Reset and Save ▾ above the options */
-.view-options-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 14px 0; flex: none; }
-.view-options-popup .info-body { padding-top: 2px; }
+/* Tabs panel: a frame for each window (pane) of the workspace, the one used last in the accent colour */
+/* The window of a tab's view options: Reset and Save ▾ above the options */
+.window-toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 14px 0; flex: none; }
+.view-options-window .info-body { padding-top: 2px; }
 
-/* The ⋯ menu of a pop-up */
-.popup-menu { display: inline-flex; }
-.info-head-actions button.menu-btn { font-size: 15px; line-height: 1; padding: 2px 8px; }
+/* The ⋯ menu of a window */
+.menu-button { display: inline-flex; }
+.window-header-icons button.menu-btn { font-size: 15px; line-height: 1; padding: 2px 8px; }
 
 /* The view options in groups */
 .view-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0; }
@@ -1043,17 +1045,24 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 
 /* Projects: a folded project shows a line */
 
-/* The Processes panel: windows to drop into, a notice to undo a close */
-.window-head { display: flex; align-items: center; justify-content: space-between; }
-.window-head .close-tab { border: none; background: none; color: var(--muted); padding: 0 5px; font-size: 15px; line-height: 1; }
-.window-head .close-tab:hover { color: var(--bar-negative); }
-.window-group.drop-here { background: var(--accent-soft); }
-.process-row.drop-before { box-shadow: 0 -2px 0 var(--accent); }
-.window-new { border: 2px dashed var(--border); border-radius: 8px; padding: 10px; text-align: center; color: var(--muted); margin-bottom: 10px; }
-.window-new.drop-here { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.process-row[draggable="true"] { cursor: grab; }
-.toast { display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; }
-.toast span { flex: 1; }
+/* The Tabs panel: windows to drop into, a notice to undo a close */
+/* The Tabs panel: a list whose sections are the panes (the one used last in the accent colour) and whose rows are their
+   tabs (.tab-row): the mark of a process tab (✓ compared, ★ the baseline), its name, its view options and × */
+.tabs-list .list-tools { margin-top: 0; }
+.tabs-list table.plist tr.list-section.focused td { color: var(--accent); }
+.tabs-list table.plist tr.list-section.drop-here td { background: var(--accent-soft); }
+.tabs-list table.plist tr.tab-row.shown td.name { font-weight: 600; }
+.tabs-list table.plist tr.tab-row.off td.name { color: var(--muted); }
+.tabs-list table.plist tr.tab-row.drop-before td { box-shadow: inset 0 2px 0 var(--accent); }
+.tabs-list table.plist tr.tab-row[draggable="true"] { cursor: grab; }
+.tabs-list .name-text { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.tabs-list .dot { margin-right: 2px; }
+.tabs-list .close-tab, .tabs-list .view-options-btn { border: none; background: none; padding: 0 4px; color: var(--muted); line-height: 1; display: inline-flex; align-items: center; }
+.tabs-list .close-tab { font-size: 15px; }
+.tabs-list .close-tab:hover { color: var(--bar-negative); }
+.tabs-list .view-options-btn:hover { color: var(--accent); }
+.pane-new { border: 2px dashed var(--border); border-radius: 8px; padding: 10px; text-align: center; color: var(--muted); margin-bottom: 10px; }
+.pane-new.drop-here { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .tree tr[draggable="true"] { cursor: default; }
 
 
@@ -1065,20 +1074,20 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .palette-strip i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .history-row { margin-bottom: 6px; }
 
-/* A tab's process: its first line is the panels of the pop-up, the tree being the first */
-.docked-panels { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.docked-panels > .info-tabs { padding: 0 6px; border-bottom: 1px solid var(--border); flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.docked-panels > .info-tabs button { white-space: nowrap; flex: none; }
-.docked-panels > .docked-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
-.docked-panels > .info-body { flex: 1; min-height: 0; }
-/* A process tab's card: the Explore panel's export at the foot of the tree, the Contribution panel's sub-panels
-   (the side panel's of before, their own .panel without its padding and scroll), the multi indicator chart and table */
-.card-tools { display: inline-flex; align-items: center; flex: none; padding: 0 4px; }
-.card-contribution { margin-top: 4px; }
-.tabs.contribution-tabs { padding: 0; background: none; flex-wrap: wrap; }
-.tabs.contribution-tabs button { padding: 5px 10px; font-size: 12px; }
-.card-contribution > .panel { padding: 8px 0 0; overflow: visible; background: none; }
-.card-multi { margin-top: 16px; }
+/* A docked window (a tab): it fills its pane, its header and panel bar on top, its panel scrolling under them; the
+   tree is the first panel of a process window */
+.tab-view { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.docked-window { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; background: var(--panel); }
+.docked-window > .window-header { padding: 8px 12px 6px; border-bottom: none; }
+.docked-window > .panel-bar { padding: 0 6px; border-bottom: 1px solid var(--border); flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.docked-window > .panel-bar button { white-space: nowrap; flex: none; }
+.docked-window > .docked-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.docked-window > .info-body { flex: 1; min-height: 0; overflow: auto; max-height: none; }
+/* A process tab's window: the Explore panel's export at the foot of the tree, the Impacts panel's sub-panels
+   (the right sidebar's of before, their own .panel without its padding and scroll), the multi indicator chart and table */
+.impacts-panel { margin-top: 4px; }
+.impacts-panel > .panel { padding: 8px 0 0; overflow: visible; background: none; }
+.multi-indicator { margin-top: 16px; }
 .multi-table-box { overflow-x: auto; }
 .info-body table.multi-table { width: auto; min-width: 100%; }
 .info-body table.multi-table th, .info-body table.multi-table td { padding: 3px 8px; white-space: nowrap; }
@@ -1097,9 +1106,6 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 
 /* An (i) tells on hover; a (?) does something when it is clicked: a square, not a circle */
 .help-btn.action { border-radius: 4px; font: 700 12px/16px system-ui, sans-serif; }
-.method-selection { font-size: 13px; margin: 8px 0 4px; display: flex; align-items: center; gap: 6px; }
-/* Waiting */
-.waiting { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
@@ -1108,101 +1114,89 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .icon-plain:hover:not(:disabled) { color: var(--accent); background: var(--hover); }
 
 /* Method selection: the list takes the room down to the bottom of the pane */
-.leftbar .methods-panel { display: flex; flex-direction: column; min-height: 0; }
-.leftbar .methods-panel .lens-menu { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.leftbar .methods-panel .lens-menu .method-tree { flex: 1; min-height: 120px; max-height: none; overflow: auto; }
+.left-sidebar .methods-panel { display: flex; flex-direction: column; min-height: 0; }
+.left-sidebar .methods-panel .sidebar-menu { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* The impact model list (ImpactModelList): its rows scroll under the filter box and the headers; in the Methods panel it
+   takes the room down to the bottom of the sidebar */
+.model-list { font-size: 12px; }
+.model-list .list-body { max-height: 46vh; overflow: auto; }
+.model-list table.plist thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.model-list .list-filter-box { flex: 1; }
+.model-list .list-filter { flex: 1; width: auto; box-sizing: border-box; }
+.left-sidebar .methods-panel .sidebar-menu .model-list { flex: 1; min-height: 120px; display: flex; flex-direction: column; margin-top: 0; }
+.left-sidebar .methods-panel .sidebar-menu .model-list .list-body { flex: 1; min-height: 0; max-height: none; }
+.model-list .coverage-note { flex: none; font-size: 11px; color: var(--bar-negative); font-variant-numeric: tabular-nums; }
 /* The filter of a list: its type and its value */
 .cut-field { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; }
 .cut-field input { width: 56px; }
 .cut-field .cut-mode { border: none; background: none; padding: 2px 4px; color: var(--muted); font: inherit; font-weight: 600; }
 .cut-field .cut-mode:hover { color: var(--accent); }
-/* A row of a table opened below another: what it is made of */
-.chart-results tr.sub td { font-size: 11px; padding-top: 1px; padding-bottom: 1px; }
-.chart-results tr.sub td:first-child { padding-left: 24px; }
 /* Settings: the colours of the rules */
-.load-dialog.settings-dialog { width: min(440px, calc(100vw - 32px)); }
+.dialog.settings-dialog { width: min(440px, calc(100vw - 32px)); }
 .rule-colours { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .rule-colours li { display: flex; align-items: center; gap: 8px; }
 .rule-colours li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Model pop-up (an impact category of a method; EF roadmap, phase 4): its own colour, apart from processes (accent) and groups */
-.kind-mark.category { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 6px;
-  border-radius: 5px; background: var(--category-soft); color: var(--category); vertical-align: -4px; }
-.method-row .category-open { padding: 2px 4px; opacity: .55; }
-.method-row:hover .category-open, .method-row .category-open:focus-visible { opacity: 1; color: var(--category); }
-.category-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
-.category-controls .compare-with select { max-width: 260px; }
-/* ref. (the method of the pop-up) and comp. (the one it is compared with): tags beside their names, units under the
+/* Model window (an impact category of a method; EF roadmap, phase 4): its own colour, apart from processes (accent) and groups */
+.kind-mark.model { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 6px;
+  border-radius: 5px; background: var(--kind-model-soft); color: var(--kind-model); vertical-align: -4px; }
+.model-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.model-controls .compare-with select { max-width: 260px; }
+/* ref. (the method of the window) and comp. (the one it is compared with): tags beside their names, units under the
    factor columns; a unit that differs from the reference's is flagged */
 .role-tag { display: inline-block; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 500; vertical-align: 2px;
-  border: 1px solid var(--category); color: var(--category); }
+  border: 1px solid var(--kind-model); color: var(--kind-model); }
 .role-tag.comp { border-color: var(--muted); color: var(--muted); vertical-align: 0; }
-.category-unit { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.category-unit.differs, .col-unit.differs { color: var(--bar-negative); font-weight: 600; }
+.model-unit { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.model-unit.differs, .col-unit.differs { color: var(--bar-negative); font-weight: 600; }
 .plist th .col-unit { display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); white-space: nowrap; }
-.plist .chip.only { font-size: 11px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--category); color: var(--category); background: none; }
-.category-unlinked { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 6px; }
+.plist .chip.only { font-size: 11px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--kind-model); color: var(--kind-model); background: none; }
 
 /* Flows (the abstract elementary flow): an icon in the colour of its type (resource / emission) on tabs, rows and headers */
 .flow-icon { flex: none; vertical-align: -1px; }
 .flow-icon { color: var(--kind-flow); }
 .flow-title { border-left: 3px solid var(--kind-flow); padding-left: 6px; }
-.process-row.flow-row .compare-tab { gap: 6px; }
-.process-row.flow-row .name .loc { margin-left: 4px; }
-.flow-tab { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
-.flow-tab-head { padding: 10px 12px 4px; }
-.flow-tab .info-body { flex: 1; overflow: auto; max-height: none; }
 .flow-title a { color: var(--accent); }
-/* Model tabs: the model card in a pane, with the amber of models (a top border, the list icon on its tab and row) */
+/* Impact models: the amber of models (the list icon on its tab and row) */
 .model-mark { display: inline-flex; align-items: center; color: var(--kind-model); flex: none; }
-.model-tab-card { flex: 1; display: flex; flex-direction: column; min-height: 0; outline: none; }
-.model-tab-head { display: flex; align-items: flex-start; gap: 8px; }
-.model-tab-title { flex: 1; min-width: 0; }
 .flow-title .flow-compartment { color: var(--muted); font-weight: normal; }
 
 /* Storage dialog and databases graph */
-.storage-table td.actions { white-space: nowrap; text-align: right; }
-.storage-table td.actions .storage-confirm { white-space: normal; text-align: left; }
+.storage-list table.plist td.actions .storage-confirm { white-space: normal; text-align: left; }
+.storage-list table.plist td.actions button.link { padding: 0 3px; }
+.storage-list table.plist tr.list-section.muted td { color: var(--muted); }
 .storage-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
 .storage-bulk { margin: 4px 0 12px; }
-.storage-table tr.storage-project td { border-top: 1px solid var(--border); padding-top: 8px; }
-.storage-table tr.storage-segment td:first-child { padding-left: 18px; }
 .graph-form .chart { border: 1px solid var(--border); border-radius: 4px; }
 
-/* Name display of processes and flows (the top of the Processes panel): narrow, so the recipe fields stack */
+/* Name display of processes and flows (the top of the Tabs panel): narrow, so the recipe fields stack */
 .name-display .recipe-field { min-width: 0; flex-basis: 100%; }
 .name-display .recipe .recipe-kind { width: auto; flex-basis: 100%; }
 .name-display .example-main { color: var(--text); }
 .name-display .name-display-foot { justify-content: space-between; align-items: baseline; flex-wrap: nowrap; }
 .name-display .name-display-foot .note { margin: 0; min-width: 0; }
 .name-display .name-display-foot button { flex: none; }
-/* The compare mark of a tab: a method's box (.method-mark), ✓ compared, ★ the baseline */
-.compare-tab .compare-mark { margin-right: 1px; }
-/* What a database opened before its build ended does not have yet (its exchanges) */
-.arriving { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+/* A status of the top bar (Status): under way (.busy: its exchanges being read) or failed (.failed: a rebuild) */
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.status.failed { color: var(--bar-negative); }
 
 /* ------------------------------------------------------------------ kinds, folds, focus (docs/ui.md)
-   The kind of a card (--kind): its tab, its pop-up's header line, its pin while pinned, its frame while in focus */
-.kind-process, .info-popup { --kind: var(--kind-process); }
-.kind-flow, .info-popup.flow-popup, .flow-tab { --kind: var(--kind-flow); }
-.kind-model, .info-popup.category-popup, .flow-tab.model-tab { --kind: var(--kind-model); }
-.info-popup.view-options-popup { --kind: var(--muted); }
-.info-popup { border-top: 3px solid var(--kind); }
-/* The pop-up in focus (it takes the keyboard when it opens or is clicked): framed in its kind's colour. A pinned
-   pop-up has no frame of its own: its pin shows it (filled, in the kind's colour) */
-.info-popup:focus-within { border-color: var(--kind); box-shadow: 0 0 0 1px var(--kind), 0 12px 40px rgba(0,0,0,.22); }
+   The kind of a window (--kind): its tab, its window's header line, its pin while pinned, its frame while in focus */
+.kind-process, .process-window { --kind: var(--kind-process); }
+.kind-flow, .flow-window { --kind: var(--kind-flow); }
+.kind-model, .model-window { --kind: var(--kind-model); }
+.tool-window { --kind: var(--muted); }
+.floating-window { border-top: 3px solid var(--kind); }
+/* The window in focus (it takes the keyboard when it opens or is clicked): framed in its kind's colour. A pinned
+   window has no frame of its own: its pin shows it (filled, in the kind's colour) */
+.floating-window:focus-within { border-color: var(--kind); box-shadow: 0 0 0 1px var(--kind), 0 12px 40px rgba(0,0,0,.22); }
 
-/* One disclosure style for every section that folds (Fold, the sections of the lists, the fold buttons): a bar like a
+/* One look for every section (docs/glossary.md: Fold and the sections of ListView): a bar like a
    button, the title then a chevron (down: open, right: folded), the open content in a box joined to the bar */
-.chevron, .fold-caret::before { content: ""; display: inline-block; flex: none; width: 6px; height: 6px; margin: 0 4px 2px 8px;
+.chevron { content: ""; display: inline-block; flex: none; width: 6px; height: 6px; margin: 0 4px 2px 8px;
   border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); vertical-align: middle; }
 .chevron.open { transform: rotate(45deg); margin-bottom: 4px; }
 .chevron { color: var(--muted); }
-.fold-caret { font-size: 0; width: 20px; height: 20px; padding: 0; border: none; background: none; border-radius: 4px; color: var(--muted);
-  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; cursor: pointer; flex: none; }
-.fold-caret::before { margin: 0 0 1px; }
-.fold-caret[aria-expanded="true"]::before { transform: rotate(45deg); margin: 0 0 4px; }
-.fold-caret:hover:not(:disabled) { color: var(--text); background: var(--btn-hover); }
 section.fold { border: none; margin: 0 0 8px; }
 section.fold > h3.fold-head { display: flex; align-items: center; gap: 4px; margin: 8px 0 0; padding: 2px 4px 2px 0; font-size: 13px;
   background: var(--btn-bg); border: 1px solid var(--btn-border); border-radius: 6px; }
@@ -1215,23 +1209,16 @@ section.fold.open > h3.fold-head { border-radius: 6px 6px 0 0; }
 .fold-body > :first-child { margin-top: 0; }
 .fold-body > :last-child { margin-bottom: 0; }
 .fold-toggle .section-count { margin-left: 4px; font-weight: 400; }
-/* The factors of a model on flows outside it: a fold of the Model card */
-.category-unlinked { border-top: none; padding-top: 0; }
-.category-unlinked > .fold-toggle { width: 100%; background: var(--btn-bg); border: 1px solid var(--btn-border); border-radius: 6px; }
-.category-unlinked > .fold-toggle:hover { background: var(--btn-hover); }
-.category-unlinked > .fold-toggle[aria-expanded="true"] { border-radius: 6px 6px 0 0; }
-.category-unlinked > .fold-toggle[aria-expanded="true"] + * { border: 1px solid var(--btn-border); border-top: none; border-radius: 0 0 6px 6px; margin-top: 0; padding: 4px 10px 6px; }
-/* The family of methods of a method list: its tick, its name then the chevron */
-.method-head input { order: -2; }
-.method-head .name { order: -1; flex: 0 1 auto; }
-.method-head .count { margin-left: auto; }
-.method-head .fold-caret { width: 18px; height: 18px; }
-/* The methods library (Projects): a bar as the folds', its list in a box joined to it */
-.load-page section.methods-library, .load-dialog section.methods-library { border: 1px solid var(--btn-border); border-radius: 6px; padding: 0 10px; }
-.methods-library > .load-head { margin: 0 -10px; padding: 3px 6px 3px 10px; background: var(--btn-bg); border-radius: 5px; }
-.methods-library > .load-head:hover { background: var(--btn-hover); }
-.methods-library:has(> .load-head .fold-caret[aria-expanded="true"]) { padding-bottom: 8px; }
-.methods-library:has(> .load-head .fold-caret[aria-expanded="true"]) > .load-head { border-radius: 5px 5px 0 0; border-bottom: 1px solid var(--btn-border); margin-bottom: 8px; }
-.methods-library > .load-head .library-title { order: -1; }
-/* A project (Projects): its name then the chevron */
-table.load-table tr.project .project-name { cursor: pointer; }
+.fold-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+/* The unlinked flows of an impact model window: a section (Fold) under its list */
+section.fold.model-unlinked { margin-top: 10px; }
+
+/* The floating windows of the workspace (App): above the panes, not in a tab; the layer takes no room */
+.floating-layer { flex: none; width: 0; height: 0; }
+.floating-window > .docked-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.floating-window.process-window:has(> .docked-tree) { height: min(640px, calc(100vh - 80px)); }
+.tabs-list .floating-section > .section-head { font-style: italic; }
+
+/* The Methods panel: its impact models are a section that fills the panel (the list scrolls inside it) */
+.left-sidebar .methods-panel section.fold.impact-models { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.left-sidebar .methods-panel section.fold.impact-models > .fold-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
