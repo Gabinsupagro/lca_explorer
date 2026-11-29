@@ -107,10 +107,10 @@ function flowNames(flow, naming, recipe) {
 
 // ---------------------------------------------------------------- name display of processes and flows
 // How processes and flows are named everywhere (the tree, the Sankey, the charts, the windows, the tab titles, the
-// Tabs panel and Compare mode): the *Name display* of the Tabs panel, one setting of the workspace kept in the
-// picks, not per tab: ``{ recipe }``, a main part and a secondary part in grey for the processes (``main``,
+// Tabs panel and Compare mode): the *Name display* of Settings › Names, one setting of the app, the same for every
+// database, kept in the picks: ``{ recipe }``, a main part and a secondary part in grey for the processes (``main``,
 // ``secondary``, with the tokens of RECIPE_TOKENS) and for the flows (``flowMain``, ``flowSecondary``, with those of
-// FLOW_RECIPE_TOKENS). Its Default button sets DEFAULT_RECIPE.
+// FLOW_RECIPE_TOKENS). Its Default settings (Settings › Names) set DEFAULT_RECIPE.
 const DEFAULT_NAMING = { recipe: { ...DEFAULT_RECIPE } };
 // The formats it had before, as buttons: kept by name in a picks saved then ({ process, flow, recipe }), read as recipes
 const PROCESS_NAMINGS = { product: { main: "{product}", secondary: "{location}" }, activity: { main: "{name}", secondary: "{location}" } };
@@ -121,8 +121,8 @@ let nameDisplay = DEFAULT_NAMING;  // the picks's, set by App
 // The names of impact models, processes and flows, from the picks (App sets them at each render)
 function applyNaming(picks) {
   nameFormat = picks?.nameFormat || DEFAULT_NAME_FORMAT;
-  nameStamp = JSON.stringify(nameFormat);
   nameDisplay = picks?.naming || DEFAULT_NAMING;
+  nameStamp = JSON.stringify([nameFormat, nameDisplay]);  // the memos that hold names follow the recipe too
 }
 // The recipe of a name display (one of a picks saved with the former buttons: their parts in place of its own)
 function namingRecipe(n = nameDisplay) {
@@ -319,7 +319,7 @@ function textWidth(text) {
 }
 
 // The recipe of the names: its main and grey parts for processes and for flows (``kinds``), the tokens inserted in the
-// field last focused. The Name display (the Tabs panel) shows it, with its Default button.
+// field last focused. The Names section of Settings shows it, with its Default settings.
 function RecipeEditor({ recipe, setRecipe, example, kinds = ["process", "flow"] }) {
   const inputs = { main: useRef(null), secondary: useRef(null), flowMain: useRef(null), flowSecondary: useRef(null) };
   const [chosen, setTarget] = useState(kinds[0] === "flow" ? "flowMain" : "main");  // field receiving inserted tokens
