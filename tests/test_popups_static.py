@@ -59,6 +59,56 @@ def test_a_model_popup_docks_as_a_tab():
     assert "onDock: w.id ? (place) => dockWindow(w.key, place) : null" in body("App")
 
 
+def test_a_tab_dropped_where_it_would_not_dock_floats():
+    pane = body("PaneView")
+    # the zones: a tab bar and a pane's edge dock; the rest of a pane (or an edge of its own pane, when it is the only
+    # tab there) floats; a process dragged from a row still opens in the pane
+    assert 'if (!dragging || !titles[dragging]) return edge || "center";' in pane  # an empty tab has no window to float
+    assert "if (!titles[id] || !paneOfTab(current.current.layout, id)) return;" in body("App")
+    assert 'return edge && !(pane.tabs.length === 1 && pane.tabs[0] === dragging) ? edge : "float";' in pane
+    assert 'if (drop.zone === "float") actions.float(dragging, e.clientX, e.clientY);' in pane
+    assert 'drop.zone !== "float" && html`<div class="drop-zone' in pane  # the float hint is the App's, not a zone
+    assert 'if (z === "float") showUndock(e.clientX, e.clientY);' in pane
+    app = body("App")
+    # the reverse of dockWindow: the same window id, pinned, at the drop point, in focus; its pane closes if empty
+    assert "setFloating((list) => [...list, { key, id, back: [], pinned: true, rect: undockedRect(x, y), at: { x, y } }]);" in app
+    assert "setLayout((l) => layoutAfter(removeFromPane(l, paneOfTab(l, id).id, id)));" in app
+    float = app[app.index("    float: (id, x, y) =>"):app.index("    // A process opened in a new tab")]
+    assert "setFloatFocus(key);" in float and "delete states.current" not in float  # its state stays
+    # it rises above the other windows and takes the keys once drawn, though pinned
+    assert "raised.current = key;" in float and "raise: raised.current === w.key" in app
+    assert "if (!win.pinned || win.raise) box.current?.focus({ preventScroll: true });" in body("FloatingWindow")
+    assert "layoutAfter(mapPanes(l, (q) => (q.id === paneId ? null : q)))" in app  # closePane shares the helper
+    # over a floating window too, with the hint
+    assert "...${undockOver}" in app and "actions.float(dragging, e.clientX, e.clientY)" in app
+    assert '<div class="window-dock window-undock"' in app and "<span>Float here</span>" in app
+    # a saved workspace keeps the undocked window as any pinned floating window (rect, at)
+    assert "filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at }))" in app
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_an_undocked_tab_is_held_by_its_header_inside_the_page():
+    import json
+
+    script = APP[APP.index("const UNDOCKED = "):APP.index("// Where the dragged tab is")] + """
+const window = { innerWidth: 1200, innerHeight: 800 };
+console.log(JSON.stringify([undockedRect(400, 300), undockedRect(1190, 790), undockedRect(0, 0)]));
+"""
+    out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert out[0] == {"left": 352, "top": 286, "width": 640, "height": 460}  # the pointer on its header
+    assert out[1] == {"left": 548, "top": 328, "width": 640, "height": 460}  # kept inside the page
+    assert out[2] == {"left": 12, "top": 12, "width": 640, "height": 460}
+
+
+def test_the_tab_bar_has_no_split_buttons():
+    # splitting is by dragging a tab to a pane's edge
+    assert "SplitIcon" not in APP and "actions.split" not in APP and "split: (paneId" not in APP
+    assert "Split right" not in APP and "Split down" not in APP
+    assert '<span class="spacer"></span>' not in body("PaneView")
+    css = (STATIC / "style.css").read_text(encoding="utf-8")
+    assert ".pane-tabs .icon" not in css and ".pane-tabs .spacer" not in css
+
+
 def test_a_model_tab_opens_the_floating_windows_of_the_workspace_and_answers_the_methods_panel():
     tab = body("ModelTab")
     assert "useContext(WindowsContext)" in tab and "useWindowStack()" not in tab
