@@ -253,6 +253,7 @@ def test_a_segment_with_its_exchanges_in_one_file(project):
     assert snapshot(project_cache.load(cache, "fg"))["exchanges"] == whole["exchanges"]
 
 
+@pytest.mark.slow
 def test_the_app_opens_a_database_when_its_results_are_ready(project, tmp_path):
     """Through the page's requests: the build's job gets the database's key once its results are solved (the page
     opens it then), and the model gets its exchanges when the build has read them."""

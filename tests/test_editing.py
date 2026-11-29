@@ -11,18 +11,27 @@ from lca_viewer import editing, sources
 GWP = ("toy", "gwp")
 
 
-@pytest.fixture
-def project(tmp_path):
-    """A Brightway folder with one project: a biosphere, a background database and a method."""
-    pytest.importorskip("multifunctional")
+def use_folder(folder):
+    """Brightway on the folder ``folder``, its project "toy" current."""
     import bw2data as bd
     from bw2data.tests import _close_sqlite_handles
 
     bd.config.dont_warn = True
     bd.config.is_test = True
     _close_sqlite_handles()
-    bd.projects.change_base_directories(base_dir=tmp_path, base_logs_dir=tmp_path, project_name="toy", update=False)
+    bd.projects.change_base_directories(base_dir=folder, base_logs_dir=folder, project_name="toy", update=False)
     bd.projects._is_temp_dir = True
+
+
+@pytest.fixture(scope="session")
+def project_template(tmp_path_factory):
+    """The folder of ``project``, written once (Brightway takes about 2 s) and copied for each test."""
+    pytest.importorskip("multifunctional")
+    import bw2data as bd
+    from bw2data.tests import _close_sqlite_handles
+
+    folder = tmp_path_factory.mktemp("editing-project")
+    use_folder(folder)
     bd.Database("bio").write({
         ("bio", "co2"): {"name": "Carbon dioxide, fossil", "categories": ("air",), "unit": "kilogram", "type": "emission"},
         ("bio", "water"): {"name": "Water, river", "categories": ("natural resource", "in water"),
@@ -39,6 +48,19 @@ def project(tmp_path):
                                   process("manure", "manure treatment", 0.2, production=-1.0)]))
     bd.Method(GWP).register(unit="kg CO2-eq")
     bd.Method(GWP).write([(("bio", "co2"), 1.0)])
+    _close_sqlite_handles()
+    return folder
+
+
+@pytest.fixture
+def project(tmp_path, project_template):
+    """A Brightway folder with one project: a biosphere, a background database and a method."""
+    import shutil
+
+    from bw2data.tests import _close_sqlite_handles
+
+    shutil.copytree(project_template, tmp_path, dirs_exist_ok=True)
+    use_folder(tmp_path)
     yield tmp_path
     _close_sqlite_handles()
 
@@ -167,18 +189,40 @@ def products_of(read: dict, *names) -> list[dict]:
     return [p for n in names for p in as_spec(read)["products"] if p["name"] == n]
 
 
-@pytest.fixture
-def farm(project):
-    """Two linked datasets: a dairy farm (milk, meat) and a cheese dairy that takes 2 kg of its milk."""
+@pytest.fixture(scope="session")
+def farm_template(project_template, tmp_path_factory):
+    """The folder of ``farm`` and its codes, written once and copied for each test."""
+    import shutil
+
+    from bw2data.tests import _close_sqlite_handles
+
+    folder = tmp_path_factory.mktemp("editing-farm")
+    shutil.copytree(project_template, folder, dirs_exist_ok=True)
+    use_folder(folder)
     first = editing.write_dataset("toy", spec())
     milk = next(c for c in first["codes"]
-                if sources.read_dataset(project, "toy", "my datasets", c)["products"][0]["name"] == "milk")
+                if sources.read_dataset(folder, "toy", "my datasets", c)["products"][0]["name"] == "milk")
     cheese = editing.write_dataset("toy", {
         "database": "downstream", "new_database": True, "process": {"name": "cheese dairy", "location": "FR"},
         "products": [{"name": "cheese", "amount": 1, "unit": "kilogram"}],
         "exchanges": [{"section": "technosphere", "database": "my datasets", "code": milk, "amount": 2},
                       {"section": "technosphere", "database": "bg", "code": "elec", "amount": 1}]})
-    return {"farm": first["code"], "milk": milk, "cheese": cheese["code"]}
+    _close_sqlite_handles()
+    return folder, {"farm": first["code"], "milk": milk, "cheese": cheese["code"]}
+
+
+@pytest.fixture
+def farm(project, farm_template):
+    """Two linked datasets: a dairy farm (milk, meat) and a cheese dairy that takes 2 kg of its milk."""
+    import shutil
+
+    from bw2data.tests import _close_sqlite_handles
+
+    folder, codes = farm_template
+    _close_sqlite_handles()
+    shutil.copytree(folder, project, dirs_exist_ok=True)
+    use_folder(project)
+    return dict(codes)
 
 
 FARM_SHARED = 5 * 0.1 + 4 * 0.5 + 3 * 0.2 + 3  # electricity, feed, manure treatment, direct CO2 of spec()
@@ -500,6 +544,7 @@ def test_create_and_delete_projects(project):
         editing.delete_project("toy")
 
 
+@pytest.mark.slow
 def test_methods_chosen_for_the_build_and_added_later(project, tmp_path):
     """A database is built with the impact methods chosen; more are added to it once open (only their
     impacts are computed), and a rebuild keeps them all."""
@@ -553,6 +598,7 @@ def test_methods_chosen_for_the_build_and_added_later(project, tmp_path):
     assert [m["name"] for m in client.get(f"/db/{job['key']}/api/info").json()["methods"]] == [["toy", "gwp"], ["toy", "co2 twice"]]
 
 
+@pytest.mark.slow
 def test_through_the_api(project, tmp_path):
     """The page's requests: changes run as ``lca-viewer`` in a separate process on the folder."""
     import time
@@ -611,6 +657,7 @@ def test_through_the_api(project, tmp_path):
     assert adapters["default"] == ["simapro-ecoinvent-3.9.1-cutoff"]
 
 
+@pytest.mark.slow
 def test_edit_copy_and_delete_through_the_api(project, tmp_path):
     """The page's flow: read a dataset, write it again in place, rebuild the open model, delete what nothing uses."""
     import time
@@ -675,6 +722,7 @@ def test_edit_copy_and_delete_through_the_api(project, tmp_path):
 
 
 
+@pytest.mark.slow
 def test_staged_changes_through_the_api(project, tmp_path):
     """Changes are staged (nothing is written), then made together and the open model replaced by a rebuilt one."""
     import time
@@ -745,6 +793,7 @@ def test_staged_changes_through_the_api(project, tmp_path):
     assert sources.read_dataset(project, "toy", "my datasets", read["code"])["editable"]
 
 
+@pytest.mark.slow
 def test_locked_databases_and_the_rebuild_they_require(project, tmp_path):
     """A locked database cannot be changed, from any database; a change made without rebuilding says which models are out of date."""
     import time

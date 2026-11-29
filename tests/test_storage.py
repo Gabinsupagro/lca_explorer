@@ -51,6 +51,8 @@ def library(tmp_path, linear_chain_model, monkeypatch):
     from lca_viewer.server import create_server
 
     monkeypatch.setenv("BRIGHTWAY2_DIR", str(tmp_path / "bw"))  # no projects there
+    # not the machine's own downloads (EcoinventInterface, next to Brightway's default folder): measured at each listing
+    monkeypatch.setattr(sources, "default_brightway_dir", lambda: tmp_path / "default" / "Brightway3")
     data = tmp_path / "data"
     # A model of one database and all it uses, before the project cache: obsolete
     old = data / "cache" / "bw-0123456789" / "p-db"

@@ -598,11 +598,15 @@ def test_a_flow_or_model_tab_shows_the_panels_of_the_last_process_tab():
 
 
 def test_app_js_parses(tmp_path):
-    for path in FILES:
+    checks = {}
+    for path in FILES:  # one node per file (--check takes one), all at once
         copy = tmp_path / f"{path.stem}.mjs"  # an ES module (its imports)
         copy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-        result = subprocess.run(["node", "--check", str(copy)], capture_output=True, text=True)
-        assert result.returncode == 0, f"{path.name}: {result.stderr}"
+        checks[path.name] = subprocess.Popen(["node", "--check", str(copy)], stdout=subprocess.PIPE,
+                                             stderr=subprocess.PIPE, text=True)
+    for name, process in checks.items():
+        _, stderr = process.communicate()
+        assert process.returncode == 0, f"{name}: {stderr}"
 
 
 def test_the_processes_panel_marks_compare_and_baseline_in_one_box():

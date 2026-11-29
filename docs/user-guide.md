@@ -470,6 +470,9 @@ Install the test tools too (`pip install pytest httpx`), then:
 python -m pytest tests -q
 ```
 
+The slow tests, the page's flows through the API (each job an `lca-viewer` process),
+are skipped unless you add `--slow`.
+
 Code contributed to LCA Explorer is under its licence, the GNU AGPL 3.0 or
 later ([README](../README.md#licence)). A new source file starts with the
 two lines of the others:
