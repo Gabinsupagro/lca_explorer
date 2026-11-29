@@ -234,7 +234,7 @@ function ViewSettings({ info, settings, onReset, changed }) {
     <h4>Exchanges panel</h4>
     <${Setting} name="Sections" hint="The sections of a process's Exchanges: the technosphere and the elementary flows, nested, or the sections of the process form.">
       <${Choices} label="Sections" value=${exchangeSections === "form" ? "form" : "nested"} onChange=${(k) => setExchangeSections(k === "form" ? "form" : null)}
-        options=${[["nested", "Technosphere and elementary", "Inputs, waste and avoided products; resources and emissions by compartment"],
+        options=${[["nested", "Technosphere and elementary", "Products, inputs, waste and avoided products; resources and emissions by compartment"],
           ["form", "As the process form", "The sections of the process form: products, inputs, emissions, waste, avoided products"]]} />
     <//>`;
 }

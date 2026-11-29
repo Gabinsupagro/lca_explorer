@@ -134,8 +134,8 @@ function inputSection(e) {
 const oneLine = (text) => (text || "").replace(/\s+/g, " ").trim();
 const pedigreeText = (e) => (e?.pedigree ? PEDIGREE.map(([k]) => e.pedigree[k] ?? "–").join(",") : "");
 const pedigreeTip = (e) => (e?.pedigree ? PEDIGREE.map(([k, label]) => `${label} ${e.pedigree[k] ?? "–"}`).join(" · ") : undefined);
-// The sections of the default layout ("nested", the Exchanges panel's setting): the products, then the technosphere
-// (inputs, waste to treatment, avoided products) and the elementary flows (resources as inputs, emissions as outputs,
+// The sections of the default layout ("nested", the Exchanges panel's setting): the technosphere (products, inputs,
+// waste to treatment, avoided products) and the elementary flows (resources as inputs, emissions as outputs,
 // one sub-section per compartment, air, water and soil first). The sections of the form are ``EXCHANGE_SECTIONS``.
 // A section with no row is dropped; a parent counts the rows of its children.
 const COMPARTMENT_ORDER = ["air", "water", "soil"];
@@ -147,8 +147,8 @@ function exchangeSections(shown, layout) {
   const compartments = [...new Set(emissions.map((r) => r.compartment || ""))]
     .sort((a, b) => compartmentRank(a) - compartmentRank(b) || a.localeCompare(b));
   const all = [
-    { key: "product", label: "Products", items: of("product") },
     { key: "tech", label: "Technosphere", items: [] },
+    { key: "tech:product", label: "Products", parent: "tech", depth: 1, items: of("product") },
     { key: "tech:in", label: "Inputs", parent: "tech", depth: 1, items: of("technosphere") },
     { key: "tech:waste", label: "Outputs (waste)", parent: "tech", depth: 1, items: of("waste") },
     { key: "tech:avoided", label: "Avoided products", parent: "tech", depth: 1, items: of("avoided") },

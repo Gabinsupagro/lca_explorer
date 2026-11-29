@@ -143,11 +143,10 @@ const preferredView = (restored) => (fromLastTab(restored) ? oneGrouping(withOrg
 const preferredStart = (restored) => (fromLastTab(restored) ? { ...defaultStart(), display: loadPreference("display", defaultStart().display) } : defaultStart());
 // The names are not a preference of the tabs any more (Settings › Names): ``naming`` and the recipe
 // preferences are only read once, to start the picks (namingOf)
-function saveViewPreferences({ view, display, orientation, cycles }) {
+function saveViewPreferences({ view, display, orientation }) {
   for (const key of Object.keys(DEFAULT_VIEW)) if (key !== "naming") saveOption(key, view[key] ?? DEFAULT_VIEW[key]);
   savePreference("display", display);
   savePreference("orientation", orientation);
-  savePreference("cycles", cycles ? "on" : "off");
 }
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const methodNamed = (info, name) => info.methods.findIndex((m) => m.name.join("|") === (name || []).join("|"));

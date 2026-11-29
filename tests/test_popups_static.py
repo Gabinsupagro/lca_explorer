@@ -1070,8 +1070,8 @@ console.log(JSON.stringify({
     got = json.loads(run_node(script))
     nested = [(s["key"], s["label"], s["parent"], s["depth"], s["n"], s["count"]) for s in got["nested"]]
     assert nested == [
-        ("product", "Products", None, 0, 1, "1 exchange"),
-        ("tech", "Technosphere", None, 0, 0, "4 exchanges"),
+        ("tech", "Technosphere", None, 0, 0, "5 exchanges"),
+        ("tech:product", "Products", "tech", 1, 1, "1 exchange"),
         ("tech:in", "Inputs", "tech", 1, 2, "2 exchanges"),
         ("tech:waste", "Outputs (waste)", "tech", 1, 1, "1 exchange"),
         ("tech:avoided", "Avoided products", "tech", 1, 1, "1 exchange"),
@@ -1089,7 +1089,8 @@ console.log(JSON.stringify({
     assert [(s["key"], s["n"]) for s in got["form"]] == [
         ("product", 1), ("technosphere", 2), ("resource", 1), ("emission", 6), ("waste", 1), ("avoided", 1)]
     assert all(s["count"] is None and s["depth"] == 0 for s in got["form"])
-    assert got["onlyProducts"] == [{"key": "product", "label": "Products", "parent": None, "depth": 0, "n": 1, "count": "1 exchange"}]
+    assert [(s["key"], s["parent"], s["n"], s["count"]) for s in got["onlyProducts"]] == [
+        ("tech", None, 0, "1 exchange"), ("tech:product", "tech", 1, "1 exchange")]
     assert got["none"] == []
     assert got["noAvoided"] == ["tech", "tech:in", "elem", "elem:out", "elem:out:air"]
     assert got["noCompartment"] == ["Elementary", "Outputs", "No compartment"]
@@ -1110,3 +1111,11 @@ def test_the_exchanges_panel_setting_chooses_the_sections():
     plist = body("ListView")
     assert "underFolded(section)" in plist and "data-depth=${section.depth || 0}" in plist
     assert "depth=${depth}" in plist and "top.map((r) => row(r))" in plist
+
+
+def test_the_graph_and_sankey_controls_are_the_orientation_and_fit_view():
+    # No Cycles toggle (the Graph always shows each process once) and no 100 % button
+    graph = body("GraphDisplay")
+    assert ">Fit view</button>" in graph and "100 %</button>" not in graph and ">Cycles</button>" not in graph
+    assert "if (!sankey) return layoutGraph(rows, orientation, rootImpact, shareBasis);" in graph
+    assert "function layoutTree(" not in APP and "setCycles" not in APP and 'savePreference("cycles"' not in APP

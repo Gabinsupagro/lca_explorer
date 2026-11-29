@@ -89,13 +89,12 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const view = useMemo(() => ({ ...ownView, ...viewNaming(picks?.naming || DEFAULT_NAMING) }), [ownView, picks?.naming]);
   const [display, setDisplay] = useState(() => preferredStart(!!initial?.state).display);
   const [orientation, setOrientation] = useState(() => loadPreference("orientation", "horizontal"));
-  const [cycles, setCycles] = useState(() => loadPreference("cycles", "off") === "on");
   // kept once changed, not at the first render (the defaults of a first start are not written: see DEFAULT_VIEW_COLUMNS)
   const viewChanged = useRef(false);
   useEffect(() => {
     if (!viewChanged.current) { viewChanged.current = true; return; }
-    saveViewPreferences({ view, display, orientation, cycles });
-  }, [view, display, orientation, cycles]);
+    saveViewPreferences({ view, display, orientation });
+  }, [view, display, orientation]);
   const [undo, setUndo] = useState(null);
   // The members of its others, merged and group rows: tool windows of its own (``useWindowStack``); the objects (a
   // process, a flow, a model, an exchange) open in the floating windows of the workspace (``WindowsContext``), or, in a
@@ -473,7 +472,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
 
   function toggle(rows) {
     // Same semantics as View.expand / View.collapse ("!" marks a group collapsed on purpose);
-    // several rows for a node of the tree view's cycles mode, shown in several places
+    // several rows for a node of the graph shown in several places
     const next = new Set(expanded);
     for (const row of Array.isArray(rows) ? rows : [rows]) {
       if (row.expanded) {
@@ -910,7 +909,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
                 onColumns=${(columns) => setView({ ...view, columns })} />`
             : html`<${GraphDisplay} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
                 onUngroup=${ungroup} onRegroup=${regroup} ungroupable=${ungroupable} groupLocked=${groupLocked} onMergeGroup=${(r) => mergeRows([r])} onUnpin=${unpin} onPin=${pinSelected} onMoveToOthers=${moveSelectedToOthers} onInfo=${showInfo} onUse=${useRow} onUnmerge=${unmerge} view=${view}
-                orientation=${orientation} setOrientation=${setOrientation} cycles=${cycles} setCycles=${setCycles} sankey=${display === "sankey"} focus=${focus} />`}
+                orientation=${orientation} setOrientation=${setOrientation} sankey=${display === "sankey"} focus=${focus} />`}
           ${selection.size > 1 && html`
             <div class="selection-bar">
               <span>${selection.size} selected · o or × moves them to others</span>

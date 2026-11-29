@@ -13,7 +13,7 @@ Changes on `dev`, not released yet.
   in nested groups: all, any or none), **Sort** (several keys), **Columns** and **Default ▾**, which saves what is shown
   as the list's default (the cut-off and grouping of *By process* and *By flow* too). The app's defaults are what the
   lists showed before. It replaces the *+ condition* button.
-- **Exchanges in nested sections**: *Products*; *Technosphere* (inputs, waste, avoided products); *Elementary* (inputs;
+- **Exchanges in nested sections**: *Technosphere* (products, inputs, waste, avoided products); *Elementary* (inputs;
   outputs by compartment). Settings › *View options* brings back the sections of the process form.
 - **Impacts read table first, chart below**, each in a section that folds. Elementary flows are named by the name
   display there too (*Uncharacterised*, *By flow*).
@@ -21,6 +21,8 @@ Changes on `dev`, not released yet.
   the *Tabs* and *Methods* panels are gone. The names a database had kept move to the setting once.
 - **Projects opens from the database selector** (**Open new…**, under the databases loaded), no longer from the top bar.
 - The view options strip is always shown (its hide button is gone). *Quick groups* is renamed **Quick rules**.
+- **Graph and Sankey**: the *100 %* button is gone and *Fit* is **Fit view**. The *Graph* always shows each process
+  once, loops as cycles (the *Cycles* button is gone).
 
 - **Settings are the app's settings** ([docs/ui.md](docs/ui.md), *Settings*): a dialog of sections, as in an editor.
   *View options*: the default view a new process tab starts with (display, cut-off, organise by, group by, color by,

@@ -565,11 +565,11 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   top (↓, SimaPro-like). Each box shows name, location, amount and a share
   bar; edge thickness ∝ share of the total, so the main supply paths stand
   out. ± handle to expand, click or Ctrl/⌘-click to select, right-click for the window, double-click as Enter
-  (Ctrl/⌘ + double-click: in a new tab), drag to pan, wheel to zoom, "Fit" for the whole tree. See below for the
+  (Ctrl/⌘ + double-click: in a new tab), drag to pan, wheel to zoom, *Fit view* for the whole tree. See below for the
   layout choice. Decision: a double-click on a box expanded it, unlike a double-click on any other row (Enter: use it
   in the tab); the ± handle expands, and the double-click is Enter everywhere (the Sankey too).
-  **Cycles** (toggle in the graph controls) draws the product system as a
-  graph rather than a tree: a process used in several places is one node
+  The *Graph* draws the product system as a graph rather than a tree (it was a
+  *Cycles* toggle of the graph controls, always on since 2026-11-29): a process used in several places is one node
   with an edge from each place (edges between the same two nodes are
   combined), and a loop — a process reached again inside its own supply
   chain, such as an electricity market through the ENTSO-E market group — is a
@@ -591,7 +591,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   the parent, as in the other views). ▸ expands, click and
   Ctrl/⌘-click select, right-click opens the window, double-click as Enter, drag pans, wheel zooms;
   row actions are in the selection bar and the windows. Always a tree drawn
-  left to right: the Cycles and orientation controls are hidden here.
+  left to right: the orientation controls are hidden here.
 - **View bar** (the *Rows* of the view options): *Group by rules* (on by default), *Group by product*, *Split by flow type* (below each
   row, the rows in the sections of the form of a new process, as in the flow type colours, with a
   heading each: inputs from technosphere, inputs from nature, emissions, direct emissions, waste
@@ -660,7 +660,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   the filter (rows like the others; below an expanded one, its inputs with their impact and share of it).
   **Exchanges** (second, after *Explore*, in a tab and in a window; `ProcessExchanges`): the process's exchanges as its
   dataset records them (`/api/activity/{index}/exchanges`), in **nested sections** (`exchangeSections`, 2026-11-29):
-  *Products* (the reference product, co-products); *Technosphere*: *Inputs*, *Outputs (waste)* (waste to treatment),
+  *Technosphere*: *Products* (the reference product, co-products), *Inputs*, *Outputs (waste)* (waste to treatment),
   *Avoided products*; *Elementary*: *Inputs* (resources), *Outputs* (emissions), one section per compartment under it
   (*Air*, *Water*, *Soil*, then the others by name). A section with nothing in it is not shown; a parent folds its
   children and counts their exchanges (← on a folded child goes to its parent, → on a parent to its first child).
@@ -1105,7 +1105,7 @@ is centred on its children, depth sets the other axis), and owning the SVG gives
 bars, per-edge widths, selection and grouping interactions — which the
 ECharts tree series does not offer. Opening a process zooms to a
 readable 60 % centred on the root rather than fitting a large tree into an
-unreadable thumbnail; "Fit" shows everything. The view does not re-fit on
+unreadable thumbnail; *Fit view* shows everything. The view does not re-fit on
 each expansion, so the user keeps their place.
 
 The layout is compact: a subtree is pushed along the slot axis only as far as
@@ -1117,15 +1117,15 @@ compactness over a strict one-node-per-row reading; edges stay readable
 because, at each depth, the order of the nodes along the slot axis is the
 order of their subtrees, so edges between two adjacent depths never cross.
 
-In cycles mode the same tidy layout is applied to a breadth-first spanning
+In the *Graph* display (each process once) the same tidy layout is applied to a breadth-first spanning
 tree of the graph (each node at its shortest distance from the root, under
 the first node reaching it); the other edges are drawn on top, those going
 to a node at the same depth or nearer the root (loops) curving round from
 the far side of the source box to the near side of the target. Decision:
-no force-directed or layered (Sugiyama) layout, so that switching the mode
-keeps the familiar left-to-right reading of the tree.
+no force-directed or layered (Sugiyama) layout, which keeps the familiar
+left-to-right reading of the tree.
 
-The Sankey has its own layout in the same SVG shell (pan, zoom, Fit), not
+The Sankey has its own layout in the same SVG shell (pan, zoom, *Fit view*), not
 the ECharts sankey series: ECharts lays out nodes itself, which would move
 every bar on each expansion, and has no expand, selection or window
 interactions. A column per depth; a subtree takes the height of its bar, of
@@ -1133,7 +1133,7 @@ its children stacked, or of two label lines, whichever is largest, with the
 bar centred on it; bands leave the parent stacked in row order. A row too
 small to see keeps a 1.5 px bar.
 
-Display choice (list / tree / Sankey), orientation and cycles mode are per-browser
+Display choice (list / graph / Sankey) and orientation are per-browser
 preferences (`localStorage`).
 
 ## State

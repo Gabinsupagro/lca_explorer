@@ -37,7 +37,7 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
 - **Right-click** a process for its window: its exchanges, impacts, information, and *Used by*: which processes
   use its product, and how much each takes in this product system.
 - **Exchanges** (a panel of a process, in its tab or its window): its exchanges as the dataset records them, in
-  sections: *Products*, *Technosphere* (inputs, waste, avoided products) and *Elementary* (inputs; outputs by
+  sections: *Technosphere* (products, inputs, waste, avoided products) and *Elementary* (inputs; outputs by
   compartment), or those of the process form (Settings › *View options*), with their location or compartment, amount, unit and comment (hover a comment to read
   all of it). Right-click the column headers to show or hide columns, uncertainty, pedigree and formula among them.
   The arrows move between the rows; Space opens a row's process or flow, **i** the exchange, Enter makes a process
