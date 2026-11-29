@@ -54,6 +54,7 @@ def test_a_reload_comes_back_in_time():
     lifetime.bye("a")
     since = lifetime.check(100.0, None)
     lifetime.alive("a2")  # the page loaded again
+    lifetime.tabs["a2"] = 105.0  # heard of on this test's clock (time.monotonic() is the time since boot: small on a new CI machine)
     assert lifetime.check(120.0, since) is None
     assert not stops
 
