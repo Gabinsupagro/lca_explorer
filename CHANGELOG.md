@@ -40,6 +40,9 @@ Changes on `dev`, not released yet.
   edge to split.
 - **Multi indicator** shows the totals only, each impact model named with its unit; no text above it. *Uncharacterised*
   is the last sub-panel of *Impacts*. The *Methods* panel's impact models are a section.
+- **The page's script in modules**: `static/app.js` (10 000 lines) is now `App` and the render, and imports 35 ES
+  modules in `static/js/`, one per concept of the glossary (`list.js`, `windows.js`, `impacts.js`…); which holds what:
+  `static/CLAUDE.md`. Nothing changes on the page. `SOURCE_URL` is now at the top of `static/js/api.js`.
 - **Floating windows are the workspace's**: they stay above the panes when another tab is shown, and a floating process
   window is the window of a tab: its tree, its view options and *Impacts* with all its sub-panels. A press in a
   floating window gives it the focus (status bar, keys, search, *Rules* panel); a floating process window can be

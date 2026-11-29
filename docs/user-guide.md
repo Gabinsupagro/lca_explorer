@@ -359,7 +359,7 @@ to log in to the server.
 If the server runs a version changed from a release (local fixes, extra
 features), the AGPL asks that its users can get that source: commit the
 changes to a public branch or fork and point `SOURCE_URL` at the top of
-`src/lca_viewer/static/app.js` to it, so the **Source** icon (`</>`) of the
+`src/lca_viewer/static/js/api.js` to it, so the **Source** icon (`</>`) of the
 status bar leads there.
 
 **1. Open a tunnel** from your computer and keep this terminal open:

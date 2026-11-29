@@ -2,7 +2,7 @@
 
 Impact methods of the user's own, kept by the app, edited in *Projects*, and chosen at a build next to the methods
 of the Brightway project. Code: `lca_viewer/methods_library.py` (storage, matching, CSV, API), `MethodsLibrary`,
-`LibraryForm`, `AddReport`, `CurateNames` and `MethodEditor` in `static/app.js`; tests:
+`LibraryForm`, `AddReport`, `CurateNames` and `MethodEditor` in `static/js/methods-library.js`; tests:
 `tests/test_methods_library.py`.
 
 ## Storage

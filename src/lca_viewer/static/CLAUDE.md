@@ -1,0 +1,82 @@
+# The page's script: which module holds what
+
+The page is `index.html` → `app.js` (`App` and the render) → ES modules in `js/` (no build step: the browser loads
+them as they are; Preact and htm come from `vendor/` through the import map of `index.html`). Names follow
+[docs/glossary.md](../../../docs/glossary.md).
+
+**Read only the module of the change.** Each module starts with one line saying what it holds, its imports, then
+`export { … }`: its interface. To find a function: `grep -n "^function Name(\|^const Name =" js/*.js app.js`.
+
+## Modules
+
+From the bottom layer (no components) to the top. A module imports from modules above it in this list; the few
+imports the other way (cycles) are used only inside functions, never while the module loads.
+
+| Module | Holds (glossary words) | Main exports |
+|---|---|---|
+| `js/html.js` | The `html` template tag | `html` |
+| `js/api.js` | The server: the database shown, requests and their cache, the exchanges stamp, the page's lifetime pings, `SOURCE_URL` | `request`, `useRequest`, `useGet`, `serverRequest`, `clearAnswers`, `DATABASE`, `STORAGE_KEY`, `goTo`, `openDatabase`, `activityOf` |
+| `js/format.js` | Numbers, units, quantities, CSV and downloads | `fmt`, `fmtAmount`, `pct`, `unit`, `count`, `plural`, `downloadCsv` |
+| `js/prefs.js` | Preferences kept in the browser | `loadPreference`, `savePreference`, `loadOption`, `saveOption` |
+| `js/state.js` | **Shared state** (see below): contexts, the tabs' registries, the keyboard owner, the dragged process | `EditorContext`, `TabUseContext`, `WindowsContext`, `PicksContext`, `TAB_API`, `WINDOW_OPENERS`, … |
+| `js/names.js` | Name display: impact models, processes, flows; recipes; chart labels | `methodLabel`, `methodTitle`, `processNames`, `processTitle`, `flowTitleNames`, `nameItems`, `RecipeEditor`, `applyNaming` |
+| `js/colors.js` | Colours: the rule palette, *Color by*, legends | `colorOf`, `colorFor`, `groupColors`, `PALETTE`, `cssVar`, `applyPalette` |
+| `js/rows.js` | Rows of the tree as data: columns, default view, cut-off, sections, *Organise by*, grouping, others, frontier | `COLUMNS`, `DEFAULT_VIEW`, `cutoffValue`, `splitRows`, `frontier`, `groupingOf` |
+| `js/query.js` | Conditions on fields (search filters, rules, list filters) | `QueryBuilder`, `newCondition`, `toPredicate`, `describePredicate`, `OPS` |
+| `js/icons.js` | Icons and panel icons | `*Icon`, `Chevron`, `PanelIcon` |
+| `js/overlays.js` | Overlays and feedback: portals, popover, tips, notice, status, empty state, dialog (`Modal`) | `Popover`, `useTip`, `Notice`, `Status`, `EmptyState`, `Modal`, `Portal`, `PagePortal` |
+| `js/menus.js` | Menus and the export menu | `MenuButton`, `ContextMenu`, `useContextMenu`, `MenuSelect`, `ExportMenu` |
+| `js/controls.js` | Small controls: number input, rename input, chart, section (`Fold`), panel bar | `NumberInput`, `RenameInput`, `Chart`, `Fold`, `PanelBar`, `PANEL_TIPS`, `useSettled` |
+| `js/list.js` | The list (`ListView`): columns, filter box, marks, share gauges; row gestures | `ListView`, `NameCell`, `dblUse`, `pointOf`, `rowHint` |
+| `js/windows.js` | Windows: floating, docked, tool window, header, keys, docking, window history, focus field | `Window`, `FloatingWindow`, `ToolWindow`, `windowKeys`, `useWindowStack`, `FocusField` |
+| `js/search.js` | Search and the picker | `ProcessSearch`, `NodePicker` |
+| `js/picks.js` | The picks (impact models, rule set, names) and the *Methods* panel | `initPicks`, `savePicks`, `ImpactModelList`, `MethodMenu`, `methodKey`, `useReferenceMethod` |
+| `js/rules.js` | The *Rules* panel: presets, rules, rule sets, palette switch | `GroupPanel`, `PRESETS`, `PaletteSwitch`, `namedGroups` |
+| `js/projects.js` | The *Projects* dialog and database selector: projects, imports, builds | `ProjectsDialog`, `DatabaseSelect` |
+| `js/database-graph.js` | The database graph of a project | `DatabaseGraph` |
+| `js/storage.js` | The *Storage* dialog | `StorageDialog` |
+| `js/methods-library.js` | The methods library | `MethodsLibrary` |
+| `js/edit.js` | Edit mode: the process form, quick edits of exchanges, the right sidebar | `DatasetForm`, `Editable`, `EditSidebar`, `patchExchange` |
+| `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
+| `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, *View options* | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewOptionsWindow` |
+| `js/exchanges.js` | Exchanges: uncertainty, pedigree, exchange window, *Exchanges* panel | `ProcessExchanges`, `ExchangeWindow`, `ExchangeMeta` |
+| `js/flow-window.js` | The flow window and flow tab | `FlowTab` |
+| `js/model-window.js` | The impact model window and tab, *Unlinked flows* | `ModelTab` |
+| `js/impacts.js` | *Impacts* and its sub-panels (*Multi indicator*, *By process*, *By flow*, *By rule*, *Uncharacterised*) | `ImpactsPanels`, `MultiIndicator`, `ProcessContributions`, `FlowContribution`, `GlobalPanel`, `UncharacterisedPanel` |
+| `js/process-window.js` | The process window and its panels | `ProcessWindow` |
+| `js/process-tab.js` | A process tab (`TabTree`): view state, tree, keys, floating windows | `TabTree` |
+| `js/compare.js` | Compare mode, compared tabs and baseline | `ComparisonView`, `compareStep` |
+| `js/sidebar.js` | The left sidebar and its *Tabs* panel, *Name display* | `LeftSidebar`, `PanelsFollow` |
+| `js/workspace.js` | Panes, splits and tabs; the saved workspace | `LayoutView`, `PaneView`, `newId`, `loadWorkspace` |
+| `js/dialogs.js` | *Shortcuts* and *Settings* | `ShortcutsDialog`, `SettingsDialog`, (`SHORTCUTS` inside) |
+| `app.js` | `App`: top bar, sidebars' widths, workspace, status bar, dialogs; the render | — |
+
+## Shared state
+
+An imported `let` is read-only in the importing module (its value follows the owner's). So a variable written by
+more than one module is written only through a function of its owner:
+
+| State | Owner | Written by |
+|---|---|---|
+| `keyboardOwner` (the tab whose tree takes the keys) | `state.js` | `setKeyboardOwner(id)` (process tab; Compare: `null`) |
+| `processDrag` (the process dragged from a row) | `state.js` | `dragProcess(index)` (a row's drag handlers) sets it; a drop takes it with `takeProcessDrag()` |
+| `exchangesStamp` | `api.js` | `bumpExchangesStamp()` (App, when the exchanges have arrived) |
+| `nameFormat`, `nameStamp`, `nameDisplay` | `names.js` | `applyNaming(picks)` (App, each render) |
+| `rulePalette`, `paletteStamp` | `colors.js` | `applyPalette(picks)` (App, each render) |
+| `TAB_API`, `WINDOW_OPENERS`, `MODEL_WINDOW_OPENERS`, `ROOT_SETTERS`, `VIEW_OPTIONS_OPENERS` | `state.js` | objects keyed by tab id: each tab sets its own entry; App, the sidebar and the windows call them |
+| Contexts (`EditorContext`, `TabUseContext`, `WindowsContext`, `PicksContext`) | `state.js` | provided by App / the tabs |
+
+Module-private state stays in its module (`windowZ`, `undockPoint` in `windows.js`; `conditionIds` in `query.js`,
+made through `newCondition`; `answers` in `api.js`; `dialogStack` in `overlays.js`).
+
+## Changing the code
+
+- A new function goes in the module of its concept (table above); if another module uses it, add it to the
+  `export { … }` list at the top and import it there. A new module: a first comment line saying what it holds, and a
+  row in the table above.
+- Do not read a value of another module while a module loads (a top-level `const X = otherModuleThing(...)`) unless
+  that module is above it in the table: a cycle would give `Cannot access 'X' before initialization`.
+- Keep `function Name(` at the start of a line for components and top-level functions: the tests find them so.
+- Tests read all the modules as one text: `tests/page_source.py` (`APP`, `body(name)`).
+- Check a change in the browser (preview `lca-viewer` in `.claude/launch.json`): a missing import shows only when its
+  code runs, as `ReferenceError` in the console.

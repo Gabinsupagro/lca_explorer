@@ -1,0 +1,311 @@
+// SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The picks of the left sidebar (impact models, rule set, names) and the *Methods* panel: `initPicks`, `savePicks`, `ImpactModelList`, `modelCycle`, `MethodMenu`, `AddMethods`, the reference model.
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { html } from "./html.js";
+import { DATABASE, serverRequest, STORAGE_KEY } from "./api.js";
+import { count, plural, truncate } from "./format.js";
+import { loadOption, loadPreference, saveOption, savePreference } from "./prefs.js";
+import {
+  DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, METHOD_TOKENS, methodLabel, methodPath, methodTitle, nameFormat,
+  namingOf
+} from "./names.js";
+import { RULE_PALETTES } from "./colors.js";
+import { DEFAULT_VIEW, defaultRules, oneGrouping, withOrganize } from "./rows.js";
+import { EmptyState, Popover } from "./overlays.js";
+import { MenuButton } from "./menus.js";
+import { Fold } from "./controls.js";
+import { ListView, pointOf } from "./list.js";
+
+export {
+  familyOf, ImpactModelList, initPicks, LibraryCoverage, methodKey, MethodMenu, methodNamed, methodSummary,
+  preferredView, RECIPE_PREFERENCES, ReferenceMenu, sameJson, savePicks, saveViewPreferences, useReferenceMethod
+};
+
+// The forms of the Brightway projects section: a new project (empty, or from a backup such as
+// BAFU on files.brightway.dev), a database added to a project (ecoSpold2, SimaPro CSV, BAFU, ecoinvent
+// with the user's account, with or without the default biosphere and methods), a deletion.
+// Each starts a job.
+// The key of an impact model by its name (the models chosen at a build, as a Set of keys)
+const methodKey = (name) => name.join("\u001f");
+// The **impact model list** (docs/glossary.md, U1): a list whose sections are the impact methods (``familyKey``) and whose
+// rows are the impact models, with a mark column: the cycle in the Methods panel (``modelCycle``: ✓ shown together, ★
+// the main model), the tick where models are chosen for a build, a copy or an addition. ``rows``: [{ key, model: { name,
+// unit, library?, matched?, factors? } }]; ``foldedAtFirst(method)``: the sections folded at first (all of them by
+// default); ``onOpen`` / ``onUse`` / ``hint``: the row gestures (``ListView``). To choose models: ``methods`` ([{ name,
+// unit, … }]) and ``chosen`` / ``setChosen`` (a Set of ``methodKey``) in place of ``rows`` and ``mark``: a tick, which a
+// double-click (Enter) on a row steps too.
+function ImpactModelList({ rows: given, mark: cycle, methods, chosen, setChosen, foldedAtFirst = () => true, onOpen, onUse: use, hint: tip,
+  rowClass, className = "" }) {
+  const picking = !!setChosen;
+  const rows = useMemo(() => given || methods.map((model) => ({ key: methodKey(model.name), model })), [given, methods]);
+  const mark = picking ? tickMark(chosen, setChosen) : cycle;
+  const onUse = picking ? (r) => mark.step(r) : use;
+  const hint = picking ? "Its box, a double-click or Enter: choose it or leave it out" : tip;
+  const order = useMemo(() => [...new Set(rows.map((r) => familyKey(r.model)))], [rows]);
+  const sections = (shown) => {
+    const by = new Map(order.map((family) => [family, []]));
+    shown.forEach((r) => by.get(familyKey(r.model)).push(r));
+    return [...by].filter(([, items]) => items.length).map(([family, items]) => ({ key: family, label: family, items }));
+  };
+  const name = (m) => { const p = methodParts(m); return html`${p.main}${p.qual && html` <span class="muted">${p.qual}</span>`}`; };
+  const lossy = (m) => m.library && m.matched < m.factors;
+  return html`<${ListView} columnsKey="impactModelColumns" className=${`model-list ${className}`} noun="model" rows=${rows} rowKey=${(r) => r.key} filter=${rows.length > 8}
+    filterLabel="Filter the models" mark=${mark} sections=${sections} foldedAtFirst=${foldedAtFirst} onOpen=${onOpen} onUse=${onUse}
+    hint=${hint} rowClass=${rowClass} nameWidth=${120} empty="No impact model."
+    match=${(r) => `${r.model.name.join(" ")} ${r.model.unit || ""}`}
+    columns=${[
+      { key: "name", label: "Impact model", value: (r) => r.model.name.join(" | "), cell: (r) => name(r.model),
+        tip: (r) => `${r.model.name.join(" | ")}${r.model.unit ? ` [${r.model.unit}]` : ""}${r.model.library ? `\nMethods library: ${r.model.matched} of ${r.model.factors} factors on flows of the project` : ""}`,
+        chip: (r) => lossy(r.model) && html`<span class="coverage-note" title=${`${count(r.model.factors - r.model.matched)} of its ${count(r.model.factors)} factors find no elementary flow of the project: a build leaves them out`}>${count(r.model.matched)}/${count(r.model.factors)} factors</span>` },
+      { key: "unit", label: "Unit", kind: "unit", width: 78, value: (r) => r.model.unit || "" },
+    ]} />`;
+}
+// The tick of the impact models chosen (a Set of ``methodKey``): a row, or all the rows of an impact method
+function tickMark(chosen, setChosen) {
+  const set = (list, on) => {
+    const next = new Set(chosen);
+    list.forEach((r) => (on ? next.add(r.key) : next.delete(r.key)));
+    setChosen(next);
+  };
+  return { kind: "tick", state: (r) => (chosen.has(r.key) ? "on" : "off"), step: (r) => set([r], !chosen.has(r.key)), setAll: set,
+    label: (r) => r.model.name.join(" | "), title: (r) => (chosen.has(r.key) ? "Chosen: click to leave it out" : "Click to choose it") };
+}
+// The methods of the library ticked for a build: how many of their factors find an elementary flow of the project (by
+// flow code, else name and compartments), how many a build drops. ``biosphere``: the project's flow databases. A method
+// copied from another release of ecoinvent loses the factors of the flows that release added, renamed or split.
+function LibraryCoverage({ methods, chosen, biosphere }) {
+  const ticked = methods.filter((m) => m.library && chosen.has(methodKey(m.name)));
+  if (!ticked.length) return null;
+  const matched = ticked.reduce((a, m) => a + m.matched, 0);
+  const total = ticked.reduce((a, m) => a + m.factors, 0);
+  const lossy = ticked.filter((m) => m.matched < m.factors).sort((a, b) => (b.factors - b.matched) - (a.factors - a.matched));
+  const from = [...new Set(ticked.flatMap((m) => m.databases || []))].filter((d) => !(biosphere || []).includes(d));
+  return html`
+    <div class=${`library-coverage${lossy.length ? " lossy" : ""}`}>
+      <p><b>Methods library</b>: ${plural(ticked.length, "model")} ticked.
+        ${lossy.length ? html` ${count(matched)} of ${count(total)} factors find an elementary flow of the project; <b>${count(total - matched)} are dropped</b>${` (${plural(lossy.length, "model")}): `}flows its biosphere${biosphere?.length ? ` (${biosphere.join(", ")})` : ""} does not have, or names otherwise.`
+          : ` All their ${count(total)} factors find an elementary flow of the project.`}
+        ${from.length > 0 && html` <span class="muted">Their factors were read on ${from.join(", ")}: they are found here by flow code (the UUID ecoinvent keeps across releases), else by name and compartments.</span>`}
+        <${Popover} label="About methods of another release" text="A factor characterises one elementary flow. ecoinvent publishes its methods for each release, on that release's elementary flows. Flows keep their code (UUID) from one release to the next, so most factors are found; the flows a newer release added are not in an older biosphere (their factors are dropped and change nothing: no exchange of the database uses them), but flows renamed, split or replaced are lost too, and their impacts with them. For an older database, prefer the methods of its own release (those of the project), or copy them from a project of that release." /></p>
+      ${lossy.length > 0 && html`<ul class="report-list">${lossy.slice(0, 8).map((m) => html`<li key=${methodKey(m.name)}>${m.name.slice(1).join(" | ")}${" "}<span class="muted small">${count(m.matched)} of ${count(m.factors)} factors (${count(m.factors - m.matched)} dropped)</span></li>`)}
+        ${lossy.length > 8 && html`<li class="muted small">and ${plural(lossy.length - 8, "model")} more</li>`}</ul>`}
+    </div>`;
+}
+
+// A method to read the factors of another against (e.g. the one a new method replaces), among ``choices`` (the methods
+// ticked in the Methods panel): kept by name, since positions move when a model is rebuilt, and shared by the
+// Uncharacterised panels
+function useReferenceMethod(info, choices) {
+  const [name, setName] = useState(() => { try { return JSON.parse(loadPreference("coverageReference", "null")); } catch { return null; } });
+  const k = name ? methodNamed(info, name) : -1;
+  const choose = (i) => {
+    const n = i >= 0 ? info.methods[i].name : null;
+    setName(n);
+    savePreference("coverageReference", JSON.stringify(n));
+  };
+  return [k >= 0 && choices.includes(k) ? k : null, choose];
+}
+
+// The model a coverage list is compared with: a menu of the impact models ticked in the Methods panel (but the main
+// one), "none" first; the one chosen is ticked
+function ReferenceMenu({ info, value, onChange, choices, exclude }) {
+  const listed = [...choices].sort((x, y) => x - y).filter((i) => i !== exclude);
+  const name = (i) => `${familyKey(info.methods[i])} · ${methodPath(info.methods[i]).rest.slice(1).join(" | ") || familyKey(info.methods[i])}`;
+  return html`
+    <span class="reference-menu" title=${listed.length ? "Its factors are shown next to the flows: a flow it characterises and the main model does not is likely a gap. The models ticked in the Methods panel."
+      : "Tick impact models in the Methods panel to compare with them"}>
+      <span class="view-group-label">Compare with</span>
+      <${MenuButton} className="" title="Compare with another impact model" label=${html`${value == null ? "none" : truncate(name(value), 48)} ▾`}
+        items=${[{ key: "none", label: `${value == null ? "✓ " : ""}None`, run: () => onChange(-1) },
+          ...listed.map((i) => ({ key: `m${i}`, label: `${value === i ? "✓ " : ""}${name(i)}`, title: info.methods[i].name.join(" | "), run: () => onChange(i) }))]} />
+    </span>`;
+}
+// ---------------------------------------------------------------- picks: impact methods and group rules
+// The impact methods and the group rules are chosen once for the workspace and shared by all tabs (the Methods and
+// Rules panel on the left). The options of the view (display, cut-off, colours, columns…) belong to each tab
+// (the view options window, from the tab's row in the Tabs panel or key v). Methods: the *active* method (tree, charts, totals) and the ones *shown together* (the several
+// methods chart, the heat map). Rules: named sets, one of them active; rules scoped to a row of one tree stay in
+// their tab. Kept per database in ``localStorage``, by method name (positions change when a model is rebuilt).
+const PICKS_KEY = `${STORAGE_KEY}.lens`;  // the key of the browser storage keeps its first name
+const RECIPE_PREFERENCES = { main: "recipeMain", secondary: "recipeSecondary", flowMain: "recipeFlowMain", flowSecondary: "recipeFlowSecondary" };
+const preferredView = () => oneGrouping(withOrganize({
+  ...Object.fromEntries(Object.entries(DEFAULT_VIEW).map(([key, fallback]) => [key, loadOption(key, fallback)])),
+  recipe: Object.fromEntries(Object.entries(RECIPE_PREFERENCES).map(([part, key]) => [part, loadPreference(key, DEFAULT_RECIPE[part])])),
+}, { splitByType: loadPreference("splitByType", "0") === "1", ...(loadPreference("organize", "") ? { organize: true } : {}) }));
+// The names are not a preference of the tabs any more (the Name display of the picks): ``naming`` and the recipe
+// preferences are only read once, to start the picks (namingOf)
+function saveViewPreferences({ view, display, orientation, cycles }) {
+  for (const key of Object.keys(DEFAULT_VIEW)) if (key !== "naming") saveOption(key, view[key] ?? DEFAULT_VIEW[key]);
+  savePreference("display", display);
+  savePreference("orientation", orientation);
+  savePreference("cycles", cycles ? "on" : "off");
+}
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const methodNamed = (info, name) => info.methods.findIndex((m) => m.name.join("|") === (name || []).join("|"));
+const familyOf = (info, k) => info.methods.flatMap((m, i) => (familyKey(m) === familyKey(info.methods[k]) ? [i] : []));
+
+// The picks of the workspace: what was kept, else that of ``seed`` (the first tab of a workspace saved before the picks)
+function initPicks(info, seed) {
+  let stored = null;
+  try { stored = JSON.parse(localStorage.getItem(PICKS_KEY) || "null"); } catch { /* none */ }
+  const sameLayout = seed?.layout === info.layout;
+  const seeded = (name, k) => { const i = name ? methodNamed(info, name) : -1; return i >= 0 ? i : sameLayout && k < info.methods.length ? k : -1; };
+  let method = stored ? methodNamed(info, stored.method) : seed ? seeded(seed.methodName, seed.method) : -1;
+  if (method < 0) method = info.default_method;
+  const chart = stored ? (stored.chartMethods || []).map((n) => methodNamed(info, n))
+    : seed?.chartMethods ? seed.chartMethods.map((k, n) => seeded(seed.chartMethodNames?.[n], k)) : null;
+  const seeded_rules = (seed?.rules || []).filter((r) => r.scope === "*");
+  const sets = stored?.sets && Object.keys(stored.sets).length ? stored.sets : { Default: seeded_rules.length ? seeded_rules : defaultRules() };
+  return {
+    method, chartMethods: chart ? chart.filter((k) => k >= 0) : familyOf(info, method), sets, set: stored?.set in sets ? stored.set : Object.keys(sets)[0],
+    attribution: stored?.attribution === "direct" ? "direct" : "first_match",  // of the impacts to the rules: the Rules contribution and Compare
+    nameFormat: { ...DEFAULT_NAME_FORMAT, ...(stored?.nameFormat || {}) },
+    naming: namingOf(stored?.naming),  // the Name display of processes and flows (the Tabs panel)
+    palettes: stored?.palettes && typeof stored.palettes === "object" ? stored.palettes : {},  // the user's own: name -> colours
+    palette: stored?.palette in RULE_PALETTES || stored?.palette in (stored?.palettes || {}) ? stored.palette : "auto",
+    // colours picked for rules, by rule name (or field, for a group-by rule); before, a preference of the tabs' views
+    ruleColors: stored?.ruleColors || loadOption("ruleColors", {}),
+  };
+}
+function savePicks(info, picks) {
+  try {
+    localStorage.setItem(PICKS_KEY, JSON.stringify({ method: info.methods[picks.method]?.name,
+      chartMethods: picks.chartMethods.map((k) => info.methods[k]?.name).filter(Boolean), sets: picks.sets, set: picks.set,
+      attribution: picks.attribution, nameFormat: picks.nameFormat, naming: picks.naming, palette: picks.palette, palettes: picks.palettes, ruleColors: picks.ruleColors }));
+  } catch { /* storage unavailable */ }
+}
+
+// A method as the Brightway name (family, category, indicator…) shown in parts: the category as the main text, the indicator
+// and what follows in grey, as the products of the explorer
+const methodParts = (m) => { const p = methodPath(m); return { family: familyKey(m), main: p.rest[1] ?? p.family, qual: p.indicator }; };
+// ``Methods`` summary: the main model, and how many more are shown together
+const methodSummary = (info, method, chartMethods) => {
+  const m = info.methods[method];
+  const more = chartMethods.filter((k) => k !== method).length;
+  const p = methodPath(m);
+  return `${p.family} · ${p.rest.slice(1).join(" | ") || p.family}${more ? ` (+${more})` : ""}`;
+};
+
+// The cycle mark of the impact models of the Methods panel (docs/glossary.md, *Mark*): not shown → ✓ shown together →
+// ★ the main model → not shown. The main model is always ticked; unticking it makes the first other ticked model the main
+// one, so it needs another ticked. The tick of an impact method's header ticks or unticks its models but the main one,
+// which stays ticked. ``makeMain(i)``: a double-click (Enter) on a model.
+function modelCycle({ main, setMain, selected, setSelected }) {
+  const ticked = new Set(selected);
+  const others = selected.filter((i) => i !== main);
+  const stateOf = (i) => (i === main ? "main" : ticked.has(i) ? "ticked" : "off");
+  const makeMain = (i) => { if (i === main) return; setMain(i); setSelected([...new Set([...selected, main, i])]); };
+  const step = (i) => {
+    const state = stateOf(i);
+    if (state === "off") setSelected([...selected, i]);
+    else if (state === "ticked") makeMain(i);
+    else if (others.length) {
+      setMain([...others].sort((a, b) => a - b)[0]);
+      setSelected(others);
+    }
+  };
+  const setAll = (indices, on) => setSelected(on ? [...new Set([...selected, ...indices])] : selected.filter((i) => i === main || !indices.includes(i)));
+  const TITLES = {
+    off: "Not shown: click to show it together with the others",
+    ticked: "Shown together with the others: click to make it the main model",
+    main: others.length ? "The main model (single indicator, tree, charts, comparison): click to untick it"
+      : "The main model (single indicator, tree, charts, comparison): tick another model to untick this one",
+  };
+  const mark = { kind: "cycle", state: (r) => stateOf(r.key), step: (r) => step(r.key), setAll: (rows, on) => setAll(rows.map((r) => r.key), on),
+    title: (r) => TITLES[stateOf(r.key)], label: (r) => `${methodLabel(r.model)}: ${{ off: "not shown", ticked: "shown together", main: "the main model" }[stateOf(r.key)]}` };
+  return { mark, makeMain };
+}
+
+// The Methods panel of the left sidebar: the name display, the impact models (the cycle: ✓ shown together, ★ the main
+// model; a right-click or Space opens the impact model window, ``onModel(i, x, y)``; a double-click or Enter makes it the
+// main model), *Add impact methods*. ``note``: what a change here applies to.
+function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, note, format, setFormat, adder, onModel }) {
+  const rows = useMemo(() => info.methods.map((model, i) => ({ key: i, model })), [info]);
+  const { mark, makeMain } = modelCycle({ main: method, setMain: setMethod, selected: chartMethods, setSelected: setChartMethods });
+  return html`
+    <div class="sidebar-menu">
+      ${note && html`<p class="note">${note}</p>`}
+      ${format && html`<${Fold} id="nameformat" title="Name display" open=${false}
+        actions=${html`<${Popover} text="How a method is named in titles, headers, files and the several-methods charts" label="About the name" />`}>
+        <div class="view-group" role="group" aria-label="Name format">
+          <span class="segmented">
+            ${[["parts", "Parts", "Pick the parts"], ["custom", "Custom", "Your format"]].map(([k, label, hint]) => html`
+              <button class=${format.mode === k ? "primary" : ""} title=${hint} onClick=${() => setFormat({ ...format, mode: k })}>${label}</button>`)}
+          </span>
+        </div>
+        ${format.mode === "parts" ? html`
+          <div class="row">
+            ${[...(info.methods.some((m) => methodPath(m).source) ? [["source", "Source", "ecoinvent-3.10.1: the release the method came with"]] : []),
+              ["family", "Family", "EF v3.1"], ["category", "Category", "Climate change"], ["indicator", "Indicator", "GWP100"], ["unit", "Unit", "kg CO₂ eq"]].map(([k, label, hint]) => html`
+              <label title=${hint}><input type="checkbox" checked=${format[k]} onChange=${(e) => setFormat({ ...format, [k]: e.target.checked })} /> ${label}</label>`)}
+          </div>` : html`
+          <div class="row">
+            <input class="recipe-input" value=${format.recipe} onInput=${(e) => setFormat({ ...format, recipe: e.target.value })} aria-label="Format of the method names" />
+          </div>
+          <div class="row tokens">
+            ${METHOD_TOKENS.map((t) => html`<button class="token" onClick=${() => setFormat({ ...format, recipe: `${format.recipe} {${t}}`.trim() })}>{${t}}</button>`)}
+            <button onClick=${() => setFormat({ ...format, recipe: DEFAULT_NAME_FORMAT.recipe })} title="The default format">Default</button>
+          </div>`}
+        <p class="note">${methodTitle(info.methods[method])}</p>
+      <//>`}
+      <${Fold} id="impactmodels" className="impact-models" title="Impact models" open=${true}
+        actions=${html`<${Popover} text="Click a model's box in turn (or x): ✓ shown together, in the multi indicator charts and the matrix; ★ the main model, for the single indicator, the tree and the charts (the one before stays ticked); again to untick it (the first other ticked model becomes the main one). A double-click (or Enter) makes a model the main one; a right-click (or Space) opens its impact model window. The box of an impact method ticks or unticks all its models." label="Legend of the impact models" />`}>
+        <${ImpactModelList} rows=${rows} mark=${mark} rowClass=${(r) => (r.key === method ? "current" : "")}
+          foldedAtFirst=${(family) => family !== familyKey(info.methods[method])} onUse=${(r) => makeMain(r.key)}
+          onOpen=${onModel ? (r, e) => { const [x, y] = pointOf(e); onModel(r.key, x, y); } : null}
+          hint=${`${onModel ? "Right-click or Space: its impact model window · " : ""}Double-click or Enter: make it the main model`} />
+        ${adder && html`<${AddMethods} info=${info} ...${adder} />`}
+      <//>
+    </div>`;
+}
+
+// More impact methods for the open database, from its Brightway project: their factors are read and only their impacts
+// computed (the model is not built again). ``onAdded``: the server's model has them, the page reads its info again.
+function AddMethods({ info, origin, onAdded }) {
+  const [open, setOpen] = useState(false);
+  const [listing, setListing] = useState(null);
+  const [error, setError] = useState(null);
+  const [chosen, setChosen] = useState(() => new Set());
+  const [job, setJob] = useState(null);
+  const [biosphere, setBiosphere] = useState(null);
+  useEffect(() => {
+    if (!open) return;
+    const q = new URLSearchParams({ folder: origin.folder, project: origin.project });
+    serverRequest(`/api/brightway/methods?${q}`).then((r) => { setBiosphere(r.biosphere); setListing([...r.methods, ...(r.library || [])].filter((m) => methodNamed(info, m.name) < 0)); })
+      .catch((e) => setError(e.message));
+  }, [open, info]);
+  useEffect(() => {
+    if (job?.status !== "running" || !job.id) return;
+    const timer = setTimeout(() => serverRequest(`/api/jobs/${job.id}`).then((j) => {
+      setJob(j);
+      if (j.status === "done") { setChosen(new Set()); onAdded(); }
+    }).catch((e) => setJob({ status: "failed", error: e.message })), 700);
+    return () => clearTimeout(timer);
+  }, [job]);
+  const names = (listing || []).filter((m) => chosen.has(methodKey(m.name))).map((m) => m.name);
+  const running = job?.status === "running";
+  const add = () => {
+    setJob({ status: "running", message: "Starting…" });
+    serverRequest("/api/methods/add", { key: DATABASE, methods: names }).then(setJob).catch((e) => setJob({ status: "failed", error: e.message }));
+  };
+  if (!open) return html`
+    <p class="note"><button class="link" onClick=${() => setOpen(true)}
+      title=${`Methods of ${origin.project} and of the methods library that this database was not built with`}>Add impact methods…</button></p>`;
+  return html`
+    <h3 class="fold-head">Add impact methods
+      <${Popover} label="About adding methods" text=${`The methods of the project ${origin.project} and of the Methods library (Projects) that this database was not built with. Only their impacts are computed (the model is not built again): seconds, plus a few for each method on a large database. They are added for all the databases of the project.`} />
+      <button class="link" onClick=${() => setOpen(false)} aria-label="Close">×</button></h3>
+    ${error && html`<div class="error">${error}</div>`}
+    ${!listing ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>`
+      : !listing.length ? html`<p class="muted small">The database has all the impact methods of ${origin.project} and of the methods library.</p>` : html`
+        <${ImpactModelList} methods=${listing} chosen=${chosen} setChosen=${setChosen} />
+        <${LibraryCoverage} methods=${listing} chosen=${chosen} biosphere=${biosphere} />
+        <div class="row">
+          <button class="primary" disabled=${!names.length || running} onClick=${add}>
+            ${running ? "Adding…" : `Add ${names.length || ""} ${names.length === 1 ? "method" : "methods"}`}</button>
+          ${running && html`<span class="spinner" aria-hidden="true"></span><span class="muted small">${job.message}</span>`}
+          ${job?.status === "done" && html`<span class="muted small">${job.message}</span>`}
+        </div>`}
+    ${job?.status === "failed" && html`<div class="error">${job.error}</div>`}`;
+}

@@ -8,14 +8,8 @@ import pytest
 
 from lca_viewer.server import STATIC
 
-APP = (STATIC / "app.js").read_text(encoding="utf-8")
+from page_source import APP, FILES, body  # noqa: E402,F401
 
-
-def body(name: str) -> str:
-    """The source of a top-level function of app.js, up to the next one."""
-    start = APP.index(f"\nfunction {name}(")
-    end = APP.find("\nfunction ", start + 1)
-    return APP[start:end]
 
 
 def test_a_flow_tab_opens_the_model_popup_of_the_methods_panel():
@@ -466,10 +460,11 @@ def test_a_flow_or_model_tab_shows_the_panels_of_the_last_process_tab():
 
 
 def test_app_js_parses(tmp_path):
-    copy = tmp_path / "app.mjs"  # an ES module (its imports)
-    copy.write_text(APP, encoding="utf-8")
-    result = subprocess.run(["node", "--check", str(copy)], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
+    for path in FILES:
+        copy = tmp_path / f"{path.stem}.mjs"  # an ES module (its imports)
+        copy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        result = subprocess.run(["node", "--check", str(copy)], capture_output=True, text=True)
+        assert result.returncode == 0, f"{path.name}: {result.stderr}"
 
 
 def test_the_processes_panel_marks_compare_and_baseline_in_one_box():

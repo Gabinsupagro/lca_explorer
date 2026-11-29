@@ -1,7 +1,7 @@
 # User interface
 
-Code: `src/lca_viewer/static/` (`index.html`, `app.js`, `style.css`),
-API in `src/lca_viewer/server.py`.
+Code: `src/lca_viewer/static/` (`index.html`, `app.js` and its modules in `js/`, `style.css`; which module holds
+what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca_viewer/server.py`.
 
 ![Tree and contribution chart](img/tree-and-chart.png)
 
@@ -297,8 +297,8 @@ API in `src/lca_viewer/server.py`.
   with *Amount*, *Impact* and *Share*, no cut-off, nothing grouped, the direct emissions organised by compartment, processes named by their product, no colours; the left
   panel is closed, a tab's window on *Explore* (the tree; the view options are in their window, closed), no right sidebar
   (Edit mode's). Widths follow the window until dragged (the left sidebar 340 px; the right sidebar 42 % of it, leaving the
-  tree 720 px). Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` and `FIRST_PANELS` in
-  `app.js`. Decision: a preference is written when the user changes it, not at the first render, so a default never
+  tree 720 px). Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` (`js/rows.js`) and `FIRST_PANELS`
+  (`app.js`). Decision: a preference is written when the user changes it, not at the first render, so a default never
   chosen can still change in a later version; *Default settings* (save menu) restores all of it, panels included.
 - **Left sidebar: Tabs, Methods and Rules** (hidden and shown with its icon, the
   edge of the page or Ctrl/⌘ + ←; in Edit mode the right sidebar with Ctrl/⌘ + →;
@@ -477,7 +477,7 @@ API in `src/lca_viewer/server.py`.
   Both show a notice saying what they removed; Ctrl/⌘+Z brings it back.
 - **Keyboard** (the tree clicked last; not while typing in a field). The
   **Shortcuts** icon of the status bar lists these keys, those of the windows
-  and those of the search fields (`SHORTCUTS` in `app.js`); the panels
+  and those of the search fields (`SHORTCUTS` in `js/dialogs.js`); the panels
   themselves carry no key hints (what a sub-panel of *Impacts* shows is in a popover on its
   name). Four keys work anywhere (not while typing, in a
   window or in a dialog): **v** goes to View mode, and in View mode
@@ -569,7 +569,7 @@ API in `src/lca_viewer/server.py`.
 
   **Amounts** never show more than three digits, in the list, tree view, windows and chart
   tables: from 0.01 to 1000 as `0.0101`, `1.00`, `123`; below and above in scientific notation
-  (`5.29e-3`, `1.23e+3`), `fmtAmount` in `app.js`. Impacts keep `fmt`. The input of an edited
+  (`5.29e-3`, `1.23e+3`), `fmtAmount` in `js/format.js`. Impacts keep `fmt`. The input of an edited
   amount always has the full value.
 
   ![View settings](img/view-settings.png)

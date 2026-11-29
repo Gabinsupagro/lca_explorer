@@ -5,15 +5,9 @@ import re
 
 from lca_viewer.server import STATIC
 
-APP = (STATIC / "app.js").read_text(encoding="utf-8")
+from page_source import APP, FILES, body  # noqa: E402,F401
 CSS = (STATIC / "style.css").read_text(encoding="utf-8")
 
-
-def body(name: str) -> str:
-    """The source of a top-level function of app.js, up to the next one."""
-    start = APP.index(f"\nfunction {name}(")
-    end = APP.find("\nfunction ", start + 1)
-    return APP[start:end]
 
 
 def test_one_panel_bar():

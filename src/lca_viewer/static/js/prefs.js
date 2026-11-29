@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Preferences kept in the browser (Settings): `loadPreference`, `savePreference`, `loadOption`, `saveOption`.
+import { STORAGE_KEY } from "./api.js";
+
+export {
+  loadOption, loadPreference, loadSaved, saveOption, savePreference
+};
+
+// The single view saved before tabs existed (read once, to open it as the first tab)
+function loadSaved() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { return null; }
+}
+function loadPreference(name, fallback) {
+  try { return localStorage.getItem(`lca_viewer.${name}`) || fallback; } catch { return fallback; }
+}
+function savePreference(name, value) {
+  try { localStorage.setItem(`lca_viewer.${name}`, value); } catch { /* storage unavailable */ }
+}
+// An option as the preferences keep it (see DEFAULT_VIEW), back to its value (the default when it does not read)
+function loadOption(key, fallback) {
+  if (typeof fallback === "boolean") return loadPreference(key, fallback ? "1" : "0") === "1";
+  if (typeof fallback === "string") return loadPreference(key, fallback);
+  try {
+    const value = JSON.parse(loadPreference(key, "null"));
+    return Array.isArray(value) === Array.isArray(fallback) && value !== null ? value : fallback;
+  } catch { return fallback; }
+}
+const saveOption = (key, value) => savePreference(key, typeof value === "boolean" ? (value ? "1" : "0") : typeof value === "string" ? value : JSON.stringify(value));
