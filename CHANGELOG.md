@@ -9,6 +9,14 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **Settings are the app's settings** ([docs/ui.md](docs/ui.md), *Settings*): a dialog of sections, as in an editor.
+  *View options*: the default view a new process tab starts with (display, cut-off, organise by, group by, color by,
+  rows), or the last tab's as before; *Names*, *Methods*, *Rules*: the name display, the impact models and the rule set
+  a database opened with no picks yet starts with (and a tab's *Default settings*), with *Take from this database* and
+  *Apply to this database*; *Colours* (what the dialog had); *Shortcuts*, the keys (read only); *About*, the version,
+  licence and source code. Each section has its *Default settings*, and the foot one for all. The *Shortcuts* dialog
+  and the status bar's Shortcuts and Source icons are gone: they are sections of Settings. `/api/info` gives the
+  app's `version`.
 - **One vocabulary** ([docs/glossary.md](docs/glossary.md)): the page, the code and the docs name things the same.
   Windows are *floating* or *docked* (a tab); a pane holds docked windows (the page said *window* for it); the
   sidebars are the *left sidebar* and the *right sidebar*; a process tab's *Contribution* is *Impacts*, with the

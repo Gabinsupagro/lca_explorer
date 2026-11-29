@@ -6,21 +6,20 @@ import { h, render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./js/html.js";
 import {
-  bumpExchangesStamp, clearAnswers, DATABASE, openDatabase, request, serverRequest, SOURCE_URL
+  bumpExchangesStamp, clearAnswers, DATABASE, openDatabase, request, serverRequest
 } from "./js/api.js";
 import { loadPreference, loadSaved, savePreference } from "./js/prefs.js";
 import {
   EditorContext, MODEL_WINDOW_OPENERS, PicksContext, ROOT_SETTERS, TAB_API, WindowsContext
 } from "./js/state.js";
-import { applyNaming, DEFAULT_NAME_FORMAT, DEFAULT_NAMING, methodLabel, nameFormat } from "./js/names.js";
+import { applyNaming, methodLabel, nameFormat } from "./js/names.js";
 import { applyPalette, RULE_PALETTES } from "./js/colors.js";
-import { defaultRules } from "./js/rows.js";
-import { KeyboardIcon, PaletteIcon, SidebarIcon, SourceIcon } from "./js/icons.js";
+import { PaletteIcon, SidebarIcon } from "./js/icons.js";
 import { EmptyState, Notice, Status } from "./js/overlays.js";
 import { KeyedLabel } from "./js/controls.js";
 import { FocusField, showUndock, undockedRect, undockPoint, undockStyle } from "./js/windows.js";
 import { ProcessSearch } from "./js/search.js";
-import { familyOf, initPicks, methodSummary, savePicks } from "./js/picks.js";
+import { defaultPicks, initPicks, methodSummary, savePicks } from "./js/picks.js";
 import { DatabaseSelect, ProjectsDialog } from "./js/projects.js";
 import { bwQuery, DatasetForm, datasetUrl, EditSidebar } from "./js/edit.js";
 import { ExchangeWindow } from "./js/exchanges.js";
@@ -33,7 +32,7 @@ import {
   insertTab, LayoutView, loadWorkspace, mapPanes, newId, paneOfTab, panesOf, PaneView, processTitleOf,
   removeFromPane, resizeSplit, saveWorkspace
 } from "./js/workspace.js";
-import { SettingsDialog, ShortcutsDialog } from "./js/dialogs.js";
+import { SettingsDialog } from "./js/dialogs.js";
 
 // The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left sidebar (processes, methods, rules)
 // opens with its icon, the method or rule set of the status bar, or Ctrl/⌘ + ←. The right sidebar is Edit mode's (View
@@ -97,7 +96,7 @@ function App() {
   // Databases loaded in the server; null: a server without the Projects dialog (one model, plain URLs)
   const [databases, setDatabases] = useState(undefined);
   const [projectsOpen, setProjectsOpen] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // The Settings dialog: false, true (its first section) or the key of the section it opens at
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Ctrl/⌘ + K: the search of the top bar
   useEffect(() => {
@@ -533,10 +532,10 @@ function App() {
     chooseSet: (set) => setPicks((l) => ({ ...l, set })),
     // The rules of a view file as a set of their own, now in use
     loadSet: (name, rules) => setPicks((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: rules } }; }),
-    // The settings of a first start: the method, the models shown together, the rules, the names and the palette, and the panels
+    // The settings of a first start (the defaults of Settings): the method, the models shown together, the rules, the names and the palette, and the panels
     resetDefaults: () => {
-      setPicks((l) => ({ ...l, method: info.default_method, chartMethods: familyOf(info, info.default_method),
-        sets: { ...l.sets, Default: defaultRules() }, set: "Default", palette: "auto", ruleColors: {}, nameFormat: DEFAULT_NAME_FORMAT, naming: DEFAULT_NAMING, attribution: "first_match" }));
+      setPicks((l) => { const d = defaultPicks(info); return { ...l, method: d.method, chartMethods: d.chartMethods,
+        sets: { ...l.sets, [d.set]: d.rules }, set: d.set, palette: "auto", ruleColors: {}, nameFormat: d.nameFormat, naming: d.naming, attribution: "first_match" }; });
       setLeftOpen(FIRST_PANELS.leftOpen); setRightOpen(FIRST_PANELS.rightOpen); setLeftWidth(null); setRightWidth(null);
     },
     addSet: (name, copy) => setPicks((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: copy ? l.sets[l.set] : [] } }; }),
@@ -547,8 +546,8 @@ function App() {
     deleteSet: () => setPicks((l) => { const { [l.set]: gone, ...sets } = l.sets; return { ...l, sets, set: Object.keys(sets)[0] }; }),
     // Show the Methods or Rules panel
     show: (what) => { setLeftTab(what); setLeftOpen(true); },
-    // The colours (Settings dialog)
-    showColours: () => setSettingsOpen(true),
+    // The colours (Settings › Colours)
+    showColours: () => setSettingsOpen("colours"),
   };
   // ``centre``: the search of a process (a model is open), in the middle of the bar
   const topBar = (centre) => html`
@@ -581,8 +580,7 @@ function App() {
         </span>`}
       </div>
     </header>
-    ${shortcutsOpen && html`<${ShortcutsDialog} onClose=${() => setShortcutsOpen(false)} />`}
-    ${settingsOpen && html`<${SettingsDialog} picks=${picksApi} onClose=${() => setSettingsOpen(false)} />`}
+    ${settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen} onClose=${() => setSettingsOpen(false)} />`}
     ${projectsOpen &&html`<${ProjectsDialog} onClose=${() => setProjectsOpen(false)} onDatabases=${setDatabases} onLocks=${refreshEditor} />`}
     ${datasetOpen && origin && html`<${DatasetForm} current=${origin} edit=${datasetOpen.edit} initial=${datasetOpen.initial}
       copyFrom=${datasetOpen.copyFrom} deleted=${new Set(stagedChanges.filter((c) => c.kind === "delete").map((c) => `${c.database}/${c.code}`))}
@@ -735,9 +733,6 @@ function App() {
           <span class="status-label">Rules</span><span class="status-text">${picks.set} · ${picksApi.rules.filter((r) => !r.disabled).length}</span></button>
         <span class="spacer"></span>
         <button class="status-button" onClick=${() => setSettingsOpen(true)} aria-label="Settings" title="Settings: the colours (rules, types, locations…)"><${PaletteIcon} /></button>
-        <button class="status-button" onClick=${() => setShortcutsOpen(true)} aria-label="Shortcuts" title="Keyboard shortcuts"><${KeyboardIcon} /></button>
-        <a class="status-button" href=${SOURCE_URL} target="_blank" rel="noopener noreferrer" aria-label="Source code"
-          title="Source code of LCA Explorer, free software under the GNU AGPL 3.0 or later"><${SourceIcon} /></a>
       </footer>
       </div>
     </div>

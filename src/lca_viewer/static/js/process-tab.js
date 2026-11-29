@@ -15,7 +15,7 @@ import {
 } from "./names.js";
 import { colorLegend } from "./colors.js";
 import {
-  CUTOFF_DEFAULTS, CUTOFF_MODES, cutoffValue, DEFAULT_COLUMNS, DEFAULT_CUTOFF, DEFAULT_VIEW, flowRulesOf, inOthers,
+  CUTOFF_DEFAULTS, CUTOFF_MODES, cutoffValue, DEFAULT_COLUMNS, DEFAULT_CUTOFF, DEFAULT_VIEW, defaultStart, defaultView, flowRulesOf, inOthers,
   labelKey, movable, oneGrouping, organizing, ownerOf, pick, selectedProcessTotals, shareBasisOf, splitRows,
   TREE_OPTIONS, withLabels, withOrganize, withoutOthers
 } from "./rows.js";
@@ -23,7 +23,7 @@ import { ResetIcon } from "./icons.js";
 import { Notice, PagePortal, Portal } from "./overlays.js";
 import { NumberInput } from "./controls.js";
 import { useWindowStack } from "./windows.js";
-import { methodNamed, preferredView, sameJson, saveViewPreferences } from "./picks.js";
+import { methodNamed, preferredStart, preferredView, sameJson, saveViewPreferences } from "./picks.js";
 import { GroupPanel, ruleExtras } from "./rules.js";
 import { GraphDisplay } from "./graph.js";
 import { Breadcrumb, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, viewOptionsPlace, ViewOptionsWindow } from "./tree.js";
@@ -79,15 +79,15 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   }
   // The options of the view (cut-off, display, colours, columns…; not the names: see viewNaming) are the tab's own; the ones of the last tab
   // changed are the preferences that a new tab starts with
-  const [cutoff, setCutoffState] = useState(DEFAULT_CUTOFF);
+  const [cutoff, setCutoffState] = useState(() => preferredStart().cutoff);
   // Never under 0 (nor not a number, from an old or hand-edited save): 0 is the least, all rows with an impact shown
   const setCutoff = (v) => setCutoffState(Number.isFinite(+v) && +v > 0 ? +v : 0);
-  const [cutoffBasis, setCutoffBasis] = useState("parent");
-  const [ownView, setView] = useState(() => preferredView());
+  const [cutoffBasis, setCutoffBasis] = useState(() => preferredStart().cutoffBasis);
+  const [ownView, setView] = useState(() => preferredView(!!initial?.state));
   // The names follow the Name display of the workspace (the Tabs panel), not the tab: ``view.naming`` and
   // ``view.recipe`` come from the picks, for every reader of the view
   const view = useMemo(() => ({ ...ownView, ...viewNaming(picks?.naming || DEFAULT_NAMING) }), [ownView, picks?.naming]);
-  const [display, setDisplay] = useState(() => loadPreference("display", "list"));
+  const [display, setDisplay] = useState(() => preferredStart(!!initial?.state).display);
   const [orientation, setOrientation] = useState(() => loadPreference("orientation", "horizontal"));
   const [cycles, setCycles] = useState(() => loadPreference("cycles", "off") === "on");
   // kept once changed, not at the first render (the defaults of a first start are not written: see DEFAULT_VIEW_COLUMNS)
@@ -598,10 +598,10 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   }
   // The settings of a first start (the view of this tab, and the method, the rules and the names of the workspace)
   function loadDefaults() {
-    setView({ ...DEFAULT_VIEW, recipe: { ...DEFAULT_RECIPE } });
-    setDisplay("list");
-    setCutoff(DEFAULT_CUTOFF);
-    setCutoffBasis("parent");
+    setView({ ...defaultView(), recipe: { ...DEFAULT_RECIPE } });
+    setDisplay(defaultStart().display);
+    setCutoff(defaultStart().cutoff);
+    setCutoffBasis(defaultStart().cutoffBasis);
     picks.resetDefaults();
     setUndo({ message: "Default settings loaded." });
   }
@@ -640,7 +640,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       if (saved.display) {
         // Views saved before the columns menu have a Comments switch
         const { comments, ...display } = saved.display;
-        setView(oneGrouping(withOrganize({ ...DEFAULT_VIEW, recipe: display.recipe || view.recipe, ...pick(display, Object.keys(DEFAULT_VIEW)),
+        setView(oneGrouping(withOrganize({ ...defaultView(), recipe: display.recipe || view.recipe, ...pick(display, Object.keys(DEFAULT_VIEW)),
           ...(!display.columns && comments ? { columns: [...DEFAULT_COLUMNS, "comment"] } : {}) }, display)));
       }
       setSelection(new Set());

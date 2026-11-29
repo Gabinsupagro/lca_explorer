@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The *Rules* panel (glossary 3.4): presets, `GroupPanel`, rule sets (`SetMenu`), the palette switch.
+// The *Rules* panel (glossary 3.4): presets, `GroupPanel`, rule sets (`SetMenu`), the palette switch, the default rule set (`defaultRuleSet`).
 import { h } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { request } from "./api.js";
+import { loadSetting } from "./prefs.js";
 import { EditorContext } from "./state.js";
+import { defaultRules } from "./rows.js";
 import { colorHex, colorModeOf, colorOf, PALETTE, RULE_PALETTES, textOn } from "./colors.js";
 import {
   describePredicate, emptyQuery, fieldLabel, newCondition, QueryBuilder, toPredicate, usesExchange
@@ -18,10 +20,20 @@ import { ListView } from "./list.js";
 import { AttributionSwitch } from "./impacts.js";
 
 export {
-  GroupPanel, namedGroups, PaletteSwitch, PRESETS, ruleExtras, ruleKey
+  defaultRuleSet, GroupPanel, namedGroups, PaletteSwitch, presetRules, PRESETS, ruleExtras, ruleKey, SetMenu
 };
 
 // ---------------------------------------------------------------- grouping panel
+// The rule set a database starts with when it is opened with no picks yet (and *Default settings*): Settings › Rules,
+// { name, presets } (the labels of PRESETS) or { name, rules, from } (the rules of a set copied there); else *Default*
+// with the presets of DEFAULT_RULE_LABELS
+const presetRules = (labels) => PRESETS.filter((q) => labels.includes(q.label)).map((q) => ({ scope: "*", ...q.rule }));
+function defaultRuleSet() {
+  const saved = loadSetting("rules", null);
+  const name = (typeof saved?.name === "string" && saved.name.trim()) || "Default";
+  const rules = Array.isArray(saved?.rules) ? saved.rules : Array.isArray(saved?.presets) ? presetRules(saved.presets) : defaultRules();
+  return { name, rules };
+}
 const PRESETS = [
   { label: "Transport", rule: { name: "transport", predicate: { field: "name", op: "contains", value: "transport" } } },
   { label: "Electricity", rule: { name: "electricity", predicate: { field: "reference_product", op: "startswith", value: "electricity" } } },

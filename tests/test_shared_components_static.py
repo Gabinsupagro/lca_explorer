@@ -58,7 +58,7 @@ def test_one_dialog():
     assert APP.count("modal-backdrop") - APP.count('querySelector(".modal-backdrop")') == 1
     assert "modal-backdrop" in body("Modal") and "<${DialogHeader}" in body("Modal")
     assert "dialogStack[dialogStack.length - 1] !== token" in body("Modal")
-    for name in ["AttributionHelp", "DatasetForm", "ProjectsDialog", "StorageDialog", "ShortcutsDialog", "SettingsDialog"]:
+    for name in ["AttributionHelp", "DatasetForm", "ProjectsDialog", "StorageDialog", "SettingsDialog"]:
         assert "<${Modal}" in body(name), name
         assert 'class="info-head"' not in body(name), name
     # the welcome page shows the Projects dialog's content: the same Modal, drawn as the page

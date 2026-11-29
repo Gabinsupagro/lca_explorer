@@ -1,17 +1,30 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The *Shortcuts* and *Settings* dialogs (`SHORTCUTS`).
+// The *Settings* dialog: the app's settings by section (view options, names, methods, rules, colours, shortcuts, about),
+// `SHORTCUTS`.
+import { useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
+import { SOURCE_URL } from "./api.js";
+import { loadSetting, saveSetting } from "./prefs.js";
+import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, namingRecipe, RecipeEditor } from "./names.js";
 import { COLOR_MODES, colorFor, colorHex } from "./colors.js";
-import { FLOW_TYPES } from "./rows.js";
-import { Modal, Popover } from "./overlays.js";
-import { PaletteSwitch, ruleKey } from "./rules.js";
+import {
+  CUTOFF_MODES, DEFAULT_RULE_LABELS, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, groupingOf, ORGANIZE,
+  ORGANIZE_FLOWS, ORGANIZE_FLOWS_HINTS, ORGANIZE_HINTS, processGrouping
+} from "./rows.js";
+import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
+import { SourceIcon } from "./icons.js";
+import { Modal } from "./overlays.js";
+import { MenuSelect } from "./menus.js";
+import { NumberInput } from "./controls.js";
+import { ImpactModelList, methodNamed, modelCycle, ModelNameFormat } from "./picks.js";
+import { defaultRuleSet, PaletteSwitch, PRESETS, ruleKey } from "./rules.js";
 
 export {
-  SettingsDialog, ShortcutsDialog
+  SettingsDialog, SHORTCUTS
 };
 
-// Keys of the lists and windows, for the Shortcuts dialog of the top bar: [keys, what they do]
+// Keys of the lists and windows, for Settings › Shortcuts: [keys, what they do]
 const SHORTCUTS = [
   ["Anywhere", [
     ["Ctrl/⌘ + K", "Search a process in the top bar: Enter shows it in the tab, Ctrl/⌘ + Enter opens it in a new tab"],
@@ -63,25 +76,256 @@ const SHORTCUTS = [
   ]],
 ];
 
-function ShortcutsDialog({ onClose }) {
+// ---------------------------------------------------------------- the dialog
+// The sections of Settings: [key, label]. ``SettingsDialog`` opens at ``section`` (a key; else the first): the Colours…
+// links open "colours".
+const SECTIONS = [["view", "View options"], ["names", "Names"], ["methods", "Methods"], ["rules", "Rules"], ["colours", "Colours"],
+  ["shortcuts", "Shortcuts"], ["about", "About"]];
+// The settings each section keeps (prefs.js ``loadSetting``): its *Default settings* clears them
+const SECTION_SETTINGS = { view: ["view", "newTab"], names: ["naming", "modelNames"], methods: ["methods"], rules: ["rules"] };
+const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
+
+// A setting kept in the browser: its value (null: its default) and a setter that takes a value or a function of the
+// last one (several in one gesture follow each other)
+function useSetting(name) {
+  const value = useRef(undefined);
+  if (value.current === undefined) value.current = loadSetting(name, null);
+  const [, redraw] = useState(0);
+  const set = (next) => {
+    value.current = typeof next === "function" ? next(value.current) : next;
+    saveSetting(name, value.current);
+    redraw((n) => n + 1);
+  };
+  return [value.current, set];
+}
+
+// One setting: its name, one muted line of what it does, its control
+function Setting({ name, hint, children }) {
   return html`
-    <${Modal} title="Keyboard shortcuts" className="shortcuts-dialog" onClose=${onClose}>
-      ${SHORTCUTS.map(([title, keys]) => html`
-        <section key=${title}>
-          <h3>${title}</h3>
-          <table class="shortcuts">
-            ${keys.map(([k, what]) => html`<tr key=${k + what}><td class="keys">${k}</td><td>${what}</td></tr>`)}
-          </table>
-        </section>`)}
-      <p class="muted small">Keys do nothing while you type in a field.</p>
+    <div class="setting">
+      <div class="setting-text"><div class="setting-name">${name}</div>${hint && html`<p class="setting-hint">${hint}</p>`}</div>
+      ${children && html`<div class="setting-control">${children}</div>`}
+    </div>`;
+}
+// The head of a section: its title, what it applies to, and its *Default settings* (``onReset``; none: nothing to reset)
+function SectionHead({ title, note, onReset, changed = true }) {
+  return html`
+    <div class="settings-head">
+      <h3>${title}</h3>
+      ${onReset && html`<button disabled=${!changed} onClick=${onReset}
+        title=${changed ? "Back to the settings of a first start, for this section" : "These are the settings of a first start"}>Default settings</button>`}
+    </div>
+    ${note && html`<p class="setting-hint settings-note">${note}</p>`}`;
+}
+// Buttons of choices: [value, label, title]
+function Choices({ value, options, onChange, label }) {
+  return html`
+    <span class="segmented" role="group" aria-label=${label}>
+      ${options.map(([k, text, title]) => html`<button key=${k} class=${value === k ? "primary" : ""} aria-pressed=${value === k} title=${title}
+        onClick=${() => onChange(k)}>${text}</button>`)}
+    </span>`;
+}
+const Switch = ({ on, onChange, label }) => html`
+  <label class="setting-switch"><input type="checkbox" checked=${on} onChange=${(e) => onChange(e.target.checked)} /> ${label}</label>`;
+
+// The app's settings: a list of sections at the left, the settings of the one chosen at the right. ``section``: the one
+// it opens at (true or none: the first). ``info``, ``picks``: of the database open (none: the sections that need one
+// say so).
+function SettingsDialog({ info, picks, section, onClose }) {
+  const [at, setAt] = useState(() => (SECTIONS.some(([k]) => k === section) ? section : SECTIONS[0][0]));
+  const settings = {
+    view: useSetting("view"), newTab: useSetting("newTab"), naming: useSetting("naming"), modelNames: useSetting("modelNames"),
+    methods: useSetting("methods"), rules: useSetting("rules"),
+  };
+  const resetSection = (key) => {
+    (SECTION_SETTINGS[key] || []).forEach((name) => settings[name][1](null));
+    if (key === "colours" && picks) picks.setPalette("auto");
+  };
+  const changed = (key) => (SECTION_SETTINGS[key] || []).some((name) => settings[name][0] != null)
+    || (key === "colours" && !!picks && (picks.palette !== "auto" || Object.keys(picks.ruleColors || {}).length > 0));
+  const anyChanged = SECTIONS.some(([key]) => changed(key));
+  const resetAll = () => {
+    if (!window.confirm("Back to the settings of a first start, in every section? The colours of the database open go back to the automatic palette.")) return;
+    SECTIONS.forEach(([key]) => resetSection(key));
+  };
+  const pages = { view: ViewSettings, names: NameSettings, methods: MethodSettings, rules: RuleSettings, colours: ColourSettings,
+    shortcuts: ShortcutSettings, about: AboutSettings };
+  const Page = pages[at];
+  const footer = html`
+    <div class="row settings-foot">
+      <span class="setting-hint">Kept in this browser, for every database.</span>
+      <button disabled=${!anyChanged} onClick=${resetAll} title="Every section back to the settings of a first start">Default settings (all)</button>
+    </div>`;
+  return html`
+    <${Modal} title="Settings" className="settings-dialog" onClose=${onClose} footer=${footer}>
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="Sections of the settings">
+          ${SECTIONS.map(([key, label]) => html`
+            <button key=${key} class=${key === at ? "current" : ""} aria-current=${key === at ? "page" : undefined}
+              onClick=${() => setAt(key)}>${label}</button>`)}
+        </nav>
+        <div class="settings-page" key=${at}>
+          <${Page} info=${info} picks=${picks} settings=${settings} onReset=${() => resetSection(at)} changed=${changed(at)} />
+        </div>
+      </div>
     <//>`;
 }
 
-// The settings of the workspace, from the status bar (and Colours… under Color by): the colours of every Color by mode, the
-// same in every tab, chart and comparison. One palette for all (Automatic: a hue from each rule's or value's name, and the
-// exchange types' own colours); a colour picked wins over it.
+// ---------------------------------------------------------------- View options
+// The default view of a new process tab (rows.js ``defaultView``, ``defaultStart``)
+function ViewSettings({ info, settings, onReset, changed }) {
+  const [, setSaved] = settings.view;
+  const [newTab, setNewTab] = settings.newTab;
+  const view = { ...defaultView(), ...defaultStart() };
+  const set = (patch) => setSaved((s) => ({ ...(s || {}), ...patch }));
+  const grouping = groupingOf(view);
+  const none = { value: "none", label: "None" };
+  const colorMode = view.groupColors ? view.colorBy || "group" : "none";
+  return html`
+    <${SectionHead} title="View options" note="The view a new process tab starts with (a tab opened from another starts with that one's). Each tab changes its own in its view options."
+      onReset=${onReset} changed=${changed} />
+    <${Setting} name="A new tab starts with" hint="The default view below, or the view options of the tab changed last.">
+      <${Choices} label="A new tab starts with" value=${newTab === "last" ? "last" : "default"} onChange=${(k) => setNewTab(k === "last" ? "last" : null)}
+        options=${[["default", "Default view", "The view options below"], ["last", "Last tab's", "The view options of the tab changed last"]]} />
+    <//>
+    <${Setting} name="Display" hint="How the tree shows: a list, boxes and arrows, or bands as wide as their impact.">
+      <${Choices} label="Display" value=${view.display} onChange=${(display) => set({ display })} options=${DISPLAYS} />
+    <//>
+    <${Setting} name="Cut-off" hint="The smallest rows go to others; 0 shows every row with an impact.">
+      <span class="setting-row">
+        <${NumberInput} value=${view.cutoff} min=${0} step="any" onValue=${(cutoff) => set({ cutoff: Math.max(0, cutoff) })} aria-label="Cut-off" class="cutoff-input" />
+        <${MenuSelect} label="Cut-off by" value=${view.cutoffBasis} onChange=${(cutoffBasis) => set({ cutoffBasis })}
+          options=${Object.entries(CUTOFF_MODES).map(([k, m]) => ({ value: k, label: `${m.unit} ${m.label}`, title: m.hint }))} />
+      </span>
+    <//>
+    <${Setting} name="Organise by" hint="Headings in the list, nothing grouped: one choice for the rows below a process, one for the direct emissions.">
+      <span class="setting-row">
+        <${MenuSelect} label="Organise the processes by" value=${view.organize || "none"} onChange=${(organize) => set({ organize })}
+          options=${[none, ...Object.entries(ORGANIZE).map(([k, label]) => ({ value: k, label, title: ORGANIZE_HINTS[k] }))]} />
+        <${MenuSelect} label="Organise the flows by" value=${view.organizeFlows || "none"} onChange=${(organizeFlows) => set({ organizeFlows })}
+          options=${[{ ...none, label: "Flows: none" }, ...Object.entries(ORGANIZE_FLOWS).map(([k, label]) => ({ value: k, label: `Flows: ${label.toLowerCase()}`, title: ORGANIZE_FLOWS_HINTS[k] }))]} />
+      </span>
+    <//>
+    <${Setting} name="Group by" hint="One row for the rows that share a rule, a product or a field: one grouping of the processes, one of the flows.">
+      <span class="setting-row">
+        <${Switch} label="Rules" on=${view.groupByRules !== false} onChange=${(groupByRules) => set({ groupByRules })} />
+        <${MenuSelect} label="Group the processes by" value=${grouping.processes || "none"} onChange=${(k) => set(processGrouping(k === "none" ? null : k))}
+          options=${[none, { value: "product", label: "Product", title: "Suppliers of one product" },
+            ...(info?.group_by_fields || []).map((f) => ({ value: f, label: fieldLabel(f, false) }))]} />
+        <${MenuSelect} label="Group the flows by" value=${grouping.flows || "none"} onChange=${(k) => set(flowGrouping(k === "none" ? null : k))}
+          options=${[{ ...none, label: "Flows: none" }, ...["name", "compartment", "subcompartment"].map((f) => ({ value: f, label: `Flows: ${FLOW_FIELD_LABELS[f]}` }))]} />
+      </span>
+    <//>
+    <${Setting} name="Color by" hint="Rows, bars and groups coloured by their rule, their exchange type or a field (their colours: Colours).">
+      <${MenuSelect} label="Color by" value=${colorMode} onChange=${(k) => set(k === "none" ? { groupColors: false } : { groupColors: true, colorBy: k })}
+        options=${[none, ...Object.entries(COLOR_MODES).map(([k, label]) => ({ value: k, label }))]} />
+    <//>
+    <${Setting} name="Rows" hint="Hide the others rows; show a process made of only one process as that process.">
+      <span class="setting-row">
+        <${Switch} label="Hide others" on=${!!view.hideOthers} onChange=${(hideOthers) => set({ hideOthers })} />
+        <${Switch} label="Collapse singletons" on=${!!view.collapseSingletons} onChange=${(collapseSingletons) => set({ collapseSingletons })} />
+      </span>
+    <//>`;
+}
+
+// Between the defaults and the database open: take its picks as the defaults, or give it the defaults now
+function PicksButtons({ take, apply, what }) {
+  return html`
+    <div class="row settings-actions">
+      <button onClick=${take} title=${`The ${what} of the database open become the defaults`}>Take from this database</button>
+      <button onClick=${apply} title=${`The database open takes these ${what} now`}>Apply to this database</button>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- Names
+// The default Name display of processes and flows, and the name format of the impact models (picks.js ``defaultNaming``,
+// ``defaultNameFormat``)
+function NameSettings({ picks, settings, onReset, changed }) {
+  const [naming, setNaming] = settings.naming;
+  const [format, setFormat] = settings.modelNames;
+  const recipe = { ...DEFAULT_RECIPE, ...(naming || {}) };
+  const modelFormat = { ...DEFAULT_NAME_FORMAT, ...(format || {}) };
+  return html`
+    <${SectionHead} title="Names" note="The names a database opened with no picks yet starts with. The Name display (Tabs and Methods panels) changes those of the database open."
+      onReset=${onReset} changed=${changed} />
+    <${Setting} name="Processes and flows" hint="A main part and a part in grey, made of tokens: click a token to insert it in the field last clicked." />
+    <div class="name-display"><${RecipeEditor} recipe=${recipe} setRecipe=${(next) => setNaming({ ...recipe, ...next })} /></div>
+    <${Setting} name="Impact models" hint="The parts of a model's name in titles, headers, files and charts, or a format of your own." />
+    <div class="name-display"><${ModelNameFormat} format=${modelFormat} setFormat=${setFormat} /></div>
+    ${picks && html`<${PicksButtons} what="names"
+      take=${() => { setNaming(namingRecipe(picks.naming)); setFormat(picks.nameFormat); }}
+      apply=${() => { picks.setNaming({ recipe }); picks.setNameFormat(modelFormat); }} />`}`;
+}
+
+// ---------------------------------------------------------------- Methods
+// The impact models a database opened with no picks yet starts with, by name ({ main, shown }): the cycle of the Methods
+// panel (✓ shown together, ★ the main model) on the models of the database open; those of other databases are kept
+function MethodSettings({ info, picks, settings, onReset, changed }) {
+  const [saved, setSaved] = settings.methods;
+  const rows = useMemo(() => (info ? info.methods.map((model, i) => ({ key: i, model })) : []), [info]);
+  // The impact methods unfolded at first: those of the models chosen when the section opens
+  const [unfolded] = useState(() => new Set((saved?.shown || []).map((n) => (info ? methodNamed(info, n) : -1)).filter((i) => i >= 0)
+    .map((i) => familyKey(info.methods[i]))));
+  if (!info) return html`<${SectionHead} title="Methods" note="Open a database to choose among its impact models." />`;
+  const elsewhere = (s) => (s?.shown || []).filter((n) => methodNamed(info, n) < 0);
+  const shown = [...new Set((saved?.shown || []).map((n) => methodNamed(info, n)).filter((i) => i >= 0))];
+  const named = saved?.main ? methodNamed(info, saved.main) : -1;
+  const main = named >= 0 ? named : shown.length ? shown[0] : -1;
+  const chosen = main >= 0 ? [...new Set([main, ...shown])] : shown;
+  const { mark, makeMain } = modelCycle({
+    main, selected: chosen,
+    setMain: (i) => setSaved((s) => ({ ...(s || {}), main: info.methods[i].name })),
+    setSelected: (list) => setSaved((s) => ({ ...(s || {}), shown: [...elsewhere(s), ...[...list].sort((a, b) => a - b).map((i) => info.methods[i].name)] })),
+  });
+  const kept = elsewhere(saved).length;
+  return html`
+    <${SectionHead} title="Methods" note="The impact models a database opened with no picks yet starts with, found by name. None chosen: its default model and the models of its impact method."
+      onReset=${onReset} changed=${changed} />
+    <${Setting} name="Impact models" hint=${`Click a model's box in turn: ✓ shown together, ★ the main model. ${chosen.length ? `${chosen.length} chosen in this database` : "None chosen"}${kept ? `, ${kept} of other databases kept` : ""}.`} />
+    <${ImpactModelList} rows=${rows} mark=${mark} className="settings-models" onUse=${(r) => makeMain(r.key)}
+      foldedAtFirst=${(family) => !unfolded.has(family)} hint="Double-click or Enter: make it the main model" />
+    ${picks && html`<${PicksButtons} what="impact models"
+      take=${() => setSaved({ main: info.methods[picks.method].name, shown: [...elsewhere(saved), ...picks.chartMethods.map((k) => info.methods[k].name)] })}
+      apply=${() => { if (main >= 0) { picks.setMethod(main); picks.setChartMethods(chosen); } }} />`}`;
+}
+
+// ---------------------------------------------------------------- Rules
+// The rule set a database opened with no picks yet starts with (rules.js ``defaultRuleSet``): its name, and presets or
+// the rules of a set copied here
+function RuleSettings({ picks, settings, onReset, changed }) {
+  const [saved, setSaved] = settings.rules;
+  const current = defaultRuleSet();
+  const copied = Array.isArray(saved?.rules);
+  const presets = copied ? null : saved?.presets || DEFAULT_RULE_LABELS;
+  const set = (patch) => setSaved({ name: current.name, ...(copied ? { rules: saved.rules, from: saved.from } : { presets }), ...patch });
+  const togglePreset = (label, on) => set({ presets: PRESETS.map((q) => q.label).filter((l) => (l === label ? on : presets.includes(l))) });
+  return html`
+    <${SectionHead} title="Rules" note="The rule set a database opened with no picks yet starts with. The Rules panel changes the rule sets of the database open."
+      onReset=${onReset} changed=${changed} />
+    <${Setting} name="Name" hint="The name of this rule set.">
+      <input class="setting-input" value=${current.name} onChange=${(e) => set({ name: e.target.value.trim() || "Default" })} aria-label="Name of the default rule set" />
+    <//>
+    ${copied ? html`
+      <${Setting} name="Rules" hint=${`The ${current.rules.length} rules of the rule set ${saved.from || current.name}, copied here.`}>
+        <button onClick=${() => setSaved({ name: current.name, presets: DEFAULT_RULE_LABELS })} title="Presets in place of these rules">Presets instead</button>
+      <//>
+      <ul class="settings-presets">${current.rules.map((r, i) => html`<li key=${i}>${r.name || ruleKey(r)}</li>`)}</ul>` : html`
+      <${Setting} name="Presets" hint="The rules it starts with: each puts the processes it matches in a group." />
+      <ul class="settings-presets">
+        ${PRESETS.map((q) => html`<li key=${q.label}><${Switch} label=${q.label} on=${presets.includes(q.label)} onChange=${(on) => togglePreset(q.label, on)} /></li>`)}
+      </ul>`}
+    ${picks && html`<${PicksButtons} what="rules"
+      take=${() => setSaved({ name: picks.set, rules: picks.rules.filter((r) => r.scope === "*"), from: picks.set })}
+      apply=${() => picks.loadSet(current.name, current.rules)} />`}`;
+}
+
+// ---------------------------------------------------------------- Colours
+// The colours of every Color by mode, the same in every tab, chart and comparison, kept with the picks of the database
+// open. One palette for all (Automatic: a hue from each rule's or value's name, and the exchange types' own colours); a
+// colour picked wins over it.
 const VALUE_PREFIXES = ["location", "activity_type", "compartment"];
-function SettingsDialog({ picks, onClose }) {
+function ColourSettings({ picks, onReset, changed }) {
+  if (!picks) return html`<${SectionHead} title="Colours" note="Open a database to choose its colours." />`;
   const picked = picks.ruleColors || {};
   const keys = [...new Set(picks.rules.filter((r) => !(r.target === "flows" && r.by)).map(ruleKey))];
   const values = Object.keys(picked).filter((k) => VALUE_PREFIXES.some((p) => k.startsWith(`${p}:`))).sort();
@@ -93,22 +337,48 @@ function SettingsDialog({ picks, onClose }) {
       ${picked[key] && html`<button class="link" onClick=${() => picks.pickColor(key, null)} title="Back to the palette's colour">reset</button>`}
     </li>`;
   return html`
-    <${Modal} title="Settings" className="settings-dialog" onClose=${onClose}>
-      <section>
-        <h3>Colours <${Popover} text="Rows, bars and groups take these colours with Color by in the view options: by rules, by type, or by location, activity type or compartment. The palette serves every mode; a colour picked (here, or on the swatches under Color by) wins over it; choosing a palette clears them." label="About the colours" /></h3>
-        <${PaletteSwitch} palette=${picks.palette} setPalette=${picks.setPalette} palettes=${picks.palettes} addPalette=${picks.addPalette}
-          customized=${Object.keys(picked).length > 0} />
-        <h4>Rules</h4>
-        <ul class="rule-colours">${keys.map((key) => swatch(key, key))}</ul>
-        ${keys.length === 0 && html`<p class="muted small">The rule set in use has no rules yet.</p>`}
-        <h4>Types</h4>
-        <ul class="rule-colours">${Object.entries(FLOW_TYPES).map(([type, t]) => swatch(`type:${type}`, t.label, t.hint))}</ul>
-        <h4>Locations, activity types, compartments</h4>
-        <ul class="rule-colours">${values.map((key) => {
-          const [mode, ...rest] = key.split(":");
-          return swatch(key, `${rest.join(":")} (${COLOR_MODES[mode].toLowerCase()})`);
-        })}</ul>
-        <p class="muted small">${values.length ? "Others follow the palette." : "From the palette; click a swatch under Color by to pick one."}</p>
-      </section>
+    <${SectionHead} title="Colours" note="The colours of Color by, in every tab, chart and comparison of the database open. A colour picked (here, or on the swatches under Color by) wins over the palette; choosing a palette clears them."
+      onReset=${onReset} changed=${changed} />
+    <${Setting} name="Palette" hint="The colours of the rules and of the values; Automatic: a hue from each name.">
+      <${PaletteSwitch} palette=${picks.palette} setPalette=${picks.setPalette} palettes=${picks.palettes} addPalette=${picks.addPalette}
+        customized=${Object.keys(picked).length > 0} />
+    <//>
+    <h4>Rules</h4>
+    <ul class="rule-colours">${keys.map((key) => swatch(key, key))}</ul>
+    ${keys.length === 0 && html`<p class="setting-hint">The rule set in use has no rules yet.</p>`}
+    <h4>Types</h4>
+    <ul class="rule-colours">${Object.entries(FLOW_TYPES).map(([type, t]) => swatch(`type:${type}`, t.label, t.hint))}</ul>
+    <h4>Locations, activity types, compartments</h4>
+    <ul class="rule-colours">${values.map((key) => {
+      const [mode, ...rest] = key.split(":");
+      return swatch(key, `${rest.join(":")} (${COLOR_MODES[mode].toLowerCase()})`);
+    })}</ul>
+    <p class="setting-hint">${values.length ? "Others follow the palette." : "From the palette; click a swatch under Color by to pick one."}</p>`;
+}
+
+// ---------------------------------------------------------------- Shortcuts, About
+// The keys, read only (they cannot be changed yet)
+function ShortcutSettings() {
+  return html`
+    <${SectionHead} title="Shortcuts" note="Keys do nothing while you type in a field." />
+    ${SHORTCUTS.map(([title, keys]) => html`
+      <section key=${title}>
+        <h4>${title}</h4>
+        <table class="shortcuts">
+          ${keys.map(([k, what]) => html`<tr key=${k + what}><td class="keys">${k}</td><td>${what}</td></tr>`)}
+        </table>
+      </section>`)}`;
+}
+// The app: its name, version (``info.version``, from the server), licence and source code
+function AboutSettings({ info }) {
+  return html`
+    <${SectionHead} title="About" />
+    <p class="settings-app">LCA Explorer${info?.version && html` <span class="muted">version ${info.version}</span>`}</p>
+    <p class="setting-hint">Process explorer and contribution analysis for life cycle assessment results.</p>
+    <${Setting} name="Licence" hint="Free software: you may use, study, share and change it.">
+      <a href=${LICENCE_URL} target="_blank" rel="noopener noreferrer">GNU AGPL 3.0 or later</a>
+    <//>
+    <${Setting} name="Source code" hint="The code, the documentation, the changes of each version, and where to report a problem.">
+      <a class="settings-source" href=${SOURCE_URL} target="_blank" rel="noopener noreferrer"><${SourceIcon} /> ${SOURCE_URL.replace("https://", "")}</a>
     <//>`;
 }

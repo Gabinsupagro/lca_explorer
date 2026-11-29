@@ -34,6 +34,27 @@ from .view import View, below_cutoff
 
 STATIC = Path(__file__).parent / "static"
 
+
+def app_version() -> str | None:
+    """The version of LCA Explorer (Settings › About): that of ``pyproject.toml`` when running from a checkout (the
+    metadata of an editable install keeps the version it was installed at), else of the installed package."""
+    pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    try:
+        text = pyproject.read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    found = re.search(r'^version\s*=\s*"([^"]+)"', text, re.M)
+    if found and re.search(r'^name\s*=\s*"lca-viewer"', text, re.M):
+        return found.group(1)
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version("lca-viewer")
+    except PackageNotFoundError:
+        return None
+
+
+APP_VERSION = app_version()
+
 # Static files get their Content-Type from ``mimetypes``, which on Windows reads the
 # registry: some machines map .js to text/plain and do not know .mjs, and browsers
 # then refuse to run the UI's ES modules. Set the types the UI needs explicitly.
@@ -396,6 +417,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             # the model while the tree and the impacts are shown (docs/project-cache.md, *Opening before the exchanges*)
             "pending": ["exchanges"] if model.exchanges_pending else [],
             "pending_error": model.exchanges_error,
+            "version": APP_VERSION,  # of the app (Settings › About)
         }
 
     @app.post("/api/search")

@@ -278,6 +278,14 @@ class TestSearchAPIEndpoints:
         assert "methods" in data
         assert len(data["methods"]) > 0
 
+    def test_info_endpoint_has_the_version_of_the_app(self, client):
+        """GET /api/info gives the app's version (Settings › About): that of pyproject.toml in a checkout."""
+        import re
+        from pathlib import Path
+        pyproject = (Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+        expected = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.M).group(1)
+        assert client.get("/api/info").json()["version"] == expected
+
     def test_search_endpoint_text_and_limit(self, client):
         """POST /api/search with text and limit returns results and total."""
         response = client.post("/api/search", json={"text": "wheat", "limit": 2})
