@@ -163,6 +163,7 @@ def test_the_inventory_and_the_coverage_of_a_database(project, client, tmp_path)
     assert client.post("/api/library/coverage", json={**body, "database": "nope"}).status_code == 400
 
 
+@pytest.mark.slow
 def test_a_build_with_a_mapping_file(project, client, tmp_path):
     folder = str(project)
     model = add_model(client, ["Mine", "methane"], [{"database": "new", "code": "u-new", "name": "Methane, fossil", "cf": 100}])

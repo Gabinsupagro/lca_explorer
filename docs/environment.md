@@ -26,6 +26,7 @@ export BRIGHTWAY2_DIR=$PWD/data/brightway   # optional: a development copy, apar
 python scripts/import_ecoinvent.py      # once
 python scripts/validate_wheat.py        # phase 0 checks
 python -m pytest tests -q               # unit tests on toy systems
+python -m pytest tests -q --slow        # also the page's flows through the API (separate processes, ~75 s more)
 
 # build the app's model (all methods, ~5 s) and serve it on http://127.0.0.1:8765
 lca-viewer build --project lca_viewer_ei391 --database ecoinvent-3.9.1-cutoff --output data/cache/ei391_cutoff_all
@@ -43,3 +44,13 @@ changes need `lca-viewer build` then a restart.
 The machine is a Docker container reached over SSH: to open the app from
 your own computer, tunnel the port (`ssh -N -L 8765:127.0.0.1:8765 <host>`)
 and browse http://localhost:8765.
+
+## Continuous integration
+
+- `.github/workflows/tests.yml`: the fast tests (no `--slow`, Linux) on each pull request to `main` and each push
+  to it. Run by hand from the Actions tab, with *slow* ticked for the full tests on Linux and Windows.
+- `.github/workflows/release.yml`: a version tag (`git tag v1.7.0 && git push origin v1.7.0`) runs the full tests
+  (`--slow`, Linux and Windows); the GitHub release *LCA Explorer 1.7.0* is published only when they pass, with
+  the section `## 1.7.0 - <date>` of `CHANGELOG.md` as its notes (no such section: no release).
+- The test dependencies are pinned in `.github/requirements-tests.txt` (the versions of `lca_viewer_bw`):
+  update them on purpose.

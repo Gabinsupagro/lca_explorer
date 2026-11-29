@@ -537,10 +537,11 @@ function App() {
     chooseSet: (set) => setPicks((l) => ({ ...l, set })),
     // The rules of a view file as a set of their own, now in use
     loadSet: (name, rules) => setPicks((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: rules } }; }),
-    // The settings of a first start (the defaults of Settings): the method, the models shown together, the rules, the names and the palette, and the panels
+    // The settings of a first start (the defaults of Settings): the method, the models shown together, the rules and the palette, and the panels
+    // (the names are the app's settings: Settings › Names)
     resetDefaults: () => {
       setPicks((l) => { const d = defaultPicks(info); return { ...l, method: d.method, chartMethods: d.chartMethods,
-        sets: { ...l.sets, [d.set]: d.rules }, set: d.set, palette: "auto", ruleColors: {}, nameFormat: d.nameFormat, naming: d.naming, attribution: "first_match" }; });
+        sets: { ...l.sets, [d.set]: d.rules }, set: d.set, palette: "auto", ruleColors: {}, attribution: "first_match" }; });
       setLeftOpen(FIRST_PANELS.leftOpen); setRightOpen(FIRST_PANELS.rightOpen); setLeftWidth(null); setRightWidth(null);
     },
     addSet: (name, copy) => setPicks((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: copy ? l.sets[l.set] : [] } }; }),
@@ -559,8 +560,6 @@ function App() {
     <header class="top-bar">
       <div class="top-left">
       <h1>LCA Explorer</h1>
-      ${databases && html`<button onClick=${() => setProjectsOpen(true)}
-        title="Projects: open, add, rename, lock or remove a database">Projects</button>`}
       ${databases && !databases.some((d) => d.key === DATABASE) && html`<button onClick=${() => setSettingsOpen(true)}
         title="Settings: the app's settings, the methods library">Settings</button>`}
       ${editing && html`<span class="mode-badge" title="Edit mode: changes are staged, then made together in the project">Edit mode</span>`}
@@ -703,7 +702,7 @@ function App() {
       <div class="body">
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
           <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote} comparing=${comparing}
-            databases=${databases} onSettings=${() => setSettingsOpen(true)}
+            databases=${databases} onSettings=${() => setSettingsOpen(true)} onProjects=${() => setProjectsOpen(true)}
             view=${TAB_API[focusedTab] || Object.values(TAB_API)[0]} compareTabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare}
             adder=${origin && DATABASE ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null}
             onModel=${(category, x, y) => MODEL_WINDOW_OPENERS[focusedTab]?.(category, x, y)}

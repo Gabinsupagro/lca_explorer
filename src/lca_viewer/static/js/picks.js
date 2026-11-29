@@ -5,10 +5,10 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { DATABASE, serverRequest, STORAGE_KEY } from "./api.js";
 import { count, plural, truncate } from "./format.js";
-import { loadOption, loadPreference, loadSetting, saveOption, savePreference } from "./prefs.js";
+import { loadOption, loadPreference, loadSetting, saveOption, savePreference, saveSetting } from "./prefs.js";
 import {
-  DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, METHOD_TOKENS, methodLabel, methodPath, methodTitle, nameFormat,
-  namingOf
+  DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, METHOD_TOKENS, methodLabel, methodPath, nameFormat,
+  namingOf, sameRecipe
 } from "./names.js";
 import { RULE_PALETTES } from "./colors.js";
 import { DEFAULT_VIEW, defaultStart, defaultView, oneGrouping, withOrganize } from "./rows.js";
@@ -145,13 +145,12 @@ const preferredView = (restored) => (fromLastTab(restored) ? oneGrouping(withOrg
 }, { splitByType: loadPreference("splitByType", "0") === "1", ...(loadPreference("organize", "") ? { organize: true } : {}) })) : defaultView());
 // Its display and cut-off; the last tab's display, if so (its cut-off is not kept)
 const preferredStart = (restored) => (fromLastTab(restored) ? { ...defaultStart(), display: loadPreference("display", defaultStart().display) } : defaultStart());
-// The names are not a preference of the tabs any more (the Name display of the picks): ``naming`` and the recipe
+// The names are not a preference of the tabs any more (Settings › Names): ``naming`` and the recipe
 // preferences are only read once, to start the picks (namingOf)
-function saveViewPreferences({ view, display, orientation, cycles }) {
+function saveViewPreferences({ view, display, orientation }) {
   for (const key of Object.keys(DEFAULT_VIEW)) if (key !== "naming") saveOption(key, view[key] ?? DEFAULT_VIEW[key]);
   savePreference("display", display);
   savePreference("orientation", orientation);
-  savePreference("cycles", cycles ? "on" : "off");
 }
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const methodNamed = (info, name) => info.methods.findIndex((m) => m.name.join("|") === (name || []).join("|"));
@@ -164,6 +163,18 @@ const defaultNameFormat = () => ({ ...DEFAULT_NAME_FORMAT, ...loadSetting("model
 function defaultNaming() {
   const saved = loadSetting("naming", null);
   return saved && typeof saved === "object" ? { recipe: { ...DEFAULT_RECIPE, ...saved } } : null;
+}
+// Names are the app's settings (Settings › Names), the same for every database. A database saved before kept its own:
+// the first one opened since gives them to the settings, once
+function migrateNames(stored) {
+  if (loadPreference("namesMigrated", "")) return;
+  savePreference("namesMigrated", "1");
+  if (loadSetting("naming", null) == null) {
+    const { recipe } = namingOf(stored?.naming);
+    if (!sameRecipe(recipe, DEFAULT_RECIPE)) saveSetting("naming", recipe);
+  }
+  const format = { ...DEFAULT_NAME_FORMAT, ...(stored?.nameFormat || {}) };
+  if (loadSetting("modelNames", null) == null && !sameJson(format, DEFAULT_NAME_FORMAT)) saveSetting("modelNames", format);
 }
 function defaultModels(info) {
   const saved = loadSetting("methods", null);
@@ -182,6 +193,7 @@ function defaultPicks(info) {
 function initPicks(info, seed) {
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem(PICKS_KEY) || "null"); } catch { /* none */ }
+  migrateNames(stored);
   const sameLayout = seed?.layout === info.layout;
   const seeded = (name, k) => { const i = name ? methodNamed(info, name) : -1; return i >= 0 ? i : sameLayout && k < info.methods.length ? k : -1; };
   const first = stored || seed ? null : defaultModels(info);
@@ -195,8 +207,8 @@ function initPicks(info, seed) {
   return {
     method, chartMethods: chart ? chart.filter((k) => k >= 0) : familyOf(info, method), sets, set: stored?.set in sets ? stored.set : Object.keys(sets)[0],
     attribution: stored?.attribution === "direct" ? "direct" : "first_match",  // of the impacts to the rules: the Rules contribution and Compare
-    nameFormat: { ...defaultNameFormat(), ...(stored?.nameFormat || {}) },
-    naming: (!stored?.naming && defaultNaming()) || namingOf(stored?.naming),  // the Name display of processes and flows (the Tabs panel)
+    nameFormat: defaultNameFormat(),  // the names are the app's settings (Settings › Names)
+    naming: defaultNaming() || { recipe: { ...DEFAULT_RECIPE } },
     palettes: stored?.palettes && typeof stored.palettes === "object" ? stored.palettes : {},  // the user's own: name -> colours
     palette: stored?.palette in RULE_PALETTES || stored?.palette in (stored?.palettes || {}) ? stored.palette : "auto",
     // colours picked for rules, by rule name (or field, for a group-by rule); before, a preference of the tabs' views
@@ -207,7 +219,7 @@ function savePicks(info, picks) {
   try {
     localStorage.setItem(PICKS_KEY, JSON.stringify({ method: info.methods[picks.method]?.name,
       chartMethods: picks.chartMethods.map((k) => info.methods[k]?.name).filter(Boolean), sets: picks.sets, set: picks.set,
-      attribution: picks.attribution, nameFormat: picks.nameFormat, naming: picks.naming, palette: picks.palette, palettes: picks.palettes, ruleColors: picks.ruleColors }));
+      attribution: picks.attribution, palette: picks.palette, palettes: picks.palettes, ruleColors: picks.ruleColors }));
   } catch { /* storage unavailable */ }
 }
 
@@ -252,20 +264,15 @@ function modelCycle({ main, setMain, selected, setSelected }) {
   return { mark, makeMain };
 }
 
-// The Methods panel of the left sidebar: the name display, the impact models (the cycle: ✓ shown together, ★ the main
+// The Methods panel of the left sidebar: the impact models (the cycle: ✓ shown together, ★ the main
 // model; a right-click or Space opens the impact model window, ``onModel(i, x, y)``; a double-click or Enter makes it the
 // main model), *Add impact methods*. ``note``: what a change here applies to.
-function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, note, format, setFormat, adder, onModel }) {
+function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, note, adder, onModel }) {
   const rows = useMemo(() => info.methods.map((model, i) => ({ key: i, model })), [info]);
   const { mark, makeMain } = modelCycle({ main: method, setMain: setMethod, selected: chartMethods, setSelected: setChartMethods });
   return html`
     <div class="sidebar-menu">
       ${note && html`<p class="note">${note}</p>`}
-      ${format && html`<${Fold} id="nameformat" title="Name display" open=${false}
-        actions=${html`<${Popover} text="How a method is named in titles, headers, files and the several-methods charts" label="About the name" />`}>
-        <${ModelNameFormat} format=${format} setFormat=${setFormat} sources=${info.methods.some((m) => methodPath(m).source)} />
-        <p class="note">${methodTitle(info.methods[method])}</p>
-      <//>`}
       <${Fold} id="impactmodels" className="impact-models" title="Impact models" open=${true}
         actions=${html`<${Popover} text="Click a model's box in turn (or x): ✓ shown together, in the multi indicator charts and the matrix; ★ the main model, for the single indicator, the tree and the charts (the one before stays ticked); again to untick it (the first other ticked model becomes the main one). A double-click (or Enter) makes a model the main one; a right-click (or Space) opens its impact model window. The box of an impact method ticks or unticks all its models." label="Legend of the impact models" />`}>
         <${ImpactModelList} rows=${rows} mark=${mark} rowClass=${(r) => (r.key === method ? "current" : "")}
@@ -277,7 +284,7 @@ function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, no
     </div>`;
 }
 
-// The name format of the impact models (the Methods panel's *Name display*, and Settings › Names): parts to show, or a
+// The name format of the impact models (Settings › Names): parts to show, or a
 // format of tokens. ``sources``: the *Source* part is offered (a method of an ecoinvent release, or of the library)
 function ModelNameFormat({ format, setFormat, sources = true }) {
   return html`

@@ -5,8 +5,8 @@
 import { useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { SOURCE_URL } from "./api.js";
-import { loadSetting, saveSetting } from "./prefs.js";
-import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, namingRecipe, RecipeEditor } from "./names.js";
+import { clearDefaults, hasDefaults, loadSetting, saveSetting } from "./prefs.js";
+import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, flowTitleNames, RecipeEditor } from "./names.js";
 import { COLOR_MODES, colorFor, colorHex } from "./colors.js";
 import {
   CUTOFF_MODES, DEFAULT_RULE_LABELS, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, groupingOf, ORGANIZE,
@@ -83,7 +83,7 @@ const SHORTCUTS = [
 const SECTIONS = [["view", "View options"], ["names", "Names"], ["methods", "Methods"], ["library", "Methods library"],
   ["rules", "Rules"], ["colours", "Colours"], ["shortcuts", "Shortcuts"], ["about", "About"]];
 // The settings each section keeps (prefs.js ``loadSetting``): its *Default settings* clears them
-const SECTION_SETTINGS = { view: ["view", "newTab"], names: ["naming", "modelNames"], methods: ["methods"], rules: ["rules"] };
+const SECTION_SETTINGS = { view: ["view", "newTab", "exchangeSections"], names: ["naming", "modelNames"], methods: ["methods"], rules: ["rules"] };
 const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
 
 // A setting kept in the browser: its value (null: its default) and a setter that takes a value or a function of the
@@ -135,19 +135,23 @@ const Switch = ({ on, onChange, label }) => html`
 function SettingsDialog({ info, picks, section, onClose }) {
   const [at, setAt] = useState(() => (SECTIONS.some(([k]) => k === section) ? section : SECTIONS[0][0]));
   const settings = {
-    view: useSetting("view"), newTab: useSetting("newTab"), naming: useSetting("naming"), modelNames: useSetting("modelNames"),
+    view: useSetting("view"), newTab: useSetting("newTab"), exchangeSections: useSetting("exchangeSections"),
+    naming: useSetting("naming"), modelNames: useSetting("modelNames"),
     methods: useSetting("methods"), rules: useSetting("rules"),
   };
   const resetSection = (key) => {
     (SECTION_SETTINGS[key] || []).forEach((name) => settings[name][1](null));
     if (key === "colours" && picks) picks.setPalette("auto");
+    if (key === "names" && picks) { picks.setNaming({ recipe: { ...DEFAULT_RECIPE } }); picks.setNameFormat({ ...DEFAULT_NAME_FORMAT }); }
   };
   const changed = (key) => (SECTION_SETTINGS[key] || []).some((name) => settings[name][0] != null)
     || (key === "colours" && !!picks && (picks.palette !== "auto" || Object.keys(picks.ruleColors || {}).length > 0));
   const anyChanged = SECTIONS.some(([key]) => changed(key));
   const resetAll = () => {
-    if (!window.confirm("Back to the settings of a first start, in every section? The colours of the database open go back to the automatic palette.")) return;
+    if (!window.confirm("Back to the settings of a first start, in every section? The colours of the database open go back to the automatic palette. "
+      + "The defaults saved for the lists (their filters, sorts and cut-offs, Default ▾) go back to the app's own.")) return;
     SECTIONS.forEach(([key]) => resetSection(key));
+    clearDefaults();
   };
   const pages = { view: ViewSettings, names: NameSettings, methods: MethodSettings, library: LibrarySettings, rules: RuleSettings,
     colours: ColourSettings, shortcuts: ShortcutSettings, about: AboutSettings };
@@ -156,7 +160,7 @@ function SettingsDialog({ info, picks, section, onClose }) {
     <div class="row settings-foot">
       <span class="setting-hint">${at === "library" ? "The methods library and its mapping files are kept by the app (data/methods, data/mappings)."
         : "Kept in this browser, for every database."}</span>
-      <button disabled=${!anyChanged} onClick=${resetAll} title="Every section back to the settings of a first start">Default settings (all)</button>
+      <button disabled=${!anyChanged && !hasDefaults()} onClick=${resetAll} title="Every section back to the settings of a first start, and the saved defaults of the lists">Default settings (all)</button>
     </div>`;
   return html`
     <${Modal} title="Settings" className=${`settings-dialog ${at === "library" ? "wide" : ""}`} onClose=${onClose} footer=${footer}>
@@ -178,6 +182,7 @@ function SettingsDialog({ info, picks, section, onClose }) {
 function ViewSettings({ info, settings, onReset, changed }) {
   const [, setSaved] = settings.view;
   const [newTab, setNewTab] = settings.newTab;
+  const [exchangeSections, setExchangeSections] = settings.exchangeSections;
   const view = { ...defaultView(), ...defaultStart() };
   const set = (patch) => setSaved((s) => ({ ...(s || {}), ...patch }));
   const grouping = groupingOf(view);
@@ -227,6 +232,12 @@ function ViewSettings({ info, settings, onReset, changed }) {
         <${Switch} label="Hide others" on=${!!view.hideOthers} onChange=${(hideOthers) => set({ hideOthers })} />
         <${Switch} label="Collapse singletons" on=${!!view.collapseSingletons} onChange=${(collapseSingletons) => set({ collapseSingletons })} />
       </span>
+    <//>
+    <h4>Exchanges panel</h4>
+    <${Setting} name="Sections" hint="The sections of a process's Exchanges: the technosphere and the elementary flows, nested, or the sections of the process form.">
+      <${Choices} label="Sections" value=${exchangeSections === "form" ? "form" : "nested"} onChange=${(k) => setExchangeSections(k === "form" ? "form" : null)}
+        options=${[["nested", "Technosphere and elementary", "Products, inputs, waste and avoided products; resources and emissions by compartment"],
+          ["form", "As the process form", "The sections of the process form: products, inputs, emissions, waste, avoided products"]]} />
     <//>`;
 }
 
@@ -240,23 +251,27 @@ function PicksButtons({ take, apply, what }) {
 }
 
 // ---------------------------------------------------------------- Names
-// The default Name display of processes and flows, and the name format of the impact models (picks.js ``defaultNaming``,
+// The names of processes and flows, and the name format of the impact models, for every database (picks.js ``defaultNaming``,
 // ``defaultNameFormat``)
+// A flow of the example line under the recipe (its name shown by the recipe)
+const SAMPLE_FLOW = { name: "Carbon dioxide, fossil", compartment: "air", subcompartment: "urban air close to ground" };
 function NameSettings({ picks, settings, onReset, changed }) {
   const [naming, setNaming] = settings.naming;
   const [format, setFormat] = settings.modelNames;
   const recipe = { ...DEFAULT_RECIPE, ...(naming || {}) };
   const modelFormat = { ...DEFAULT_NAME_FORMAT, ...(format || {}) };
+  // The settings change, and the database open follows at once
+  const changeRecipe = (next) => { const merged = { ...recipe, ...next }; setNaming(merged); picks?.setNaming({ recipe: merged }); };
+  const changeFormat = (next) => { setFormat(next); picks?.setNameFormat(next); };
+  const sample = flowTitleNames(SAMPLE_FLOW, { recipe });
   return html`
-    <${SectionHead} title="Names" note="The names a database opened with no picks yet starts with. The Name display (Tabs and Methods panels) changes those of the database open."
+    <${SectionHead} title="Names" note="How processes, flows and impact models are named everywhere, in every database."
       onReset=${onReset} changed=${changed} />
     <${Setting} name="Processes and flows" hint="A main part and a part in grey, made of tokens: click a token to insert it in the field last clicked." />
-    <div class="name-display"><${RecipeEditor} recipe=${recipe} setRecipe=${(next) => setNaming({ ...recipe, ...next })} /></div>
+    <div class="name-display"><${RecipeEditor} recipe=${recipe} setRecipe=${changeRecipe} /></div>
+    <p class="note">e.g. <span class="example-main">${sample.main}</span>${sample.qual && html` <span class="muted">${sample.qual}</span>`}</p>
     <${Setting} name="Impact models" hint="The parts of a model's name in titles, headers, files and charts, or a format of your own." />
-    <div class="name-display"><${ModelNameFormat} format=${modelFormat} setFormat=${setFormat} /></div>
-    ${picks && html`<${PicksButtons} what="names"
-      take=${() => { setNaming(namingRecipe(picks.naming)); setFormat(picks.nameFormat); }}
-      apply=${() => { picks.setNaming({ recipe }); picks.setNameFormat(modelFormat); }} />`}`;
+    <div class="name-display"><${ModelNameFormat} format=${modelFormat} setFormat=${changeFormat} /></div>`;
 }
 
 // ---------------------------------------------------------------- Methods
