@@ -212,6 +212,15 @@ section { display: flex; flex-direction: column; min-height: 0; border-right: 1p
 }
 .toolbar .spacer { flex: 1; }
 .toolbar .hint { color: var(--muted); }
+/* The breadcrumb of the steps of the tree (foot of Explore): the current step marked, the steps undone greyed */
+.toolbar:has(.breadcrumb) .spacer { flex: 0; }
+.breadcrumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; white-space: nowrap; }
+.breadcrumb .crumb { border: none; background: none; padding: 2px 6px; border-radius: 4px; font-size: 12px; max-width: 160px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; color: inherit; }
+.breadcrumb .crumb:hover { background: var(--hover); }
+.breadcrumb .crumb.current { background: var(--accent-soft); color: var(--accent); cursor: default; }
+.breadcrumb .crumb.ahead { color: var(--muted); font-style: italic; }
+.breadcrumb .crumb-sep { color: var(--muted); font-size: 12px; }
 
 .tree { overflow: auto; flex: 1; background: var(--panel); }
 .tree table { width: 100%; min-width: 560px; border-collapse: collapse; table-layout: fixed; }

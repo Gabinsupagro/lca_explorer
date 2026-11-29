@@ -72,6 +72,8 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | **Dialog** | A window that blocks the page until it is closed (Esc, ×, a click beside it): *Projects*, *Storage*, *Settings*, *Shortcuts*, the process form, the attribution help. |
 | **Menu** | A list of actions that opens from a button (▾, ⋯) or a right-click. |
 | **Popover** | A small box anchored to a control that explains it or lists its values: the **(i)**, the values of a search field. A **tooltip** is the browser's own hint on hover. |
+| **Step** | One change of a tab's tree (a merge, a group or rule, rows moved to others or pinned, a cut-off, a replaced input, a rename, group by product, a reset), named by what it did. Ctrl/⌘+Z undoes the last step (and the other changes of the tab: impact model, view options); a step undone stays **ahead** until the next change. |
+| **Breadcrumb** | The strip of the steps at the foot of *Explore*: the process the tree started from, then its steps. Click one to go back (or forward) to the tree right after it; hover for what it changed; the oldest fold into *… (n)*. |
 | **Notice** | A message with an action (*Undo*) that goes away by itself: at the bottom of the page (a tab or a pane closed), or above the tree (a cut-off change, *Reset view*). |
 
 ### 1.6 Controls and modes

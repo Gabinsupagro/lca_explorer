@@ -475,6 +475,16 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   rows, no groups (every grouping rule, quick groups included, and *Group by
   product*), no merges and no custom names. Changing the cut-off clears pins and moved rows.
   Both show a notice saying what they removed; Ctrl/⌘+Z brings it back.
+  **Breadcrumb** (2026-11-29): each change of the tree is a **step**, named by what it did (*Merge (2)*, *Group: …*,
+  *Others: 3 rows*, *Cut-off 1 %*, *Reset*…), in a strip at the foot of *Explore*, beside the export. A click goes back
+  to the tree right after that step; the steps undone stay greyed ahead (a click redoes them) until the next change.
+  Ctrl/⌘+Z also undoes the changes that are not of the tree (impact model, view options): they are no crumb. Decision:
+  the strip at the foot, not above the tree, so the tree does not move as steps are added; the steps are the undo
+  states named (stage 1), not yet operations that can be removed one by one.
+  A group or merge (button, g, m) no longer takes a name typed before: its row opens in rename mode with a name
+  proposed (the product's, or *group N*); the name validated (Enter, or Esc for the one proposed) ends the same step,
+  *Group: name* or *Merge: name*, not a step *Rename* after it. A group's name is its rule's (the *Rules* panel and
+  *By rule* show it); a merged row's is a custom name. In the Graph and Sankey displays the name proposed stays.
 - **Keyboard** (the tree clicked last; not while typing in a field). The
   **Shortcuts** icon of the status bar lists these keys, those of the windows
   and those of the search fields (`SHORTCUTS` in `js/dialogs.js`); the panels
