@@ -35,7 +35,9 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/projects.js` | The *Projects* dialog and database selector: projects, imports, builds | `ProjectsDialog`, `DatabaseSelect` |
 | `js/database-graph.js` | The database graph of a project | `DatabaseGraph` |
 | `js/storage.js` | The *Storage* dialog | `StorageDialog` |
-| `js/methods-library.js` | The methods library | `MethodsLibrary` |
+| `js/folder-tree.js` | The folder tree of impact models (by the parts of their names), in a list | `FolderTree`, `folderTree` |
+| `js/mapping-files.js` | Mapping files: their panel and the menu that chooses them | `MappingFiles`, `MappingMenu`, `useMappingFiles` |
+| `js/methods-library.js` | *Settings › Methods library*: the library, the models of the projects, coverage | `MethodsLibrary` |
 | `js/edit.js` | Edit mode: the process form, quick edits of exchanges, the right sidebar | `DatasetForm`, `Editable`, `EditSidebar`, `patchExchange` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
 | `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |
@@ -63,6 +65,7 @@ more than one module is written only through a function of its owner:
 | `exchangesStamp` | `api.js` | `bumpExchangesStamp()` (App, when the exchanges have arrived) |
 | `nameFormat`, `nameStamp`, `nameDisplay` | `names.js` | `applyNaming(picks)` (App, each render) |
 | `rulePalette`, `paletteStamp` | `colors.js` | `applyPalette(picks)` (App, each render) |
+| `SETTINGS` (``open(section)``) | `state.js` | App sets it; the mapping files' menu and the build form call it |
 | `TAB_API`, `WINDOW_OPENERS`, `MODEL_WINDOW_OPENERS`, `ROOT_SETTERS`, `VIEW_OPTIONS_OPENERS` | `state.js` | objects keyed by tab id: each tab sets its own entry; App, the sidebar and the windows call them |
 | Contexts (`EditorContext`, `TabUseContext`, `WindowsContext`, `PicksContext`) | `state.js` | provided by App / the tabs |
 

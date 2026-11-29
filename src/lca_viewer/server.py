@@ -1223,12 +1223,16 @@ class LoadRequest(BaseModel):
     """False: built only (Rebuild, in the storage dialog)."""
     methods: list[list[str]] | None = None
     """The impact methods of a build (names); None: those of the previous build, else all."""
+    mappings: list[str] | None = None
+    """The mapping files (ids) that help the library's methods find their flows; None: those of the previous build."""
 
 
 class AddMethodsRequest(BaseModel):
     key: str
     """A database that is open, built from Brightway."""
     methods: list[list[str]]
+    mappings: list[str] | None = None
+    """The mapping files (ids) for the library methods added; None: those of the project's builds."""
 
 
 class UnloadRequest(BaseModel):
@@ -1410,10 +1414,11 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     from fastapi.responses import RedirectResponse
     from starlette.routing import Mount
 
-    from . import methods_library, project_cache, sources
+    from . import mapping_files, method_inventory, methods_library, project_cache, sources
 
     data = Path(data or "data").resolve()
-    library = methods_library.Library(data / "methods")
+    mappings = mapping_files.MappingFiles(data / "mappings")
+    library = methods_library.Library(data / "methods", mappings)
     # Files the page uploaded are deleted once imported: those left are of an import that failed or was
     # abandoned (no job runs yet)
     shutil.rmtree(data / "uploads", ignore_errors=True)
@@ -1601,13 +1606,14 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             return build_locks.setdefault(str(cache), threading.Lock())
 
     def build(job: dict, folder: str, project: str, database: str, rebuild: bool, reopen: bool = False,
-              methods: list[list[str]] | None = None, on_ready=None) -> dict:
+              methods: list[list[str]] | None = None, on_ready=None, mapping_ids: list[str] | None = None) -> dict:
         """The entry of a Brightway database, built (in a separate process) in its project cache if it is not yet,
         or its results are to be solved again, or again with ``rebuild`` (the page asks for it when the project
         changed since): the segments it needs that are missing or changed are read, the others kept. A database
         that is open is not rebuilt, unless ``reopen``: it keeps being served while the build is made (from other
         folders), then it is closed (the caller opens it again). ``methods``: the impact methods of the project
-        cache; None: those it has, else all of the project's. ``on_ready(entry)``: called once the database can be
+        cache; None: those it has, else all of the project's. ``mapping_ids``: the mapping files that help the
+        library's methods find their flows; None: those each had. ``on_ready(entry)``: called once the database can be
         opened (its results solved), while the build goes on reading the exchanges; a database open being rebuilt
         is closed then (with ``reopen``), not at the end. A database built whose exchanges are not read (a build
         stopped before) and up to date is built again for them alone, even when open."""
@@ -1643,7 +1649,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             if methods is not None:
                 if not methods:
                     raise ValueError("Choose at least one impact method")
-                methods = library_file(chosen, methods, folder, project, args)
+                methods = library_file(chosen, methods, folder, project, args, mappings_for(cache, mapping_ids))
                 if not methods:
                     raise ValueError("None of the chosen impact methods is in the project or the methods library")
                 chosen.parent.mkdir(parents=True, exist_ok=True)
@@ -1682,11 +1688,21 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         clean(cache)
         return entry
 
-    def library_file(chosen: Path, methods: list, folder: str, project: str, args: list[str]) -> list:
+    def mappings_for(cache, chosen: list[str] | None, added: list | None = None):
+        """The mapping files of the library methods of a build: ``chosen`` for all, else those each had in the project
+        cache (a method new to it: those of the project's others). ``added``: only these names take ``chosen``."""
+        if chosen is not None and added is None:
+            return chosen
+        kept = method_inventory.cache_mappings(project_cache.read_project(cache))
+        others = chosen if chosen is not None else method_inventory.all_mappings(kept)
+        new = {tuple(n) for n in added or ()}
+        return lambda name: others if tuple(name) in new else kept.get(tuple(name), others)
+
+    def library_file(chosen: Path, methods: list, folder: str, project: str, args: list[str], used=()) -> list:
         """The methods of a build, those of the library under their current names (those no longer in it left out);
         the library's factors on the project's flows written next to ``chosen`` for the build process
         (``--library-file`` added to ``args``)."""
-        names, found = methods_library.build_entries(library, methods, folder, project)
+        names, found = methods_library.build_entries(library, methods, folder, project, used)
         if found:
             path = chosen.with_suffix(".library.json")
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -1728,7 +1744,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
             try:
                 entry = build(job, req.brightway, req.project, req.database, req.rebuild, req.reopen, req.methods,
-                              on_ready=ready)
+                              on_ready=ready, mapping_ids=req.mappings)
             except Exception as e:
                 if early:  # open without its exchanges: the page says why
                     early["model"].exchanges_pending, early["model"].exchanges_error = False, str(e)
@@ -2010,10 +2026,12 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         return start(req.database or Path(req.path).name, target, run, req)
 
     @app.get("/api/brightway/methods")
-    def brightway_methods(folder: str, project: str, database: str | None = None):
+    def brightway_methods(folder: str, project: str, database: str | None = None,
+                          mapping_list: str | None = Query(None, alias="mappings")):
         """The impact methods of a project, for the choice of those to build a database with:
         ``selected``, those of its model when it was built before, ``default``, those offered
-        otherwise (the family of the default method: EF v3.1 when the project has it)."""
+        otherwise (the family of the default method: EF v3.1 when the project has it). ``mappings``: the mapping files
+        (ids, comma separated) the library's coverage is counted with; not given: those of the project's builds."""
         folder = str(Path(folder).expanduser().resolve())
         try:
             methods = sources.project_methods(folder, project)
@@ -2028,14 +2046,19 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         # The methods of the app's library, under the names they take in a model, with how many of their factors are
         # on flows of the project (the others are dropped by a build: the flows of another biosphere, e.g. of another
         # ecoinvent release); those chosen before, under their current names
+        if mapping_list is None:
+            kept = method_inventory.cache_mappings(project_cache.read_project(cache_of(folder, project)))
+            used = library.used_mappings(method_inventory.all_mappings(kept))
+        else:
+            used = library.used_mappings([i for i in mapping_list.split(",") if i])
         offered = []
         for m in library.all():
             try:
-                cover = library.coverage(m, folder, project)
+                cover = library.coverage(m, folder, project, used)
             except (FileNotFoundError, ValueError):
-                cover = {"matched": 0, "total": len(m["factors"])}
+                cover = {"matched": 0, "mapped": 0, "total": len(m["factors"])}
             offered.append({"name": methods_library.model_name_of(m), "unit": m["unit"], "library": m["id"],
-                            "matched": cover["matched"], "factors": cover["total"],
+                            "matched": cover["matched"], "mapped": cover["mapped"], "factors": cover["total"],
                             "databases": sorted({f["database"] for f in m["factors"]})})
         if selected and any(methods_library.is_library(n) for n in selected):
             selected = methods_library.build_entries(library, selected, folder, project)[0]
@@ -2043,9 +2066,10 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             biosphere = sorted({f["database"] for f in methods_library.project_flows(folder, project)})
         except (OSError, ValueError, sqlite3.Error):
             biosphere = []
-        return {"methods": methods, "selected": selected, "default": default, "library": offered, "biosphere": biosphere}
+        return {"methods": methods, "selected": selected, "default": default, "library": offered, "biosphere": biosphere,
+                "mapping_files": [mapping_files.summary(m) for m in mappings.all()], "mappings": used}
 
-    def add_methods_job(job: dict, key: str, names: list[list[str]]) -> dict:
+    def add_methods_job(job: dict, key: str, names: list[list[str]], mapping_ids: list[str] | None = None) -> dict:
         m = loaded.get(key)
         if m is None:
             raise ValueError(f"{key} is not loaded")
@@ -2068,7 +2092,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             if not names:
                 return {"added": 0, "message": "These methods are there already, or no longer in the library"}
             # The library methods the project cache has are given again: the build process keeps only those it knows
-            library_file(chosen, project_cache.method_names(cache) + names, folder, project, args)
+            library_file(chosen, project_cache.method_names(cache) + names, folder, project, args,
+                         mappings_for(cache, mapping_ids, names))
             chosen.write_text(json.dumps(names), encoding="utf-8")
             try:
                 # Their factors read, and their columns of G solved for every segment, in the build process
@@ -2090,7 +2115,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             raise HTTPException(404, f"{req.key} is not loaded")
         if not req.methods:
             raise HTTPException(400, "Choose at least one impact method")
-        return start("Add impact methods", ("methods", req.key), add_methods_job, req.key, req.methods,
+        return start("Add impact methods", ("methods", req.key), add_methods_job, req.key, req.methods, req.mappings,
                      message="Reading the impact methods")
 
     @app.get("/api/jobs/{job_id}")
@@ -2150,6 +2175,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     # The methods library (data/methods): /api/library/methods…
     app.include_router(methods_library.router(library, folder_of, uploaded))
+    app.include_router(mapping_files.router(mappings, uploaded))
+    app.include_router(method_inventory.router(library, folder_of, projects_in, cache_of))
 
     @app.post("/api/brightway/projects")
     def create_project(req: ProjectRequest):

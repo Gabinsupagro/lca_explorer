@@ -13,7 +13,8 @@ import { ListView } from "./list.js";
 import { ImpactModelList, LibraryCoverage, methodKey } from "./picks.js";
 import { DatabaseGraph } from "./database-graph.js";
 import { StorageDialog } from "./storage.js";
-import { MethodsLibrary } from "./methods-library.js";
+import { MappingMenu } from "./mapping-files.js";
+import { SETTINGS } from "./state.js";
 
 export {
   DatabaseSelect, PathInput, ProjectsDialog, uploadFile
@@ -187,31 +188,44 @@ function BuildForm({ form, folder, onJob, actions }) {
   const [listing, setListing] = useState(null);
   const [error, setError] = useState(null);
   const [chosen, setChosen] = useState(() => new Set());
+  const [mappings, setMappings] = useState(null);  // the mapping files chosen; null: those of the project's builds
+  const [stamp, setStamp] = useState(0);  // Settings closed: the library and the mapping files may have changed
+  const first = useRef(true);
   useEffect(() => {
-    const q = new URLSearchParams({ folder, project: form.project, database: form.database });
+    const again = () => setStamp((n) => n + 1);
+    window.addEventListener("library-changed", again);
+    return () => window.removeEventListener("library-changed", again);
+  }, []);
+  useEffect(() => {
+    const q = new URLSearchParams({ folder, project: form.project, database: form.database, ...(mappings ? { mappings: mappings.join(",") } : {}) });
     serverRequest(`/api/brightway/methods?${q}`).then((r) => {
       setListing({ ...r, methods: [...r.methods, ...(r.library || [])] });  // the methods library's after the project's
-      setChosen(new Set((r.selected || r.default).map(methodKey)));
+      if (first.current) setChosen(new Set((r.selected || r.default).map(methodKey)));
+      first.current = false;
     }).catch((e) => setError(e.message));
-  }, []);
+  }, [mappings?.join(","), stamp]);
   const names = listing ? listing.methods.filter((m) => chosen.has(methodKey(m.name))).map((m) => m.name) : [];
+  const used = mappings ?? listing?.mappings ?? [];
   const submit = (e) => {
     e.preventDefault();
-    onJob("/api/load", { brightway: folder, project: form.project, database: form.database, rebuild: !!form.rebuild, methods: names });
+    onJob("/api/load", { brightway: folder, project: form.project, database: form.database, rebuild: !!form.rebuild, methods: names, mappings: used });
   };
   const verb = form.rebuild ? "Rebuild" : "Build";
   return html`
     <form class="project-form" onSubmit=${submit}>
       <h4>${verb} ${form.database}: impact methods <${Popover} label="About the impact methods"
-        text="The impacts of the methods ticked are computed with the build, for every process: the fewer, the faster and the lighter (a large database with hundreds of methods takes gigabytes). The project has one list for all its databases: methods unticked are dropped from all of them (no computing), methods ticked are computed for all of them. More can be added later, in the Methods panel of the open database: only their impacts are computed then. The methods of the Methods library (below the projects) follow the project's, under the source 'library'." /></h4>
+        text="The impacts of the methods ticked are computed with the build, for every process: the fewer, the faster and the lighter (a large database with hundreds of methods takes gigabytes). The project has one list for all its databases: methods unticked are dropped from all of them (no computing), methods ticked are computed for all of them. More can be added later, in the Methods panel of the open database: only their impacts are computed then. The models of the methods library (Settings › Methods library) follow the project's, under the source 'library'; mapping files help them find the elementary flows of the project." /></h4>
       ${error && html`<div class="error">${error}</div>`}
       ${!listing ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>` : html`
         <div class="row">
           <button type="button" onClick=${() => setChosen(new Set(listing.methods.map((m) => methodKey(m.name))))}>All ${listing.methods.length}</button>
           <button type="button" onClick=${() => setChosen(new Set())}>None</button>
           <span class="muted small">${listing.selected ? "Ticked: those of the project's databases built so far" : "Ticked: the family of the default method"}</span>
+          <button type="button" class="link" onClick=${() => SETTINGS.open?.("library")} title="Settings › Methods library: add, edit and curate the library's models">Methods library…</button>
         </div>
         <${ImpactModelList} methods=${listing.methods} chosen=${chosen} setChosen=${setChosen} />
+        ${listing.library?.length > 0 && html`<div class="row"><${MappingMenu} files=${listing.mapping_files} chosen=${used} setChosen=${setMappings}
+          onManage=${() => { savePreference("libraryPanel", "mappings"); SETTINGS.open?.("library"); }} /></div>`}
         <${LibraryCoverage} methods=${listing.methods} chosen=${chosen} biosphere=${listing.biosphere} />`}
       ${actions(`${verb} and open with ${names.length} ${names.length === 1 ? "method" : "methods"}`,
         !listing ? true : !names.length && "Choose at least one impact model")}
@@ -774,7 +788,6 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
             ]} />
           ${!projects.projects.length && html`<p class="muted">No project in this folder yet: create one with <b>+</b> above.</p>`}`}
       </section>
-      ${folder && html`<${MethodsLibrary} folder=${projects?.folder || folder} projects=${projects} />`}
       ${otherModels.length > 0 && html`
         <section>
           <h3>Other models <${Popover} text="Built from files, or from a database no longer listed." label="About other models" /></h3>

@@ -260,12 +260,14 @@ built apart before is in the git history (merge of `glossary-unify`).
 
 | Term | What it is |
 |---|---|
-| **App data folder** | `data/`: the catalog (`catalog.json`), `cache/`, `uploads/`, `methods/`, `locks.json`. |
+| **App data folder** | `data/`: the catalog (`catalog.json`), `cache/`, `uploads/`, `methods/`, `mappings/`, `locks.json`. |
 | **Catalog** | The list of built databases the app knows. |
-| **Methods library** | Impact methods of the user's own, one JSON file per impact model in `data/methods/`, chosen at a build next to the project's. A library model has a **source** and **former names**; the **matcher** finds its flows in a project. |
+| **Methods library** | The app's impact models with curated names, one JSON file each in `data/methods/`, chosen at a build next to the project's. Managed in *Settings*. A library model has a **source** and **former names**; the **matcher** finds its flows in a project. Its **folders** are the parts of the models' names. |
+| **Coverage on a database** | Of a model on one database: the factors that find an elementary flow of its project, and the **flows used**, those the database exchanges that get a factor. |
+| **Mapping file** | A table of elementary flows that are the same substance written two ways, in `data/mappings/`, which gives a model's factors to flows left without one. Chosen at a build, an addition, a CSV import or for coverage. Different from an *adapter file* (4.2), which renames while importing a database. |
 | **Staged change** | An edit collected in Edit mode, not yet written. **Apply** writes the staged changes in one transaction, then rebuilds. A **draft** is a new process kept in the browser until it is staged. |
 | **View state** | What a tab sends with each request: its root, expanded nodes, rules, merges, cut-off, pins. The server keeps no state. A **saved view** is a view state in a file. |
-| **Settings** | The app's settings, a dialog of sections: *View options* (the **default view** a new process tab starts with), *Names*, *Methods* and *Rules* (what a database opened with no picks yet starts with: its name display, impact models and rule set), *Colours*, *Shortcuts* (the keys, read only), *About* (version, licence, source code). Kept in the browser, the same for every database. *Default settings* resets a section, or all of them. |
+| **Settings** | The app's settings, a dialog of sections: *View options* (the **default view** a new process tab starts with), *Names*, *Methods* and *Rules* (what a database opened with no picks yet starts with: its name display, impact models and rule set), *Colours*, *Shortcuts* (the keys, read only), *About* (version, licence, source code). Kept in the browser, the same for every database. *Default settings* resets a section, or all of them. The section *Methods library* is kept by the app instead. |
 
 ---
 

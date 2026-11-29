@@ -9,6 +9,16 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **The methods library is in Settings** ([docs/methods-library.md](docs/methods-library.md)), no longer a section under
+  the projects. *Library*: the app's impact models in folders by the parts of their names, a folder moved or renamed at
+  once. *In projects*: every impact model of all the Brightway projects in the same folders, with the projects that
+  have and use it, copied to the library by model or by folder. **Coverage on a database**: for each model, the factors
+  that find an elementary flow and the flows the database exchanges that get a factor, with the factors that find none
+  and the database's flows the model has no factor for (likely gaps marked).
+- **Mapping files** (`data/mappings/`): correspondences between elementary flows, from a CSV file, a randonneur
+  datapackage or randonneur_data, chosen in a menu when building a database, adding impact methods or importing CSV
+  factors. They give factors to flows left without one; a project remembers the files of its builds, and a file changed
+  or deleted marks its databases as to rebuild.
 - **Settings are the app's settings** ([docs/ui.md](docs/ui.md), *Settings*): a dialog of sections, as in an editor.
   *View options*: the default view a new process tab starts with (display, cut-off, organise by, group by, color by,
   rows), or the last tab's as before; *Names*, *Methods*, *Rules*: the name display, the impact models and the rule set

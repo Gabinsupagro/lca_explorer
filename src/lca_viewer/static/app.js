@@ -10,7 +10,7 @@ import {
 } from "./js/api.js";
 import { loadPreference, loadSaved, savePreference } from "./js/prefs.js";
 import {
-  EditorContext, MODEL_WINDOW_OPENERS, PicksContext, ROOT_SETTERS, TAB_API, WindowsContext
+  EditorContext, MODEL_WINDOW_OPENERS, PicksContext, ROOT_SETTERS, SETTINGS, TAB_API, WindowsContext
 } from "./js/state.js";
 import { applyNaming, methodLabel, nameFormat } from "./js/names.js";
 import { applyPalette, RULE_PALETTES } from "./js/colors.js";
@@ -101,6 +101,7 @@ function App() {
   const [projectsOpen, setProjectsOpen] = useState(false);
   // The Settings dialog: false, true (its first section) or the key of the section it opens at
   const [settingsOpen, setSettingsOpen] = useState(false);
+  SETTINGS.open = (section) => setSettingsOpen(section || true);
   // Ctrl/⌘ + K: the search of the top bar
   useEffect(() => {
     const onKey = (e) => {
@@ -560,6 +561,8 @@ function App() {
       <h1>LCA Explorer</h1>
       ${databases && html`<button onClick=${() => setProjectsOpen(true)}
         title="Projects: open, add, rename, lock or remove a database">Projects</button>`}
+      ${databases && !databases.some((d) => d.key === DATABASE) && html`<button onClick=${() => setSettingsOpen(true)}
+        title="Settings: the app's settings, the methods library">Settings</button>`}
       ${editing && html`<span class="mode-badge" title="Edit mode: changes are staged, then made together in the project">Edit mode</span>`}
       ${outdated && html`<button class="primary" disabled=${rebuilding?.status === "running"} onClick=${rebuild}
         title=${`${outdated}: the database has to be built again, and its impacts are greyed out until then`}>
@@ -583,17 +586,20 @@ function App() {
         </span>`}
       </div>
     </header>
-    ${settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen} onClose=${() => setSettingsOpen(false)} />`}
     ${projectsOpen &&html`<${ProjectsDialog} onClose=${() => setProjectsOpen(false)} onDatabases=${setDatabases} onLocks=${refreshEditor} />`}
     ${datasetOpen && origin && html`<${DatasetForm} current=${origin} edit=${datasetOpen.edit} initial=${datasetOpen.initial}
       copyFrom=${datasetOpen.copyFrom} deleted=${new Set(stagedChanges.filter((c) => c.kind === "delete").map((c) => `${c.database}/${c.code}`))}
       staged=${stagedChanges} locked=${stagedView.locked} onStage=${stage} onClose=${() => setDatasetOpen(null)} />`}`;
+  // Settings, drawn after the page and its dialogs (over Projects when opened from there)
+  const settingsDialog = settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen}
+    onClose=${() => { setSettingsOpen(false); window.dispatchEvent(new CustomEvent("library-changed")); }} />`;
   if (databases && !databases.some((d) => d.key === DATABASE)) {
     // Nothing loaded yet, or the database of this address is not loaded any more
     return html`
       <div class="app">
         ${topBar(null)}
         <div class="welcome"><${ProjectsDialog} missing=${DATABASE && decodeURIComponent(DATABASE)} /></div>
+        ${settingsDialog}
       </div>`;
   }
   if (!info || !layout || !picks) return error ? html`<${EmptyState}>${error}<//>` : html`<${EmptyState} busy>Opening the database…<//>`;
@@ -688,6 +694,7 @@ function App() {
     <${WindowsContext.Provider} value=${windowsApi}>
     <div class=${`app ${stale ? "stale" : ""} ${editing ? "editing" : ""} ${comparing ? "comparing" : ""} ${showStaged ? "has-staged" : ""}`}>
       ${topBar(comparing ? null : html`<${ProcessSearch} root=${focusedRoot?.index === undefined ? null : focusedRoot} fields=${info.query_fields} onSelect=${pickRoot} />`)}
+      ${settingsDialog}
       ${showStaged && html`
         <div class="staged-warning" role="status">
           <span>⚠ ${stagedChanges.length} staged change${stagedChanges.length === 1 ? "" : "s"} not applied to the project yet.</span>

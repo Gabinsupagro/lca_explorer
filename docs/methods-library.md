@@ -1,9 +1,95 @@
 # Methods library
 
-Impact methods of the user's own, kept by the app, edited in *Projects*, and chosen at a build next to the methods
-of the Brightway project. Code: `lca_viewer/methods_library.py` (storage, matching, CSV, API), `MethodsLibrary`,
-`LibraryForm`, `AddReport`, `CurateNames` and `MethodEditor` in `static/js/methods-library.js`; tests:
-`tests/test_methods_library.py`.
+Impact models of the user's own, with curated names, kept by the app and not by a Brightway project; the page of
+*Settings › Methods library*; chosen at a build next to the methods of the Brightway project. Brightway keeps impact
+methods in each project: the library is where they are named, organised, compared with a database, and shared between
+projects. Code: `lca_viewer/methods_library.py` (storage, matching, CSV, API), `mapping_files.py` (mapping files),
+`method_inventory.py` (the models of the projects, coverage); `static/js/methods-library.js`, `folder-tree.js` and
+`mapping-files.js`; tests: `tests/test_methods_library.py` and `tests/test_mapping_files.py`.
+
+## The page
+
+*Settings › Methods library* (`MethodsLibrary`) has three panels:
+
+- **Library** (`LibraryPanel`): the library's models in a **folder tree** (`FolderTree`): the folders are the parts of
+  their names (impact method and source, category, indicator…); a folder that holds one thing is joined to it.
+  *Add models* (copy, new, CSV), *Curate names*, and for a folder *Move or rename*: the parts of the names that make
+  the folder are replaced in all its models, in one request. A model's editor, forms and coverage open under its row.
+  *Used in* names the projects whose built databases use a model.
+- **In projects** (`ProjectsPanel`): every impact model of every project of the Brightway data folder chosen in
+  *Projects*, once by name, in the same folders, with the projects that have it (in bold: used by a built database) and
+  whether it is in the library (the same name, or copied from it). One model, or all those of a folder that are not
+  there, are copied to the library; filters by project and *Not in the library only*.
+- **Mapping files** (`MappingFiles`): see below.
+
+Decision: in Settings, not in *Projects*: the library belongs to the app, not to a project, and listing the models of
+all projects, their folders and their coverage needs more room than a section under the projects had.
+
+Decision: folders are the names' parts, not a structure of their own: a Brightway method name is a path already, the
+method lists group by its first parts, and one thing to curate (the name) rather than two. Moving a folder renames.
+
+## Coverage on a database
+
+Above the *Library* and *In projects* panels, a database of a project can be chosen, with mapping files. Each model
+then shows (`method_inventory.Coverage`):
+
+- **Coverage**: the share of its factors that find an elementary flow of the database's project;
+- **Flows used**: the elementary flows that the database, or a database it uses (`depends`), exchanges and that get a
+  factor, read from the project's exchanges (`lci/databases.db`, no bw2data). Only these change a result.
+
+A folder sums its models. A click on a coverage lists the factors with no flow, and those a mapping file gives one; the
+first can be exported as a mapping file to fill. The same detail lists the database's **uncharacterised flows**
+(`UncharacterisedFlows`): those it exchanges that the model has no factor for, with their number of exchanges, those
+of a substance (flow name) the model characterises in another compartment first and marked *Likely gap*; exported as
+CSV. Decision: per model, where a flow without a factor can be judged, rather than a count in the tree, as most are
+expected. Exchanges dropped by an import are not in the database and cannot be listed. A library model's factors are those it keeps; a project model's are
+read from the database's project when it has the method, else from the first project that has it.
+
+The models are counted 50 at a time (`useCoverage`). With more than 1,000 models in the *In projects* panel (3,700 in
+ten projects), only those of the open folders are counted (a `*` marks a folder partly counted); a project chosen as
+filter has all its models counted. A project method takes some 20 ms the first time (its factors read and matched).
+
+## Mapping files
+
+A mapping file says which elementary flows are the same substance written two ways, so that a model finds its flows in
+a biosphere that has other ones. One JSON file each in `data/mappings/<id>.json`:
+
+```json
+{"format": 1, "id": "5c0e1f9a2b", "name": "ecoinvent 3.9.1 to 3.12", "source": "ecoinvent-3.9.1-biosphere",
+ "target": "ecoinvent-3.12-biosphere", "description": "…", "origin": {"randonneur": "…"},
+ "rules": [{"source": {"code": "…", "name": "TiO2, 54% in ilmenite", "unit": "kg"},
+            "target": {"code": "…", "name": "Titanium", "unit": "kg"}, "factor": 0.599}]}
+```
+
+A side of a rule gives any of `database`, `code`, `name`, `categories`, `unit`; `factor` is the number of target units
+in one source unit. Imported (`mapping_files.router`) from:
+
+- a CSV file with `source …` and `target …` columns (database, code, name, compartment, subcompartment, unit) and
+  `conversion factor`; a row with no flow on one side is left out and counted;
+- a randonneur datapackage (JSON): `replace`, `update` and `disaggregate` (`uuid` or `identifier` read as the code,
+  `context` as the compartments, `conversion_factor`);
+- one of randonneur_data's correspondences between biospheres, installed with Brightway.
+
+**How it is applied** (`methods_library.resolve`, `Mapper`):
+
+1. each factor takes the flow it finds by itself (below);
+2. then the rules give the flows **left without a factor** those of the factors they stand for, the factors that found
+   no flow first. A flow replaced from one release to the next thus takes the new flow's factor, also when that factor
+   found a flow already (a 3.9.1 database still exchanges the old ore flows). A rule never adds to a factor a flow
+   found by itself, nor gives a flow two mapped factors.
+
+A rule is read **both ways** (source to target first): the file that migrates a database from 3.9.1 to 3.12 also
+applies a 3.12 model to a 3.9.1 database. A side with a code matches by that code only; one without, by name (and
+compartments, if it gives them). Units must agree unless the rule has a conversion factor (forwards, the factor is
+divided by it; backwards, multiplied).
+
+Decision: mapping files fill gaps and never override, so that choosing one cannot change a factor that already
+applied. Decision: kept by the app and chosen per build, rather than written into the model: the same model keeps its
+factors, and the database says which files it was built with.
+
+Measured on a 3.9.1 project with 52 models copied from 3.12 and randonneur_data's 3.9.1 to 3.12 correspondence: it
+adds only a handful of flows. Most renames keep the flow's code (already found), and most factors without a flow are of
+substances the 3.9.1 biosphere does not have at all, which no correspondence can find.
 
 ## Storage
 
@@ -62,7 +148,7 @@ another method later given a former name wins (`find` looks at current names fir
 3. else by name and compartments (case and spaces ignored; a last subcompartment *unspecified* is none, as SimaPro
    writes it), the unit checked (`kg` = `kilogram`, `m3` = `cubic meter`…).
 
-A factor of no flow of the project is left out of a build of that project. The editor greys it out for the project
+A factor of no flow of the project, and that no mapping file chosen places, is left out of a build of that project. The editor greys it out for the project
 chosen; the build's method picker gives the count on each method that loses some (*412/430 factors*), and under it
 `LibraryCoverage` sums the library methods ticked: the factors that find a flow, those dropped, the methods that lose
 some, the project's flow databases and those the factors were read on.
@@ -156,6 +242,13 @@ and nothing is built from it until a build is asked for.
 
 ## Builds
 
+**Mapping files at a build.** The build form (*Build and open…*, *Rebuild and open…*), *Add impact methods* and the
+CSV import have a *Mapping files* menu. The project cache records, with each library model, the files that helped
+(`project.json`, `mappings`) and its digest includes their rules: the project's next builds offer the same files, a
+rebuild that names none keeps them, and a file changed or deleted marks the databases as to rebuild. `/api/load` and
+`/api/methods/add` take `mappings` (ids); `/api/brightway/methods?mappings=` counts the coverage with them and returns
+`mapping_files` and the `mappings` in use.
+
 `/api/brightway/methods` lists the library's methods under `library`, with their names in a model, how many of
 their factors are on flows of the project (`matched`, `factors`) and the flow databases of their factors
 (`databases`), and the project's flow databases (`biosphere`); `BuildForm` and `AddMethods` put them after the project's methods in the
@@ -191,3 +284,10 @@ methods it knows.
 | `POST /api/library/methods/{id}/duplicate` | `{name}` |
 | `POST /api/library/methods/{id}/delete` | |
 | `GET /api/library/methods/{id}/csv` | the factors as CSV |
+| `GET /api/library/inventory?folder=` | the models of all the projects, and the projects that use the library's |
+| `POST /api/library/coverage` | `{folder, project, database, mappings?, models: [{id} or {method, from}]}` → `{databases, flows, models: [{total, matched, mapped, used}]}` |
+| `POST /api/library/coverage/factors` | the same, one model → `{unmatched, mapped, template, flows, uncharacterised}` |
+| `GET /api/library/mappings`, `…/randonneur` | the mapping files; randonneur_data's correspondences |
+| `POST /api/library/mappings/import` | `{path, filename?, name?}` or `{randonneur, name?}` → the file, `left_out` |
+| `GET` / `POST /api/library/mappings/{id}` | its first rules; `{name?, description?}` |
+| `POST /api/library/mappings/{id}/delete`, `GET …/{id}/csv` | |

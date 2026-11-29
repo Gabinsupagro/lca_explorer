@@ -12,7 +12,7 @@ import { PagePortal } from "./overlays.js";
 import { ColumnMenu } from "./tree.js";
 
 export {
-  dblUse, listCell, ListColumnsContext, ListView, NameCell, pointOf, rowHint, toggled
+  dblUse, listCell, ListColumnsContext, ListView, NameCell, pointOf, rowHint, ShareGauge, toggled
 };
 
 // The gestures of a row (the same in the tree, its graph and the lists of the windows): a click selects, a right-click
@@ -55,7 +55,8 @@ const rowHint = (open, use) => [open && "Right-click or Space: its window", use 
 //   box; ``drag?(row)``: what a row drags. ``selected`` / ``onSelect(row)``: the row selected (a
 //   click), when its owner needs it; ``selectable``: false for a list whose rows are no objects (storage: no selection).
 //   ``hint``: the tooltip line of the gestures, when they do something else than open and use (the impact models).
-//   ``nameWidth``: the room of the name column, in the table's least width.
+//   ``nameWidth``: the room of the name column, in the table's least width. ``onSide?(row, right)``: → and ← on a row
+//   (a row that folds: the folder tree).
 // **Sections** (``sections?(rows)``: [{ key, label, items, cells?: cells after the title ({ [column key]: a cell }, under
 //   the columns shown), count?: what the header says
 //   while folded, actions?: at the right of the header, lead?: a line before its rows (a form), more?: a line after
@@ -221,7 +222,7 @@ const toggled = (set, k) => { const next = new Set(set); next.has(k) ? next.dele
 function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, match, query, setQuery, filter, filterLabel = "Filter…",
   empty = "Nothing to list.", limit = null, more, foot, sections, noun = "row", renderRow, below, onOpen, onInfo, hasInfo = () => true,
   onUse, tools, drag, initial, className = "", columnsKey, mark, selected, onSelect, selectable = true,
-  isFolded, onFold, foldedAtFirst, nameWidth = 180, hint: rowTip }) {
+  isFolded, onFold, foldedAtFirst, nameWidth = 180, hint: rowTip, onSide }) {
   const [sort, setSort] = useState(initial || { key: null, desc: false });
   // The columns shown (right-click on the headers: ``ColumnMenu``), kept under ``columnsKey``
   const [choice, setChoice] = useState(() => readColumnChoice(columnsKey));
@@ -373,6 +374,7 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
     else if (e.key === "i" && onInfo && hasInfo(r)) { used(); onInfo(r, e); }
     else if (e.key === "Enter" && onUse) { used(); onUse(r, inTab); }
     else if (e.key === "x" && mark && stateOf(r) !== null) { used(); mark.step(r); }
+    else if (onSide && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { used(); onSide(r, e.key === "ArrowRight"); }
     else if (groups && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { used(); if (e.key === "ArrowLeft") go(headerOf(e.currentTarget)); }
   };
   const hint = rowTip ?? rowHint(!!onOpen, !!onUse);
