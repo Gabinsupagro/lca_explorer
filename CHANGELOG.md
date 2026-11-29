@@ -12,7 +12,7 @@ Changes on `dev`, not released yet.
 - **One vocabulary** ([docs/glossary.md](docs/glossary.md)): the page, the code and the docs name things the same.
   Windows are *floating* or *docked* (a tab); a pane holds docked windows (the page said *window* for it); the
   sidebars are the *left sidebar* and the *right sidebar*; a process tab's *Contribution* is *Impacts*, with the
-  sub-panels *Multi indicator*, *By process*, *By flow*, *Uncharacterised* and *By rule*; a flow's *Characterisation*
+  sub-panels *Multi indicator*, *By process*, *By flow*, *By rule* and *Uncharacterised*; a flow's *Characterisation*
   is *Factors* and its *Metadata* *Information*; the left sidebar's *Processes* is *Tabs*; the *Tree* display is
   *Graph*; an impact method is a pack of impact *models* (the status bar's *Method* is *Model*; *main model*,
   *models shown together*); *Unlinked flows*; *product system* for what the tree unfolds. In the code: the others
@@ -32,6 +32,14 @@ Changes on `dev`, not released yet.
   - every panel bar shows icons when it is narrow; every menu has the same keys, Esc closing the menu only; the rule
     set is chosen from a menu; Esc closes only the top dialog;
   - a notice (Undo) waits while the pointer is on it; *Projects* counts impact models.
+- **Lists: one filter, columns on a right-click**: a right-click on the column headers of any list chooses its columns
+  (kept per list); the row of filter boxes under the headers is gone; the filter box above a list adds conditions on
+  its columns, as the search does (numbers, units, shares, each column's values in its (i)).
+- **Tabs dragged out float**: a tab dropped where it would not dock (inside its pane, over a floating window) becomes a
+  floating window there, pinned, with its state. The split buttons of the tab bar are gone: drag a tab to a pane's
+  edge to split.
+- **Multi indicator** shows the totals only, each impact model named with its unit; no text above it. *Uncharacterised*
+  is the last sub-panel of *Impacts*. The *Methods* panel's impact models are a section.
 - **Floating windows are the workspace's**: they stay above the panes when another tab is shown, and a floating process
   window is the window of a tab: its tree, its view options and *Impacts* with all its sub-panels. A press in a
   floating window gives it the focus (status bar, keys, search, *Rules* panel); a floating process window can be

@@ -964,6 +964,24 @@ alike. Where an earlier part of this file describes a component of its own, the 
 - **Panel bars** (`PanelBar`): every window's bar, the sub-panels of *Impacts*, the left sidebar and Compare. Too
   narrow for the names, a bar shows icons with counts (the name in the tooltip) and the names come back once there is
   room; ← → move between panels.
+- **Filtering and columns of a list** (2026-11-29): a click on a column header sorts; a right-click is the columns
+  menu (`ColumnMenu`: show or hide the columns, *Default columns*), the choice kept per list in the browser
+  (`columnsKey`; the Exchanges panel keeps `exchangeColumns`). The first column (the name) is always shown; a column
+  with `hidden: true` starts hidden. The filter box above the list is the first condition (any text column contains
+  the words); its button (*+ condition*, *Conditions · n*) adds the search's own condition rows (`QueryBuilder`,
+  `Condition` with a `schema` of the list's columns: text, numbers < ≤ > ≥ = ≠, shares in %, the unit), the **(i)** of a
+  column listing its values. A list filtered by the server (the coverage lists) gets the words of the box. Decision:
+  the row of filter boxes under the headers (right-click) left: one filter, above the list, as the search is.
+- **Tabs dragged out float** (2026-11-29): a tab dragged in the workspace docks on a tab bar, or on a pane's edge (a new
+  pane on that side). Dropped anywhere else (inside a pane, at an edge of its own pane when it is the only tab there,
+  or over a floating window) it is undocked: the same window, with its state, floats there, pinned and in focus; a
+  *Float here* box shows where it goes. An empty tab moves rather than floats; a pane left empty closes. Decision: the
+  split buttons of the tab bar left (splitting is a tab dragged to a pane's edge); a window placed by hand is pinned,
+  so that it does not close on the next click.
+- **Multi indicator** (2026-11-29): the totals of the impact models shown, each named with its unit per unit of the
+  product (`[kg CO2-Eq / kWh]`), no Direct, Unit or share columns, no text above the list. The sub-panels of *Impacts*:
+  *Multi indicator*, *By process*, *By flow*, *By rule*, *Uncharacterised* (last: what the score leaves out). The
+  *Methods* panel's impact models are a section (`Fold` `impact-models`), as every section.
 - **Lists** (`ListView`): every list of rows, with its filter box, sorting headers, sections and, where something is
   chosen, a **mark** column: a tick (on, off; – partly; a section header ticks all its rows) or a cycle (off, ✓, ★;
   key x). The impact models are one list (`ImpactModelList`), sections by impact method: the cycle in the *Methods*

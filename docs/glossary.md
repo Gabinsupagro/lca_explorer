@@ -29,14 +29,14 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set; the Settings, Shortcuts and Source icons. |
 | **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods* and *Rules*: what the whole workspace shares. The **right sidebar** shows in Edit mode only: the process in focus, the staged changes, *Apply and rebuild*. |
 | **Workspace** | The space between the sidebars. It is cut into panes by splits. |
-| **Pane** | A part of the workspace with a **tab bar** and its docked windows. A **split** puts panes side by side or one above the other; the **divider** between them is dragged. |
+| **Pane** | A part of the workspace with a **tab bar** and its docked windows. A **split** puts panes side by side or one above the other (a tab dragged to a pane's edge); the **divider** between them is dragged. |
 
 ### 1.2 Windows
 
 | Term | What it is |
 |---|---|
 | **Window** | What shows one object: a process, a flow, an impact model, an exchange. A window is **floating** (over the panes: moved by its header, resized by its edges, pinned, closed) or **docked** (in a pane). A floating window is the workspace's, not a tab's: it stays when another tab is shown, and a floating process window has the same tree and panels as a tab. Dragging a floating window onto a tab bar or a pane's edge, or *Open in new tab*, docks it with its state. |
-| **Tab** | A docked window, by its handle in the pane's tab bar: dragged to reorder or to move it to another pane, × to close. |
+| **Tab** | A docked window, by its handle in the pane's tab bar: dragged to reorder, to another tab bar, or to a pane's edge (a new pane there); dropped anywhere else it **floats** (undocked: the same window, pinned, where it is dropped). × closes it. |
 | **Object window** | A window of one object: **process window**, **flow window**, **impact model window** (short: *model window*), **exchange window**. The kind gives its colour (green, blue, amber). |
 | **Tool window** | A floating window that shows settings or a part of a row, not an object: **view options**, **members** (of an others, group or merged row). It belongs to the tree it acts on, does not dock, and is not listed in the *Tabs* panel. |
 | **Focused window** | The window the keys act on: the floating window pressed last, else the active tab of the pane used last. It is framed in its kind's colour, named in the focus field, and the *Rules* panel and the search act on it. |
@@ -50,7 +50,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 |---|---|
 | **Panel** | One named section of a window or of a sidebar. The **panel bar** switches between them; when it is too narrow it shows icons. |
 | **Sub-panel** | A section of a panel, with its own panel bar (the sub-panels of *Impacts*). |
-| **Panels of a process window** | *Explore* (the tree), *Exchanges*, *Impacts*, *Used by* / *Treats*, *Alternatives*, *Information*. *Impacts* has the sub-panels *Multi indicator*, *By process*, *By flow*, *Uncharacterised*, *By rule*; a floating process window has no tree, so its *Impacts* has *Multi indicator* only. |
+| **Panels of a process window** | *Explore* (the tree), *Exchanges*, *Impacts*, *Used by* / *Treats*, *Alternatives*, *Information*. *Impacts* has the sub-panels *Multi indicator* (the total of each impact model shown, the unit in its name), *By process*, *By flow*, *By rule*, *Uncharacterised*; the same floating or docked. |
 | **Panels of a flow window** | *Factors*, *Emitted by* / *Taken by*, *Same substance*, *Information*. |
 | **Impact model window** | One list: the flows of the model, their factors and emitters, then the section *Unlinked flows*. |
 
@@ -58,7 +58,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **List** | Rows under column headers, the same everywhere: a **filter box** above it (more than 8 rows), headers that sort (click) and filter (right-click), numbers at the right with their unit, shares as gauges, sections, an empty state, *Show all*. |
+| **List** | Rows under column headers, the same everywhere: a **filter box** above it (more than 8 rows), whose button adds **conditions** on the columns as in the search; headers that sort (click) and choose the **columns** shown (right-click: the columns menu, kept per list); numbers at the right with their unit, shares as gauges, sections, an empty state, *Show all*. |
 | **Row** | One line of a list or of the tree. Its gestures are the same everywhere: click selects; right-click or Space opens its window; double-click or Enter uses it in the tab; Ctrl/⌘ + double-click or Ctrl/⌘ + Enter opens it in a new tab. Kinds: **process row**, **direct emissions row**, **flow row**, **group row**, **merged row**, **others row**, **heading**. |
 | **Section** | A part of a list or a panel that folds: a header bar, its title, then a chevron (down: open), its count while folded, its content in a box joined to the bar. In a list, its header is a row for ↑/↓, → unfolds, ← folds. |
 | **Mark** | The box at the left of a row that chooses it. **Tick**: on or off, and on a section header ticks all its rows (partly ticked: –). **Cycle**: off → ✓ → ★ → off (the impact models: ✓ shown together, ★ main; the compared tabs: ✓ compared, ★ baseline). |

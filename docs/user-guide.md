@@ -55,9 +55,12 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   back (or copies it as JSON).
 - The export (↓) at the foot of *Explore* saves the rows visible in the tree as CSV, or
   their chart (main model) as PNG: expand, collapse or group to change them.
-- *Impacts* has five sub-panels: *Multi indicator* (the process's impacts in the models shown together, and the
-  tree's rows as 100 % bars, with their table and export), *By process* (what each process adds by its own
-  emissions), *By flow*, *Uncharacterised* and *By rule*.
+- *Impacts* has five sub-panels: *Multi indicator* (the process's total in each model shown together, the unit in
+  the model's name, and the tree's rows as 100 % bars, with their table and export), *By process* (what each process
+  adds by its own emissions), *By flow*, *By rule* and *Uncharacterised* (the flows no factor covers).
+- **Lists**: a right-click on the column headers chooses the columns; the filter box above a list, and its
+  *+ condition*, filter its rows as the search does.
+- **Tabs**: drag a tab to another tab bar, or to a pane's edge to split; dropped inside its pane it floats.
 - *By flow* splits the score by elementary flow (substance, or
   substance and compartment) over the whole product system; click one to list
   the processes emitting it.

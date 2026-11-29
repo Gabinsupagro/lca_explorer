@@ -5947,7 +5947,7 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   const characterisationNode = info && html`
             <section>
               ${!characterised ? html`<${EmptyState} busy>Reading its impacts…<//>` : html`
-                <${ListView} key=${`totals-${target.index}`} noun="model" rows=${totals} rowKey=${(t) => t.method}
+                <${ListView} key=${`totals-${target.index}`} noun="model" rows=${totals} rowKey=${(t) => t.method} columnsKey="multiIndicatorColumns"
                   rowClass=${(t) => (t.method === method ? "current" : "")}
                   onOpen=${(t, e) => follow({ category: t.method }, e)} onUse=${use && ((t, inTab) => use.model(t.method, inTab))}
                   columns=${[
