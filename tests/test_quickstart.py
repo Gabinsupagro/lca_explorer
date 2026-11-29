@@ -1,6 +1,6 @@
 import argparse
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from lca_viewer.quickstart import find_datasets, run
 from lca_viewer.sources import catalog, register
@@ -50,19 +50,46 @@ def test_launcher_sets_up_only_when_needed(tmp_path, monkeypatch):
         bootstrap.LAST.write_text(str(python), encoding="utf-8")
         return 0
 
+    class Server:  # the app started in the background: it stops (the last tab closed) at once
+        pid = 1234
+
+        def wait(self):
+            calls.append(("stopped",))
+
+    def start(python, serve_args):
+        calls.append(("serve", serve_args))
+        return Server()
+
     monkeypatch.setattr(bootstrap, "main", fake_setup)
     monkeypatch.setattr(bootstrap, "probe", lambda p: ((3, 12), True))
-    monkeypatch.setattr(launch.subprocess, "run",
-                        lambda cmd, **kw: calls.append(("serve", cmd[3:])) or argparse.Namespace(returncode=0))
+    monkeypatch.setattr(launch, "running_app", lambda: None)
+    monkeypatch.setattr(launch, "start_in_background", start)
+    monkeypatch.setattr(launch, "wait_until_ready", lambda server: "http://localhost:8800")
 
     assert launch.main(["--port", "8800"]) == 0  # not set up: setup, then serve with the arguments
-    assert calls == [("setup", []), ("serve", ["serve", "--open", "--port", "8800"])]
+    assert calls == [("setup", []), ("serve", ["--port", "8800"]), ("stopped",)]  # the window waits for the app
     calls.clear()
     assert launch.main([]) == 0  # set up: serve only
-    assert calls == [("serve", ["serve", "--open"])]
+    assert calls == [("serve", []), ("stopped",)]
     calls.clear()
     assert launch.main(["setup", "--yes"]) == 0  # again on request
-    assert calls == [("setup", ["--yes"]), ("serve", ["serve", "--open"])]
+    assert calls == [("setup", ["--yes"]), ("serve", []), ("stopped",)]
+
+
+def test_lca_explorer_command(tmp_path):
+    import os
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import bootstrap
+
+    if os.name == "nt":  # PATH compares folders without case, with or without the final backslash
+        assert bootstrap.with_folder(r"C:\a;C:\b", r"C:\app") == r"C:\app;C:\a;C:\b"
+        assert bootstrap.with_folder(r"C:\a;c:\APP\;", r"C:\app") is None
+        assert bootstrap.with_folder("", r"C:\app") == r"C:\app"
+    command = bootstrap.write_unix_command(tmp_path / "bin", PurePosixPath("/home/me/LCA Explorer"))
+    text = command.read_text(encoding="utf-8")
+    assert text.startswith("#!/bin/sh\n") and "exec sh '/home/me/LCA Explorer/lca_explorer.cmd' \"$@\"" in text
 
 
 def test_one_brightway_folder(tmp_path, monkeypatch):

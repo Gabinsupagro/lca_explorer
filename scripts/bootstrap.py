@@ -1,5 +1,6 @@
 """First-time setup, step 0: choose or create the Python environment, install lca_viewer in
-it, then run ``lca-viewer setup`` there.
+it, run ``lca-viewer setup`` there, then make ``lca_explorer`` a command of every new terminal
+(see :func:`add_command`).
 
 Run by launch.py (itself started by lca_explorer.cmd) with whatever Python was found (conda's
 base one, or any Python 3.7+), so it uses the standard library only. ``--yes`` takes the default answers; other
@@ -162,8 +163,86 @@ def main(argv) -> int:
               "environment usually fixes it.")
         return 1
 
-    return subprocess.run([str(python), "-m", "lca_viewer.cli", "setup", *[a for a in argv if a != "--yes"]],
+    done = subprocess.run([str(python), "-m", "lca_viewer.cli", "setup", *[a for a in argv if a != "--yes"]],
                           cwd=ROOT, env=env_vars(python)).returncode
+    if done == 0:
+        add_command()
+    return done
+
+
+def with_folder(path_value: str, folder: str):
+    """A ``;``-separated PATH with ``folder`` first, or None when ``folder`` is in it already
+    (Windows compares folders without case and without a final backslash)."""
+    entries = [p for p in path_value.split(";") if p]
+    if any(os.path.normcase(os.path.expandvars(p)).rstrip("\\/") == os.path.normcase(folder).rstrip("\\/") for p in entries):
+        return None
+    return ";".join([folder] + entries)  # first: before the folder of an older copy of the app
+
+
+def add_to_windows_path(folder: str, key_name: str = "Environment") -> bool:
+    """Puts ``folder`` on the user's PATH (the registry's, which new terminals read), and tells the
+    open programs; True if it was not there yet. ``key_name``: another key, for a test."""
+    import ctypes
+    import winreg
+
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, key_name, 0, winreg.KEY_READ | winreg.KEY_WRITE) as key:
+        try:
+            value, kind = winreg.QueryValueEx(key, "Path")
+        except FileNotFoundError:
+            value, kind = "", winreg.REG_EXPAND_SZ
+        new = with_folder(value, folder)
+        if new is None:
+            return False
+        winreg.SetValueEx(key, "Path", 0, kind, new)
+    # Explorer, so that terminals opened from now on (and Win+R) see it, without logging out
+    HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG = 0xFFFF, 0x001A, 0x0002
+    ctypes.windll.user32.SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, "Environment",
+                                             SMTO_ABORTIFHUNG, 5000, ctypes.byref(ctypes.c_ulong()))
+    return True
+
+
+def write_unix_command(bin_dir: Path, root: Path) -> Path:
+    """``bin_dir/lca_explorer``, a script that runs this folder's lca_explorer.cmd."""
+    import shlex
+
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    command = bin_dir / "lca_explorer"
+    command.write_text("#!/bin/sh\n# Written by the LCA Explorer setup: runs the app from %s\nexec sh %s \"$@\"\n"
+                       % (root, shlex.quote(str(root / "lca_explorer.cmd"))), encoding="utf-8")
+    command.chmod(0o755)
+    return command
+
+
+def add_command() -> None:
+    """Offers to make ``lca_explorer`` a command of every new terminal, wherever it is opened: this
+    folder on the user's PATH on Windows (lca_explorer.cmd runs as ``lca_explorer``), a small
+    script in ~/.local/bin on macOS and Linux."""
+    print("\nThe setup can make 'lca_explorer' a command you type in any new terminal to start the app.")
+    answer = "" if YES else input("Add the lca_explorer command? [Y/n] ").strip()
+    if answer[:1].lower() == "n":
+        print("Skipped: start the app with %s" % (ROOT / "lca_explorer.cmd"))
+        return
+    try:
+        if WINDOWS:
+            if ";" in str(ROOT):
+                print("This folder's name has a ';', which PATH cannot hold: start the app with %s"
+                      % (ROOT / "lca_explorer.cmd"))
+                return
+            added = add_to_windows_path(str(ROOT))
+            print(("Added %s to your PATH." if added else "%s is on your PATH already.") % ROOT)
+        else:
+            bin_dir = Path.home() / ".local" / "bin"
+            print("Wrote %s." % write_unix_command(bin_dir, ROOT))
+            on_path = any(Path(p).expanduser().resolve() == bin_dir.resolve()
+                          for p in os.environ.get("PATH", "").split(os.pathsep) if p)
+            if not on_path:
+                print("%s is not on your PATH: add this line to ~/.profile (or ~/.zshrc on macOS)\n"
+                      "  export PATH=\"$HOME/.local/bin:$PATH\"" % bin_dir)
+    except OSError as e:
+        print("The lca_explorer command could not be added (%s): start the app with %s"
+              % (e, ROOT / "lca_explorer.cmd"))
+        return
+    print("Open a new terminal and type lca_explorer to start the app.")
 
 
 if __name__ == "__main__":

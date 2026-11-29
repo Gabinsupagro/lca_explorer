@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The server started on your own computer stops with its last browser tab (lifetime.Lifetime)."""
 
+import os
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -116,13 +118,13 @@ def test_jobs_under_way_finish_first():
 def test_routes():
     app = FastAPI()
     add_routes(app, None)
-    assert TestClient(app).get("/api/app").json() == {"stops_with_browser": False}
+    assert TestClient(app).get("/api/app").json() == {"stops_with_browser": False, "pid": os.getpid()}
 
     lifetime, stops = make()
     app = FastAPI()
     add_routes(app, lifetime)
     client = TestClient(app)
-    assert client.get("/api/app").json() == {"stops_with_browser": True}
+    assert client.get("/api/app").json() == {"stops_with_browser": True, "pid": os.getpid()}
     client.post("/api/tab/alive", params={"tab": "t1"})
     assert "t1" in lifetime.tabs and "t1" not in lifetime.hidden
     client.post("/api/tab/alive", params={"tab": "t1", "hidden": "1"})

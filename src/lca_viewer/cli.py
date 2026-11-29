@@ -196,7 +196,7 @@ def serve(args) -> None:
         import webbrowser
 
         host = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
-        print("Stops when you close its browser tabs, or with Ctrl+C")
+        print(f"Port {args.port}, PID {os.getpid()}: stops when you close its browser tabs, or with Ctrl+C")
         threading.Timer(1.5, webbrowser.open, [f"http://{host}:{args.port}"]).start()
     server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="warning",
                                            timeout_graceful_shutdown=5))

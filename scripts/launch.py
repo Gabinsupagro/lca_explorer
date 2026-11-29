@@ -7,8 +7,9 @@ data/python.txt, else conda's base Python or any Python 3.7+, so it uses the sta
     lca_explorer.cmd setup        run the setup again (e.g. to choose another Python environment)
     lca_explorer.cmd --port 8800  other arguments go to ``lca-viewer serve``
 
-The app runs in the background, its output in data/server.log: the terminal closes once it
-answers, and the app stops when its last browser tab closes (or with Shut down in the page).
+The app runs in the background, its output in data/server.log, and stops when its last browser
+tab closes. The terminal stays open while it runs, to show its address and process id (PID), and
+closes by itself once the app stops; closing it earlier leaves the app running.
 Started again while it runs, lca_explorer opens a tab on it instead.
 """
 
@@ -31,14 +32,16 @@ LOG = ROOT / "data" / "server.log"
 PORTS = range(8765, 8815)  # where ``lca-viewer serve`` looks for a free port
 
 
-def app_answers(url) -> bool:
-    """Whether LCA Explorer, started by lca_explorer (it stops with its tabs), answers at ``url``
-    (127.0.0.1, not localhost: Windows tries IPv6 first, where the server is not)."""
+def app_answers(url):
+    """The process id of LCA Explorer, started by lca_explorer (it stops with its tabs), when it
+    answers at ``url`` (127.0.0.1, not localhost: Windows tries IPv6 first, where the server is not);
+    None if it does not ("?" for a server too old to say its process id)."""
     try:
         with urllib.request.urlopen(url + "/api/app", timeout=0.5) as r:
-            return json.loads(r.read().decode("utf-8")).get("stops_with_browser") is True
+            info = json.loads(r.read().decode("utf-8"))
+        return info.get("pid", "?") if info.get("stops_with_browser") is True else None
     except (OSError, ValueError, AttributeError):  # nothing there, or another program
-        return False
+        return None
 
 
 def port_used(port) -> bool:
@@ -55,10 +58,12 @@ def port_used(port) -> bool:
 
 
 def running_app():
-    """The port of an LCA Explorer that lca_explorer started and that still runs, or None."""
+    """The port and process id of an LCA Explorer that lca_explorer started and that still runs,
+    or None."""
     for port in PORTS:
-        if port_used(port) and app_answers("http://127.0.0.1:%d" % port):
-            return port
+        pid = app_answers("http://127.0.0.1:%d" % port) if port_used(port) else None
+        if pid is not None:
+            return port, pid
     return None
 
 
@@ -96,7 +101,7 @@ def wait_until_ready(server):
     """The address the server answers at, once it does; None if it stopped first."""
     while server.poll() is None:
         found = re.search(r"serving (http://\S+?):(\d+)", log_text())
-        if found and app_answers("http://127.0.0.1:" + found.group(2)):
+        if found and app_answers("http://127.0.0.1:" + found.group(2)) is not None:
             return "http://localhost:" + found.group(2)
         time.sleep(0.3)
     return None
@@ -125,10 +130,10 @@ def main(args) -> int:
             print("\nThe setup did not finish: run lca_explorer again to resume it.")
             return 1
     if not serve_args:
-        port = running_app()
-        if port:
-            url = "http://localhost:%d" % port
-            print("LCA Explorer is already running: opening it at %s" % url)
+        running = running_app()
+        if running:
+            url = "http://localhost:%d" % running[0]
+            print("LCA Explorer is already running (port %d, PID %s): opening it at %s" % (running + (url,)))
             webbrowser.open(url)
             return 0
     print("\nLCA_explorer will open in a browser window...")
@@ -144,8 +149,13 @@ def main(args) -> int:
         print("\n".join(lines[-25:]) or "(no output)")
         print("\nThe whole log: %s" % LOG)
         return 1
-    print("LCA Explorer is running at %s: it opens in your browser, and stops when you close its" % url)
-    print("last tab (or click Shut down). This window can close. Its log: %s" % LOG)
+    print("LCA Explorer is running at %s (port %s, PID %d); its log: %s" % (url, url.rsplit(":", 1)[1], server.pid, LOG))
+    print("It stops when you close its last browser tab, and this window then closes by itself.")
+    print("This window only shows where the app runs: closing it does not stop the app.")
+    try:
+        server.wait()
+    except KeyboardInterrupt:  # Ctrl+C here leaves the app running, like closing the window
+        return 0
     return 0
 
 

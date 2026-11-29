@@ -85,10 +85,14 @@ sh lca_explorer.cmd
 ```
 
 The first run sets everything up: it finds conda (or offers to install Miniforge in your user folder, no admin
-rights), creates a `lca_viewer` conda environment and installs the packages, which takes a few minutes. Every
+rights), creates a `lca_viewer` conda environment and installs the packages, which takes a few minutes. It then
+offers to make `lca_explorer` a command of every new terminal, wherever it is opened: on Windows it puts this
+folder on your user PATH, on macOS and Linux it writes a small `lca_explorer` script in `~/.local/bin` (and says
+how to put that folder on your PATH if it is not). From then on, `lca_explorer` alone starts the app. Every
 run then starts the app and opens http://localhost:8765 (or the next free port, if another program uses
-8765). The app runs in the background, so the terminal closes once it is open (its output goes to
-`data/server.log`), and it stops once you close its last tab. Run again while it runs,
+8765). The app runs in the background (its output goes to `data/server.log`) and stops once you close its last
+tab. The terminal stays open meanwhile, showing the app's port and process id (PID), and closes by itself when the
+app stops; closing it earlier does not stop the app. Run again while it runs,
 `lca_explorer.cmd` opens a tab on it. Extra arguments go to `lca-viewer serve` (`--port 8800`);
 `lca_explorer.cmd setup` runs the setup again.
 

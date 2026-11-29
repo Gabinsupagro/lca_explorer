@@ -23,6 +23,7 @@ Not used for a server reached through SSH: a tunnel that drops would stop it.
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from typing import Callable
@@ -92,12 +93,12 @@ class Lifetime:
 
 
 def add_routes(app, lifetime: Lifetime | None) -> None:
-    """``/api/app`` tells the page whether the server stops with its tabs; the other routes exist
-    only then."""
+    """``/api/app`` tells the page whether the server stops with its tabs, and lca_explorer the
+    server's process id (to show it); the other routes exist only when it stops with its tabs."""
 
     @app.get("/api/app")
     async def app_info():
-        return {"stops_with_browser": lifetime is not None}
+        return {"stops_with_browser": lifetime is not None, "pid": os.getpid()}
 
     if lifetime is None:
         return

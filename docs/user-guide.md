@@ -447,8 +447,9 @@ asks first (the browser's own "Leave site?"), and once it is closed the app stop
 an import or a build under way finishes (a reload does not stop it). A browser that quits, crashes or closes the
 tab without a word is noticed too: a tab not heard of for 30 s counts as closed (2½ minutes for a tab hidden in the
 background, which browsers slow down), so the app stops within about 40 s then. Closing the tab is how the app is shut down (the page has no
-button for it); Ctrl+C in the terminal stops it too (`lca_explorer.cmd` runs it in the background instead: its terminal
-closes once the app is open, the output is in `data/server.log`). It starts with no database:
+button for it); Ctrl+C in the terminal stops it too. The terminal shows the app's port and process id (PID).
+`lca_explorer.cmd` runs it in the background instead, with its output in `data/server.log`: its terminal only shows
+the port and PID, and closes by itself when the app stops (closing it, or Ctrl+C there, leaves the app running). It starts with no database:
 load one from **Projects**, or import one with **+ Add database** (see above). Next time, only this step is
 needed, in a terminal where the `lca_viewer` environment is active.
 

@@ -9,6 +9,12 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **The launcher's window shows where the app runs**: `lca_explorer.cmd` prints the app's port and process id (PID)
+  and stays open while the app runs, closing by itself when the app stops with its last tab; closing the window
+  earlier still leaves the app running. `lca-viewer serve --open` prints them too, and `/api/app` gives the `pid`.
+- **`lca_explorer` in any terminal**: the setup offers to make `lca_explorer` a command of every new terminal (this
+  folder on the user PATH on Windows, a `~/.local/bin/lca_explorer` script on macOS and Linux), so the app starts
+  without going to its folder. `lca_explorer setup` offers it again.
 - **One vocabulary** ([docs/glossary.md](docs/glossary.md)): the page, the code and the docs name things the same.
   Windows are *floating* or *docked* (a tab); a pane holds docked windows (the page said *window* for it); the
   sidebars are the *left sidebar* and the *right sidebar*; a process tab's *Contribution* is *Impacts*, with the
