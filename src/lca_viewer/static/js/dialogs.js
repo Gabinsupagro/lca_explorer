@@ -5,7 +5,7 @@
 import { useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { SOURCE_URL } from "./api.js";
-import { loadSetting, saveSetting } from "./prefs.js";
+import { clearDefaults, hasDefaults, loadSetting, saveSetting } from "./prefs.js";
 import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, flowTitleNames, RecipeEditor } from "./names.js";
 import { COLOR_MODES, colorFor, colorHex } from "./colors.js";
 import {
@@ -147,8 +147,10 @@ function SettingsDialog({ info, picks, section, onClose }) {
     || (key === "colours" && !!picks && (picks.palette !== "auto" || Object.keys(picks.ruleColors || {}).length > 0));
   const anyChanged = SECTIONS.some(([key]) => changed(key));
   const resetAll = () => {
-    if (!window.confirm("Back to the settings of a first start, in every section? The colours of the database open go back to the automatic palette.")) return;
+    if (!window.confirm("Back to the settings of a first start, in every section? The colours of the database open go back to the automatic palette. "
+      + "The defaults saved for the lists (their filters, sorts and cut-offs, Default ▾) go back to the app's own.")) return;
     SECTIONS.forEach(([key]) => resetSection(key));
+    clearDefaults();
   };
   const pages = { view: ViewSettings, names: NameSettings, methods: MethodSettings, rules: RuleSettings, colours: ColourSettings,
     shortcuts: ShortcutSettings, about: AboutSettings };
@@ -156,7 +158,7 @@ function SettingsDialog({ info, picks, section, onClose }) {
   const footer = html`
     <div class="row settings-foot">
       <span class="setting-hint">Kept in this browser, for every database.</span>
-      <button disabled=${!anyChanged} onClick=${resetAll} title="Every section back to the settings of a first start">Default settings (all)</button>
+      <button disabled=${!anyChanged && !hasDefaults()} onClick=${resetAll} title="Every section back to the settings of a first start, and the saved defaults of the lists">Default settings (all)</button>
     </div>`;
   return html`
     <${Modal} title="Settings" className="settings-dialog" onClose=${onClose} footer=${footer}>

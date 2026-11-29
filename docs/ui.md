@@ -23,8 +23,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 
 ## Layout
 
-- **Projects** (top bar; it was *Load database*): the app starts with no database and shows
-  this dialog as its start page. One list: the projects of the Brightway data folder (`BRIGHTWAY2_DIR`, else
+- **Projects** (it was *Load database*): the app starts with no database and shows this dialog as its start page;
+  once a database is open, it is the last line, **Open new…**, of the database selector (2026-11-29: it was a button
+  of the top bar). One list: the projects of the Brightway data folder (`BRIGHTWAY2_DIR`, else
   Brightway's default folder; *Other folder…* types another), each with its databases and their process count.
   Decision: a Brightway **project** holds databases, the elementary flows and the impact methods, and is what one
   imports into and manages; a **database** is one dataset of a project (ecoinvent, BAFU…), the unit the app
@@ -261,8 +262,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   a blank panel (a first version left it empty), or panels of their own for flow tabs, which have their window's.
 - **Top bar**: in the middle, the **search** of a process, like a command palette
   (Ctrl/⌘ + K focuses it; Enter makes the result the process of the tab in
-  focus, Ctrl/⌘ + Enter opens it in a new tab); the mode switch is at the right. At the left, the title and
-  *Projects* (Storage is in the Projects dialog); the database selector is in the left sidebar's foot. No *Shut down* button: the app started on your own
+  focus, Ctrl/⌘ + Enter opens it in a new tab); the mode switch is at the right. At the left, the title; the
+  database selector, in the left sidebar's foot, opens *Projects* (Storage is in the Projects dialog). No *Shut down* button: the app started on your own
   computer stops when its last tab closes (`lifetime.py`; the browser asks first), which is how it is shut down.
   Decision: one way to stop it, the one every browser user knows; a button did the same as closing the tab.
 - **Status bar** (bottom of the page): at the left the **focus field**: the focused window, the active tab of the
@@ -279,14 +280,13 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   by*, *Group by*, *Color by*, *Rows* (a dot when something is chosen); each icon's tip names the section and what it
   is set to. A click on an icon shows that section's choices under the line (*Display*: List, Graph, Sankey), one
   section at a time; a click again or Esc hides them. *Reset* and *Save ▾* are icons at the end of the line (Save's
-  arrow: Load, Copy, Default settings). The sliders icon at the start of the line collapses the strip to a thin line
-  (the sliders icon and what is set, in small grey), and expands it again; the browser keeps that choice
-  (`viewStrip`), the same for every tab. The sliders icon of a process in the left sidebar's *Tabs* panel shows its
+  arrow: Load, Copy, Default settings). The strip is always there: it had a button that collapsed it to a thin line
+  (removed 2026-11-29). The sliders icon of a process in the left sidebar's *Tabs* panel shows its
   tab (as a click on its name), and key v in View mode **the tab in focus** (the one of the pane used last): either
-  shows *Explore*, expands the strip and puts the focus on it (`VIEW_OPTIONS_OPENERS[id]`). Flow tabs have no view
+  shows *Explore* and puts the focus on the strip (`VIEW_OPTIONS_OPENERS[id]`). Flow tabs have no view
   options. Decision: the options were the top of the right sidebar's first panel (those of the tab in focus only),
   then a tool window of their own (2026-11), which hid the tree it changed; in the strip they sit above the tree they
-  change, and take one line, or almost none. *Group by*: *Rules*, a switch that
+  change, and take one line. *Group by*: *Rules*, a switch that
   applies or not the rules of the Rules panel to the tree, which keep their place in the panel (adding a rule,
   or grouping rows, while it is off switches it on, since the group would not show); group by
   product, …: one grouping of the processes and one of the flows, since the first leaves nothing for the next), *Organise
@@ -305,10 +305,11 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   sections at the left, as in an editor's settings, the settings of the one chosen at the right, each with one muted
   line saying what it does. *View options*: the default view of a new process tab (*Display*, *Cut-off*, *Organise
   by*, *Group by*, *Color by*, *Rows*; `defaultView`, `defaultStart` in `js/rows.js`), and whether a new tab starts
-  with it or with the last tab's. *Names*: the name display of processes and flows and the name format of the impact
-  models; *Methods*: the impact models (✓ shown together, ★ the main model, by name: the models of other databases are
-  kept); *Rules*: the rule set (its name, and presets or the rules of a set copied there) — what a database opened
-  with no picks yet starts with (`initPicks`, `defaultPicks` in `js/picks.js`, `defaultRuleSet` in `js/rules.js`), and
+  with it or with the last tab's; and the sections of the *Exchanges* panel. *Names*: the name display of processes and
+  flows and the name format of the impact models, **for every database, applied at once** (the only place they are set;
+  see *Name display*); *Methods*: the impact models (✓ shown together, ★ the main model, by name: the models of other databases are
+  kept); *Rules*: the rule set (its name, and presets or the rules of a set copied there) — *Methods* and *Rules*
+  are what a database opened with no picks yet starts with (`initPicks`, `defaultPicks` in `js/picks.js`, `defaultRuleSet` in `js/rules.js`), and
   what a tab's *Default settings* loads. *Take from this database* and *Apply to this database* go between these and
   the picks of the database open. *Colours*: the palette and the colours picked (of the database open). *Shortcuts*:
   the keys, read only (changing them is for later). *About*: the version (the server's `/api/info`), the licence, the
@@ -318,7 +319,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   defaults that were the built-in ones only (or the last tab's).
 - **First start** (nothing kept in the browser): the plain reading first, complexity when asked for. A tab is a list
   with *Amount*, *Impact* and *Share*, no cut-off, nothing grouped, the direct emissions organised by compartment, processes named by their product, no colours; the left
-  sidebar's panel is hidden (its panel bar shown), a tab's window on *Explore* (the tree, under the view options strip, expanded with no section shown), no right sidebar
+  sidebar's panel is hidden (its panel bar shown), a tab's window on *Explore* (the tree, under the view options strip, with no section shown), no right sidebar
   (Edit mode's). Widths follow the window until dragged (the left sidebar 380 px, its panel bar included; the right sidebar 42 % of it, leaving the
   tree 720 px). Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` (`js/rows.js`) and `FIRST_PANELS`
   (`app.js`). Decision: a preference is written when the user changes it, not at the first render, so a default never
@@ -330,7 +331,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   `leftTab`). The panel is resizable (the resizer sets the sidebar's width, the bar included), in every mode; in Edit
   mode Ctrl/⌘ + → hides or shows the right sidebar. Its **foot**, at the bottom (`.sidebar-foot`, as Obsidian's vault
   switcher): the **database selector** (`DatabaseSelect`: the name of the database shown, a click opens the databases
-  loaded in the server, the menu upward) and the **Settings** icon (a cog: the Settings dialog); while the panel is
+  loaded in the server, then, after a separator, **Open new…**, the *Projects* dialog; the menu upward) and the **Settings** icon (a cog: the Settings dialog); while the panel is
   hidden, both are icons under the bar (`compact`: a database icon, its name in the tooltip). In a narrow window (under
   900 px) the sidebar is above the workspace, its bar along its top and its foot on one line. Decision (2026-11-29):
   the panels were a horizontal panel bar at the top of the sidebar, with a hide button, and a button at the edge of the
@@ -377,13 +378,15 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   clears a tab's own groups, merges and names, not the shared set. Loading a view file
   applies its tree, not its method or its set of rules (a notice says so). The explorer
   inside a window takes the method of its tab, with rules of its own.
-  **Name display of processes and flows** (a fold at the top of the *Tabs* panel, as the Methods panel has for
-  methods): one setting of the workspace, kept in the picks (`naming`: `{ recipe }`), not per tab. A builder
+  **Name display of processes and flows** (Settings › *Names*, since 2026-11-29; before, a fold at the top of the
+  *Tabs* panel, kept per database): one setting of the app, the same for every database (`settings.naming`, given to
+  the picks as `naming`: `{ recipe }`), applied as it is typed, not per tab. The names a database had kept are moved
+  to the setting once, by the first database opened (`migrateNames`). A builder
   (`RecipeEditor`), always shown: for **processes** a main part and a grey part made of the tokens `{product}`,
   `{name}`, `{location}`, `{unit}`, `{type}`, `{isic}`, `{cpc}`, `{database}`, for **flows** the same with
   `{substance}`, `{compartment}`, `{subcompartment}`; a token is inserted in the field last focused. An example line
-  (the first tab's process, a sample flow) and **Default** (`DEFAULT_RECIPE`: `{product}` + `{location}`,
-  `{substance}` + `{compartment}, {subcompartment}`; greyed when already so) end it. Decision: the builder alone, no
+  (a sample flow); the section's *Default settings* (`DEFAULT_RECIPE`: `{product}` + `{location}`,
+  `{substance}` + `{compartment}, {subcompartment}`) resets it. Decision: the builder alone, no
   preset buttons (*Product / Activity / Custom*, *Full / Substance / Custom*): the presets were recipes the builder
   writes in a few clicks, and two rows of buttons above it made one setting look like three; Default gives back the
   decided names. A lens saved with the buttons (`{ process, flow, recipe }`) takes their recipe (`namingOf`:
@@ -396,7 +399,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   of tabs and windows did not follow; the product, more than the activity name, tells what a process makes. The old
   preference is read once: *Short* becomes the product with substance-only flows, *Custom* keeps its recipe, *Full*
   (the default then) takes the new default.
-  *Name display* (a section of the Methods panel) sets how a method is named in the titles, the files, the
+  The name format of the impact models, in the same section of Settings (before, a *Name display* section of the
+  *Methods* panel), sets how a method is named in the titles, the files, the
   several-methods chart and the matrix: parts (source, family, category, indicator, unit) or a
   custom format with the tokens `{source}`, `{family}`, `{category}`, `{indicator}` and `{unit}`. A method name is
   read as (family, category, indicator…), except the methods that come with an ecoinvent release, which have it first:
@@ -493,7 +497,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   — whatever the kind: the activity window below for a process or direct
   emissions, the flow window for an elementary flow, and a **members window**
   for a bundle (others, group, merged; nothing opens on hover or on a plain
-  click, which only selects). Members windows follow the *Name display* (Tabs panel);
+  click, which only selects). Members windows follow the *Name display* (Settings › *Names*);
   clicking or right-clicking a member opens its own window (← comes back).
   - *Others*: what the row contains and why (below cut-off / moved);
     ticking a member **restores** it: shown again in the tree and the chart
@@ -655,9 +659,14 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   with their cumulative impact per unit and its unit, lowest first, the current one on top whatever the order or
   the filter (rows like the others; below an expanded one, its inputs with their impact and share of it).
   **Exchanges** (second, after *Explore*, in a tab and in a window; `ProcessExchanges`): the process's exchanges as its
-  dataset records them (`/api/activity/{index}/exchanges`), in the sections of the process form and in its order:
-  *Products* (the reference product, co-products), *Inputs from technosphere*, *Inputs from nature*, *Emissions*,
-  *Waste to treatment*, *Avoided products*. An input is waste when its supplier is a waste treatment (`waste` in the API:
+  dataset records them (`/api/activity/{index}/exchanges`), in **nested sections** (`exchangeSections`, 2026-11-29):
+  *Products* (the reference product, co-products); *Technosphere*: *Inputs*, *Outputs (waste)* (waste to treatment),
+  *Avoided products*; *Elementary*: *Inputs* (resources), *Outputs* (emissions), one section per compartment under it
+  (*Air*, *Water*, *Soil*, then the others by name). A section with nothing in it is not shown; a parent folds its
+  children and counts their exchanges (← on a folded child goes to its parent, → on a parent to its first child).
+  Settings › *View options* › *Exchanges panel* chooses instead the sections of the process form (*Products*, *Inputs
+  from technosphere*, *Inputs from nature*, *Emissions*, *Waste to treatment*, *Avoided products*; the panel had only
+  these before). Decision: avoided products are listed under *Technosphere*, apart from inputs and waste. An input is waste when its supplier is a waste treatment (`waste` in the API:
   its production is negative), an avoided product when it is a substitution or a negative input, as the tree reads
   it; both are shown positive, as in the form. A list of the windows with sections (header, foldable, the count while folded): name
   by the *Name display* (`processNames`, `flowTitleNames`: by default the product, the activity in the tooltip) with
@@ -881,8 +890,13 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     (`IMPACTS_PANELS`, `ImpactsPanels`; what each shows is explained in a popover on its name), with the same
     computation, of the tab's process and amount. The sub-panel chosen is kept by the tab (as the right sidebar's tab
     was), *Characterisation* at first; ← → on the sub-panels' bar switch them (on the window's bar: the window's panels).
-    Their processes are named by the *Name display* (`processLabel` on the charts' axes, `processCell` in the tables),
-    as in the tree; the CSV exports keep the activity name and location, to find the dataset again.
+    Their processes and elementary flows are named by the *Name display* (`processLabel` on the charts' axes,
+    `processCell` in the tables, `flowCell` for the flows, *Uncharacterised* included), as in the tree; the CSV exports
+    keep the raw names, to find the dataset again.
+  - Every sub-panel reads **table first, chart below**, each in a section that folds (*Table*, *Chart*; *Multi
+    indicator* has *Totals* first), open at first, kept in the browser (`fold.impacts.…`). What opens for a row chosen
+    is under its table. *Uncharacterised* has no chart (its amounts are in different units). A folded chart still
+    exports as PNG, drawn off the page (`chartImage`). Decision (2026-11-29): the chart came first before.
   Decision: one *Impacts* panel with sub-panels rather than four more panels in the window's bar, which already has
   seven and scrolls in a narrow pane; *Characterisation* is its first sub-panel (it was a panel of the window, before
   *Impacts*), since both read the process's score (what it is, then what makes it); before *Used by* and
@@ -1011,11 +1025,21 @@ alike. Where an earlier part of this file describes a component of its own, the 
 - **Filtering and columns of a list** (2026-11-29): a click on a column header sorts; a right-click is the columns
   menu (`ColumnMenu`: show or hide the columns, *Default columns*), the choice kept per list in the browser
   (`columnsKey`; the Exchanges panel keeps `exchangeColumns`). The first column (the name) is always shown; a column
-  with `hidden: true` starts hidden. The filter box above the list is the first condition (any text column contains
-  the words); its button (*+ condition*, *Conditions · n*) adds the search's own condition rows (`QueryBuilder`,
-  `Condition` with a `schema` of the list's columns: text, numbers < ≤ > ≥ = ≠, shares in %, the unit), the **(i)** of a
-  column listing its values. A list filtered by the server (the coverage lists) gets the words of the box. Decision:
-  the row of filter boxes under the headers (right-click) left: one filter, above the list, as the search is.
+  with `hidden: true` starts hidden.
+- **The builder of a list** (2026-11-29, after Obsidian's *Bases*; `js/filters.js`): the filter box searches the words
+  in the text columns, and beside it a toolbar: **Filter**, a tree of conditions (a column, also a hidden one, an
+  operator, a value, with the **(i)** of its values) in groups that match *All*, *Any* or *None* of what they hold,
+  nested as deep as needed; **Sort**, the sort keys in their order (a header click sorts by that column alone, or
+  turns it round when it sorts already); **Columns** (the columns menu); **Default ▾**: *Save as default* keeps the
+  conditions and sort keys as what this list shows when it opens (in the browser, `settings.default.list.<columnsKey>`,
+  for every database), *Back to the default*, *Restore the app's default*. The box's words are never saved. The *By
+  process* and *By flow* lists save their cut-off (and grouping) by the same menu. The app's defaults are what the
+  lists showed before: no condition, the rows in their order, *Top* 20 processes, *Top* 25 flows by substance.
+  *Default settings (all)* of Settings removes every saved default. The toolbar shows with the box (more than 8 rows),
+  and when a default is saved or conditions are in use. A list filtered by the server (the coverage lists) sends it
+  the box's words only; the conditions narrow what it lists. Decision: the one flat list of conditions, whose first was
+  the box, could not say *a or b, but not c*, nor keep anything; the search of the top bar and the rules keep their
+  flat builder (`QueryBuilder`).
 - **Tabs dragged out float** (2026-11-29): a tab dragged in the workspace docks on a tab bar, or on a pane's edge (a new
   pane on that side). Dropped anywhere else (inside a pane, at an edge of its own pane when it is the only tab there,
   or over a floating window) it is undocked: the same window, with its state, floats there, pinned and in focus; a

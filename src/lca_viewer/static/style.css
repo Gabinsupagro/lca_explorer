@@ -647,11 +647,20 @@ table.results tr.selected td { background: var(--selected); }
 /* The filter box and its button, which shows the conditions on the columns (those of the search) under them */
 .list-filter-box { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
 .list-filter-box .list-filter { min-width: 0; }
-.list-conditions-toggle { flex: none; font-size: 12px; white-space: nowrap; }
-.list-conditions-toggle.on { border-color: var(--accent); color: var(--accent); }
+/* The toolbar's buttons (Filter, Sort, Columns, Default ▾) are small; the panel under them holds the builder of the conditions
+   (groups nested with a left rule) or the sort keys */
+.list-tool { flex: none; font-size: 12px; white-space: nowrap; }
+.list-tool.on { border-color: var(--accent); color: var(--accent); }
 .list-conditions { margin: 0 0 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
 .list-conditions .query-builder .row { margin: 4px 0; }
 .list-conditions .condition select, .list-conditions .condition input { max-width: 160px; min-width: 0; }
+.filter-group { display: flex; flex-direction: column; gap: 2px; }
+.filter-group .row { margin: 3px 0; }
+.filter-group.nested { margin: 4px 0 4px 6px; padding: 2px 0 2px 10px; border-left: 2px solid var(--border); }
+.filter-group .filter-head select { max-width: 200px; }
+.filter-group .filter-remove { margin-left: auto; }
+.filter-group .filter-add { gap: 6px; }
+.sort-editor .sort-row select { max-width: 200px; min-width: 0; }
 .list-summary { margin: 2px 0 6px; }
 /* The Exchanges panel of a process window: a comment on one line, all of it in its tooltip */
 .exchange-list table.plist td.text { color: var(--muted); font-size: 12px; }

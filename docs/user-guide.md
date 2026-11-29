@@ -25,19 +25,20 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
 - Pick the **impact models** in the *Methods* panel of the left sidebar, where they are grouped by impact method
   (click a model's box in turn: ✓ shown together, ★ the main model, then unticked), and the group rules in its *Rules*
   panel (a rule set shared by all tabs). The *Tabs* panel lists the tabs open (right-click one for its window). The
-  **cut-off** and the other **view options** (the display, names, colours…) open from the sliders icon of a tab in
-  the *Tabs* panel (or **v**). **Ctrl/⌘ + ←** and **→** hide or show the left and the right sidebar.
+  **cut-off** and the other **view options** (the display, colours…) are the strip above the tree; the sliders icon of
+  a tab in the *Tabs* panel (or **v**) takes you there. **Ctrl/⌘ + ←** and **→** hide or show the left and the right sidebar.
 - The **display** of the tree (view options) is **List** (a table), **Graph** (nodes and links) or **Sankey**.
   Expand with ▸ or ±.
 - **Group / Merge**: Ctrl/⌘-click sibling rows, then *Group* (bundle them
   under one row) or *Merge* (one process with their inventories added,
   common inputs summed). The new row opens with a name chosen for it, ready to change: Enter keeps what you typed,
-  Esc the name proposed; that is one step, *Group: name* or *Merge: name*. Or use the *Rules* panel (quick groups, group by
+  Esc the name proposed; that is one step, *Group: name* or *Merge: name*. Or use the *Rules* panel (quick rules, group by
   location / activity type / ISIC, or your own filter).
 - **Right-click** a process for its window: its exchanges, impacts, information, and *Used by*: which processes
   use its product, and how much each takes in this product system.
-- **Exchanges** (a panel of a process, in its tab or its window): its exchanges as the dataset records them, in the
-  sections of the process form, with their location or compartment, amount, unit and comment (hover a comment to read
+- **Exchanges** (a panel of a process, in its tab or its window): its exchanges as the dataset records them, in
+  sections: *Products*, *Technosphere* (inputs, waste, avoided products) and *Elementary* (inputs; outputs by
+  compartment), or those of the process form (Settings › *View options*), with their location or compartment, amount, unit and comment (hover a comment to read
   all of it). Right-click the column headers to show or hide columns, uncertainty, pedigree and formula among them.
   The arrows move between the rows; Space opens a row's process or flow, **i** the exchange, Enter makes a process
   the process of the tab (Ctrl/⌘ + Enter: of a new tab).
@@ -51,19 +52,22 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   breadcrumb at the foot of *Explore*. Click a step to go back to the tree right after it; the steps after it stay
   greyed and a click brings them back, until you change the tree again. Ctrl/⌘ + Z undoes the last change.
 - **Group by product** (view options) applies to the tree and the chart. How processes and flows are
-  named (*Name display*, at the top of the *Tabs* panel: a main part and a grey part for processes and for
-  flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; *Default* names a process by
+  named (*Name display*, in Settings › *Names*: a main part and a grey part for processes and for
+  flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; by default it names a process by
   its reference product, the location in grey, and a flow by its substance, the compartments in grey) is one setting
-  for every tab, window and chart.
+  for every database, tab, window and chart.
 - **Save ▾**: download the view as a file; the arrow menu loads a saved view
   back (or copies it as JSON).
 - The export (↓) at the foot of *Explore* saves the rows visible in the tree as CSV, or
   their chart (main model) as PNG: expand, collapse or group to change them.
 - *Impacts* has five sub-panels: *Multi indicator* (the process's total in each model shown together, the unit in
   the model's name, and the tree's rows as 100 % bars, with their table and export), *By process* (what each process
-  adds by its own emissions), *By flow*, *By rule* and *Uncharacterised* (the flows no factor covers).
-- **Lists**: a right-click on the column headers chooses the columns; the filter box above a list, and its
-  *+ condition*, filter its rows as the search does.
+  adds by its own emissions), *By flow*, *By rule* and *Uncharacterised* (the flows no factor covers). Each shows its
+  table first and its chart below, in sections that fold.
+- **Lists**: the box above a list searches its rows. Beside it, **Filter** builds conditions on the columns, in
+  groups that match all, any or none of them; **Sort** orders by one column, then others; **Columns** (or a
+  right-click on the headers) chooses the columns. **Default ▾** › *Save as default* keeps the filter and sort (in *By
+  process* and *By flow*, the cut-off and grouping too) for the next time; *Restore the app's default* removes it.
 - **Tabs**: drag a tab to another tab bar, or to a pane's edge to split; dropped inside its pane it floats.
 - *By flow* splits the score by elementary flow (substance, or
   substance and compartment) over the whole product system; click one to list
@@ -78,7 +82,8 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
 
 ## Loading a database, e.g. from your Brightway projects
 
-The app starts with no database loaded. **Projects** (top bar, it was *Projects*) lists:
+The app starts with no database loaded. **Projects** (the start page; later, **Open new…** in the database selector at
+the foot of the left sidebar) lists:
 
 - **Built models**, ready in a few seconds: every database loaded from Brightway before.
 - **Brightway projects**: the projects of Brightway's data folder, the one

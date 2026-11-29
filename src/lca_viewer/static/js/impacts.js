@@ -17,6 +17,7 @@ import { EmptyState, Modal, Popover } from "./overlays.js";
 import { ExportMenu, MenuButton, useContextMenu } from "./menus.js";
 import { baseOption, Chart, Fold, NumberInput, PANEL_TIPS, PanelBar, useSettled } from "./controls.js";
 import { ListView, pointOf, toggled } from "./list.js";
+import { useDefault } from "./filters.js";
 import { ReferenceMenu, useReferenceMethod } from "./picks.js";
 import { namedGroups } from "./rules.js";
 
@@ -193,6 +194,17 @@ const LIST_CUTS = {
 // A filter as the server takes it (a share as a fraction, as the cut-off of a tree); ``ALL_ROWS``: no filter
 const apiCut = ({ mode, value }) => ({ mode, value: cutoffValue(value, mode) });
 const ALL_ROWS = { mode: "top", value: 0 };
+// The defaults of the *By process* and *By flow* lists: their cut-off and, for flows, their grouping (what the user saves as the
+// default of the list, ``DefaultsMenu``, is read back here: what does not read is the built-in one)
+const PROCESSES_DEFAULT = { cut: { mode: "top", value: 20 } };
+const FLOWS_DEFAULT = { cut: { mode: "top", value: 25 }, grouped: { name: true, compartment: false, subcompartment: false } };
+const impactsDefault = (builtIn) => ({
+  toLive: (saved) => ({
+    cut: LIST_CUTS[saved?.cut?.mode] && Number.isFinite(Number(saved.cut.value))
+      ? { mode: saved.cut.mode, value: Number(saved.cut.value) } : builtIn.cut,
+    ...(builtIn.grouped ? { grouped: { ...builtIn.grouped, ...(saved?.grouped || {}) } } : {}),
+  }),
+});
 // The control: the type of the filter (a click on its name) and its value, in little room
 function CutField({ cut, setCut, what }) {
   const m = LIST_CUTS[cut.mode];
@@ -212,7 +224,7 @@ function CutField({ cut, setCut, what }) {
 // ``detail``: what opens under the table for the row chosen (in the Table section). The table, then the chart, each in
 // a section (Fold)
 function ContributionList({ items, others, total, count, what, unitLabel, cut, setCut, keyOf, label, name, chosen, onChoose,
-                            head, columns = [], rowProps, onOpen, below, csv, exportName, tableClass = "", controls, detail }) {
+                            head, columns = [], rowProps, onOpen, below, csv, exportName, tableClass = "", controls, detail, defaults }) {
   const chartRef = useRef(null);
   const box = useRef(null);
   useEffect(() => { box.current?.querySelector("tr.selected")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [chosen]);
@@ -247,7 +259,7 @@ function ContributionList({ items, others, total, count, what, unitLabel, cut, s
     <div class="row">${controls}<${CutField} cut=${cut} setCut=${setCut} what=${what} /><${ExportMenu} chart=${chartImage(chartRef, option, height)} csv=${exportCsv} name=${exportName} /></div>
     <${Fold} id=${`impacts.${exportName}.table`} title="Table">
       <div ref=${box}>
-        <${ListView} columnsKey=${`contributionColumns.${what}`} className=${`contribution-list ${tableClass}`} noun=${what.replace(/s$/, "")} rows=${items} rowKey=${keyOf} foot=${foot}
+        <${ListView} key=${what} columnsKey=${`contributionColumns.${what}`} ownerDefaults=${defaults} className=${`contribution-list ${tableClass}`} noun=${what.replace(/s$/, "")} rows=${items} rowKey=${keyOf} foot=${foot}
           selected=${chosen ?? null} onSelect=${onChoose} below=${(it, on) => on && below?.(it)} rowProps=${rowProps} onOpen=${onOpen}
           hint="Click: what it is made of · Right-click or Space: its window" filterLabel=${`Filter the ${what}`}
           columns=${[
@@ -269,7 +281,9 @@ function ContributionList({ items, others, total, count, what, unitLabel, cut, s
 // tree): /api/global/contributors with no group (everything is "other"). A click on a process opens the elementary flows
 // its contribution is made of.
 function ProcessContributions({ info, root, amount, method, onInfo }) {
-  const [cut, setCut] = useState({ mode: "top", value: 20 });
+  const defaults = useDefault("impacts.processes", PROCESSES_DEFAULT, impactsDefault(PROCESSES_DEFAULT));
+  const { cut } = defaults.value;
+  const setCut = (next) => defaults.setValue((v) => ({ ...v, cut: next }));
   const [chosen, setChosen] = useState(null);  // the activity chosen
   useEffect(() => setChosen(null), [root.index, method]);
   const { data: found, error } = useRequest("/api/global/contributors",
@@ -287,7 +301,7 @@ function ProcessContributions({ info, root, amount, method, onInfo }) {
   return html`
     <div class="panel">
       <${ContributionList} items=${found.contributors} others=${found.others} total=${found.total} count=${found.count} what="processes"
-        unitLabel=${info.methods[method].unit} cut=${cut} setCut=${setCut} exportName="process-contributions" tableClass="direct-contributions"
+        unitLabel=${info.methods[method].unit} cut=${cut} setCut=${setCut} defaults=${defaults} exportName="process-contributions" tableClass="direct-contributions"
         keyOf=${(c) => c.index} label=${processLabel} chosen=${chosen}
         onChoose=${(c) => setChosen(chosen === c.index ? null : c.index)}
         head=${html`Process <span class="muted">· direct contributions</span>`}
@@ -606,12 +620,14 @@ function UncharacterisedPanel({ info, root, amount, method, chartMethods, onFlow
 // score. Clicking a flow lists the processes emitting it.
 function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlowInfo, rules, setRules }) {
   // The rows: by substance, by compartment, by subcompartment, alone or together; none: one row per flow
-  const [grouped, setGrouped] = useState({ name: true, compartment: false, subcompartment: false });
+  const defaults = useDefault("impacts.flows", FLOWS_DEFAULT, impactsDefault(FLOWS_DEFAULT));
+  const { grouped, cut } = defaults.value;
+  const setGrouped = (next) => defaults.setValue((v) => ({ ...v, grouped: next }));
+  const setCut = (next) => defaults.setValue((v) => ({ ...v, cut: next }));
   const keys = ["name", "compartment", "subcompartment"].filter((k) => grouped[k]);
   const by = keys.join("+") || "flow";
   const withName = keys.length === 0 || keys.includes("name");
   const things = !keys.length ? "flows" : withName ? "substances" : "groups";
-  const [cut, setCut] = useState({ mode: "top", value: 25 });
   const [flow, setFlow] = useState(null);
   const contributorsBox = useRef(null);
   const { data: result, error } = useRequest("/api/flows", { root: root.index, amount, method, by: "flow", ...(keys.length ? { keys } : {}), cut: apiCut(cut) });
@@ -693,7 +709,7 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
       ${error && html`<div class="error">${error}</div>`}
       ${result && html`
         <${ContributionList} items=${result.items} others=${result.others} total=${total} count=${result.count} what=${things}
-          unitLabel=${methodUnit} cut=${cut} setCut=${setCut} exportName="flow-contributions" tableClass="flow-results"
+          unitLabel=${methodUnit} cut=${cut} setCut=${setCut} defaults=${defaults} exportName="flow-contributions" tableClass="flow-results"
           controls=${html`<div class="view-group" role="group" aria-label="Group by">
             <span class="view-group-label">Group by</span>
             ${[["name", "Substance", "Flows of a substance together"], ["compartment", "Compartment", "By compartment"], ["subcompartment", "Subcompartment", "By subcompartment"]].map(([k, label, hint]) => html`

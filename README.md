@@ -20,7 +20,7 @@ your Brightway (v2.5) project folder.
 - Explore the process trees in list view, tree view and Sankey view.
 - Understand contributions by grouping or merging processes into "abstract" processes, e.g. break down a
   global market food product per contributing transports, electricity input and fertiliser production.
-- Define rules (quick groups, your own from a query or a field) on processes and elementary flows to declutter
+- Define rules (quick rules, your own from a query or a field) on processes and elementary flows to declutter
   complex product systems, with colours and palettes; rules live in rule sets shared by all your tabs, with an
   attribution rule (first match or direct) for the contributions.
 - Custom view, process contribution, flow contribution and rules contribution analyses; the method names in the
@@ -44,7 +44,7 @@ your Brightway (v2.5) project folder.
 </tr>
 <tr>
 <td><a href="docs/img/gallery/03-tree-graph.png"><img src="docs/img/gallery/03-tree-graph.png" alt="Graph display"></a><br><b>Graph display</b>: the product system as nodes and links.</td>
-<td><a href="docs/img/gallery/04-rules.png"><img src="docs/img/gallery/04-rules.png" alt="Rules"></a><br><b>Rules</b>: the attribution rule, the active rules, quick groups, and your own rules from a query or a field.</td>
+<td><a href="docs/img/gallery/04-rules.png"><img src="docs/img/gallery/04-rules.png" alt="Rules"></a><br><b>Rules</b>: the attribution rule, the active rules, quick rules, and your own rules from a query or a field.</td>
 </tr>
 <tr>
 <td><a href="docs/img/gallery/05-rules-contributions.png"><img src="docs/img/gallery/05-rules-contributions.png" alt="Rules contributions"></a><br><b>Rules contributions</b>: how much electricity, transport, fertilisers... anywhere upstream, by your rules.</td>

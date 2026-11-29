@@ -215,21 +215,72 @@ def test_every_list_chooses_its_columns_on_a_right_click_of_its_headers():
     assert "cells: html`" not in APP and "foot(columns)" in plist
 
 
-def test_the_filter_of_a_list_is_its_box_and_the_conditions_of_the_search():
+def test_the_filter_of_a_list_is_its_box_and_a_builder_of_conditions():
     plist = body("ListView")
-    # the box is the first condition, its button shows the others: the search's own builder, with the list's columns
-    assert ("<${QueryBuilder} query=${filters} setQuery=${update} fields=${[ANY_TEXT, ...fields.map((c) => c.key)]}"
+    # the box is the words of the text columns (never saved); the conditions are a builder (filters.js) in groups, on the
+    # list's columns, as the search's; the Filter and Sort buttons open their panel under the toolbar
+    assert ("<${FilterGroup} group=${conditions} onChange=${setConditions} fields=${[ANY_TEXT, ...fields.map((c) => c.key)]}"
             " schema=${schema} source=${source} />") in plist
-    assert 'class="list-filter" type="search"' in plist and "onClick=${toggleConditions}" in plist
-    assert 'conditions: [newCondition(ANY_TEXT, "contains", text)]' in APP
-    # a filter made by the server (the coverage lists) still gets the words of the box
-    assert "if (setQuery && wordsFor(next) !== wordsFor(filters)) setQuery(wordsFor(next));" in plist
-    # the search's components take the fields of a list; the top bar's search keeps the database's
+    assert 'class="list-filter" type="search"' in plist and 'onClick=${() => togglePanel("filter")}' in plist
+    assert 'onClick=${() => togglePanel("sort")}' in plist and "<${SortEditor}" in plist
+    assert 'conditions: [newCondition(ANY_TEXT, "contains", text)]' not in APP and "+ condition" not in plist
+    # a filter made by the server (the coverage lists) still gets the words of the box, and the box tells the server
+    assert "if (setQuery && value !== text) setQuery(value);" in plist
+    assert "if (query !== undefined && query !== text) setTextState(query);" in plist
+    # the builder's groups and the search's conditions: the search's components take the fields of a list; the top bar's keeps the database's
     for name in ("Condition", "QueryBuilder", "FieldHelp"):
         assert "schema = databaseSchema(flows)" in body(name), name
-    assert "schema.next()" in body("QueryBuilder") and "schema.ops(" in body("Condition")
+    assert "schema.next()" in body("FilterGroup") and "schema.ops(" in body("Condition")
     assert "<${QueryBuilder} query=${filters} setQuery=${setFilters} fields=${fields} />" in body("ProcessSearch")
-    assert ".list-conditions {" in CSS and ".list-filter-box {" in CSS
+    assert ".list-conditions {" in CSS and ".list-filter-box {" in CSS and ".filter-group.nested {" in CSS
+
+
+def test_the_toolbar_of_a_list_keeps_the_defaults_of_the_list():
+    plist = body("ListView")
+    # the saved default of a list (its conditions and sort keys) under its columnsKey, with its owner's in the same menu
+    assert "useDefault(columnsKey ? `list.${columnsKey}` : null" in plist
+    assert "toStored: (v) => ({ filter: storedGroup(v.filter), sort: storedSort(v.sort) })" in plist
+    assert "<${DefaultsMenu} state=${menu} />" in plist and "bothDefaults(defaults, ownerDefaults)" in plist
+    assert "menu.custom || !!ownerDefaults?.changed" in plist  # the toolbar shows when there is a default to undo
+    # a click on a header sorts by that key (again: the other way); the rank shows when there are several
+    assert "else setSort([newSortKey(c.key, c.kind === \"num\" || c.kind === \"share\")]);" in plist
+    assert "${sortBy.length > 1 ? ` ${i + 1}` : \"\"}" in plist
+    # the columns: the Columns button opens the column menu under itself (the header's right-click too)
+    assert "const openColumns = (e) =>" in plist and "onClick=${openColumns}" in plist
+    # the impacts lists: their cut-off and grouping are saved with the list's conditions and sort, by its one menu
+    contributions = body("ContributionList")
+    assert "ownerDefaults=${defaults}" in contributions and "DefaultsMenu" not in contributions
+    assert "key=${what}" in contributions  # another grouping is another list: its own saved default
+    assert 'useDefault("impacts.processes", PROCESSES_DEFAULT' in body("ProcessContributions")
+    assert 'useDefault("impacts.flows", FLOWS_DEFAULT' in body("FlowContribution")
+    assert "defaults=${defaults}" in body("ProcessContributions") and "defaults=${defaults}" in body("FlowContribution")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_two_defaults_under_one_menu_save_only_what_changed():
+    start = APP.index("const bothDefaults = ")
+    source = APP[start:APP.index("// The *Default ▾* menu", start)]
+    script = source + """
+const log = [];
+const state = (name, changed, custom) => ({ changed, custom, save: () => log.push(`save ${name}`),
+  reset: () => log.push(`reset ${name}`), restore: () => log.push(`restore ${name}`) });
+const one = state("list", false, false);
+const both = bothDefaults(one, state("cut", true, false));
+both.save(); both.restore();
+console.log(JSON.stringify([bothDefaults(one) === one, both.changed, both.custom, log]));
+"""
+    import json
+
+    assert json.loads(run_node(script)) == [True, True, False, ["save cut", "restore list", "restore cut"]]
+
+
+def test_default_settings_all_clears_the_saved_defaults_of_the_lists():
+    settings = body("SettingsDialog")
+    # the footer: a reset also when only a list default is saved; the confirm says so; then the defaults are removed
+    assert "disabled=${!anyChanged && !hasDefaults()}" in settings
+    assert "clearDefaults();" in settings and "The defaults saved for the lists" in settings
+    prefs = (STATIC / "js" / "prefs.js").read_text(encoding="utf-8")
+    assert "function clearDefaults(" in prefs and 'const DEFAULT_PREFIX = "lca_viewer.settings.default.";' in prefs
 
 
 def list_block() -> str:
@@ -246,6 +297,88 @@ const loadPreference = (k, fallback) => store[k] ?? fallback;
 {ops}
 {APP[start:end]}
 """
+
+
+def filters_block() -> str:
+    """The pure part of the builder of the lists (filters.js: the groups and the sort keys), to run in node after ``list_block``."""
+    start = APP.index("let groupIds = 0;")
+    end = APP.index("\nfunction FilterGroup(")
+    return APP[start:end]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_group_of_conditions_tests_the_rows_all_any_none_and_nested():
+    script = list_block() + filters_block() + """
+const rows = [
+  { name: "carbon dioxide", unit: "kg", amount: 12.3 },
+  { name: "methane", unit: "kg", amount: 0.12 },
+  { name: "water", unit: "m3", amount: null },
+];
+const cols = {
+  name: { key: "name", label: "Flow", value: (r) => r.name },
+  unit: { key: "unit", label: "Unit", kind: "unit", value: (r) => r.unit },
+  amount: { key: "amount", label: "Amount", kind: "num", value: (r) => r.amount },
+};
+const leaf = (c) => listTest(c, cols[c.field], (r) => r.name);
+const group = (combinator, items) => ({ id: 0, combinator, items });
+const cond = (field, op, value) => newCondition(field, op, value);
+const names = (g) => { const t = groupTest(g, leaf); return t ? rows.filter(t).map((r) => r.name) : null; };
+console.log(JSON.stringify({
+  all: names(group("all", [cond("unit", "eq", "kg"), cond("amount", "gt", "1")])),
+  any: names(group("any", [cond("unit", "eq", "m3"), cond("amount", "lt", "1")])),
+  none: names(group("none", [cond("unit", "eq", "kg"), cond("name", "startswith", "car")])),
+  nested: names(group("all", [cond("unit", "eq", "kg"), group("none", [cond("name", "contains", "methane")])])),
+  nestedAny: names(group("any", [group("all", [cond("unit", "eq", "kg"), cond("amount", "lt", "1")]), cond("unit", "eq", "m3")])),
+  emptyValues: names(group("all", [cond("unit", "eq", " "), cond("amount", "gt", "abc")])),
+  emptyGroup: names(group("all", [])),
+  emptyNested: names(group("none", [group("any", [])])),
+  noneOfEmptyValue: names(group("none", [cond("unit", "eq", "")])),
+  unknownField: names(group("all", [cond("gone", "eq", "x"), cond("unit", "eq", "kg")])),
+}));
+"""
+    import json
+
+    got = json.loads(run_node(script))
+    assert got["all"] == ["carbon dioxide"] and got["any"] == ["methane", "water"]
+    assert got["none"] == ["water"] and got["nested"] == ["carbon dioxide"]
+    assert got["nestedAny"] == ["methane", "water"]
+    # no value: no test, so no filter at all (every row is kept)
+    assert got["emptyValues"] is None and got["emptyGroup"] is None and got["emptyNested"] is None
+    assert got["noneOfEmptyValue"] is None
+    # a condition on a column the list has not: ignored
+    assert got["unknownField"] == ["carbon dioxide", "methane"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_saved_group_is_kept_without_ids_and_restored_with_new_ones():
+    script = list_block() + filters_block() + """
+const saved = { combinator: "any", items: [
+  { field: "unit", op: "eq", value: "kg" },
+  { combinator: "none", items: [{ field: "name", op: "contains", value: "methane" }] },
+] };
+const back = restoredGroup(saved);
+const groupIdList = [back.id, back.items[1].id], conditionIdList = [back.items[0].id, back.items[1].items[0].id];
+console.log(JSON.stringify({
+  same: JSON.stringify(storedGroup(back)) === JSON.stringify(saved),
+  distinct: new Set(groupIdList).size === 2 && new Set(conditionIdList).size === 2,
+  shape: [back.combinator, back.items.length, back.items[1].combinator, back.items[1].items.length],
+  bad: storedGroup(restoredGroup({ combinator: "xor", items: [null, 5, "x", { field: 3, op: "eq" }, { field: "unit", op: "eq", value: 7 }, { items: "no" }] })),
+  missing: storedGroup(restoredGroup(null)),
+  empty: storedGroup(emptyGroup()),
+  count: [countConditions(back), countConditions(restoredGroup({ items: [{ field: "a", op: "eq", value: " " }, { field: "a", op: "eq", value: "x" },
+    { items: [{ field: "b", op: "eq", value: "y" }] }] }))],
+  sort: storedSort(restoredSort([{ key: "amount", desc: true }, { key: 4 }, null, "x"])),
+}));
+"""
+    import json
+
+    got = json.loads(run_node(script))
+    assert got["same"] is True and got["distinct"] is True
+    assert got["shape"] == ["any", 2, "none", 1]
+    assert got["bad"] == {"combinator": "all", "items": [{"field": "unit", "op": "eq", "value": ""}]}
+    assert got["missing"] == {"combinator": "all", "items": []} and got["empty"] == {"combinator": "all", "items": []}
+    assert got["count"] == [2, 2]
+    assert got["sort"] == [{"key": "amount", "desc": True}]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")

@@ -155,7 +155,7 @@ Flows are grouped by rules with `target: "flows"`, which apply only under
 direct rows (and process rules only to processes). Their predicates and
 group-by fields refer to flow metadata (`query.derived_flows`: `name`,
 `compartment`, `subcompartment` split from the Brightway `categories`,
-`unit`): quick groups **by substance** (CO2 to urban, rural and
+`unit`): quick rules **by substance** (CO2 to urban, rural and
 unspecified air as one row, amounts summed) and **by compartment**, and
 Ctrl/⌘-click → Group for a manual `{"flows": [...]}` group. Flow groups are
 labelled by the value alone ("air", "Carbon dioxide, fossil"). Named flow

@@ -9,6 +9,19 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **Lists have a builder, as Obsidian's Bases** ([docs/ui.md](docs/ui.md), *The builder of a list*): **Filter** (conditions
+  in nested groups: all, any or none), **Sort** (several keys), **Columns** and **Default ▾**, which saves what is shown
+  as the list's default (the cut-off and grouping of *By process* and *By flow* too). The app's defaults are what the
+  lists showed before. It replaces the *+ condition* button.
+- **Exchanges in nested sections**: *Products*; *Technosphere* (inputs, waste, avoided products); *Elementary* (inputs;
+  outputs by compartment). Settings › *View options* brings back the sections of the process form.
+- **Impacts read table first, chart below**, each in a section that folds. Elementary flows are named by the name
+  display there too (*Uncharacterised*, *By flow*).
+- **Names are set in Settings › *Names* only**, for every database, and applied at once; the *Name display* sections of
+  the *Tabs* and *Methods* panels are gone. The names a database had kept move to the setting once.
+- **Projects opens from the database selector** (**Open new…**, under the databases loaded), no longer from the top bar.
+- The view options strip is always shown (its hide button is gone). *Quick groups* is renamed **Quick rules**.
+
 - **Settings are the app's settings** ([docs/ui.md](docs/ui.md), *Settings*): a dialog of sections, as in an editor.
   *View options*: the default view a new process tab starts with (display, cut-off, organise by, group by, color by,
   rows), or the last tab's as before; *Names*, *Methods*, *Rules*: the name display, the impact models and the rule set

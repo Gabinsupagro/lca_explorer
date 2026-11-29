@@ -25,9 +25,9 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Top bar** | The strip at the top: the title, *Projects*, the search, the mode switch. |
+| **Top bar** | The strip at the top: the title, the search, the mode switch. |
 | **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set. |
-| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods* and *Rules*: what the whole workspace shares. Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **database selector** (the name of the database shown; a click chooses another one loaded) and the Settings icon; icons only while the panel is hidden. The **right sidebar** shows in Edit mode only: the process in focus, the staged changes, *Apply and rebuild*. |
+| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods* and *Rules*: what the whole workspace shares. Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **database selector** (the name of the database shown; a click chooses another one loaded, or **Open new…**: the *Projects* dialog) and the Settings icon; icons only while the panel is hidden. The **right sidebar** shows in Edit mode only: the process in focus, the staged changes, *Apply and rebuild*. |
 | **Workspace** | The space between the sidebars. It is cut into panes by splits. |
 | **Pane** | A part of the workspace with a **tab bar** and its docked windows. A **split** puts panes side by side or one above the other (a tab dragged to a pane's edge); the **divider** between them is dragged. |
 
@@ -58,7 +58,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **List** | Rows under column headers, the same everywhere: a **filter box** above it (more than 8 rows), whose button adds **conditions** on the columns as in the search; headers that sort (click) and choose the **columns** shown (right-click: the columns menu, kept per list); numbers at the right with their unit, shares as gauges, sections, an empty state, *Show all*. |
+| **List** | Rows under column headers, the same everywhere: a **filter box** above it (more than 8 rows) with its toolbar: **Filter** (**conditions** on the columns, in groups matching all, any or none), **Sort** (the sort keys), **Columns**, **Default ▾** (save what is shown as the list's **default**); headers that sort (click) and choose the **columns** shown (right-click: the columns menu, kept per list); numbers at the right with their unit, shares as gauges, sections, an empty state, *Show all*. |
 | **Row** | One line of a list or of the tree. Its gestures are the same everywhere: click selects; right-click or Space opens its window; double-click or Enter uses it in the tab; Ctrl/⌘ + double-click or Ctrl/⌘ + Enter opens it in a new tab. Kinds: **process row**, **direct emissions row**, **flow row**, **group row**, **merged row**, **others row**, **heading**. |
 | **Section** | A part of a list or a panel that folds: a header bar, its title, then a chevron (down: open), its count while folded, its content in a box joined to the bar. In a list, its header is a row for ↑/↓, → unfolds, ← folds. |
 | **Mark** | The box at the left of a row that chooses it. **Tick**: on or off, and on a section header ticks all its rows (partly ticked: –). **Cycle**: off → ✓ → ★ → off (the impact models: ✓ shown together, ★ main; the compared tabs: ✓ compared, ★ baseline). |
@@ -81,7 +81,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | Term | What it is |
 |---|---|
 | **Search** | The box of the top bar, with its filters below it: finds a process to show in the tab in focus (Enter) or in a new tab (Ctrl/⌘ + Enter). A **picker** is a search that adds a process or a flow to a form. A filter box (above a list) only narrows the list. |
-| **View options** | The settings of one process tab: *Display*, *Cut-off*, *Organise by*, *Group by*, *Color by*, *Rows*. They are the **view options strip** at the top of *Explore*: one line of icons, one per section, a click showing that section's choices under it; it collapses to a thin line. The sliders icon of the tab in the *Tabs* panel, or v, shows it. |
+| **View options** | The settings of one process tab: *Display*, *Cut-off*, *Organise by*, *Group by*, *Color by*, *Rows*. They are the **view options strip** at the top of *Explore*: one line of icons, one per section, a click showing that section's choices under it. The sliders icon of the tab in the *Tabs* panel, or v, shows it. |
 | **Chip** | A small tag next to a name: a location, a path, the *merge* action of a group. The **kind mark** is the icon of a window's kind (a drop for flows, the model mark). |
 | **Mode** | *View* (explore), *Compare* (the compared tabs side by side: *Compare contributions*, *Cascade*, *Multi indicator matrix*, split *By rule*, *By tree* or *By flow*), *Edit* (stage changes, apply them, rebuild). The **mode switch** is at the right of the top bar. |
 
@@ -169,7 +169,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Unlinked flows** | The flows an impact model has a factor for but that no process of the database exchanges: their factors are dropped without a word. | Different from an *unlinked exchange* (4.2). |
 | **Uncharacterised flows** | The flows of an inventory that the impact model has no factor for. | |
 | **Library model** | An impact model of the methods library (4.4). | |
-| **Name display** | Which parts of the name are shown, for impact models and processes, everywhere. | |
+| **Name display** | Which parts of the name are shown, for impact models, processes and flows, everywhere, in every database. Set in *Settings* › *Names* only. | |
 
 ### 3.3 Results
 
@@ -265,7 +265,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Methods library** | Impact methods of the user's own, one JSON file per impact model in `data/methods/`, chosen at a build next to the project's. A library model has a **source** and **former names**; the **matcher** finds its flows in a project. |
 | **Staged change** | An edit collected in Edit mode, not yet written. **Apply** writes the staged changes in one transaction, then rebuilds. A **draft** is a new process kept in the browser until it is staged. |
 | **View state** | What a tab sends with each request: its root, expanded nodes, rules, merges, cut-off, pins. The server keeps no state. A **saved view** is a view state in a file. |
-| **Settings** | The app's settings, a dialog of sections: *View options* (the **default view** a new process tab starts with), *Names*, *Methods* and *Rules* (what a database opened with no picks yet starts with: its name display, impact models and rule set), *Colours*, *Shortcuts* (the keys, read only), *About* (version, licence, source code). Kept in the browser, the same for every database. *Default settings* resets a section, or all of them. |
+| **Settings** | The app's settings, a dialog of sections: *View options* (the **default view** a new process tab starts with), *Names* (the name display of every database), *Methods* and *Rules* (what a database opened with no picks yet starts with: its impact models and rule set), *Colours*, *Shortcuts* (the keys, read only), *About* (version, licence, source code). Kept in the browser, the same for every database. *Default settings* resets a section, or all of them. |
 
 ---
 

@@ -26,6 +26,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/icons.js` | Icons and panel icons | `*Icon`, `Chevron`, `PanelIcon` |
 | `js/overlays.js` | Overlays and feedback: portals, popover, tips, notice, status, empty state, dialog (`Modal`) | `Popover`, `useTip`, `Notice`, `Status`, `EmptyState`, `Modal`, `Portal`, `PagePortal` |
 | `js/menus.js` | Menus and the export menu | `MenuButton`, `ContextMenu`, `useContextMenu`, `MenuSelect`, `ExportMenu` |
+| `js/filters.js` | The builder of the lists: groups of conditions (all, any, none), sort keys, the defaults saved for a list (*Default ▾*) | `FilterGroup`, `SortEditor`, `DefaultsMenu`, `useDefault`, `groupTest`, `emptyGroup`, `storedGroup`, `restoredGroup` |
 | `js/controls.js` | Small controls: number input, rename input, chart, section (`Fold`), panel bar | `NumberInput`, `RenameInput`, `Chart`, `Fold`, `PanelBar`, `PANEL_TIPS`, `useSettled` |
 | `js/list.js` | The list (`ListView`): columns, filter box, marks, share gauges; row gestures | `ListView`, `NameCell`, `dblUse`, `pointOf`, `rowHint` |
 | `js/windows.js` | Windows: floating, docked, tool window, header, keys, docking, window history, focus field | `Window`, `FloatingWindow`, `ToolWindow`, `windowKeys`, `useWindowStack`, `FocusField` |

@@ -6,7 +6,11 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { count, fmt, pct, unit } from "./format.js";
 import { loadPreference, savePreference } from "./prefs.js";
-import { newCondition, NUMBER_OPS, OPS, QueryBuilder } from "./query.js";
+import { newCondition, NUMBER_OPS, OPS } from "./query.js";
+import {
+  bothDefaults, countConditions, DefaultsMenu, emptyGroup, FilterGroup, groupTest, newSortKey, restoredGroup, restoredSort, SortEditor, storedGroup,
+  storedSort, useDefault
+} from "./filters.js";
 import { Chevron } from "./icons.js";
 import { PagePortal } from "./overlays.js";
 import { ColumnMenu } from "./tree.js";
@@ -33,10 +37,12 @@ const rowHint = (open, use) => [open && "Right-click or Space: its window", use 
   .filter(Boolean).join(" · ");
 // ---------------------------------------------------------------- lists
 // The **list** (docs/glossary.md): one component for every list of the page, so that they look and work alike: the
-// filter box above the table, at its left, with its conditions (``ListFilter``: on the columns, as in the search); a
-// header that sorts (click; again: the other way) and chooses the columns shown (right-click: ``ColumnMenu``); rows of one height; numbers
-// right-aligned with their unit in a column of its own; shares as gauges; sections; a mark column; the empty state, how
-// many rows are shown and *Show all* under it. The gestures of a row (``dblUse``): a click selects it; its right-click (or
+// filter box above the table, at its left, with the builder of its conditions (``FilterGroup``, filters.js: on the columns, as in
+// the search, in groups that match all, any or none of their conditions) and its sort keys (``SortEditor``), both under the
+// toolbar; a header that sorts (click; again: the other way) and chooses the columns shown (right-click, or the Columns button:
+// ``ColumnMenu``); rows of one height; numbers right-aligned with their unit in a column of its own; shares as gauges; sections;
+// a mark column; the empty state, how many rows are shown and *Show all* under it; the defaults the user saves for the list
+// (``DefaultsMenu``, under ``columnsKey``). The gestures of a row (``dblUse``): a click selects it; its right-click (or
 // Space) opens the window of what it is (``onOpen``); its double-click (or Enter) uses it in the tab, with Ctrl/⌘ in a
 // new tab (``onUse(row, inTab)``); its (i) (or i) the exchange it stands for (``onInfo``), and only that. ↑/↓ move between
 // the rows (in a window, ``windowKeys`` takes over at the ends of the list).
@@ -44,18 +50,21 @@ const rowHint = (open, use) => [open && "Right-click or Space: its window", use 
 //   the name, as a location) | "actions" (buttons) (the first column is the name: its (i), ``chip(row)`` after it),
 //   value(row, …), cell?(row, …): its content, format?: of a number, tip?(row): its title, width?: px, sort?: false,
 //   name?: its name in words when its label is more (the column menu, the conditions), hidden?: hidden until chosen,
-//   optional?: false, always shown }. ``columnsKey``: where the browser keeps the columns chosen (one per list). ``rows``, ``rowKey(row)``, ``rowClass?(row)``, ``rowProps?(row)``: more attributes of a
+//   optional?: false, always shown }. ``columnsKey``: where the browser keeps the columns chosen (one per list), and the
+//   list's saved default (its conditions and sort keys, ``DefaultsMenu``; ``ownerDefaults``: what ``useDefault`` returned
+//   to the list's owner, saved and reset by the same menu).
+//   ``rows``, ``rowKey(row)``, ``rowClass?(row)``, ``rowProps?(row)``: more attributes of a
 //   row (drop targets, a title); ``pinned?(row)``: rows kept on top whatever the order and filter (the current process
 //   of *Alternatives*), ``match?(row)``: the text the filter box searches (by default the text columns), ``query`` /
 //   ``setQuery``: the filter box's text, when its owner needs it too (a filter made by the server). ``filter``: show the
-//   filter box (default: more than 8 rows), ``filterLabel``: its placeholder; ``empty``: the text of an empty list;
+//   filter box and its toolbar (default: more than 8 rows; ``false``: none), ``filterLabel``: its placeholder; ``empty``: the text of an empty list;
 //   ``limit``: rows drawn before *Show all*; ``more``: a line under the list (e.g. *Show all n*: rows the server did not
 //   send); ``foot``: rows of a table foot (a total), or ``foot(columns)`` of the columns shown. ``renderRow?(row)``: a row
 //   of its own (``ProcessRow``: rows that expand, drawn with the columns shown: ``ListColumnsContext``); ``below?(row, selected)``: rows drawn under a row (what the row selected is made of, a form); ``tools``: beside the filter
 //   box; ``drag?(row)``: what a row drags. ``selected`` / ``onSelect(row)``: the row selected (a
 //   click), when its owner needs it; ``selectable``: false for a list whose rows are no objects (storage: no selection).
 //   ``hint``: the tooltip line of the gestures, when they do something else than open and use (the impact models).
-//   ``nameWidth``: the room of the name column, in the table's least width.
+//   ``nameWidth``: the room of the name column, in the table's least width. ``initial``: the sort at first, { key, desc }.
 // **Sections** (``sections?(rows)``: [{ key, label, items, cells?: cells after the title ({ [column key]: a cell }, under
 //   the columns shown), parent?, depth?: nested sections (the key of the section above, its depth 1, 2, …: given in
 //   reading order, a parent before its children, a parent may have no items; a section is not drawn while one of its
@@ -145,14 +154,13 @@ const chooseColumns = (choice, options, keys) => {
 // The columns a list draws, after its choice: ``ProcessRow`` draws its cells with them
 const ListColumnsContext = createContext(null);
 
-// The **filter** of a list: conditions on its columns, those of the search (``QueryBuilder``, ``Condition``). The first is
-// the filter box: at first on ``ANY_TEXT``, the words typed in all the text columns (``match``). Its button adds others,
-// on a column: a text column (contains, is, is one of…), a number column (<, >, =…; a share in %), the unit (is, is not,
-// is one of); the (i) of a column lists its values in the rows.
+// The **filter** of a list: the box (the words typed, all the text columns: ``ANY_TEXT``, ``match``), and the conditions
+// of its builder (``FilterGroup``, filters.js) on its columns, those of the search (``Condition``). The field of a condition
+// is a column, or ``ANY_TEXT``; a number column takes <, >, =… (a share in %), the unit (is, is not, is one of), a text column
+// (contains, is, is one of…); the (i) of a column lists its values in the rows.
 const ANY_TEXT = "*";
 const UNIT_OPS = OPS.filter(([op]) => ["eq", "ne", "in"].includes(op));
 const isNumberColumn = (c) => c?.kind === "num" || c?.kind === "share";
-const listQuery = (text = "") => ({ combinator: "all", conditions: [newCondition(ANY_TEXT, "contains", text)] });
 // The fields of the conditions of a list (``databaseSchema`` for the search's): its columns ``fields``
 function listSchema(fields) {
   const byKey = new Map(fields.map((c) => [c.key, c]));
@@ -222,52 +230,50 @@ function listTest({ field, op, value }, column, textOf) {
 const toggled = (set, k) => { const next = new Set(set); next.has(k) ? next.delete(k) : next.add(k); return next; };
 function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, match, query, setQuery, filter, filterLabel = "Filter…",
   empty = "Nothing to list.", limit = null, more, foot, sections, noun = "row", renderRow, below, onOpen, onInfo, hasInfo = () => true,
-  onUse, tools, drag, initial, className = "", columnsKey, mark, selected, onSelect, selectable = true,
+  onUse, tools, drag, initial, className = "", columnsKey, ownerDefaults, mark, selected, onSelect, selectable = true,
   isFolded, onFold, foldedAtFirst, nameWidth = 180, hint: rowTip }) {
-  const [sort, setSort] = useState(initial || { key: null, desc: false });
-  // The columns shown (right-click on the headers: ``ColumnMenu``), kept under ``columnsKey``
+  // The conditions and the sort keys: the default in force (what the user saved for this list, else the built-in one: the
+  // sort ``initial``, no condition), kept as they are changed
+  const defaults = useDefault(columnsKey ? `list.${columnsKey}` : null,
+    { filter: { combinator: "all", items: [] }, sort: initial?.key ? [{ key: initial.key, desc: !!initial.desc }] : [] },
+    { toLive: (saved) => ({ filter: restoredGroup(saved?.filter), sort: restoredSort(saved?.sort) }),
+      toStored: (v) => ({ filter: storedGroup(v.filter), sort: storedSort(v.sort) }) });
+  const { filter: conditions, sort } = defaults.value;
+  const setConditions = (next) => defaults.setValue((v) => ({ ...v, filter: next }));
+  const setSort = (next) => defaults.setValue((v) => ({ ...v, sort: next }));
+  // The columns shown (right-click on the headers, or the Columns button: ``ColumnMenu``), kept under ``columnsKey``
   const [choice, setChoice] = useState(() => readColumnChoice(columnsKey));
   const [columnMenu, setColumnMenu] = useState(null);  // where the column menu is open: { x, y }
+  const [panel, setPanel] = useState(null);  // the panel under the toolbar: "filter", "sort", or none (a closed panel still applies)
   const options = given.filter(choosable);
   const visible = given.filter((c, i) => !choosable(c, i) || columnShown(choice, c));
   const columns = visible.filter((c) => c.kind !== "chip");  // the table's columns; the chips go after the name
   const chips = visible.filter((c) => c.kind === "chip");
   const choose = (next) => { setChoice(next); if (columnsKey) savePreference(columnsKey, JSON.stringify(next)); };
-  // The filter: the box is the first condition (``query``/``setQuery``: its words, when the owner needs them too: a
-  // filter made by the server); the conditions under it (its button) narrow the rows here
-  const [filters, setFilters] = useState(() => listQuery(query ?? ""));
-  const [conditionsOpen, setConditionsOpen] = useState(false);
-  const first = filters.conditions[0];
-  const typed = first ? first.value : "";
-  const wordsFor = (q) => (q.conditions[0]?.field === ANY_TEXT ? q.conditions[0].value : "");
-  const update = (next) => {
-    setFilters(next);
-    if (setQuery && wordsFor(next) !== wordsFor(filters)) setQuery(wordsFor(next));
-  };
-  const setText = (value) => update(filters.conditions.length
-    ? { ...filters, conditions: filters.conditions.map((c, i) => (i === 0 ? { ...c, value } : c)) }
-    : listQuery(value));
+  // The filter: the box (the words, in the text columns; ``query``/``setQuery``: its words, when the owner needs them too,
+  // a filter made by the server), and the conditions of the builder
+  const [text, setTextState] = useState(() => query ?? "");
+  const setText = (value) => { setTextState(value); if (setQuery && value !== text) setQuery(value); };
   // the owner's words changed (not by this list): they are the box's
   useEffect(() => {
-    if (query !== undefined && query !== wordsFor(filters)) {
-      setFilters((q) => (q.conditions[0]?.field === ANY_TEXT
-        ? { ...q, conditions: q.conditions.map((c, i) => (i === 0 ? { ...c, value: query } : c)) }
-        : { ...q, conditions: [newCondition(ANY_TEXT, "contains", query), ...q.conditions] }));
-    }
+    if (query !== undefined && query !== text) setTextState(query);
   }, [query]);
   const [all, setAll] = useState(false);
   const [flipped, setFlipped] = useState(new Set());  // the sections folded or unfolded by hand (from ``foldedAtFirst``)
   const [flippedInFilter, setFlippedInFilter] = useState(new Set());  // the sections folded during this filter
   const [ownSelected, setOwnSelected] = useState(null);
   const textOf = match || ((r) => visible.filter((c) => !c.kind || c.kind === "text" || c.kind === "chip").map((c) => String(c.value(r) ?? "")).join(" "));
-  const fields = visible.filter((c, i) => i === 0 || (c.kind !== "actions" && c.label !== "" && c.label != null));
+  // the fields of the conditions and of the sort keys: all the columns (also the hidden ones), but the buttons and the unlabelled
+  const fields = given.filter((c, i) => i === 0 || (c.kind !== "actions" && c.label !== "" && c.label != null));
   const byKey = new Map(fields.map((c) => [c.key, c]));
-  const tests = filters.conditions.map((c) => listTest(c, byKey.get(c.field), textOf)).filter(Boolean);
-  const passes = (r) => (filters.combinator === "any" ? tests.some((t) => t(r)) : tests.every((t) => t(r)));
+  const textTest = listTest({ field: ANY_TEXT, op: "contains", value: text }, null, textOf);
+  const conditionTest = groupTest(conditions, (c) => listTest(c, byKey.get(c.field), textOf));
+  const tests = [textTest, conditionTest].filter(Boolean);
+  const passes = (r) => tests.every((t) => t(r));
   const filtering = tests.length > 0;
-  const filterStamp = JSON.stringify([filters.combinator, filters.conditions.map((c) => [c.field, c.op, c.value.trim().toLowerCase()])]);
+  const filterStamp = JSON.stringify([text.trim().toLowerCase(), storedGroup(conditions)]);
   useEffect(() => setFlippedInFilter(new Set()), [filterStamp]);
-  const extra = filters.conditions.slice(1).filter((c) => c.value.trim()).length + (first && first.field !== ANY_TEXT && first.value.trim() ? 1 : 0);
+  const conditionCount = countConditions(conditions);
   // the values of a column, for the (i) and the suggestions of a condition (from the rows of now: ``latest``)
   const latest = useRef(null);
   latest.current = { rows, byKey };
@@ -277,13 +283,15 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
   const schema = listSchema(fields);
   const top = pinned ? rows.filter(pinned) : [];
   let shown = (pinned ? rows.filter((r) => !pinned(r)) : rows).filter(passes);
-  const by = columns.find((c) => c.key === sort.key);
-  if (by) {
-    const cmp = (a, b) => {
-      const x = by.value(a), y = by.value(b);
-      return by.kind === "num" || by.kind === "share" ? (x ?? -Infinity) - (y ?? -Infinity) : String(x ?? "").localeCompare(String(y ?? ""));
-    };
-    shown = [...shown].sort((a, b) => (sort.desc ? -cmp(a, b) : cmp(a, b)));
+  // the sort keys in turn: the first sorts the rows, the next ones break its ties
+  const sortBy = sort.map((s) => ({ key: s.key, desc: !!s.desc, col: byKey.get(s.key) })).filter((s) => s.col);
+  if (sortBy.length) {
+    const comparers = sortBy.map(({ col, desc }) => (a, b) => {
+      const x = col.value(a), y = col.value(b);
+      const d = col.kind === "num" || col.kind === "share" ? (x ?? -Infinity) - (y ?? -Infinity) : String(x ?? "").localeCompare(String(y ?? ""));
+      return desc ? -d : d;
+    });
+    shown = [...shown].sort((a, b) => { for (const cmp of comparers) { const d = cmp(a, b); if (d) return d; } return 0; });
   }
   const filtered = shown.length < rows.length - top.length;
   // Folded or open: while filtering, open but those folded during the filter; else the owner's, or here
@@ -317,7 +325,18 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
     if (groups && section.more) drawn.push({ note: section });
   }
   const hidden = full() && shown.length > count;
-  const click = (c) => c.sort !== false && setSort((s) => (s.key === c.key ? { key: c.key, desc: !s.desc } : { key: c.key, desc: c.kind === "num" || c.kind === "share" }));
+  // A header click: its key turned the other way when it sorts already; else it is the one key (the others are given up)
+  const click = (c) => {
+    if (c.sort === false) return;
+    const own = sort.find((s) => s.key === c.key);
+    if (own) setSort(sort.map((s) => (s === own ? { ...s, desc: !s.desc } : s)));
+    else setSort([newSortKey(c.key, c.kind === "num" || c.kind === "share")]);
+  };
+  // the header's mark: the direction, and the rank of the key when there are several
+  const sortMark = (c) => {
+    const i = sortBy.findIndex((s) => s.key === c.key);
+    return i < 0 ? null : `${sortBy[i].desc ? " ↓" : " ↑"}${sortBy.length > 1 ? ` ${i + 1}` : ""}`;
+  };
   const [firstColumn, ...rest] = columns;
   const width = columns.length + (mark ? 1 : 0);
   // The row selected: a click (the owner's, or here)
@@ -427,19 +446,19 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
         ${sectionCells(section.cells)}
       </tr>`;
   };
-  const showFilter = (filter ?? rows.length > 8) || (filter !== false && filters.conditions.length > 1);
-  const clear = () => { update(listQuery()); setConditionsOpen(false); };
+  // The toolbar shows with the box (more than 8 rows, or as the list says), and when there is something to see or to undo:
+  // conditions in use, a saved default, a cut-off of the owner's changed
+  const menu = bothDefaults(defaults, ownerDefaults);
+  const showFilter = (filter ?? rows.length > 8) || (filter !== false && (conditionCount > 0 || menu.custom || !!ownerDefaults?.changed));
+  const clear = () => { setText(""); setConditions(emptyGroup()); setPanel((p) => (p === "filter" ? null : p)); };
   // In the filter box: ↓ goes to the first row; Enter does not send the form the list is in; Esc empties it
   const filterKeys = (e) => {
-    if (e.key === "Escape" && typed) { e.stopPropagation(); setText(""); }
+    if (e.key === "Escape" && text) { e.stopPropagation(); setText(""); }
     else if (e.key === "Enter") e.preventDefault();
     else if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); go(table.current?.querySelector("tbody [data-nav]")); }
   };
-  // Its button: shows the conditions (the first time, with one on a column), or hides them (they still filter)
-  const toggleConditions = () => {
-    if (!conditionsOpen && filters.conditions.length < 2) update({ ...filters, conditions: [...(filters.conditions.length ? filters.conditions : listQuery().conditions), schema.next()] });
-    setConditionsOpen(!conditionsOpen);
-  };
+  const togglePanel = (name) => setPanel((p) => (p === name ? null : name));
+  const openColumns = (e) => { const r = e.currentTarget.getBoundingClientRect(); setColumnMenu({ x: r.left, y: r.bottom }); };
   const headerTitle = (c) => `${c.title ? `${c.title}. ` : ""}${c.sort === false ? "" : "Click: sort. "}${options.length ? "Right-click: choose the columns." : ""}`.trim();
   const headerMenu = (e) => { if (!options.length) return; e.preventDefault(); setColumnMenu({ x: e.clientX, y: e.clientY }); };
   const chosen = options.filter((c) => columnShown(choice, c)).map((c) => c.key);
@@ -447,15 +466,23 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
     <div class=${`list-view ${className}`}>
       ${(showFilter || tools) && html`<div class="list-tools">
         ${showFilter && html`<span class="list-filter-box">
-          <input class="list-filter" type="search" placeholder=${filterLabel} value=${typed} aria-label="Filter the list"
+          <input class="list-filter" type="search" placeholder=${filterLabel} value=${text} aria-label="Filter the list"
             onInput=${(e) => setText(e.target.value)} onKeyDown=${filterKeys} />
-          <button type="button" class=${`list-conditions-toggle ${conditionsOpen ? "on" : ""}`} aria-expanded=${conditionsOpen}
-            title=${`Conditions on the columns (a column, an operator, a value), as in the search${extra && !conditionsOpen ? `: ${extra} in use` : ""}`}
-            onClick=${toggleConditions}>${conditionsOpen ? "Conditions ▴" : extra ? `Conditions · ${extra}` : "+ condition"}</button></span>`}
+        </span>`}
+        ${showFilter && html`<button type="button" class=${`list-tool ${panel === "filter" ? "on" : ""}`} aria-expanded=${panel === "filter"}
+          title=${`Conditions on the columns (a column, an operator, a value), in groups, as in the search${conditionCount ? `: ${conditionCount} in use` : ""}`}
+          onClick=${() => togglePanel("filter")}>${conditionCount ? `Filter · ${conditionCount}` : "Filter"}</button>`}
+        ${showFilter && html`<button type="button" class=${`list-tool ${panel === "sort" ? "on" : ""}`} aria-expanded=${panel === "sort"}
+          title="The sort keys: the rows sort by the first, then by the next. A click on a header sorts by it"
+          onClick=${() => togglePanel("sort")}>${sort.length ? `Sort · ${sort.length}` : "Sort"}</button>`}
+        ${showFilter && options.length > 0 && html`<button type="button" class="list-tool" title="Choose the columns shown" onClick=${openColumns}>Columns</button>`}
+        ${showFilter && columnsKey && html`<${DefaultsMenu} state=${menu} />`}
         ${tools}</div>`}
-      ${showFilter && conditionsOpen && html`<div class="list-conditions"
+      ${showFilter && panel && html`<div class="list-conditions"
           onKeyDown=${(e) => { if (e.key === "Enter" && e.target.matches("input")) e.preventDefault(); }}>
-        <${QueryBuilder} query=${filters} setQuery=${update} fields=${[ANY_TEXT, ...fields.map((c) => c.key)]} schema=${schema} source=${source} /></div>`}
+        ${panel === "filter"
+          ? html`<${FilterGroup} group=${conditions} onChange=${setConditions} fields=${[ANY_TEXT, ...fields.map((c) => c.key)]} schema=${schema} source=${source} />`
+          : html`<${SortEditor} sort=${sort} setSort=${setSort} columns=${fields.map((c) => ({ key: c.key, label: columnName(c) }))} />`}</div>`}
       ${rows.length === 0 && !groups?.length ? (empty && html`<p class="list-empty">${empty}</p>`) : html`
         <div class="list-body">
         <table ref=${table} class=${`plist ${groups ? "sectioned" : ""} ${mark ? "marked" : ""}`}
@@ -463,9 +490,9 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
           <colgroup>${mark && html`<col class="mark-cell" style=${{ width: "26px" }} />`}<col />${rest.map((c) => html`<col key=${c.key} style=${{ width: `${c.width ?? LIST_WIDTHS[c.kind] ?? 110}px` }} />`)}</colgroup>
           <thead onContextMenu=${headerMenu}>
             <tr>${mark && html`<th class="mark-cell">${!groups && tickAll(shown, "the rows shown")}</th>`}${columns.map((c) => html`
-              <th key=${c.key} class=${`${c === firstColumn ? "name" : c.kind || "text"} ${sort.key === c.key ? "sorted" : ""}`}
+              <th key=${c.key} class=${`${c === firstColumn ? "name" : c.kind || "text"} ${sortMark(c) ? "sorted" : ""}`}
                 title=${headerTitle(c) || undefined} onClick=${() => click(c)}>
-                ${c.label}${sort.key === c.key ? (sort.desc ? " ↓" : " ↑") : ""}</th>`)}</tr>
+                ${c.label}${sortMark(c) ?? ""}</th>`)}</tr>
           </thead>
           <${ListColumnsContext.Provider} value=${columns}>
           <tbody>
