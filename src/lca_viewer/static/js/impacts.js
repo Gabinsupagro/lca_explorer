@@ -15,7 +15,7 @@ import { colorModeOf, colorOf, cssVar, groupColors, paletteStamp } from "./color
 import { cutoffValue } from "./rows.js";
 import { EmptyState, Modal, Popover } from "./overlays.js";
 import { ExportMenu, MenuButton, useContextMenu } from "./menus.js";
-import { baseOption, Chart, NumberInput, PANEL_TIPS, PanelBar, useSettled } from "./controls.js";
+import { baseOption, Chart, Fold, NumberInput, PANEL_TIPS, PanelBar, useSettled } from "./controls.js";
 import { ListView, pointOf, toggled } from "./list.js";
 import { ReferenceMenu, useReferenceMethod } from "./picks.js";
 import { namedGroups } from "./rules.js";
@@ -100,6 +100,14 @@ function offscreenImage({ option, height }, opts, width = 800) {
     return chart.getDataURL(opts);
   } finally { chart.dispose(); box.remove(); }
 }
+// The PNG of a chart: the chart on the page, or, when its section is folded, the same chart drawn off the page
+function chartImage(chartRef, option, height) {
+  return (opts) => (chartRef.current ? chartRef.current.getDataURL(opts) : offscreenImage({ option, height }, opts));
+}
+// An elementary flow of an impacts list ({ name, compartment: "air, urban air…" }) named by the name display
+const flowNaming = (it) => flowTitleNames({ name: it.name, place: it.compartment });
+const flowText = (it) => { const n = flowNaming(it); return n.qual ? `${n.main} (${n.qual})` : n.main; };
+const flowCell = (it) => { const n = flowNaming(it); return html`${n.main}${n.qual && html` <span class="muted">${n.qual}</span>`}`; };
 // The export menu of the Explore panel (at the right of the tree's foot, by its total): the tree's rows as a CSV file
 // (every method of the rows), and the single indicator chart of them as an image, drawn for it (the chart is not on the
 // page any more: it was the right sidebar's)
@@ -145,27 +153,32 @@ function MultiIndicator({ data, info, chartMethods, view, onPickMethods }) {
       [...segments.map((s) => [s.label, ...positions.flatMap((k) => [s.impacts[k], share(s, k)])]),
         ["total", ...positions.flatMap((k) => [totals[k], 1])]]);
   }
+  const height = Math.max(300, chartMethods.length * 28 + 120) + Math.max(0, option.grid.bottom - 40);
   return html`
     <section class="multi-indicator">
       <h4>Multi indicator <span class="muted">· the tree's rows in the models shown together</span></h4>
       <div class="row">
         <button onClick=${onPickMethods} title="Tick the models in the Methods panel">${chartMethods.length} ${chartMethods.length === 1 ? "method" : "methods"} shown together</button>
         <span class="spacer" style="flex:1"></span>
-        ${positions.length > 0 && segments.length > 0 && html`<${ExportMenu} chart=${chartRef} csv=${exportCsv} name="multi-indicator" />`}
+        ${positions.length > 0 && segments.length > 0 && html`<${ExportMenu} chart=${chartImage(chartRef, option, height)} csv=${exportCsv} name="multi-indicator" />`}
       </div>
       ${!positions.length ? html`<${EmptyState}>Select methods to compare (tick them in the Methods panel).<//>`
         : !segments.length ? html`<${EmptyState}>The chart of the tree's rows, once a process is shown.<//>`
         : html`
-          <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(300, chartMethods.length * 28 + 120) + Math.max(0, option.grid.bottom - 40)} />
-          <div class="multi-table-box">
-            <table class="results multi-table">
-              <thead><tr><th>Row</th>${positions.map((k) => html`<th class="num" key=${k} title=${`${methodLabel(info.methods[data.methods[k]])}: each row's share of the total`}>${truncate(title(k), 28)}</th>`)}</tr></thead>
-              <tbody>${segments.map((s) => html`
-                <tr key=${s.label}><td title=${s.label}>${s.name}</td>${positions.map((k) => html`<td class="num" key=${k} title=${`${fmt(s.impacts[k])} ${unitOf(k)}`}>${pct(share(s, k))}</td>`)}</tr>`)}
-              </tbody>
-              <tfoot><tr><th>Total</th>${positions.map((k) => html`<th class="num" key=${k}>${fmt(totals[k])} <span class="muted">${unitOf(k)}</span></th>`)}</tr></tfoot>
-            </table>
-          </div>`}
+          <${Fold} id="impacts.multi.table" title="Table">
+            <div class="multi-table-box">
+              <table class="results multi-table">
+                <thead><tr><th>Row</th>${positions.map((k) => html`<th class="num" key=${k} title=${`${methodLabel(info.methods[data.methods[k]])}: each row's share of the total`}>${truncate(title(k), 28)}</th>`)}</tr></thead>
+                <tbody>${segments.map((s) => html`
+                  <tr key=${s.label}><td title=${s.label}>${s.name}</td>${positions.map((k) => html`<td class="num" key=${k} title=${`${fmt(s.impacts[k])} ${unitOf(k)}`}>${pct(share(s, k))}</td>`)}</tr>`)}
+                </tbody>
+                <tfoot><tr><th>Total</th>${positions.map((k) => html`<th class="num" key=${k}>${fmt(totals[k])} <span class="muted">${unitOf(k)}</span></th>`)}</tr></tfoot>
+              </table>
+            </div>
+          <//>
+          <${Fold} id="impacts.multi.chart" title="Chart">
+            <${Chart} exportRef=${chartRef} option=${option} height=${height} />
+          <//>`}
     </section>`;
 }
 
@@ -195,9 +208,11 @@ function CutField({ cut, setCut, what }) {
 // fade). ``items``: the rows the server listed, ``others`` ({ count, impact }) the rest, ``total`` the score the shares
 // are of, ``what`` the rows in words; a row: ``name`` its first cell, ``columns`` ({ head, cell, csv }) more before the
 // impact, ``below`` the rows opened under it when chosen; ``onOpen(row, event)``: its right-click (Space); ``rowProps``:
-// more attributes of a row (what it drags, its title); ``controls``: more of the panel's buttons, before the filter
+// more attributes of a row (what it drags, its title); ``controls``: more of the panel's buttons, before the filter;
+// ``detail``: what opens under the table for the row chosen (in the Table section). The table, then the chart, each in
+// a section (Fold)
 function ContributionList({ items, others, total, count, what, unitLabel, cut, setCut, keyOf, label, name, chosen, onChoose,
-                            head, columns = [], rowProps, onOpen, below, csv, exportName, tableClass = "", controls }) {
+                            head, columns = [], rowProps, onOpen, below, csv, exportName, tableClass = "", controls, detail }) {
   const chartRef = useRef(null);
   const box = useRef(null);
   useEffect(() => { box.current?.querySelector("tr.selected")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [chosen]);
@@ -227,21 +242,27 @@ function ContributionList({ items, others, total, count, what, unitLabel, cut, s
       ${others.count > 0 && html`<tr class="muted"><td>+ ${others.count} more ${what}</td>${under({ impact: fmt(others.impact), share: share(others.impact) })}</tr>`}
       <tr><th>Total · ${count} ${what}</th>${under({ impact: fmt(total), share: "100%" }, "th")}</tr>`;
   };
+  const height = Math.max(200, bars.length * 26 + 60);
   return html`
-    <div class="row">${controls}<${CutField} cut=${cut} setCut=${setCut} what=${what} /><${ExportMenu} chart=${chartRef} csv=${exportCsv} name=${exportName} /></div>
-    <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(200, bars.length * 26 + 60)}
-      onClick=${(e) => { const i = e.componentType === "yAxis" ? bars.findIndex(([n]) => n === e.value) : e.dataIndex; const it = bars[i]?.[2]; if (it) onChoose(it); }} />
-    <div ref=${box}>
-      <${ListView} columnsKey=${`contributionColumns.${what}`} className=${`contribution-list ${tableClass}`} noun=${what.replace(/s$/, "")} rows=${items} rowKey=${keyOf} foot=${foot}
-        selected=${chosen ?? null} onSelect=${onChoose} below=${(it, on) => on && below?.(it)} rowProps=${rowProps} onOpen=${onOpen}
-        hint="Click: what it is made of · Right-click or Space: its window" filterLabel=${`Filter the ${what}`}
-        columns=${[
-          { key: "name", label: head, value: label, cell: name },
-          ...columns.map((c) => ({ key: c.head, label: c.head, kind: "num", value: (it) => (c.csv ? c.csv(it) : null), cell: c.cell })),
-          { key: "impact", label: unitLabel, kind: "num", title: "Its impact", value: (it) => it.impact },
-          { key: "share", label: "Share", kind: "share", title: "Of the score", value: (it) => (total ? it.impact / total : 0) },
-        ]} />
-    </div>`;
+    <div class="row">${controls}<${CutField} cut=${cut} setCut=${setCut} what=${what} /><${ExportMenu} chart=${chartImage(chartRef, option, height)} csv=${exportCsv} name=${exportName} /></div>
+    <${Fold} id=${`impacts.${exportName}.table`} title="Table">
+      <div ref=${box}>
+        <${ListView} columnsKey=${`contributionColumns.${what}`} className=${`contribution-list ${tableClass}`} noun=${what.replace(/s$/, "")} rows=${items} rowKey=${keyOf} foot=${foot}
+          selected=${chosen ?? null} onSelect=${onChoose} below=${(it, on) => on && below?.(it)} rowProps=${rowProps} onOpen=${onOpen}
+          hint="Click: what it is made of · Right-click or Space: its window" filterLabel=${`Filter the ${what}`}
+          columns=${[
+            { key: "name", label: head, value: label, cell: name },
+            ...columns.map((c) => ({ key: c.head, label: c.head, kind: "num", value: (it) => (c.csv ? c.csv(it) : null), cell: c.cell })),
+            { key: "impact", label: unitLabel, kind: "num", title: "Its impact", value: (it) => it.impact },
+            { key: "share", label: "Share", kind: "share", title: "Of the score", value: (it) => (total ? it.impact / total : 0) },
+          ]} />
+      </div>
+      ${detail}
+    <//>
+    <${Fold} id=${`impacts.${exportName}.chart`} title="Chart">
+      <${Chart} exportRef=${chartRef} option=${option} height=${height}
+        onClick=${(e) => { const i = e.componentType === "yAxis" ? bars.findIndex(([n]) => n === e.value) : e.dataIndex; const it = bars[i]?.[2]; if (it) onChoose(it); }} />
+    <//>`;
 }
 
 // What each process of the product system contributes by its own emissions (the direct contributions, wherever it is in the
@@ -260,7 +281,7 @@ function ProcessContributions({ info, root, amount, method, onInfo }) {
   const flowsOf = (c) => (inner.error ? html`<tr class="sub"><td colspan="3" class="error">${inner.error}</td></tr>`
     : !inner.data ? html`<tr class="sub"><td colspan="3"><${EmptyState} busy>Computing…<//></td></tr>`
     : html`${inner.data.flows.map((f) => html`
-        <tr class="sub" key=${f.flow}><td>${(({ main, qual }) => html`${main} <span class="muted">${qual}</span>`)(flowTitleNames({ name: f.name, place: f.compartment }))}</td>
+        <tr class="sub" key=${f.flow}><td>${flowCell(f)}</td>
           <td class="num">${fmt(f.impact)}</td><td class="num muted" title="Of this process's contribution">${pct(inner.data.total ? f.impact / inner.data.total : 0)}</td></tr>`)}
         ${inner.data.others.count > 0 && html`<tr class="sub muted"><td>+ ${inner.data.others.count} more flows</td><td class="num">${fmt(inner.data.others.impact)}</td><td></td></tr>`}`);
   return html`
@@ -427,29 +448,9 @@ function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, o
     return o;
   }, [result, k, group, view.groupColors, view.colorBy, paletteStamp]);
 
-  return html`
-    <div class="panel">
-      <div class="view-group" role="group" aria-label="Attribution">
-        <span class="view-group-label">Attribution rule</span>
-        <b>${rule === "first_match" ? "First match" : "Direct"}</b>
-        <${AttributionHelp} />
-      </div>
-      ${error && html`<div class="error">${error}</div>`}
-      ${result && html`
-        <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(200, entries.length * 34 + 60)}
-          onClick=${(e) => choose(e.componentType === "yAxis" ? e.value : e.name)} />
-        <table class="results">
-          <thead><tr><th>Group <span class="muted">· click to see its processes</span>
-            <${ExportMenu} chart=${chartRef} csv=${exportGroups} name="rules-contributions" /></th>
-            <th class="num">${unit}</th><th class="num">Share</th></tr></thead>
-          <tbody>${entries.map(([n, v]) => html`
-            <tr class="clickable ${n === group ? "selected" : ""}" onClick=${() => choose(n)}>
-              <td>${n === group ? "▾" : "▸"} ${colorModeOf(view) === "group" && html`<span class="swatch" style=${{ background: colorOfGroup(n) }}></span>`}${n}${n in flowGroups && html` <span class="loc-chip">flows</span>`}</td>
-              <td class="num">${fmt(v)}</td><td class="num">${pct(v / total)}</td>
-            </tr>`)}
-          </tbody>
-        </table>`}
-      ${group && html`
+  const height = Math.max(200, entries.length * 34 + 60);
+  // The processes of the chosen group: under the table, in its section
+  const contributorsBlock = group && html`
         <div class="contributors" ref=${contributorsBox}>
           <div class="details-head">
             <span class="details-title"><b>${group}</b>${contributors
@@ -485,7 +486,34 @@ function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, o
                 </tbody>
               </table>
             </div>`}
-        </div>`}
+        </div>`;
+  return html`
+    <div class="panel">
+      <div class="view-group" role="group" aria-label="Attribution">
+        <span class="view-group-label">Attribution rule</span>
+        <b>${rule === "first_match" ? "First match" : "Direct"}</b>
+        <${AttributionHelp} />
+      </div>
+      ${error && html`<div class="error">${error}</div>`}
+      ${result && html`
+        <${Fold} id="impacts.global.table" title="Table">
+          <table class="results">
+            <thead><tr><th>Group <span class="muted">· click to see its processes</span>
+              <${ExportMenu} chart=${chartImage(chartRef, option, height)} csv=${exportGroups} name="rules-contributions" /></th>
+              <th class="num">${unit}</th><th class="num">Share</th></tr></thead>
+            <tbody>${entries.map(([n, v]) => html`
+              <tr class="clickable ${n === group ? "selected" : ""}" onClick=${() => choose(n)}>
+                <td>${n === group ? "▾" : "▸"} ${colorModeOf(view) === "group" && html`<span class="swatch" style=${{ background: colorOfGroup(n) }}></span>`}${n}${n in flowGroups && html` <span class="loc-chip">flows</span>`}</td>
+                <td class="num">${fmt(v)}</td><td class="num">${pct(v / total)}</td>
+              </tr>`)}
+            </tbody>
+          </table>
+          ${contributorsBlock}
+        <//>
+        <${Fold} id="impacts.global.chart" title="Chart">
+          <${Chart} exportRef=${chartRef} option=${option} height=${height}
+            onClick=${(e) => choose(e.componentType === "yAxis" ? e.value : e.name)} />
+        <//>`}
       ${menu.element}
     </div>`;
 }
@@ -518,12 +546,12 @@ function CoverageList({ groups, reference, info, query, setQuery, tools, onFlowI
   const target = (it) => ({ flow: it.flow, flows: [it.flow], labels: [it.compartment] });
   return html`<${ListView} columnsKey="coverageColumns" className="coverage-list" noun="flow" rows=${rows} rowKey=${(it) => it.flow} sections=${sections} filter
     query=${query} setQuery=${setQuery} filterLabel="Filter the flows" tools=${tools} isFolded=${isFolded} onFold=${fold}
-    match=${(it) => `${it.name} ${it.compartment}`} rowClass=${(it) => (reference != null && it.reference_cf ? "gap" : "")}
+    match=${(it) => `${it.name} ${it.compartment} ${flowText(it)}`} rowClass=${(it) => (reference != null && it.reference_cf ? "gap" : "")}
     empty=${query ? "No uncharacterised flow matches the filter." : "No flow."}
     onOpen=${onFlowInfo && ((it, e) => { const [x, y] = pointOf(e); onFlowInfo(target(it), { preventDefault() {}, clientX: x, clientY: y }); })}
     onUse=${use && ((it, inTab) => use.flow({ flow: it.flow }, inTab))}
     columns=${[
-      { key: "name", label: "Flow", value: (it) => `${it.name} ${it.compartment}`, cell: (it) => html`${it.name} <span class="muted">${it.compartment}</span>`,
+      { key: "name", label: "Flow", value: flowText, cell: flowCell,
         tip: (it) => `${it.name} · ${it.compartment}` },
       { key: "amount", label: "Amount", kind: "num", format: fmtAmount, title: "Amount in the inventory of the process, its product system included", value: (it) => it.amount },
       { key: "unit", label: "Unit", kind: "unit", width: 60, value: (it) => unit(it.unit) },
@@ -566,8 +594,10 @@ function UncharacterisedPanel({ info, root, amount, method, chartMethods, onFlow
           <${Popover} label="About the uncharacterised flows" text="The elementary flows of this process's whole inventory (its product system included) that the main model gives no factor to: the score leaves them out. Amounts in different units do not add up, so there is one section per unit, the largest amount first. Processes: how many processes of the product system emit it; models: how many impact models of the database characterise it. Compare with: one of the models ticked in the Methods panel; a flow it characterises (highlighted) is likely a gap of the main model. Right-click a flow (or Space) for its window." />
         </p>
         ${data.count === 0 ? html`<${EmptyState}>Every flow of the inventory has a factor in this impact model.<//>`
-          : html`<${CoverageList} groups=${data.units} reference=${ref} info=${info} onFlowInfo=${onFlowInfo} query=${text} setQuery=${setText} tools=${tools}
-              emittersHead="Processes of the product system emitting it" />`}`}
+          : html`<${Fold} id="impacts.missing.table" title="Table">
+              <${CoverageList} groups=${data.units} reference=${ref} info=${info} onFlowInfo=${onFlowInfo} query=${text} setQuery=${setText} tools=${tools}
+                emittersHead="Processes of the product system emitting it" />
+            <//>`}`}
     </div>`;
 }
 
@@ -586,7 +616,15 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
   const contributorsBox = useRef(null);
   const { data: result, error } = useRequest("/api/flows", { root: root.index, amount, method, by: "flow", ...(keys.length ? { keys } : {}), cut: apiCut(cut) });
   useEffect(() => setFlow(null), [root, by]);
-  const label = (it) => (withName && (!keys.length || keys.some((k) => k !== "name")) && it.compartment ? `${it.name} (${it.compartment})` : it.name);
+  // A row named by the name display when the grouping has a name (its compartment in grey, in brackets when the rows are
+  // grouped by compartment too); without a name in the grouping, ``name`` is a compartment: raw
+  const withPlace = withName && (!keys.length || keys.some((k) => k !== "name"));
+  const label = (it) => {
+    if (!withName) return it.name;
+    const n = flowNaming(it);
+    return withPlace && it.compartment && n.qual ? `${n.main} (${n.qual})` : n.main;
+  };
+  const nameCell = (it) => (withName ? flowCell(it) : html`${it.name} <span class="muted">${it.compartment}</span>`);
   // Processes emitting the chosen flow (all its compartments, by substance)
   const { data: contributors, error: contributorsError } = useRequest("/api/flows/contributors",
     flow && { root: root.index, amount, method, flows: flow.flows, cut: { mode: "top", value: 50 } });
@@ -605,6 +643,50 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
   const ofFlow = (v) => pct(contributors?.total ? v / contributors.total : 0);
   const keyOf = (it) => it.flows.join(",");
   const choose = (it) => setFlow(flow && keyOf(flow) === keyOf(it) ? null : it);
+  // The processes emitting the chosen flow: under the table, in its section (``detail`` of ContributionList)
+  const flowNamed = flow && (withName ? flowNaming(flow) : { main: flow.name, qual: flow.compartment });
+  const details = flow && html`
+    <div class="contributors" ref=${contributorsBox}>
+      <div class="details-head">
+        <span class="details-title"><b>${flowNamed.main}</b> <span class="muted">${flowNamed.qual}</span>${contributors
+          ? `: ${contributors.count} ${contributors.count === 1 ? "process" : "processes"} · ${fmt(contributors.total)} ${methodUnit} (${ofTotal(contributors.total)})`
+          : " …"}</span>
+        ${(() => {
+          // A substance: all its compartments, by name; a flow: that flow only
+          const rule = by === "name"
+            ? { name: flow.name, predicate: { field: "name", op: "eq", value: flow.name }, target: "flows", scope: "*" }
+            : { name: `${flow.name} (${flow.compartment})`, predicate: { flows: flow.flows }, target: "flows", scope: "*" };
+          const exists = rules.some((r) => r.name === rule.name && r.target === "flows");
+          return html`<button disabled=${exists} onClick=${() => setRules([...rules, rule])}
+            title="A flow group: in the rule contribution (By rule, in a tab's Impacts panel) it takes these flows from what the process groups leave; in the tree it bundles them under direct emissions">
+            ${exists ? "In groups" : "Add as a group"}</button>`;
+        })()}
+        <button onClick=${() => setFlow(null)} aria-label="Close">×</button>
+      </div>
+      ${contributorsError && html`<div class="error">${contributorsError}</div>`}
+      ${contributors && html`
+        <${Popover} text="Processes of the product system emitting it, by their own emissions. Right-click one: go to it in the tree, its details, or its exchange of this flow." label="About the emitters" />
+        <div class="contributors-list">
+          <table>
+            <thead><tr><th>Process</th><th class="num">${unit(flow.unit)}</th><th class="num">${methodUnit}</th><th class="pct">of flow</th><th class="pct">of total</th></tr></thead>
+            <tbody>
+              ${contributors.contributors.map((c) => html`
+                <tr key=${c.index} ...${dragProcess(c.index)} title=${`${c.reference_product} | ${c.name} | ${c.location}`}
+                    onContextMenu=${(e) => menu.open(e, c)} onDblClick=${() => goTo(c)}>
+                  <td>${processCell(c)}</td>
+                  <td class="num">${fmtAmount(c.amount)}</td><td class="num">${fmt(c.impact)}</td>
+                  <td class="pct">${ofFlow(c.impact)}</td><td class="pct">${ofTotal(c.impact)}</td>
+                </tr>`)}
+              ${contributors.others.count > 0 && html`
+                <tr class="more">
+                  <td>+ ${contributors.others.count} more ${contributors.others.count === 1 ? "process" : "processes"}</td><td></td>
+                  <td class="num">${fmt(contributors.others.impact)}</td>
+                  <td class="pct">${ofFlow(contributors.others.impact)}</td><td class="pct">${ofTotal(contributors.others.impact)}</td>
+                </tr>`}
+            </tbody>
+          </table>
+        </div>`}
+    </div>`;
 
   return html`
     <div class="panel">
@@ -619,7 +701,7 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
           </div>`}
           keyOf=${keyOf} label=${label} chosen=${flow && keyOf(flow)} onChoose=${choose}
           head=${html`${!keys.length ? "Flow" : withName ? "Substance" : keys.join(", ")} <span class="muted">· click for the processes emitting it</span>`}
-          name=${(it) => html`${it.name} <span class="muted">${it.compartment}</span>`}
+          name=${nameCell}
           columns=${[{ head: "amount", cell: (it) => (it.unit ? `${fmtAmount(it.amount)} ${unit(it.unit)}` : ""), csv: (it) => it.amount }]}
           rowProps=${() => ({ title: "Click for the processes emitting it, right-click: the flow, or who emits it in this product system" })}
           onOpen=${(it, e) => { const [x, y] = pointOf(e); rowMenu.open({ preventDefault() {}, clientX: x, clientY: y }, [
@@ -627,49 +709,8 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
               { label: "Emitted by…", title: "The processes with an exchange of it, in the product system of this process (i)",
                 run: (m) => onFlowInfo({ ...flowTarget(it), tab: "emitters" }, { preventDefault() {}, clientX: m.x, clientY: m.y }) },
             ]); }}
-          csv=${{ header: ["name", "compartment", "unit"], cells: (it) => [it.name, it.compartment, it.unit] }} />`}
-      ${flow && html`
-        <div class="contributors" ref=${contributorsBox}>
-          <div class="details-head">
-            <span class="details-title"><b>${flow.name}</b> <span class="muted">${flow.compartment}</span>${contributors
-              ? `: ${contributors.count} ${contributors.count === 1 ? "process" : "processes"} · ${fmt(contributors.total)} ${methodUnit} (${ofTotal(contributors.total)})`
-              : " …"}</span>
-            ${(() => {
-              // A substance: all its compartments, by name; a flow: that flow only
-              const rule = by === "name"
-                ? { name: flow.name, predicate: { field: "name", op: "eq", value: flow.name }, target: "flows", scope: "*" }
-                : { name: `${flow.name} (${flow.compartment})`, predicate: { flows: flow.flows }, target: "flows", scope: "*" };
-              const exists = rules.some((r) => r.name === rule.name && r.target === "flows");
-              return html`<button disabled=${exists} onClick=${() => setRules([...rules, rule])}
-                title="A flow group: in the rule contribution (By rule, in a tab's Impacts panel) it takes these flows from what the process groups leave; in the tree it bundles them under direct emissions">
-                ${exists ? "In groups" : "Add as a group"}</button>`;
-            })()}
-            <button onClick=${() => setFlow(null)} aria-label="Close">×</button>
-          </div>
-          ${contributorsError && html`<div class="error">${contributorsError}</div>`}
-          ${contributors && html`
-            <${Popover} text="Processes of the product system emitting it, by their own emissions. Right-click one: go to it in the tree, its details, or its exchange of this flow." label="About the emitters" />
-            <div class="contributors-list">
-              <table>
-                <thead><tr><th>Process</th><th class="num">${unit(flow.unit)}</th><th class="num">${methodUnit}</th><th class="pct">of flow</th><th class="pct">of total</th></tr></thead>
-                <tbody>
-                  ${contributors.contributors.map((c) => html`
-                    <tr key=${c.index} ...${dragProcess(c.index)} title=${`${c.reference_product} | ${c.name} | ${c.location}`}
-                        onContextMenu=${(e) => menu.open(e, c)} onDblClick=${() => goTo(c)}>
-                      <td>${processCell(c)}</td>
-                      <td class="num">${fmtAmount(c.amount)}</td><td class="num">${fmt(c.impact)}</td>
-                      <td class="pct">${ofFlow(c.impact)}</td><td class="pct">${ofTotal(c.impact)}</td>
-                    </tr>`)}
-                  ${contributors.others.count > 0 && html`
-                    <tr class="more">
-                      <td>+ ${contributors.others.count} more ${contributors.others.count === 1 ? "process" : "processes"}</td><td></td>
-                      <td class="num">${fmt(contributors.others.impact)}</td>
-                      <td class="pct">${ofFlow(contributors.others.impact)}</td><td class="pct">${ofTotal(contributors.others.impact)}</td>
-                    </tr>`}
-                </tbody>
-              </table>
-            </div>`}
-        </div>`}
+          csv=${{ header: ["name", "compartment", "unit"], cells: (it) => [it.name, it.compartment, it.unit] }}
+          detail=${details} />`}
       ${menu.element}
       ${rowMenu.element}
     </div>`;
