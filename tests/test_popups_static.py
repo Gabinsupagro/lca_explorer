@@ -943,7 +943,7 @@ console.log(JSON.stringify({
         ("tech:waste", "Outputs (waste)", "tech", 1, 1, "1 exchange"),
         ("tech:avoided", "Avoided products", "tech", 1, 1, "1 exchange"),
         ("elem", "Elementary", None, 0, 0, "7 exchanges"),
-        ("elem:in", "Inputs (resources)", "elem", 1, 1, "1 exchange"),
+        ("elem:in", "Inputs", "elem", 1, 1, "1 exchange"),
         ("elem:out", "Outputs", "elem", 1, 0, "6 exchanges"),
         # air, water and soil first, the other compartments after them, no compartment last
         ("elem:out:air", "Air", "elem:out", 2, 2, "2 exchanges"),

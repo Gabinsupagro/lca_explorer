@@ -153,7 +153,7 @@ function exchangeSections(shown, layout) {
     { key: "tech:waste", label: "Outputs (waste)", parent: "tech", depth: 1, items: of("waste") },
     { key: "tech:avoided", label: "Avoided products", parent: "tech", depth: 1, items: of("avoided") },
     { key: "elem", label: "Elementary", items: [] },
-    { key: "elem:in", label: "Inputs (resources)", parent: "elem", depth: 1, items: of("resource") },
+    { key: "elem:in", label: "Inputs", parent: "elem", depth: 1, items: of("resource") },
     { key: "elem:out", label: "Outputs", parent: "elem", depth: 1, items: [] },
     ...compartments.map((c) => ({ key: `elem:out:${c}`, label: c ? `${c.charAt(0).toUpperCase()}${c.slice(1)}` : "No compartment",
       parent: "elem:out", depth: 2, items: emissions.filter((r) => (r.compartment || "") === c) })),

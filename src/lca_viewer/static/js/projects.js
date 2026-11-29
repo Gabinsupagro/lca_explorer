@@ -28,7 +28,7 @@ function DatabaseSelect({ databases, compact = false, onProjects }) {
   if (!open) return null;
   const shown = compact ? html`<${DatabaseIcon} />` : undefined;
   return html`<${MenuSelect} className=${`database ${compact ? "compact" : ""}`} label="Database" display=${shown}
-    title=${`${compact ? `${open.title}. ` : ""}The database open: choose another one loaded in the server`}
+    title=${`${compact ? `${open.title}. ` : ""}The database open: choose another one loaded in the server, or open a new one`}
     value=${DATABASE} options=${databases.map((d) => ({ value: d.key, label: d.title }))} onChange=${openDatabase}
     extra=${[{ separator: true }, { key: "open-new", label: "Open new…",
       title: "Projects: open, add, rename, lock or remove a database", run: () => onProjects() }]} />`;

@@ -1245,13 +1245,10 @@ textarea.editing { width: 100%; box-sizing: border-box; }
 .storage-bulk { margin: 4px 0 12px; }
 .graph-form .chart { border: 1px solid var(--border); border-radius: 4px; }
 
-/* Name display of processes and flows (the top of the Tabs panel): narrow, so the recipe fields stack */
+/* Name display of processes and flows (Settings › Names): the recipe fields stack */
 .name-display .recipe-field { min-width: 0; flex-basis: 100%; }
 .name-display .recipe .recipe-kind { width: auto; flex-basis: 100%; }
 .name-display .example-main { color: var(--text); }
-.name-display .name-display-foot { justify-content: space-between; align-items: baseline; flex-wrap: nowrap; }
-.name-display .name-display-foot .note { margin: 0; min-width: 0; }
-.name-display .name-display-foot button { flex: none; }
 /* A status of the top bar (Status): under way (.busy: its exchanges being read) or failed (.failed: a rebuild) */
 .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .status.failed { color: var(--bar-negative); }
