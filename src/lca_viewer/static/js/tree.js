@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The List display of the tree (`Tree`), its columns menu, members of a row (`MembersWindow`), saved views (`SaveMenu`), the view bar, *View options* (`ViewOptionsWindow`) and the breadcrumb of the steps (`Breadcrumb`).
+// The List display of the tree (`Tree`), its columns menu, members of a row (`MembersWindow`), saved views (`SaveMenu`), the view bar, the view options strip (`ViewStrip`) and the breadcrumb of the steps (`Breadcrumb`).
 import { Fragment } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
@@ -14,15 +14,14 @@ import {
   sectionOf, shareOf, shortLabel
 } from "./rows.js";
 import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
-import { DiskIcon } from "./icons.js";
+import { DiskIcon, SlidersIcon, ViewIcon } from "./icons.js";
 import { EmptyState, Popover } from "./overlays.js";
 import { ContextMenu, MenuButton } from "./menus.js";
 import { RenameInput } from "./controls.js";
 import { dblUse, rowHint } from "./list.js";
-import { ToolWindow } from "./windows.js";
 
 export {
-  Breadcrumb, ColumnMenu, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, viewOptionsPlace, ViewOptionsWindow
+  Breadcrumb, ColumnMenu, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, ViewStrip
 };
 
 // ---------------------------------------------------------------- tree
@@ -294,8 +293,9 @@ function SaveMenu({ disabled, onSave, onLoad, onCopy, onDefaults, icon }) {
 // The headers say what the buttons are for, so the buttons are one word
 // The colours under Color by, at most this many (the Settings dialog lists them all)
 const LEGEND_MAX = 14;
-// ``legend``: the colours in use in the tree (colorLegend); ``onPick(key, colour)``: a colour picked; ``onColours``: the Settings dialog
-function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, onColours = () => {} }) {
+// ``legend``: the colours in use in the tree (colorLegend); ``onPick(key, colour)``: a colour picked; ``onColours``: the Settings dialog;
+// ``section``: only that one (organize, group, color, rows: a section of the view options strip), else all of them
+function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, onColours = () => {}, section }) {
   const set = (patch) => setView({ ...view, ...patch });
   const toggle = (key, label, title, on = !!view[key]) => html`
     <button class=${on ? "primary" : ""} onClick=${() => set({ [key]: !on })} aria-pressed=${on} title=${title}>${label}</button>`;
@@ -317,8 +317,8 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
   const colorBy = (mode) => set(colorMode === mode ? { groupColors: false } : { colorBy: mode, groupColors: true });
   const colorMore = ["location", "activity_type", "compartment"].includes(colorMode) ? [COLOR_MODES[colorMode].toLowerCase()] : [];
   const shownLegend = legend.slice(0, LEGEND_MAX);
-  return html`
-    <div class="view-bar">
+  const sections = {
+    organize: html`
       <div class="view-group" role="group" aria-label="Organise by">
         <span class="view-group-label">Organise by</span>
         ${choice(view.organize === "type", ORGANIZE.type, ORGANIZE_HINTS.type, () => organize("organize", "type"))}
@@ -329,7 +329,8 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
             ...["location", "activity_type"].map((k) => item(view.organize === k, ORGANIZE[k], () => organize("organize", k), ORGANIZE_HINTS[k])),
             ...["subcompartment", "type"].map((k) => item(view.organizeFlows === k, `${ORGANIZE_FLOWS[k]} (flows)`, () => organize("organizeFlows", k), ORGANIZE_FLOWS_HINTS[k])),
           ]} />
-      </div>
+      </div>`,
+    group: html`
       <div class="view-group" role="group" aria-label="Group by">
         <span class="view-group-label">Group by</span>
         ${toggle("groupByRules", "Rules", "By your rules (the Rules panel)", view.groupByRules !== false)}
@@ -341,7 +342,8 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
             ...fields.map((f) => item(byProcesses === f, fieldLabel(f, false), () => groupProcesses(f))),
             ...["compartment", "subcompartment"].map((f) => item(byFlows === f, `${FLOW_FIELD_LABELS[f][0].toUpperCase()}${FLOW_FIELD_LABELS[f].slice(1)} (flows)`, () => groupFlows(f))),
           ]} />
-      </div>
+      </div>`,
+    color: html`
       <div class="view-group" role="group" aria-label="Color by">
         <span class="view-group-label">Color by</span>
         ${choice(colorMode === "group", COLOR_MODES.group, COLOR_HINTS.group, () => colorBy("group"))}
@@ -358,28 +360,97 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
           ${legend.length > LEGEND_MAX && html`<span class="muted">+${legend.length - LEGEND_MAX} more</span>`}
           ${legend.length === 0 && html`<span class="muted">${colorMode === "group" ? "No rule matches these rows." : "Nothing to colour in these rows."}</span>`}
           <button class="link" onClick=${onColours} title="The palette, and every colour picked">Colours…</button>
-        </div>`}
+        </div>`}`,
+    rows: html`
       <div class="view-group" role="group" aria-label="Rows">
         <span class="view-group-label">Rows</span>
         ${toggle("hideOthers", "Hide others", "No others rows in the tree")}
         ${toggle("collapseSingletons", "Collapse singletons", "A process made of only one process (a market of one supplier…) shows as that process, down the chain")}
-      </div>
-    </div>`;
+      </div>`,
+  };
+  return html`<div class="view-bar">${section ? sections[section] : Object.values(sections)}</div>`;
 }
 
-// Where the view options of a tab open when asked by the keyboard (v): beside its button in the Tabs panel when
-// it is in sight, else near the top left of the workspace
-function viewOptionsPlace(id) {
-  const button = document.querySelector(`[data-view-options="${CSS.escape(id)}"]`);
-  const r = button?.getBoundingClientRect();
-  return r && r.width ? [r.right, r.top - 8] : [Math.round(window.innerWidth / 4), 96];
+// ---------------------------------------------------------------- view options strip
+// The displays of the tree: [key, label, hint]
+const DISPLAYS = [["list", "List", "Table"], ["graph", "Graph", "Boxes"], ["sankey", "Sankey", "Bands"]];
+// The sections of the view options, in the strip's order
+const VIEW_SECTIONS = [["display", "Display"], ["cutoff", "Cut-off"], ["organize", "Organise by"], ["group", "Group by"],
+  ["color", "Color by"], ["rows", "Rows"]];
+// What each section of the view options is set to: a list of short names (empty: nothing chosen)
+function viewSettings(view, display, cutoffText) {
+  const grouping = groupingOf(view), colorMode = colorModeOf(view);
+  const flowField = (f) => `${FLOW_FIELD_LABELS[f][0].toUpperCase()}${FLOW_FIELD_LABELS[f].slice(1)} (flows)`;
+  const settings = {
+    display: [DISPLAYS.find(([k]) => k === display)?.[1] ?? DISPLAYS[0][1]],
+    cutoff: [cutoffText],
+    organize: [ORGANIZE[view.organize], ORGANIZE_FLOWS[view.organizeFlows] && `${ORGANIZE_FLOWS[view.organizeFlows]} (flows)`],
+    group: [view.groupByRules !== false && "Rules",
+      grouping.processes && (grouping.processes === "product" ? "Product" : fieldLabel(grouping.processes, false)),
+      grouping.flows && (grouping.flows === "name" ? "Substance" : flowField(grouping.flows))],
+    color: [COLOR_MODES[colorMode]],
+    rows: [view.hideOthers && "Hide others", view.collapseSingletons && "Collapse singletons"],
+  };
+  return Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, v.filter(Boolean)]));
 }
-// The view options of a process tab: Display, Cut-off, Organise by, Group by, Color by, Rows, with Reset and
-// Save ▾. Drawn by the tab (``TabTree``), which gives the options (``children``) and the buttons (``actions``).
-function ViewOptionsWindow({ target, win, title, actions, onClose, children }) {
+// The view options of a process tab, at the top of its Explore panel: one line of icons, one per section (its tip names
+// it and what it is set to; the display's icon is the display shown, the cut-off's shows its value, a dot marks a
+// section where something is chosen). A click on an icon shows that section's choices under the line, one section at
+// a time; a click again or Esc hides them. ``collapsed``: the strip is a thin line (the sliders icon and what is set),
+// ``onCollapse(collapsed)``; ``display``, ``setDisplay``; ``cutoff``: the controls of the cut-off, ``cutoffText`` its
+// value ("1 %"); ``actions``: Reset and Save ▾, at the end of the line; ``bar``: the props of ``ViewBar`` (the other
+// sections); ``strip``: a ref to the strip (the tab focuses it: key v, the sliders icon of the Tabs panel)
+function ViewStrip({ collapsed, onCollapse, display, setDisplay, cutoff, cutoffText, actions, bar, strip }) {
+  const [open, setOpen] = useState(null);
+  const settings = viewSettings(bar.view, display, cutoffText);
+  const summary = (key) => settings[key].join(", ");
+  const label = (key) => VIEW_SECTIONS.find(([k]) => k === key)[1];
+  const keys = (e) => {
+    if (e.key !== "Escape" || !open) return;
+    e.preventDefault(); e.stopPropagation();
+    strip.current?.querySelector(`[data-section="${open}"]`)?.focus();
+    setOpen(null);
+  };
+  if (collapsed) return html`
+    <div class="view-strip-box collapsed" ref=${strip}>
+      <button class="view-strip-toggle" onClick=${() => onCollapse(false)} aria-expanded="false" aria-label="Show the view options"
+        title=${`View options (v): ${VIEW_SECTIONS.map(([k, name]) => `${name}: ${summary(k) || "none"}`).join("; ")}`}>
+        <${SlidersIcon} /><span class="view-strip-summary">${VIEW_SECTIONS.map(([k]) => summary(k)).filter(Boolean).join(" · ")}</span>
+      </button>
+    </div>`;
+  const panel = {
+    display: html`
+      <div class="view-group" role="group" aria-label="Display">
+        <span class="view-group-label">Display</span>
+        <span class="segmented">
+          ${DISPLAYS.map(([k, name, hint]) => html`
+            <button key=${k} class=${display === k ? "primary" : ""} aria-pressed=${display === k} title=${hint} onClick=${() => setDisplay(k)}>
+              <${ViewIcon} name=${k} /> ${name}</button>`)}
+        </span>
+      </div>`,
+    cutoff: html`
+      <div class="view-group" role="group" aria-label="Cut-off">
+        <span class="view-group-label">Cut-off</span>
+        ${cutoff}
+      </div>`,
+  }[open] || (open && html`<${ViewBar} ...${bar} section=${open} />`);
   return html`
-    <${ToolWindow} target=${target} win=${win} label="View options" className="view-options-window" width=${430} onClose=${onClose} onBack=${null}
-      head=${{ name: "View options", subtitle: title }} tools=${actions}>${children}<//>`;
+    <div class="view-strip-box" ref=${strip} onKeyDown=${keys}>
+      <div class="view-strip" role="toolbar" aria-label="View options">
+        <button class="view-strip-toggle" onClick=${() => { setOpen(null); onCollapse(true); }} aria-expanded="true"
+          aria-label="Hide the view options" title="Hide the view options: a thin line"><${SlidersIcon} /></button>
+        ${VIEW_SECTIONS.map(([key, name]) => html`
+          <button key=${key} data-section=${key} onClick=${() => setOpen((o) => (o === key ? null : key))}
+            class=${`view-strip-icon${open === key ? " open" : ""}${!["display", "cutoff"].includes(key) && settings[key].length ? " set" : ""}`}
+            aria-expanded=${open === key} aria-label=${name} title=${`${name}: ${summary(key) || "none"}`}>
+            <${ViewIcon} name=${key === "display" ? display : key} />
+            ${key === "cutoff" && html`<span class="view-strip-value">${cutoffText}</span>`}
+          </button>`)}
+        <span class="spacer"></span>
+        ${actions}
+      </div>
+      ${open && html`<div class="view-strip-panel" role="group" aria-label=${label(open)}>${panel}</div>`}
+    </div>`;
 }
 
 // ---------------------------------------------------------------- breadcrumb

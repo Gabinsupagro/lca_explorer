@@ -106,8 +106,9 @@ const DETAIL_SECTIONS = [
 // is its first panel, *Explore*; ``active``: the tab is the one shown (a hidden tab loads nothing); ``treePanels``: what
 // the tab's tree adds: { characterisation: the multi indicator chart and table under the totals, contribution(node,
 // label): the Impacts panel, its first sub-panel *Multi indicator* the window's own (``node``), contributionTab: the
-// sub-panel shown }; ``onDown``: ↓ on the panel bar while *Explore* is shown (into the tree).
-function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, rowsById = NO_ROWS, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, tree, onDown, treePanels, onDock }) {
+// sub-panel shown }; ``onDown``: ↓ on the panel bar while *Explore* is shown (into the tree); ``explore``: a count that
+// shows *Explore* each time it changes (the tab's view options strip asked for: key v, the Tabs panel).
+function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, rowsById = NO_ROWS, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, tree, onDown, treePanels, onDock, explore }) {
   // ``tree``: the window of a process with its tree (a tab, or a floating window of the workspace): the same panels
   // floating or docked; without it, an exchange (``target.exchange``)
   const full = !!tree;
@@ -124,6 +125,7 @@ function ProcessWindow({ target, win, model, method, methodInfo, rootImpact, row
   const [tab, setTab] = useState(null);
   const body = useRef(null);
   useEffect(() => setTab(null), [target.x, target.y]);
+  useEffect(() => { if (explore) setTab("explore"); }, [explore]);
   useEffect(() => {
     if (idle) return;
     setInfo(null);

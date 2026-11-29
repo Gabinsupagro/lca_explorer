@@ -6,7 +6,7 @@ import { FLOW_TYPES } from "./rows.js";
 
 export {
   Chevron, DiskIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon,
-  PanelIcon, PinIcon, PlusIcon, RefreshIcon, ResetIcon, SidebarIcon, SlidersIcon, SourceIcon, StorageIcon
+  PanelIcon, PinIcon, PlusIcon, RefreshIcon, ResetIcon, SidebarIcon, SlidersIcon, SourceIcon, StorageIcon, ViewIcon
 };
 
 // The right sidebar in edit mode: the focused process (edit, copy, delete), the staged changes, and
@@ -173,4 +173,19 @@ function SlidersIcon() {
       <path d="M2.5 4H4M7 4h6.5M2.5 8H9M12 8h1.5M2.5 12h3M8.5 12h5" />
       <circle cx="5.5" cy="4" r="1.5" /><circle cx="10.5" cy="8" r="1.5" /><circle cx="7" cy="12" r="1.5" />
     </svg>`;
+}
+// The icons of the view options strip: one per section (``display``'s is that of the display shown: list, graph, sankey)
+const VIEW_ICONS = {
+  list: "M2.5 3.5h11M4.5 6.5h9M6.5 9.5h7M4.5 12.5h9",
+  graph: "M6 2.5h4v3H6zM2.5 10.5h4v3h-4zM9.5 10.5h4v3h-4zM8 5.5V8M4.5 10.5V8h7v2.5",
+  sankey: "M2.5 3h2c4.5 0 4.5 3 9 3M2.5 6.5h2c4.5 0 4.5 1.5 9 1.5M2.5 10h2c4.5 0 4.5 3 9 3M2.5 3v7",
+  cutoff: `${CIRCLE(4.5, 4.5, 1.8)}${CIRCLE(4.5, 11.5, 1.8)}M6 5.6l7.5 6.4M6 10.4l7.5-6.4`,
+  organize: "M2.5 3h5M4.5 5.5h9M2.5 9h5M4.5 11.5h9",
+  group: "M4.5 2.5H3v11h1.5M6.5 4.5h7M6.5 8h7M6.5 11.5h7",
+  color: "M8 1.8a6.2 6.2 0 1 0 0 12.4c.9 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2s.6-1.3 1.5-1.3h1.6a2.5 2.5 0 0 0 2.5-2.5C14.2 4.1 11.4 1.8 8 1.8ZM4.6 7.4h.01M6.4 4.6h.01M9.6 4.4h.01",
+  rows: "M2.5 3.5h11M2.5 7h11M2.5 10.5h5M10 10l3.5 3.5M13.5 10 10 13.5",
+};
+function ViewIcon({ name }) {
+  return html`<svg class="view-icon" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor"
+    stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d=${VIEW_ICONS[name] || VIEW_ICONS.list} /></svg>`;
 }
