@@ -708,6 +708,7 @@ table.results tr.selected td { background: var(--selected); }
 .list-view table.plist tr.list-section td:only-child { box-shadow: inset 0 0 0 1px var(--btn-border); }
 .list-view table.plist tr.list-section:hover td { background: var(--btn-hover); }
 .list-view table.plist tr + tr.list-section td { border-top: 6px solid transparent; }
+.list-view table.plist tr.list-section[data-depth]:not([data-depth="0"]) td { border-top-width: 2px; }
 .list-view table.plist tr.list-section td .muted { font-weight: 400; }
 .list-view table.plist .section-count { margin-left: 4px; }
 .list-view table.plist.sectioned tr.list-section ~ tr:not(.list-section) > td:first-child { box-shadow: inset 1px 0 0 var(--btn-border); }

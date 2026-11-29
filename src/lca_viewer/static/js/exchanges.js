@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { request } from "./api.js";
-import { fmt, fmtAmount, unit } from "./format.js";
+import { fmt, fmtAmount, plural, unit } from "./format.js";
+import { loadSetting } from "./prefs.js";
 import { flowTitleNames, processNames } from "./names.js";
 import { fromNature } from "./rows.js";
 import { FlowIcon } from "./icons.js";
@@ -133,6 +134,33 @@ function inputSection(e) {
 const oneLine = (text) => (text || "").replace(/\s+/g, " ").trim();
 const pedigreeText = (e) => (e?.pedigree ? PEDIGREE.map(([k]) => e.pedigree[k] ?? "–").join(",") : "");
 const pedigreeTip = (e) => (e?.pedigree ? PEDIGREE.map(([k, label]) => `${label} ${e.pedigree[k] ?? "–"}`).join(" · ") : undefined);
+// The sections of the default layout ("nested", the Exchanges panel's setting): the products, then the technosphere
+// (inputs, waste to treatment, avoided products) and the elementary flows (resources as inputs, emissions as outputs,
+// one sub-section per compartment, air, water and soil first). The sections of the form are ``EXCHANGE_SECTIONS``.
+// A section with no row is dropped; a parent counts the rows of its children.
+const COMPARTMENT_ORDER = ["air", "water", "soil"];
+const compartmentRank = (c) => (!c ? 99 : COMPARTMENT_ORDER.includes(c.toLowerCase()) ? COMPARTMENT_ORDER.indexOf(c.toLowerCase()) : 50);
+function exchangeSections(shown, layout) {
+  const of = (section) => shown.filter((r) => r.section === section);
+  if (layout === "form") return EXCHANGE_SECTIONS.map(([key, label]) => ({ key, label, items: of(key) })).filter((s) => s.items.length);
+  const emissions = of("emission");
+  const compartments = [...new Set(emissions.map((r) => r.compartment || ""))]
+    .sort((a, b) => compartmentRank(a) - compartmentRank(b) || a.localeCompare(b));
+  const all = [
+    { key: "product", label: "Products", items: of("product") },
+    { key: "tech", label: "Technosphere", items: [] },
+    { key: "tech:in", label: "Inputs", parent: "tech", depth: 1, items: of("technosphere") },
+    { key: "tech:waste", label: "Outputs (waste)", parent: "tech", depth: 1, items: of("waste") },
+    { key: "tech:avoided", label: "Avoided products", parent: "tech", depth: 1, items: of("avoided") },
+    { key: "elem", label: "Elementary", items: [] },
+    { key: "elem:in", label: "Inputs (resources)", parent: "elem", depth: 1, items: of("resource") },
+    { key: "elem:out", label: "Outputs", parent: "elem", depth: 1, items: [] },
+    ...compartments.map((c) => ({ key: `elem:out:${c}`, label: c ? `${c.charAt(0).toUpperCase()}${c.slice(1)}` : "No compartment",
+      parent: "elem:out", depth: 2, items: emissions.filter((r) => (r.compartment || "") === c) })),
+  ];
+  const total = (s) => s.items.length + all.filter((c) => c.parent === s.key).reduce((n, c) => n + total(c), 0);
+  return all.filter((s) => total(s) > 0).map((s) => ({ ...s, count: plural(total(s), "exchange") }));
+}
 // ``onOpen(row, e)``: the window of its process or flow; ``onExchange(row, e)``: its exchange window; ``onUse(row, inTab)``:
 // Enter (double-click) on a process or a flow (Ctrl/⌘: in a new tab). Its keys are those of the lists of the windows (``windowKeys``, and in a
 // tab the docked window's). Nothing is edited here: Edit mode is the top bar's (the exchange window edits an amount).
@@ -156,11 +184,11 @@ function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse })
     ...exchanges.flows.map((f, i) => {
       const n = flowTitleNames({ name: f.name, place: (f.categories || []).join(", ") });
       return { key: `f${i}`, section: fromNature(f.categories?.[0]) ? "resource" : "emission", kind: "flow", index: f.index,
-        name: n.main, place: n.qual, full: [f.name, ...(f.categories || [])].join(" · "), amount: f.amount, unit: f.unit, comment: f.comment, ex: f };
+        name: n.main, place: n.qual, compartment: f.categories?.[0] || "", full: [f.name, ...(f.categories || [])].join(" · "), amount: f.amount, unit: f.unit, comment: f.comment, ex: f };
     }),
   ].map((r) => ({ ...r, shown: positive(r.section, r.amount ?? 0) }));
-  const sections = (shown) => EXCHANGE_SECTIONS.map(([key, label]) => ({ key, label, items: shown.filter((r) => r.section === key) }))
-    .filter((s) => s.items.length);
+  const layout = loadSetting("exchangeSections", "nested");
+  const sections = (shown) => exchangeSections(shown, layout);
   if (!exchanges.available) return html`<p class="muted">${exchanges.pending
     ? "Reading the exchanges of the database (comments, uncertainty)… they show here in a moment."
     : "This model has no exchanges recorded: build it again to see them."}</p>`;
@@ -179,7 +207,7 @@ function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse })
     { key: "formula", label: "Formula", width: 140, hidden: true, title: "Formula of the amount, as recorded", value: (r) => r.ex?.formula || "" },
   ];
   return html`
-    <${ListView} key=${`dataset-${index}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
+    <${ListView} key=${`dataset-${index}-${layout}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
       className="exchange-list" empty="The dataset records no exchange." match=${(r) => `${r.name} ${r.full} ${r.comment || ""}`}
       onOpen=${onOpen} onInfo=${onExchange} hasInfo=${(r) => !r.own} onUse=${onUse} columns=${columns} columnsKey="exchangeColumns" />`;
 }

@@ -82,7 +82,7 @@ const SHORTCUTS = [
 const SECTIONS = [["view", "View options"], ["names", "Names"], ["methods", "Methods"], ["rules", "Rules"], ["colours", "Colours"],
   ["shortcuts", "Shortcuts"], ["about", "About"]];
 // The settings each section keeps (prefs.js ``loadSetting``): its *Default settings* clears them
-const SECTION_SETTINGS = { view: ["view", "newTab"], names: ["naming", "modelNames"], methods: ["methods"], rules: ["rules"] };
+const SECTION_SETTINGS = { view: ["view", "newTab", "exchangeSections"], names: ["naming", "modelNames"], methods: ["methods"], rules: ["rules"] };
 const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
 
 // A setting kept in the browser: its value (null: its default) and a setter that takes a value or a function of the
@@ -134,7 +134,8 @@ const Switch = ({ on, onChange, label }) => html`
 function SettingsDialog({ info, picks, section, onClose }) {
   const [at, setAt] = useState(() => (SECTIONS.some(([k]) => k === section) ? section : SECTIONS[0][0]));
   const settings = {
-    view: useSetting("view"), newTab: useSetting("newTab"), naming: useSetting("naming"), modelNames: useSetting("modelNames"),
+    view: useSetting("view"), newTab: useSetting("newTab"), exchangeSections: useSetting("exchangeSections"),
+    naming: useSetting("naming"), modelNames: useSetting("modelNames"),
     methods: useSetting("methods"), rules: useSetting("rules"),
   };
   const resetSection = (key) => {
@@ -176,6 +177,7 @@ function SettingsDialog({ info, picks, section, onClose }) {
 function ViewSettings({ info, settings, onReset, changed }) {
   const [, setSaved] = settings.view;
   const [newTab, setNewTab] = settings.newTab;
+  const [exchangeSections, setExchangeSections] = settings.exchangeSections;
   const view = { ...defaultView(), ...defaultStart() };
   const set = (patch) => setSaved((s) => ({ ...(s || {}), ...patch }));
   const grouping = groupingOf(view);
@@ -225,6 +227,12 @@ function ViewSettings({ info, settings, onReset, changed }) {
         <${Switch} label="Hide others" on=${!!view.hideOthers} onChange=${(hideOthers) => set({ hideOthers })} />
         <${Switch} label="Collapse singletons" on=${!!view.collapseSingletons} onChange=${(collapseSingletons) => set({ collapseSingletons })} />
       </span>
+    <//>
+    <h4>Exchanges panel</h4>
+    <${Setting} name="Sections" hint="The sections of a process's Exchanges: the technosphere and the elementary flows, nested, or the sections of the process form.">
+      <${Choices} label="Sections" value=${exchangeSections === "form" ? "form" : "nested"} onChange=${(k) => setExchangeSections(k === "form" ? "form" : null)}
+        options=${[["nested", "Technosphere and elementary", "Inputs, waste and avoided products; resources and emissions by compartment"],
+          ["form", "As the process form", "The sections of the process form: products, inputs, emissions, waste, avoided products"]]} />
     <//>`;
 }
 

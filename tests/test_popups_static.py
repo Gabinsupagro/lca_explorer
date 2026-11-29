@@ -893,3 +893,78 @@ def test_the_view_options_strip_is_one_line_of_icons():
     assert ".view-strip-box {" in CSS and ".view-options-window" not in CSS
     # The tree's keys leave the strip alone (Enter, Space on its buttons)
     assert ".view-strip-box, .window > .window-header" in body("TabTree")
+
+
+def exchange_sections_script() -> str:
+    # The sections of the Exchanges panel as the page has them: the form's sections (edit.js's DATASET_SECTIONS, read by
+    # EXCHANGE_SECTIONS) and the functions that build the sections. ``plural`` is format.js's without the separators.
+    start = APP.index("const DATASET_SECTIONS = [")
+    sections = APP[start:APP.index("];", start) + 2]
+    chunk = APP[APP.index("const EXCHANGE_SECTIONS = ["):APP.index("\nfunction ProcessExchanges(")]
+    return sections + "\n" + chunk + "\nconst plural = (n, one) => `${n} ${one}${n === 1 ? \"\" : \"s\"}`;\n"
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_exchanges_sections_nest_by_compartment_and_drop_the_empty_ones():
+    import json
+
+    script = exchange_sections_script() + """
+const row = (section, compartment) => ({ section, compartment });
+const shown = [
+  row("product"), row("technosphere"), row("technosphere"), row("waste"), row("avoided"), row("resource"),
+  row("emission", "water"), row("emission", "air"), row("emission", "air"), row("emission", ""), row("emission", "Soil"),
+  row("emission", "biosphere"),
+];
+const flat = (sections) => sections.map((s) => ({ key: s.key, label: s.label, parent: s.parent ?? null, depth: s.depth || 0,
+  n: s.items.length, count: s.count ?? null }));
+console.log(JSON.stringify({
+  nested: flat(exchangeSections(shown, "nested")),
+  form: flat(exchangeSections(shown, "form")),
+  onlyProducts: flat(exchangeSections([row("product")], "nested")),
+  none: flat(exchangeSections([], "nested")),
+  noAvoided: exchangeSections([row("technosphere"), row("emission", "air")], "nested").map((s) => s.key),
+  noCompartment: exchangeSections([row("emission", "")], "nested").map((s) => s.label),
+}));
+"""
+    got = json.loads(run_node(script))
+    nested = [(s["key"], s["label"], s["parent"], s["depth"], s["n"], s["count"]) for s in got["nested"]]
+    assert nested == [
+        ("product", "Products", None, 0, 1, "1 exchange"),
+        ("tech", "Technosphere", None, 0, 0, "4 exchanges"),
+        ("tech:in", "Inputs", "tech", 1, 2, "2 exchanges"),
+        ("tech:waste", "Outputs (waste)", "tech", 1, 1, "1 exchange"),
+        ("tech:avoided", "Avoided products", "tech", 1, 1, "1 exchange"),
+        ("elem", "Elementary", None, 0, 0, "7 exchanges"),
+        ("elem:in", "Inputs (resources)", "elem", 1, 1, "1 exchange"),
+        ("elem:out", "Outputs", "elem", 1, 0, "6 exchanges"),
+        # air, water and soil first, the other compartments after them, no compartment last
+        ("elem:out:air", "Air", "elem:out", 2, 2, "2 exchanges"),
+        ("elem:out:water", "Water", "elem:out", 2, 1, "1 exchange"),
+        ("elem:out:Soil", "Soil", "elem:out", 2, 1, "1 exchange"),
+        ("elem:out:biosphere", "Biosphere", "elem:out", 2, 1, "1 exchange"),
+        ("elem:out:", "No compartment", "elem:out", 2, 1, "1 exchange"),
+    ]
+    # the form: its sections in the order of the process form, the empty ones dropped
+    assert [(s["key"], s["n"]) for s in got["form"]] == [
+        ("product", 1), ("technosphere", 2), ("resource", 1), ("emission", 6), ("waste", 1), ("avoided", 1)]
+    assert all(s["count"] is None and s["depth"] == 0 for s in got["form"])
+    assert got["onlyProducts"] == [{"key": "product", "label": "Products", "parent": None, "depth": 0, "n": 1, "count": "1 exchange"}]
+    assert got["none"] == []
+    assert got["noAvoided"] == ["tech", "tech:in", "elem", "elem:out", "elem:out:air"]
+    assert got["noCompartment"] == ["Elementary", "Outputs", "No compartment"]
+
+
+def test_the_exchanges_panel_setting_chooses_the_sections():
+    # The Settings' view section has the setting (*Default settings* clears it); the panel reads it, the list keeps
+    # its key per layout; the nested headers are drawn by the list's sections, not by the panel
+    dialogs = body("SettingsDialog") + body("ViewSettings")
+    assert '"exchangeSections"' in APP.split("const SECTION_SETTINGS")[1].split(";")[0]
+    assert "exchangeSections: useSetting(\"exchangeSections\")" in dialogs
+    assert "<h4>Exchanges panel</h4>" in dialogs and 'label="Sections"' in dialogs
+    assert 'value=${exchangeSections === "form" ? "form" : "nested"}' in dialogs
+    assert 'setExchangeSections(k === "form" ? "form" : null)' in dialogs  # the default is saved as null
+    panel = body("ProcessExchanges")
+    assert 'loadSetting("exchangeSections", "nested")' in panel and "exchangeSections(shown, layout)" in APP
+    assert "dataset-${index}-${layout}" in panel
+    plist = body("ListView")
+    assert "underFolded(section)" in plist and "data-depth=${section.depth || 0}" in plist
+    assert "depth=${depth}" in plist and "top.map((r) => row(r))" in plist

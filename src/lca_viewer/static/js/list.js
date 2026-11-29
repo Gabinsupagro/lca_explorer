@@ -57,7 +57,9 @@ const rowHint = (open, use) => [open && "Right-click or Space: its window", use 
 //   ``hint``: the tooltip line of the gestures, when they do something else than open and use (the impact models).
 //   ``nameWidth``: the room of the name column, in the table's least width.
 // **Sections** (``sections?(rows)``: [{ key, label, items, cells?: cells after the title ({ [column key]: a cell }, under
-//   the columns shown), count?: what the header says
+//   the columns shown), parent?, depth?: nested sections (the key of the section above, its depth 1, 2, …: given in
+//   reading order, a parent before its children, a parent may have no items; a section is not drawn while one of its
+//   ancestors is folded; its rows and header are indented by its depth), count?: what the header says
 //   while folded, actions?: at the right of the header, lead?: a line before its rows (a form), more?: a line after
 //   them, open?: kept open, className?, props?: more attributes of the header }], ``noun``: what a section counts): a header bar, the title then the chevron, the count
 //   only while folded, the rows in a box joined to the bar. Its header is a stop of ↑/↓: → unfolds it (unfolded: goes to
@@ -294,18 +296,22 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
     else if (onFold) onFold(section.key);
     else setFlipped((s) => toggled(s, section.key));
   };
+  // nested sections: a section is not drawn while one of its ancestors is folded
+  const sectionOf = new Map((groups || []).map((s) => [s.key, s]));
+  const underFolded = (s) => { for (let p = sectionOf.get(s.parent); p; p = sectionOf.get(p.parent)) if (folded(p)) return true; return false; };
   // the rows drawn: section headers and the rows of the unfolded sections, up to ``limit`` rows (*Show all*)
   const drawn = [];
   let count = 0;
   const full = () => !all && limit !== null && count >= limit;
   for (const section of groups || [{ key: "", items: shown }]) {
     if (full()) break;
+    if (groups && underFolded(section)) continue;
     if (groups) drawn.push({ section });
     if (groups && folded(section)) continue;
     if (groups && section.lead) drawn.push({ lead: section });
     for (const r of section.items) {
       if (full()) break;
-      drawn.push({ r });
+      drawn.push({ r, depth: section.depth || 0 });
       count++;
     }
     if (groups && section.more) drawn.push({ note: section });
@@ -355,8 +361,17 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
     if (e.key === "ArrowRight") {
       used();
       if (!open) fold(section);
-      else { const next = e.currentTarget.nextElementSibling; if (next?.matches("[data-nav]:not(.list-section)")) go(next); }
-    } else if (e.key === "ArrowLeft") { used(); if (open) fold(section); }
+      else {
+        // its first row, or its first child section (a deeper header); the next header of the same depth is not one
+        const next = e.currentTarget.nextElementSibling;
+        const deeper = next?.matches("tr.list-section") && (sectionOf.get(next.dataset.section)?.depth || 0) > (section.depth || 0);
+        if (deeper || next?.matches("[data-nav]:not(.list-section)")) go(next);
+      }
+    } else if (e.key === "ArrowLeft") {
+      used();
+      if (open) fold(section);
+      else if (section.parent) go(table.current?.querySelector(`tr.list-section[data-section="${section.parent}"]`));
+    }
     else if (e.key === " " || e.key === "Enter") { used(); fold(section); }
     else if (e.key === "x" && mark?.setAll) {
       used();
@@ -377,7 +392,7 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
   };
   const hint = rowTip ?? rowHint(!!onOpen, !!onUse);
   const chipsOf = (r) => html`${firstColumn.chip?.(r)}${chips.map((c) => html`<${Fragment} key=${c.key}>${c.cell ? c.cell(r) : c.value(r)}<//>`)}`;
-  const plainRow = (r) => {
+  const plainRow = (r, depth = 0) => {
     const k = rowKey(r);
     const on = selectable && chosenKey !== null && chosenKey !== undefined && k === chosenKey;
     return html`<${Fragment} key=${k}>
@@ -386,14 +401,14 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
         onContextMenu=${onOpen ? (e) => { e.preventDefault(); e.stopPropagation(); onOpen(r, e); } : undefined}
         ...${dblUse(onUse && ((inTab) => onUse(r, inTab)))}>
         ${mark && rowMark(r)}
-        <${NameCell} content=${firstColumn.cell ? firstColumn.cell(r) : firstColumn.value(r)} chip=${chipsOf(r)} title=${firstColumn.tip?.(r)} hint=${hint}
+        <${NameCell} content=${firstColumn.cell ? firstColumn.cell(r) : firstColumn.value(r)} chip=${chipsOf(r)} title=${firstColumn.tip?.(r)} hint=${hint} depth=${depth}
           onInfo=${onInfo && hasInfo(r) ? (e) => onInfo(r, e) : null} />
         ${rest.map((c) => listCell(c, r))}
       </tr>
       ${below?.(r, on)}
     <//>`;
   };
-  const row = (r) => (renderRow ? renderRow(r) : plainRow(r));
+  const row = (r, depth = 0) => (renderRow ? renderRow(r) : plainRow(r, depth));
   // the cells of a section's header under the columns shown: { [column key]: a cell } (or the cells as they are)
   const sectionCells = (cells) => (!cells || Array.isArray(cells) || "props" in cells ? cells
     : rest.map((c) => (cells[c.key] ? html`<${Fragment} key=${c.key}>${cells[c.key]}<//>` : html`<td key=${c.key}></td>`)));
@@ -401,10 +416,10 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
     const open = !folded(section);
     const n = section.items.length;
     return html`
-      <tr key=${`s:${section.key}`} class=${`list-section ${section.className || ""}`} data-nav data-section=${section.key} tabindex="-1" aria-expanded=${open}
-        ...${section.props || {}} onKeyDown=${sectionKeys(section)} onClick=${() => fold(section)}>
+      <tr key=${`s:${section.key}`} class=${`list-section ${section.className || ""}`} data-nav data-section=${section.key} data-depth=${section.depth || 0}
+        tabindex="-1" aria-expanded=${open} ...${section.props || {}} onKeyDown=${sectionKeys(section)} onClick=${() => fold(section)}>
         ${mark && html`<td class="mark-cell">${tickAll(section.items, typeof section.label === "string" ? section.label : section.key)}</td>`}
-        <td colspan=${section.cells ? 1 : columns.length}><span class="section-head">
+        <td colspan=${section.cells ? 1 : columns.length}><span class="section-head" style=${section.depth ? { paddingLeft: `${section.depth * 16}px` } : null}>
           <span class="section-title">${section.label}</span><${Chevron} open=${open} />
           ${!open && html`<span class="muted section-count">${section.count ?? `${n} ${noun}${n === 1 ? "" : "s"}`}</span>`}
           ${section.actions && html`<span class="section-actions" onClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => e.stopPropagation()}>${section.actions}</span>`}
@@ -454,10 +469,10 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
           </thead>
           <${ListColumnsContext.Provider} value=${columns}>
           <tbody>
-            ${top.map(row)}
-            ${drawn.map(({ section, lead, note, r }) => (section ? header(section)
+            ${top.map((r) => row(r))}
+            ${drawn.map(({ section, lead, note, r, depth }) => (section ? header(section)
               : lead ? html`<tr key=${`l:${lead.key}`} class="section-lead"><td colspan=${width}>${lead.lead}</td></tr>`
-              : note ? html`<tr key=${`m:${note.key}`} class="more"><td colspan=${width}>${note.more}</td></tr>` : row(r)))}
+              : note ? html`<tr key=${`m:${note.key}`} class="more"><td colspan=${width}>${note.more}</td></tr>` : row(r, depth)))}
           </tbody>
           <//>
           ${foot && html`<tfoot>${typeof foot === "function" ? foot(columns) : foot}</tfoot>`}
