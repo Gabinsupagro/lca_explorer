@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { SOURCE_URL } from "./api.js";
 import { loadSetting, saveSetting } from "./prefs.js";
-import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, namingRecipe, RecipeEditor } from "./names.js";
+import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, flowTitleNames, RecipeEditor } from "./names.js";
 import { COLOR_MODES, colorFor, colorHex } from "./colors.js";
 import {
   CUTOFF_MODES, DEFAULT_RULE_LABELS, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, groupingOf, ORGANIZE,
@@ -140,6 +140,7 @@ function SettingsDialog({ info, picks, section, onClose }) {
   const resetSection = (key) => {
     (SECTION_SETTINGS[key] || []).forEach((name) => settings[name][1](null));
     if (key === "colours" && picks) picks.setPalette("auto");
+    if (key === "names" && picks) { picks.setNaming({ recipe: { ...DEFAULT_RECIPE } }); picks.setNameFormat({ ...DEFAULT_NAME_FORMAT }); }
   };
   const changed = (key) => (SECTION_SETTINGS[key] || []).some((name) => settings[name][0] != null)
     || (key === "colours" && !!picks && (picks.palette !== "auto" || Object.keys(picks.ruleColors || {}).length > 0));
@@ -238,23 +239,27 @@ function PicksButtons({ take, apply, what }) {
 }
 
 // ---------------------------------------------------------------- Names
-// The default Name display of processes and flows, and the name format of the impact models (picks.js ``defaultNaming``,
+// The names of processes and flows, and the name format of the impact models, for every database (picks.js ``defaultNaming``,
 // ``defaultNameFormat``)
+// A flow of the example line under the recipe (its name shown by the recipe)
+const SAMPLE_FLOW = { name: "Carbon dioxide, fossil", compartment: "air", subcompartment: "urban air close to ground" };
 function NameSettings({ picks, settings, onReset, changed }) {
   const [naming, setNaming] = settings.naming;
   const [format, setFormat] = settings.modelNames;
   const recipe = { ...DEFAULT_RECIPE, ...(naming || {}) };
   const modelFormat = { ...DEFAULT_NAME_FORMAT, ...(format || {}) };
+  // The settings change, and the database open follows at once
+  const changeRecipe = (next) => { const merged = { ...recipe, ...next }; setNaming(merged); picks?.setNaming({ recipe: merged }); };
+  const changeFormat = (next) => { setFormat(next); picks?.setNameFormat(next); };
+  const sample = flowTitleNames(SAMPLE_FLOW, { recipe });
   return html`
-    <${SectionHead} title="Names" note="The names a database opened with no picks yet starts with. The Name display (Tabs and Methods panels) changes those of the database open."
+    <${SectionHead} title="Names" note="How processes, flows and impact models are named everywhere, in every database."
       onReset=${onReset} changed=${changed} />
     <${Setting} name="Processes and flows" hint="A main part and a part in grey, made of tokens: click a token to insert it in the field last clicked." />
-    <div class="name-display"><${RecipeEditor} recipe=${recipe} setRecipe=${(next) => setNaming({ ...recipe, ...next })} /></div>
+    <div class="name-display"><${RecipeEditor} recipe=${recipe} setRecipe=${changeRecipe} /></div>
+    <p class="note">e.g. <span class="example-main">${sample.main}</span>${sample.qual && html` <span class="muted">${sample.qual}</span>`}</p>
     <${Setting} name="Impact models" hint="The parts of a model's name in titles, headers, files and charts, or a format of your own." />
-    <div class="name-display"><${ModelNameFormat} format=${modelFormat} setFormat=${setFormat} /></div>
-    ${picks && html`<${PicksButtons} what="names"
-      take=${() => { setNaming(namingRecipe(picks.naming)); setFormat(picks.nameFormat); }}
-      apply=${() => { picks.setNaming({ recipe }); picks.setNameFormat(modelFormat); }} />`}`;
+    <div class="name-display"><${ModelNameFormat} format=${modelFormat} setFormat=${changeFormat} /></div>`;
 }
 
 // ---------------------------------------------------------------- Methods

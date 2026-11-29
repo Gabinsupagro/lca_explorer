@@ -25,7 +25,7 @@ export {
 // map). All three come from /api/compare, computed on the matrices: the cut-off, expansion,
 // merges and substitutions of a tab do not enter into it, only its process and amount.
 const COMPARE_PANELS = [["groups", "Compare contributions", "process"], ["difference", "Cascade", "cascade"], ["methods", "Multi indicator matrix", "matrix"]];
-// What the bars of the first two panels are split into: the groups (rules and quick groups), the rows of each
+// What the bars of the first two panels are split into: the groups (rules and quick rules), the rows of each
 // tab's displayed tree (View mode), or the elementary flows
 const compareColor = (i) => PALETTE[i % PALETTE.length];
 const OTHER_GROUP = "other";

@@ -1,16 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The left sidebar (glossary 1.1): `LeftSidebar` (its vertical panel bar and its foot), the *Tabs* panel, *Name display*, `PanelsFollow`.
+// The left sidebar (glossary 1.1): `LeftSidebar` (its vertical panel bar and its foot), the *Tabs* panel, `PanelsFollow`.
 import { h } from "preact";
 import { useState } from "preact/hooks";
 import { html } from "./html.js";
 import { count, plural, truncate } from "./format.js";
 import { processDrag, takeProcessDrag, VIEW_OPTIONS_OPENERS, WINDOW_OPENERS } from "./state.js";
-import { DEFAULT_RECIPE, flowTitleNames, namingRecipe, processNames, RecipeEditor, sameRecipe } from "./names.js";
+import { flowTitleNames } from "./names.js";
 import { FlowIcon, ModelIcon, SettingsIcon, SlidersIcon } from "./icons.js";
-import { EmptyState, Popover } from "./overlays.js";
+import { EmptyState } from "./overlays.js";
 import { MenuButton } from "./menus.js";
-import { Fold, PANEL_TIPS, PanelBar } from "./controls.js";
+import { PANEL_TIPS, PanelBar } from "./controls.js";
 import { ListView, pointOf } from "./list.js";
 import { MethodMenu } from "./picks.js";
 import { GroupPanel, ruleExtras } from "./rules.js";
@@ -47,7 +47,7 @@ function PanelsFollow({ title }) {
 // ``onSettings``: opens the Settings dialog.
 const SIDEBAR_PANELS = [["processes", "Tabs", "tabs"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"]];
 function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, focusedTab, follow, comparing, view, compareTabs, flowTabs = [], compare, setCompare, paneApi, floatApi,
-  adder, onModel, databases, onSettings }) {
+  adder, onModel, databases, onSettings, onProjects }) {
   const methods = picks.method < info.methods.length;
   const choose = (id) => { if (id === tab && open) setOpen(false); else { setTab(id); setOpen(true); } };
   return html`
@@ -56,12 +56,11 @@ function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, foc
         panels=${SIDEBAR_PANELS.map(([id, label, icon]) => ({ id, label, icon, tip: `${PANEL_TIPS[id]} ${id === tab && open ? "Click: hide the panel" : "Click: show it"} (Ctrl/⌘ + ← hides or shows it).` }))} />
       <div class="sidebar-panels" style=${{ display: open ? "" : "none" }}>
         <div class="panel" style=${{ display: tab === "processes" ? "" : "none" }}>
-          <${TabsPanel} tabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} paneApi=${paneApi} floatApi=${floatApi}
-            naming=${picks.naming} setNaming=${picks.setNaming} />
+          <${TabsPanel} tabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} paneApi=${paneApi} floatApi=${floatApi} />
         </div>
         <div class="panel methods-panel" style=${{ display: tab === "methods" ? "" : "none" }}>
           ${methods && html`<${MethodMenu} info=${info} method=${picks.method} setMethod=${picks.setMethod} chartMethods=${picks.chartMethods} setChartMethods=${picks.setChartMethods}
-            format=${picks.nameFormat} setFormat=${picks.setNameFormat} adder=${adder} onModel=${comparing ? null : onModel} />`}
+            adder=${adder} onModel=${comparing ? null : onModel} />`}
         </div>
         <div class="groups-panel" style=${{ display: tab === "groups" ? "" : "none" }}>
           ${comparing && view && html`<${GroupPanel} info=${info} rules=${picks.rules} setRules=${picks.setRules} selectedRow=${null} view=${view.view} setView=${view.setView}
@@ -72,32 +71,9 @@ function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, foc
       </div>
     </div>
     <div class="sidebar-foot">
-      <${DatabaseSelect} databases=${databases} compact=${!open} />
+      <${DatabaseSelect} databases=${databases} compact=${!open} onProjects=${onProjects} />
       <button class="sidebar-settings" onClick=${onSettings} aria-label="Settings" title="Settings"><${SettingsIcon} /></button>
     </div>`;
-}
-
-// The *Name display* of processes and flows (the top of the Tabs panel): the recipe of their names, a main part and
-// a grey part for each, with tokens (RecipeEditor), and Default (a process by its reference product, its location in
-// grey; a flow by its substance, its compartments in grey). One setting of the workspace (the picks), which the tree,
-// the Sankey, the charts, the windows and the titles follow. ``example``: a process to show it on (the first tab's)
-const SAMPLE_FLOW = { name: "Carbon dioxide, fossil", compartment: "air", subcompartment: "urban air close to ground" };
-function NameDisplay({ naming, setNaming, example }) {
-  const recipe = namingRecipe(naming);
-  const isDefault = sameRecipe(recipe, DEFAULT_RECIPE);
-  const shown = (names) => html`<span class="example-main">${names.main}</span>${names.qual && html` <span class="muted">${names.qual}</span>`}`;
-  return html`
-    <${Fold} id="namedisplay" title="Name display" open=${false}
-      actions=${html`<${Popover} text="How processes and flows are named in every tab: the tree, the Sankey, the charts, the windows, the tab titles and this panel. Each has a main part and a part in grey, made of tokens such as {product}, {name} (the activity name) or {location}; click a token to insert it in the field last clicked. A name you give a row (✎) still wins." label="About the names" />`}>
-      <div class="name-display">
-        <${RecipeEditor} recipe=${recipe} setRecipe=${(next) => setNaming({ recipe: { ...recipe, ...next } })} />
-        <div class="row name-display-foot">
-          <p class="note">e.g. ${example && html`${shown(processNames(example, { recipe }))} · `}${shown(flowTitleNames(SAMPLE_FLOW, { recipe }))}</p>
-          <button disabled=${isDefault} onClick=${() => setNaming({ recipe: { ...DEFAULT_RECIPE } })}
-            title="Processes by their reference product, the location in grey; flows by their substance, the compartments in grey">Default</button>
-        </div>
-      </div>
-    <//>`;
 }
 
 // The tabs open (*Tabs* of the left sidebar): a list whose sections are the panes of the workspace (the one used last
@@ -108,7 +84,7 @@ function NameDisplay({ naming, setNaming, example }) {
 // panel to open it in a new tab. What each does is in its tooltip.
 // ``paneApi``: { panes, current: the pane used last, select(pane, tab), focus(pane), close(tab), closePane(pane), drag(tab),
 // move(tab, pane, zone, before), openProcess(index, pane, zone), reopen(at), history: [{ at, label }] of what was closed, dragging: tab }
-function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, floatApi = { windows: [], current: null }, naming, setNaming }) {
+function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, floatApi = { windows: [], current: null } }) {
   const { labels, fullLabels, common, chosen, baseline } = compareSelection(tabs, compare);
   const [over, setOver] = useState(null);  // where a drop would go: { pane, before } or { fresh: true }
   const set = (patch) => setCompare((c) => ({ ...c, ...patch }));
@@ -195,7 +171,6 @@ function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, floatApi
   const focusedFloat = floatApi.windows.find((w) => w.key === floatApi.current);
   return html`
     <div class="sidebar-menu" ...${target(current)}>
-      ${naming && html`<${NameDisplay} naming=${naming} setNaming=${setNaming} example=${tabs[0]?.state.root} />`}
       ${common && html`<div class="muted compare-common" title=${common}>${common}</div>`}
       <div class="row history-row">
         <${MenuButton} label="Open history ▾" title="Tabs and panes closed, the last first: bring one back" className=""
