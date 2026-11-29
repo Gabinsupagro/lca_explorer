@@ -1,19 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The left sidebar (glossary 1.1): `LeftSidebar`, the *Tabs* panel, *Name display*, `PanelsFollow`.
+// The left sidebar (glossary 1.1): `LeftSidebar` (its vertical panel bar and its foot), the *Tabs* panel, *Name display*, `PanelsFollow`.
 import { h } from "preact";
 import { useState } from "preact/hooks";
 import { html } from "./html.js";
 import { count, plural, truncate } from "./format.js";
 import { processDrag, takeProcessDrag, VIEW_OPTIONS_OPENERS, WINDOW_OPENERS } from "./state.js";
 import { DEFAULT_RECIPE, flowTitleNames, namingRecipe, processNames, RecipeEditor, sameRecipe } from "./names.js";
-import { FlowIcon, ModelIcon, SidebarIcon, SlidersIcon } from "./icons.js";
+import { FlowIcon, ModelIcon, SettingsIcon, SlidersIcon } from "./icons.js";
 import { EmptyState, Popover } from "./overlays.js";
 import { MenuButton } from "./menus.js";
 import { Fold, PANEL_TIPS, PanelBar } from "./controls.js";
 import { ListView, pointOf } from "./list.js";
 import { MethodMenu } from "./picks.js";
 import { GroupPanel, ruleExtras } from "./rules.js";
+import { DatabaseSelect } from "./projects.js";
 import { COMPARE_TITLES, compareAll, compareColor, compareSelection, compareStep } from "./compare.js";
 
 export {
@@ -35,29 +36,44 @@ function PanelsFollow({ title }) {
 }
 
 // The left sidebar, where the processes (the processes of the tabs, their amounts, what is compared), the impact
-// methods and the group rules are chosen: *Processes*, *Methods* and *Rules* (the rule sets and the rules). The rules
-// shown are those of the tab in focus, which its own component puts in its slot (``groups-<tab id>``); in Compare mode
-// they are those of the workspace's set (``view``: a tab's view, where the colours picked for rules are kept).
-// ``focusedTab``: the process tab whose rules are shown, ``follow``: the line that says so when it is not the tab in focus.
-function LeftSidebar({ info, picks, tab, setTab, tabs, focusedTab, follow, comparing, view, compareTabs, flowTabs = [], compare, setCompare, paneApi, floatApi, onCollapse, adder, onModel }) {
+// methods and the group rules are chosen: *Tabs*, *Methods* and *Rules* (the rule sets and the rules). Its panel bar
+// stands vertically at its left edge, as VS Code's activity bar: a click on an icon shows that panel beside it, a click
+// on the icon of the panel shown hides the panel (``open``, ``setOpen``: the sidebar is then the column alone). Its
+// **foot**, at the bottom (as Obsidian's vault switcher), holds the database selector and the Settings icon; while the
+// panel is hidden it is icons in the column. The rules shown are those of the tab in focus, which its own component
+// puts in its slot (``groups-<tab id>``); in Compare mode they are those of the workspace's set (``view``: a tab's view,
+// where the colours picked for rules are kept). ``focusedTab``: the process tab whose rules are shown, ``follow``: the
+// line that says so when it is not the tab in focus. ``databases``: those loaded in the server (DatabaseSelect),
+// ``onSettings``: opens the Settings dialog.
+const SIDEBAR_PANELS = [["processes", "Tabs", "tabs"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"]];
+function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, focusedTab, follow, comparing, view, compareTabs, flowTabs = [], compare, setCompare, paneApi, floatApi,
+  adder, onModel, databases, onSettings }) {
   const methods = picks.method < info.methods.length;
+  const choose = (id) => { if (id === tab && open) setOpen(false); else { setTab(id); setOpen(true); } };
   return html`
-    <${PanelBar} className="sidebar-bar" label="Panels of the left sidebar" current=${tab} setCurrent=${setTab}
-      panels=${[["processes", "Tabs", "tabs"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"]].map(([id, label, icon]) => ({ id, label, icon, tip: PANEL_TIPS[id] }))}
-      tools=${html`<button class="collapse-side" onClick=${onCollapse} title="Hide the left sidebar (Ctrl/⌘ + ←)" aria-label="Hide the left sidebar"><${SidebarIcon} open left /></button>`} />
-    <div class="panel" style=${{ display: tab === "processes" ? "" : "none" }}>
-      <${TabsPanel} tabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} paneApi=${paneApi} floatApi=${floatApi}
-        naming=${picks.naming} setNaming=${picks.setNaming} />
+    <div class="sidebar-main">
+      <${PanelBar} vertical shown=${open} className="sidebar-bar" label="Panels of the left sidebar" current=${tab} setCurrent=${choose}
+        panels=${SIDEBAR_PANELS.map(([id, label, icon]) => ({ id, label, icon, tip: `${PANEL_TIPS[id]} ${id === tab && open ? "Click: hide the panel" : "Click: show it"} (Ctrl/⌘ + ← hides or shows it).` }))} />
+      <div class="sidebar-panels" style=${{ display: open ? "" : "none" }}>
+        <div class="panel" style=${{ display: tab === "processes" ? "" : "none" }}>
+          <${TabsPanel} tabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare} paneApi=${paneApi} floatApi=${floatApi}
+            naming=${picks.naming} setNaming=${picks.setNaming} />
+        </div>
+        <div class="panel methods-panel" style=${{ display: tab === "methods" ? "" : "none" }}>
+          ${methods && html`<${MethodMenu} info=${info} method=${picks.method} setMethod=${picks.setMethod} chartMethods=${picks.chartMethods} setChartMethods=${picks.setChartMethods}
+            format=${picks.nameFormat} setFormat=${picks.setNameFormat} adder=${adder} onModel=${comparing ? null : onModel} />`}
+        </div>
+        <div class="groups-panel" style=${{ display: tab === "groups" ? "" : "none" }}>
+          ${comparing && view && html`<${GroupPanel} info=${info} rules=${picks.rules} setRules=${picks.setRules} selectedRow=${null} view=${view.view} setView=${view.setView}
+            shared=${{ set: picks.set }} extras=${ruleExtras(picks)} />`}
+          ${!comparing && follow}
+          ${tabs.map((id) => html`<div key=${id} id=${`groups-${id}`} class="groups-slot" style=${{ display: id === focusedTab && !comparing ? "" : "none" }}></div>`)}
+        </div>
+      </div>
     </div>
-    <div class="panel methods-panel" style=${{ display: tab === "methods" ? "" : "none" }}>
-      ${methods && html`<${MethodMenu} info=${info} method=${picks.method} setMethod=${picks.setMethod} chartMethods=${picks.chartMethods} setChartMethods=${picks.setChartMethods}
-        format=${picks.nameFormat} setFormat=${picks.setNameFormat} adder=${adder} onModel=${comparing ? null : onModel} />`}
-    </div>
-    <div class="groups-panel" style=${{ display: tab === "groups" ? "" : "none" }}>
-      ${comparing && view && html`<${GroupPanel} info=${info} rules=${picks.rules} setRules=${picks.setRules} selectedRow=${null} view=${view.view} setView=${view.setView}
-        shared=${{ set: picks.set }} extras=${ruleExtras(picks)} />`}
-      ${!comparing && follow}
-      ${tabs.map((id) => html`<div key=${id} id=${`groups-${id}`} class="groups-slot" style=${{ display: id === focusedTab && !comparing ? "" : "none" }}></div>`)}
+    <div class="sidebar-foot">
+      <${DatabaseSelect} databases=${databases} compact=${!open} />
+      <button class="sidebar-settings" onClick=${onSettings} aria-label="Settings" title="Settings"><${SettingsIcon} /></button>
     </div>`;
 }
 

@@ -261,14 +261,14 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   a blank panel (a first version left it empty), or panels of their own for flow tabs, which have their window's.
 - **Top bar**: in the middle, the **search** of a process, like a command palette
   (Ctrl/⌘ + K focuses it; Enter makes the result the process of the tab in
-  focus, Ctrl/⌘ + Enter opens it in a new tab); the mode switch is at the right. At the left, the title, the
-  database and *Projects* (Storage is in the Projects dialog). No *Shut down* button: the app started on your own
+  focus, Ctrl/⌘ + Enter opens it in a new tab); the mode switch is at the right. At the left, the title and
+  *Projects* (Storage is in the Projects dialog); the database selector is in the left sidebar's foot. No *Shut down* button: the app started on your own
   computer stops when its last tab closes (`lifetime.py`; the browser asks first), which is how it is shut down.
   Decision: one way to stop it, the one every browser user knows; a button did the same as closing the tab.
 - **Status bar** (bottom of the page): at the left the **focus field**: the focused window, the active tab of the
   pane in focus or the floating window that has the focus (*Process · name (location)*, *Flow · name (compartment)*, *Model · method*; read from the
   tab's title, `focusLabel`, the name as the tab has it by the *Name display*, `tabTitleNames`; a long name ends in an ellipsis) as plain text (no click, no pointer), then the
-  main model and the rule set, each a grey field with its label, set apart by dividers (see *Look*); at the right the **Settings** icon (the colours of every *Color by* mode), the **Shortcuts** icon and the
+  main model and the rule set, each a grey field with its label, set apart by dividers (see *Look*); at the right the **Shortcuts** icon and the
   **Source** icon (`</>`, the source code: `SOURCE_URL`, as the AGPL asks; it was a link of the top bar).
   Decision: the focused window's name is a label, not a button (it opened the window's window): it says what the tab in
   focus shows, and the window of a tab opens from its row of the *Tabs* panel (a right-click).
@@ -292,17 +292,28 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   pane clicked. The options of the last tab changed are what a new tab starts with. The
   view options are not shown in Compare mode. The tabs have no header any more: the options were above each tree, and now
   are in one place. *Shortcuts* (keyboard) lists the keys. The main model and the rule set in use open the
-  left sidebar; the status bar has no icon of its own for it any more (the edge of the page and Ctrl/⌘ + ← do it).
+  left sidebar; the status bar has no icon of its own for it any more (the sidebar's panel bar and Ctrl/⌘ + ← do it).
 - **First start** (nothing kept in the browser): the plain reading first, complexity when asked for. A tab is a list
   with *Amount*, *Impact* and *Share*, no cut-off, nothing grouped, the direct emissions organised by compartment, processes named by their product, no colours; the left
-  panel is closed, a tab's window on *Explore* (the tree; the view options are in their window, closed), no right sidebar
-  (Edit mode's). Widths follow the window until dragged (the left sidebar 340 px; the right sidebar 42 % of it, leaving the
+  sidebar's panel is hidden (its panel bar shown), a tab's window on *Explore* (the tree; the view options are in their window, closed), no right sidebar
+  (Edit mode's). Widths follow the window until dragged (the left sidebar 380 px, its panel bar included; the right sidebar 42 % of it, leaving the
   tree 720 px). Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` (`js/rows.js`) and `FIRST_PANELS`
   (`app.js`). Decision: a preference is written when the user changes it, not at the first render, so a default never
   chosen can still change in a later version; *Default settings* (save menu) restores all of it, panels included.
-- **Left sidebar: Tabs, Methods and Rules** (hidden and shown with its icon, the
-  edge of the page or Ctrl/⌘ + ←; in Edit mode the right sidebar with Ctrl/⌘ + →;
-  resizable, in every mode). *Tabs* lists the tabs open: one box for Compare mode, clicked in turn as a
+- **Left sidebar: Tabs, Methods and Rules**. Its **panel bar stands vertically** at its left edge (`PanelBar`
+  `vertical`), as VS Code's activity bar: one icon per panel (the name and what it shows in the tooltip), ↑ ↓ between
+  them; a click on an icon shows that panel beside the bar, a click on the icon of the panel shown hides the panel
+  (as Ctrl/⌘ + ←), the bar staying: the sidebar is then the bar alone (`leftOpen`, kept with the panel shown,
+  `leftTab`). The panel is resizable (the resizer sets the sidebar's width, the bar included), in every mode; in Edit
+  mode Ctrl/⌘ + → hides or shows the right sidebar. Its **foot**, at the bottom (`.sidebar-foot`, as Obsidian's vault
+  switcher): the **database selector** (`DatabaseSelect`: the name of the database shown, a click opens the databases
+  loaded in the server, the menu upward) and the **Settings** icon (a cog: the Settings dialog); while the panel is
+  hidden, both are icons under the bar (`compact`: a database icon, its name in the tooltip). In a narrow window (under
+  900 px) the sidebar is above the workspace, its bar along its top and its foot on one line. Decision (2026-11-29):
+  the panels were a horizontal panel bar at the top of the sidebar, with a hide button, and a button at the edge of the
+  page reopened the hidden sidebar (`.sidebar-reopen.left`); the database selector was in the top bar and the Settings
+  icon (a palette) in the status bar. Now the panels are always one click away, and the database and the settings, which
+  are the whole app's, sit together at the bottom left, where Obsidian puts the vault and its settings. *Tabs* lists the tabs open: one box for Compare mode, clicked in turn as a
   method's box (`CompareMark`, the same `.method-mark`): **✓** compared, then **★** the baseline (the one before stays
   ✓), then unticked (if it was the baseline, the first other compared tab becomes the baseline; the baseline alone
   cannot be unticked); a click on the name only shows the tab. Then the sliders icon of its view options (a process
@@ -911,7 +922,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     flows under direct emissions and split what the process groups leave in
     the *Rules* of a window's *Impacts*; "product / waste" (`flow_type`) is a field of
     processes, not of flows. The colours are settings of the workspace, the same in every tab, chart
-    and comparison: the **Settings** window (the palette icon of the status bar, or *Colours…* under *Color by*) picks
+    and comparison: the **Settings** window (the cog of the left sidebar's foot, or *Colours…* under *Color by*) picks
     one palette for every mode (automatic hues, categorical, colour-blind safe, vivid, soft, earth), given in the order
     of the rules (a location, activity type or compartment: from its name; the exchange types: in their order, or
     their own colours with *Automatic*), and lists the rules, the types and the values given a colour, to pick
@@ -973,7 +984,7 @@ alike. Where an earlier part of this file describes a component of its own, the 
   floating or docked, is what the glossary says a window is.
 - **Panel bars** (`PanelBar`): every window's bar, the sub-panels of *Impacts*, the left sidebar and Compare. Too
   narrow for the names, a bar shows icons with counts (the name in the tooltip) and the names come back once there is
-  room; ← → move between panels.
+  room; ← → move between panels. The left sidebar's stands vertically, always as icons (↑ ↓ between them).
 - **Filtering and columns of a list** (2026-11-29): a click on a column header sorts; a right-click is the columns
   menu (`ColumnMenu`: show or hide the columns, *Default columns*), the choice kept per list in the browser
   (`columnsKey`; the Exchanges panel keeps `exchangeColumns`). The first column (the name) is always shown; a column

@@ -5,8 +5,8 @@ import { html } from "./html.js";
 import { FLOW_TYPES } from "./rows.js";
 
 export {
-  Chevron, DiskIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon,
-  PanelIcon, PinIcon, PlusIcon, RefreshIcon, ResetIcon, SidebarIcon, SlidersIcon, SourceIcon, StorageIcon
+  Chevron, DatabaseIcon, DiskIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon,
+  PanelIcon, PinIcon, PlusIcon, RefreshIcon, ResetIcon, SettingsIcon, SidebarIcon, SlidersIcon, SourceIcon, StorageIcon
 };
 
 // The right sidebar in edit mode: the focused process (edit, copy, delete), the staged changes, and
@@ -25,6 +25,21 @@ function PaletteIcon() {
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
       <path d="M8 1.8a6.2 6.2 0 1 0 0 12.4c.9 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2s.6-1.3 1.5-1.3h1.6a2.5 2.5 0 0 0 2.5-2.5C14.2 4.1 11.4 1.8 8 1.8Z" />
       <path d="M4.6 7.4h.01M6.4 4.6h.01M9.6 4.4h.01" stroke-width="2" />
+    </svg>`;
+}
+// The Settings dialog (a cog: the foot of the left sidebar)
+function SettingsIcon() {
+  return html`
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
+      <path d="M6.9 1.6h2.2l.4 1.9 1.2.7 1.8-.7 1.1 1.9-1.4 1.3v1.4l1.4 1.3-1.1 1.9-1.8-.7-1.2.7-.4 1.9H6.9l-.4-1.9-1.2-.7-1.8.7-1.1-1.9 1.4-1.3V6.7L2.4 5.4l1.1-1.9 1.8.7 1.2-.7z" />
+      <circle cx="8" cy="8" r="2.1" />
+    </svg>`;
+}
+// A database (a cylinder: the database selector of the left sidebar's foot, while the panel is hidden)
+function DatabaseIcon() {
+  return html`
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
+      <ellipse cx="8" cy="3.8" rx="5.3" ry="2" /><path d="M2.7 3.8v8.4c0 1.1 2.4 2 5.3 2s5.3-.9 5.3-2V3.8M2.7 8c0 1.1 2.4 2 5.3 2s5.3-.9 5.3-2" />
     </svg>`;
 }
 function KeyboardIcon() {

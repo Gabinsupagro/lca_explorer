@@ -142,8 +142,10 @@ const KeyedLabel = ({ label, k }) => {
 // The one panel bar: the panels of a window, a sidebar or Compare, or the sub-panels of a panel. ``panels``: { id, label,
 // count, icon, tip }; ← → choose the previous or the next panel, the focus staying on the bar (``onKeyDown``: keys of the
 // bar's own, before those: ↓ into the panel). Too narrow for the names, it shows the icons (each name in its tooltip).
-// ``tools``: buttons at its right end (the left sidebar's hide button); ``barRef``: the bar's element.
-function PanelBar({ panels, current, setCurrent, label = "Panels", className = "", sub = false, barRef, onKeyDown, tools }) {
+// ``tools``: buttons at its end; ``barRef``: the bar's element. ``vertical``: the bar stands at the left edge, always as
+// icons (the left sidebar's, as VS Code's activity bar), ↑ ↓ between its panels; ``shown``: false while its panel is
+// hidden (no icon marked as the one shown).
+function PanelBar({ panels, current, setCurrent, label = "Panels", className = "", sub = false, barRef, onKeyDown, tools, vertical = false, shown = true }) {
   const own = useRef(null);
   const bar = barRef || own;
   const [narrow, setNarrow] = useState(false);
@@ -152,7 +154,7 @@ function PanelBar({ panels, current, setCurrent, label = "Panels", className = "
   useLayoutEffect(() => { setNarrow(false); }, [names]);  // other names: measured again
   useLayoutEffect(() => {
     const list = bar.current?.querySelector(".panel-bar-list");
-    if (!list) return;
+    if (!list || vertical) return;
     const fit = () => {
       if (!narrow) { need.current = list.scrollWidth; if (list.scrollWidth > list.clientWidth + 1) setNarrow(true); }
       else if (list.clientWidth >= need.current) setNarrow(false);
@@ -164,30 +166,33 @@ function PanelBar({ panels, current, setCurrent, label = "Panels", className = "
   }, [narrow, names]);
   const keys = (e) => {
     onKeyDown?.(e);
-    if (!e.defaultPrevented) tabKeys(panels.map((p) => p.id), current, setCurrent)(e);
+    if (!e.defaultPrevented) tabKeys(panels.map((p) => p.id), current, setCurrent, vertical)(e);
   };
+  const icons = narrow || vertical;
   return html`
-    <div class=${`panel-bar ${sub ? "sub-panel-bar" : ""} ${narrow ? "narrow" : ""} ${className}`} ref=${bar}>
-      <div class="panel-bar-list" role="tablist" aria-label=${label} onKeyDown=${keys}>
+    <div class=${`panel-bar ${sub ? "sub-panel-bar" : ""} ${icons ? "narrow" : ""} ${vertical ? "vertical" : ""} ${className}`} ref=${bar}>
+      <div class="panel-bar-list" role="tablist" aria-label=${label} aria-orientation=${vertical ? "vertical" : undefined} onKeyDown=${keys}>
         ${panels.map((p) => {
-          const active = p.id === current;
+          const active = p.id === current && shown;
           const name = p.count !== undefined && p.count !== null ? `${p.label} · ${p.count}` : p.label;
-          const props = { key: p.id, role: "tab", "aria-selected": active, tabindex: active ? 0 : -1, class: active ? "active" : "",
-            "aria-label": narrow ? name : undefined, onClick: () => setCurrent(p.id) };
-          const content = narrow ? html`<${PanelIcon} name=${p.icon} />${p.count !== undefined && p.count !== null && html`<span class="panel-count">${p.count}</span>`}` : name;
-          return p.tip ? html`<${TabButton} ...${props} tip=${narrow ? `${name}: ${p.tip}` : p.tip}>${content}<//>`
-            : html`<button ...${props} title=${narrow ? name : undefined}>${content}</button>`;
+          const props = { key: p.id, role: "tab", "aria-selected": active, tabindex: p.id === current ? 0 : -1, class: active ? "active" : "",
+            "aria-label": icons ? name : undefined, onClick: () => setCurrent(p.id) };
+          const content = icons ? html`<${PanelIcon} name=${p.icon} />${p.count !== undefined && p.count !== null && html`<span class="panel-count">${p.count}</span>`}` : name;
+          // a vertical bar's tip is the browser's, beside the pointer (a popover under an icon would cover the next ones)
+          return p.tip && !vertical ? html`<${TabButton} ...${props} tip=${icons ? `${name}: ${p.tip}` : p.tip}>${content}<//>`
+            : html`<button ...${props} title=${icons ? (p.tip ? `${name}: ${p.tip}` : name) : undefined}>${content}</button>`;
         })}
       </div>
       ${tools}
     </div>`;
 }
-// ←/→ on a panel bar: the previous or the next panel, the focus staying on the bar
-const tabKeys = (ids, current, setCurrent) => (e) => {
-  if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+// ←/→ on a panel bar (↑/↓ on a vertical one): the previous or the next panel, the focus staying on the bar
+const tabKeys = (ids, current, setCurrent, vertical = false) => (e) => {
+  const [back, on] = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+  if ((e.key !== back && e.key !== on) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   e.preventDefault();
   e.stopPropagation();
-  const next = ids[(ids.indexOf(current) + (e.key === "ArrowRight" ? 1 : -1) + ids.length) % ids.length];
+  const next = ids[(ids.indexOf(current) + (e.key === on ? 1 : -1) + ids.length) % ids.length];
   const bar = e.currentTarget;
   setCurrent(next);
   setTimeout(() => bar.querySelector("button.active")?.focus(), 0);

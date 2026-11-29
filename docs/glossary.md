@@ -25,9 +25,9 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Top bar** | The strip at the top: the title, the database selector, *Projects*, the search, the mode switch. |
-| **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set; the Settings, Shortcuts and Source icons. |
-| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods* and *Rules*: what the whole workspace shares. The **right sidebar** shows in Edit mode only: the process in focus, the staged changes, *Apply and rebuild*. |
+| **Top bar** | The strip at the top: the title, *Projects*, the search, the mode switch. |
+| **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set; the Shortcuts and Source icons. |
+| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods* and *Rules*: what the whole workspace shares. Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **database selector** (the name of the database shown; a click chooses another one loaded) and the Settings icon; icons only while the panel is hidden. The **right sidebar** shows in Edit mode only: the process in focus, the staged changes, *Apply and rebuild*. |
 | **Workspace** | The space between the sidebars. It is cut into panes by splits. |
 | **Pane** | A part of the workspace with a **tab bar** and its docked windows. A **split** puts panes side by side or one above the other (a tab dragged to a pane's edge); the **divider** between them is dragged. |
 
@@ -279,7 +279,8 @@ glossary:
 | Windows | `FloatingWindow`, `WindowFrame`, `ObjectWindow`, `ProcessWindow`, `FlowWindow`, `ModelWindow`, `ModelView`, `FlowExchangeWindow`, `OthersWindow`, `MembersWindow`, `ViewOptionsWindow`, `useWindowStack`, `windowKeys`; classes `.process-window`, `.flow-window`, `.model-window`, `.others-window`, `.view-options-window`, `.window-dock`, `.window-resize`, `.window-focus` |
 | Focus | `FocusField`, `focusLabel`, `.focus-field` |
 | Panes | `.pane-group`, `.pane-head`, `.pane-new`; `paneApi` (what the *Tabs* panel is given of the panes) |
-| Sidebars | `LeftSidebar`, `EditSidebar`, `TabsPanel`, `SidebarIcon`; `rightOpen`, `rightWidth`, `rightWidthFor`; classes `.left-sidebar`, `.right-sidebar`, `.sidebar-resizer`, `.sidebar-reopen`, `.sidebar-menu`, `.edit-sidebar`, `.tab-row` |
+| Sidebars | `LeftSidebar`, `EditSidebar`, `TabsPanel`, `SidebarIcon`; `rightOpen`, `rightWidth`, `rightWidthFor`; `leftOpen` (the left sidebar's panel shown, else its panel bar alone); classes `.left-sidebar` (`.hidden`: its panel hidden), `.right-sidebar`, `.sidebar-resizer`, `.sidebar-reopen` (the right sidebar's), `.sidebar-menu`, `.edit-sidebar`, `.tab-row` |
+| The left sidebar's panel bar and foot | `PanelBar` with `vertical` (`.panel-bar.vertical`); `.sidebar-foot` (its foot), `DatabaseSelect` (`compact`: the icon alone), `DatabaseIcon`, `SettingsIcon` (a cog; `GearIcon` is the ⋯ of a menu) |
 | What the left sidebar chooses for every tab | `picks`, `setPicks`, `picksApi`, `PicksContext` (it was `lens`) |
 | Panels | `IMPACTS_PANELS`, `ImpactsPanels`, `FlowPanelBar`, `flowPanelsOf`, `.panel-bar`, `.sub-panel-bar`, `.impacts-panel`, `.multi-indicator` |
 | Lists, menus, popovers, dialogs | `ListView` (`.list-view`), `MenuButton` (`.menu-button`), `Popover`, `ProjectsDialog`, `projectsOpen`, `.dialog`, `.dialog-head` |

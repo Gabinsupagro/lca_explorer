@@ -43,6 +43,11 @@ Changes on `dev`, not released yet.
 - **The page's script in modules**: `static/app.js` (10 000 lines) is now `App` and the render, and imports 35 ES
   modules in `static/js/`, one per concept of the glossary (`list.js`, `windows.js`, `impacts.js`…); which holds what:
   `static/CLAUDE.md`. Nothing changes on the page. `SOURCE_URL` is now at the top of `static/js/api.js`.
+- **The left sidebar's panels are a column of icons** at its left edge, as in VS Code: a click on *Tabs*, *Methods*
+  or *Rules* shows that panel, a click on the icon of the panel shown hides it (as Ctrl/⌘ + ←); the column stays, so
+  the button that reopened the sidebar is gone. At the bottom of the sidebar, as Obsidian's vault switcher, the
+  **database selector** (it was in the top bar) and a **Settings** cog (it was the palette icon of the status bar);
+  icons only while the panel is hidden. The sidebar's first width is 380 px, the column included.
 - **Floating windows are the workspace's**: they stay above the panes when another tab is shown, and a floating process
   window is the window of a tab: its tree, its view options and *Impacts* with all its sub-panels. A press in a
   floating window gives it the focus (status bar, keys, search, *Rules* panel); a floating process window can be

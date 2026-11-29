@@ -110,7 +110,6 @@ header .fu { position: relative; flex: 1 1 300px; min-width: 240px; }
 }
 .query-builder .condition select:first-child { width: 130px; }
 select.method { max-width: 300px; }
-.menu-select.database { max-width: 260px; font-weight: 600; }
 .amount { width: 80px; }
 .cutoff { width: 64px; }
 
@@ -197,8 +196,8 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .sidebar-resizer:hover { background: var(--accent); }
 .sidebar-reopen { flex: none; display: flex; align-items: flex-start; border: none; border-left: 1px solid var(--border); border-radius: 0; padding: 8px 6px; color: var(--muted); }
 .sidebar-reopen:hover { color: var(--accent); }
-.panel-bar button.collapse-side, .edit-title button.collapse-side { display: inline-flex; align-items: center; color: var(--muted); padding: 4px 8px; background: none; border: none; flex: none; }
-.panel-bar button.collapse-side:hover, .edit-title button.collapse-side:hover { color: var(--accent); }
+.edit-title button.collapse-side { display: inline-flex; align-items: center; color: var(--muted); padding: 4px 8px; background: none; border: none; flex: none; }
+.edit-title button.collapse-side:hover { color: var(--accent); }
 .edit-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 @media (max-width: 900px) {
   .body { flex-direction: column; }
@@ -295,7 +294,15 @@ section { display: flex; flex-direction: column; min-height: 0; border-right: 1p
 .panel-icon { flex: none; display: block; }
 .panel-count { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .panel-bar-list button.active .panel-count { color: inherit; }
-.panel-bar.sidebar-bar { padding: 6px 2px 0 10px; }
+/* The left sidebar's panel bar stands vertically at its left edge (as VS Code's activity bar): icons, the panel shown
+   marked by a bar at its left */
+.panel-bar.vertical { flex-direction: column; align-items: stretch; padding: 6px 0; width: 40px; border-bottom: none; border-right: 1px solid var(--border); }
+.panel-bar.vertical .panel-bar-list { flex-direction: column; flex: none; gap: 2px; overflow: visible; }
+.panel-bar.vertical .panel-bar-list button { position: relative; justify-content: center; padding: 9px 0; border-bottom: none; border-left: 2px solid transparent; color: var(--muted); }
+.panel-bar.vertical .panel-bar-list button:hover { color: var(--text); }
+.panel-bar.vertical .panel-bar-list button.active { border-left-color: var(--accent); color: var(--accent); }
+.panel-bar.vertical .panel-icon { width: 18px; height: 18px; }
+.panel-bar.vertical .panel-count { position: absolute; right: 3px; bottom: 3px; font-size: 9.5px; }
 .panel-bar.sub-panel-bar { padding: 0; background: none; }
 /* A flow or model tab in focus: the Rules panel shows the last process tab (PanelsFollow) */
 .panel { overflow: auto; flex: 1; padding: 12px 16px; background: var(--panel); }
@@ -576,9 +583,25 @@ header { gap: 10px; }
 .sidebar-menu .note { margin: 0 0 6px; }
 /* The left sidebar: Methods and Groups (the group rules of the tab in focus, put in a slot by the tab) */
 .left-sidebar { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
+.left-sidebar.hidden { border-right: 1px solid var(--border); }
+.left-sidebar .sidebar-main { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.left-sidebar .sidebar-panels { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .groups-panel { flex: 1; min-height: 0; overflow: auto; }
 .groups-panel .panel { overflow: visible; flex: none; }
-.sidebar-reopen.left { border-left: none; border-right: 1px solid var(--border); }
+/* The foot of the left sidebar (as Obsidian's vault switcher): the database selector, the Settings icon; icons in the
+   column while the panel is hidden */
+.sidebar-foot { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 4px 6px; border-top: 1px solid var(--border); }
+.sidebar-foot .menu-button { flex: 1; min-width: 0; }
+.sidebar-foot .menu-select.database { flex: 1; max-width: none; justify-content: space-between; font-weight: 600; border-color: transparent; background: none; }
+.sidebar-foot .menu-select.database:hover { background: var(--hover); }
+.sidebar-foot .database-title { flex: 1; min-width: 0; padding: 3px 8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-foot .sidebar-settings { flex: none; display: inline-flex; align-items: center; border: none; background: none; color: var(--muted); padding: 5px 6px; border-radius: 4px; }
+.sidebar-foot .sidebar-settings:hover { color: var(--text); background: var(--hover); }
+.left-sidebar.hidden .sidebar-foot { flex-direction: column; width: 40px; padding: 4px 0; gap: 2px; }
+.left-sidebar.hidden .sidebar-foot .menu-button { flex: none; }
+.sidebar-foot .menu-select.database.compact, .sidebar-foot .database-title.compact { flex: none; display: inline-flex; padding: 5px 6px; color: var(--muted); }
+.sidebar-foot .menu-select.database.compact .menu-caret { display: none; }
+.sidebar-foot .menu-select.database.compact:hover { color: var(--text); }
 /* The status bar: the panel and its summary at the left, the options of the views and the shortcuts at the right */
 .status-bar { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 1px 8px; border-top: 1px solid var(--border); background: var(--panel); font-size: 12px; }
 .status-bar .spacer { flex: 1; }
@@ -1231,3 +1254,17 @@ section.fold.model-unlinked { margin-top: 10px; }
 /* The Methods panel: its impact models are a section that fills the panel (the list scrolls inside it) */
 .left-sidebar .methods-panel section.fold.impact-models { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .left-sidebar .methods-panel section.fold.impact-models > .fold-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+/* A narrow window: the left sidebar above the workspace, its panel bar along its top, its foot one line (after the
+   rules of the left sidebar, which these override) */
+@media (max-width: 900px) {
+  .left-sidebar .sidebar-main { flex-direction: column; }
+  .panel-bar.vertical { width: auto; padding: 0 6px; border-right: none; border-bottom: 1px solid var(--border); }
+  .panel-bar.vertical .panel-bar-list { flex-direction: row; }
+  .panel-bar.vertical .panel-bar-list button { padding: 7px 10px; border-left: none; border-bottom: 2px solid transparent; }
+  .panel-bar.vertical .panel-bar-list button.active { border-bottom-color: var(--accent); }
+  .left-sidebar.hidden { height: auto; flex-direction: row; border-right: none; }
+  .left-sidebar.hidden .sidebar-main { flex: 1; }
+  .left-sidebar.hidden .panel-bar.vertical { border-bottom: none; }
+  .left-sidebar.hidden .sidebar-foot { flex-direction: row; width: auto; border-top: none; padding: 4px 6px; }
+}
