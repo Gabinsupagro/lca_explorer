@@ -5,7 +5,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { activityOf, goTo, request } from "./api.js";
 import { count, download, fmt, plural } from "./format.js";
-import { loadPreference, savePreference } from "./prefs.js";
+import { loadPreference } from "./prefs.js";
 import {
   EditorContext, keyboardOwner, MODEL_WINDOW_OPENERS, PicksContext, ROOT_SETTERS, setKeyboardOwner, TAB_API,
   TabUseContext, VIEW_OPTIONS_OPENERS, WINDOW_OPENERS, WindowsContext
@@ -84,7 +84,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const setCutoff = (v) => setCutoffState(Number.isFinite(+v) && +v > 0 ? +v : 0);
   const [cutoffBasis, setCutoffBasis] = useState(() => preferredStart().cutoffBasis);
   const [ownView, setView] = useState(() => preferredView(!!initial?.state));
-  // The names follow the Name display of the workspace (the Tabs panel), not the tab: ``view.naming`` and
+  // The names follow the names of the app (Settings › Names), not the tab: ``view.naming`` and
   // ``view.recipe`` come from the picks, for every reader of the view
   const view = useMemo(() => ({ ...ownView, ...viewNaming(picks?.naming || DEFAULT_NAMING) }), [ownView, picks?.naming]);
   const [display, setDisplay] = useState(() => preferredStart(!!initial?.state).display);
@@ -149,11 +149,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const [error, setError] = useState(null);
   // The sub-panel of the window's Impacts panel (Process, Flow, Uncharacterised, Rules), kept by the tab
   const [contributionTab, setContributionTab] = useState("characterisation");
-  // The view options strip at the top of Explore: collapsed to a thin line or not (the same for every tab, kept by the
-  // browser); the sliders icon of the tab in the Tabs panel and key v show it (Explore shown, the strip expanded and
-  // focused): ``VIEW_OPTIONS_OPENERS[id](x, y)``, the place unused since the options left their window
-  const [stripCollapsed, setStripCollapsed] = useState(() => loadPreference("viewStrip", "open") === "collapsed");
-  const collapseStrip = (collapsed) => { setStripCollapsed(collapsed); savePreference("viewStrip", collapsed ? "collapsed" : "open"); };
+  // The view options strip at the top of Explore: the sliders icon of the tab in the Tabs panel and key v show it
+  // (Explore shown, the strip focused): ``VIEW_OPTIONS_OPENERS[id](x, y)``, the place unused since the options left their window
   const strip = useRef(null);
   const [exploreStamp, setExploreStamp] = useState(0);
   // the strip focused once it is in sight (the tab, then Explore, are shown first)
@@ -164,7 +161,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     first.focus({ preventScroll: true });
   }, 60);
   const openViewOptions = () => {
-    collapseStrip(false);
     setExploreStamp((n) => n + 1);
     focusStrip();
   };
@@ -276,7 +272,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     changeCutoff(keep ? cutoff : CUTOFF_DEFAULTS[mode], mode);
   }
   // Back to the plain tree: collapsed, no pins or moved rows, no groups (rules, quick
-  // groups, group by product), no merges and no custom names; the notice can undo it all
+  // rules, group by product), no merges and no custom names; the notice can undo it all
   function resetView() {
     const removed = [describeCustom(pinned, others), ownRules.length && plural(ownRules.length, "grouping rule"),
       merges.length && plural(merges.length, "merge"), view.groupProducts && "group by product",
@@ -893,7 +889,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const shownAt = Math.max(...crumbs.filter((c) => c.target <= undoSteps.length).map((c) => c.target), 0);
 
   // The view options strip, at the top of Explore (Reset and Save ▾ at the end of its line)
-  const viewStrip = html`<${ViewStrip} collapsed=${stripCollapsed} onCollapse=${collapseStrip} strip=${strip}
+  const viewStrip = html`<${ViewStrip} strip=${strip}
     display=${display} setDisplay=${setDisplay} cutoff=${cutoffBare} cutoffText=${`${cutoff} ${CUTOFF_MODES[cutoffBasis].unit}`}
     bar=${{ view, setView: setDisplayView, fields: info.group_by_fields, legend: colorLegend(allData.rows, view),
       onPick: picks.pickColor, onColours: picks.showColours }}

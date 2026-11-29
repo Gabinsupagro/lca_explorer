@@ -139,7 +139,8 @@ def test_view_options_open_from_each_process_of_the_processes_panel():
     tab = body("TabTree")
     assert "<${ViewStrip}" in tab and "ViewOptionsWindow" not in APP
     assert tab.index("${viewStrip}") < tab.index('<section class="tree-section"')  # above the tree, in Explore
-    assert "collapseStrip(false)" in tab and 'savePreference("viewStrip"' in tab  # shown by v; collapsed kept by the browser
+    assert "collapseStrip" not in tab and "stripCollapsed" not in tab  # always shown: no thin line any more
+    assert "Hide the view options" not in body("ViewStrip") and "view-strip-toggle" not in body("ViewStrip")
     assert "explore=${exploreStamp}" in tab and 'setTab("explore")' in body("ProcessWindow")
     assert "VIEW_OPTIONS_OPENERS" not in body("FlowTab")  # flow tabs have no view options
     assert "header=${viewOptions}" not in body("TabTree")
@@ -482,9 +483,12 @@ def test_the_processes_panel_marks_compare_and_baseline_in_one_box():
 
 
 def test_name_display_is_a_setting_of_the_lens_not_of_the_tabs():
-    assert "naming: (!stored?.naming && defaultNaming()) || namingOf(stored?.naming)" in body("initPicks")  # else the default of Settings › Names
-    assert "naming: picks.naming" in body("savePicks")
-    assert "<${NameDisplay}" in body("TabsPanel")
+    # the names are the app's settings (Settings › Names): the picks are fed from them, and saved with none of them
+    assert "migrateNames(stored)" in body("initPicks")
+    assert "naming: defaultNaming() || { recipe: { ...DEFAULT_RECIPE } }" in body("initPicks")  # else the default of Settings › Names
+    assert "nameFormat: defaultNameFormat()" in body("initPicks")
+    assert "naming" not in body("savePicks") and "nameFormat" not in body("savePicks")
+    assert "NameDisplay" not in body("TabsPanel") and "function NameDisplay(" not in APP
     assert 'aria-label="Names"' not in body("ViewBar") and "RecipeEditor" not in body("ViewBar")
     # the readers of a tab's view get the names of the picks
     assert "viewNaming(picks?.naming" in body("TabTree")
@@ -524,12 +528,16 @@ console.log(JSON.stringify(out));
     ]
 
 
-def test_name_display_is_a_recipe_builder_with_a_default_button():
-    # No preset buttons any more: the recipe of processes and of flows, always, and Default
-    display = body("NameDisplay")
+def test_name_display_is_a_recipe_builder_in_settings():
+    # No preset buttons any more: the recipe of processes and of flows, always; the names are set in Settings › Names,
+    # and the database open follows at once
+    display = body("NameSettings")
     assert "<${RecipeEditor}" in display and "kinds=" not in display
     assert "segmented" not in display and "PROCESS_NAMINGS" not in display and "FLOW_NAMINGS" not in display
-    assert "setNaming({ recipe: { ...DEFAULT_RECIPE } })" in display and ">Default</button>" in display
+    assert "picks?.setNaming({ recipe: merged })" in display and "picks?.setNameFormat(next)" in display
+    assert "example-main" in display and "flowTitleNames(SAMPLE_FLOW, { recipe })" in display
+    assert "PicksButtons" not in display  # no *Take from this database* / *Apply to this database* any more
+    assert 'key === "names" && picks' in body("SettingsDialog") and "setNameFormat({ ...DEFAULT_NAME_FORMAT })" in body("SettingsDialog")
     assert "Default</button>" not in body("RecipeEditor")
 
 
@@ -889,7 +897,8 @@ def test_the_view_options_strip_is_one_line_of_icons():
     assert 'e.key !== "Escape" || !open' in strip and "e.stopPropagation()" in strip
     assert "<${ViewIcon} name=${key === \"display\" ? display : key} />" in strip  # the display's icon is the display shown
     assert "<${ViewBar} ...${bar} section=${open} />" in strip and "section ? sections[section]" in body("ViewBar")
-    assert 'class="view-strip-box collapsed"' in strip
+    assert "collapsed" not in strip and "onCollapse" not in strip  # always one line: no collapsed strip
     assert ".view-strip-box {" in CSS and ".view-options-window" not in CSS
+    assert ".view-strip-toggle" not in CSS and ".view-strip-summary" not in CSS and ".view-strip-box.collapsed" not in CSS
     # The tree's keys leave the strip alone (Enter, Space on its buttons)
     assert ".view-strip-box, .window > .window-header" in body("TabTree")

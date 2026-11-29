@@ -28,8 +28,12 @@ def test_one_panel_bar():
     assert "const icons = narrow || vertical;" in bar
     side = body("LeftSidebar")
     assert "<${PanelBar} vertical shown=${open}" in side and "if (id === tab && open) setOpen(false)" in side
-    assert "<${DatabaseSelect} databases=${databases} compact=${!open} />" in side and "onClick=${onSettings}" in side
+    assert "<${DatabaseSelect} databases=${databases} compact=${!open} onProjects=${onProjects} />" in side and "onClick=${onSettings}" in side
     assert "<${DatabaseSelect}" not in body("App") and "sidebar-reopen left" not in APP
+    # the Projects dialog opens from the database selector only (no button of the top bar)
+    assert "onProjects=${() => setProjectsOpen(true)}" in APP and ">Projects</button>" not in APP
+    assert "run: () => onProjects()" in body("DatabaseSelect") and 'label: "Open new…"' in body("DatabaseSelect")
+    assert "database-title" not in APP and 'label="Database"' in body("DatabaseSelect")
     # every panel has an icon
     for line in re.findall(r"\{ id: \"[a-z]+\", label: [^\n]*", body("ProcessWindow")):
         assert "icon:" in line, line
