@@ -62,8 +62,11 @@ def env_vars(python=None) -> dict:
 def probe(python):
     """((major, minor), the folder lca_viewer is installed from or None) for a Python, or None if
     it doesn't run."""
-    code = ("import sys, importlib.util; s = importlib.util.find_spec('lca_viewer'); "
-            "print('%d.%d' % sys.version_info[:2]); print(s.origin if s and s.origin else '')")
+    # A module of the package, not the package: without an __init__.py it has no file of its own
+    code = ("import sys, importlib.util\n"
+            "print('%d.%d' % sys.version_info[:2])\n"
+            "try: print(importlib.util.find_spec('lca_viewer.cli').origin)\n"
+            "except (ImportError, AttributeError): pass")
     try:
         # -I: the current folder and PYTHONPATH must not make a package look installed
         out = subprocess.run([str(python), "-I", "-X", "utf8", "-c", code], capture_output=True, text=True,

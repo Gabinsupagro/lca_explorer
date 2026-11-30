@@ -129,6 +129,14 @@ def test_setup_installs_into_the_folder_or_the_chosen_python(tmp_path, monkeypat
     assert calls == [("install", own), [str(own), "-m", "lca_viewer.cli", "setup", "--own"], "command"]
 
 
+def test_probe_finds_the_folder_the_app_is_installed_from(tmp_path):
+    bootstrap, _ = scripts()
+    version, source = bootstrap.probe(sys.executable)  # the environment of `uv run`: this folder's code
+    assert version == sys.version_info[:2]
+    assert bootstrap.runs_this_folder((version, source)), source
+    assert bootstrap.probe(tmp_path / "nothing") is None
+
+
 def test_start_environment_has_no_other_code(monkeypatch):
     bootstrap, _ = scripts()
     names = {"PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT"}
