@@ -84,9 +84,10 @@ lca_explorer.cmd
 sh lca_explorer.cmd
 ```
 
-The first run sets everything up: it finds conda (or offers to install Miniforge in your user folder, no admin
-rights), creates a `lca_viewer` conda environment and installs the packages, which takes a few minutes. It then
-offers to make `lca_explorer` a command of every new terminal, wherever it is opened: on Windows it puts this
+The first run sets everything up: it finds [uv](https://docs.astral.sh/uv/) (or offers to install it in your user
+folder, no admin rights), which downloads Python and installs the packages in the folder's own environment,
+`.venv`, which takes a few minutes. Nothing else needs to be installed first, and each folder of the app runs its
+own code. The setup then offers to make `lca_explorer` a command of every new terminal, wherever it is opened: on Windows it puts this
 folder on your user PATH, on macOS and Linux it writes a small `lca_explorer` script in `~/.local/bin` (and says
 how to put that folder on your PATH if it is not). From then on, `lca_explorer` alone starts the app. Every
 run then starts the app and opens http://localhost:8765 (or the next free port, if another program uses
@@ -94,7 +95,9 @@ run then starts the app and opens http://localhost:8765 (or the next free port, 
 tab. The terminal stays open meanwhile, showing the app's port and process id (PID), and closes by itself when the
 app stops; closing it earlier does not stop the app. Run again while it runs,
 `lca_explorer.cmd` opens a tab on it. Extra arguments go to `lca-viewer serve` (`--port 8800`);
-`lca_explorer.cmd setup` runs the setup again.
+`lca_explorer.cmd setup` runs the setup again. To run the app in a Python environment of yours instead (one with
+your own Brightway, say; Python 3.10 or later): `lca_explorer.cmd setup --python <path of its python>`, again after
+each update.
 
 ## Versions and updating
 
@@ -102,7 +105,14 @@ Each version is a tagged release (see the [releases](https://github.com/Phurga/l
 [changelog](CHANGELOG.md)); the stable one is the latest release. `main` follows the work and can be ahead of it,
 without any guarantee. To update, download the latest release and put your `data/` folder in it, or in your clone
 run `git fetch --tags` and `git checkout` the new tag. To stay on one version, stay on its tag (`git checkout
-v1.6.0`). Your data and Brightway projects are never touched by an update.
+v1.6.0`). Your data and Brightway projects are never touched by an update. The next start brings the packages of
+`.venv` to the new version's by itself.
+
+**From a version installed with conda** (1.6.0 and earlier): start the app as before; it sets itself up again, once,
+with uv. Your Brightway projects and `data` folder are not touched, nor is the conda environment it used, which you
+can remove once you no longer need it. If you set `BRIGHTWAY2_DIR` inside that environment (`conda env config vars`),
+set it for your user account instead. If you had chosen an environment of your own, give it again with
+`setup --python`.
 
 The app starts empty: **Projects** lists the databases of your Brightway 2.5 projects (it reads
 `BRIGHTWAY2_DIR`, else Brightway's default folder) and lets you import ecoSpold2, SimaPro CSV or ecoinvent

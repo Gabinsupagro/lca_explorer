@@ -7,7 +7,6 @@ import { request } from "./api.js";
 import { fmtAmount, plural, unit } from "./format.js";
 import { loadSetting } from "./prefs.js";
 import { flowTitleNames, processNames } from "./names.js";
-import { fromNature } from "./rows.js";
 import { FlowIcon } from "./icons.js";
 import { ListColumnsContext, ListView } from "./list.js";
 import { FloatingWindow, windowKeys } from "./windows.js";
@@ -165,7 +164,7 @@ function builtRows(index, info, exchanges) {
       amount: p.amount, unit: p.unit ?? info.unit, comment: p.comment, ex: p }] : []),
     ...exchanges.inputs.map((e, i) => ({ key: `p${i}`, section: inputSection(e), kind: "process", index: e.index, ...named(e),
       amount: e.amount, unit: e.unit, comment: e.comment, ex: e })),
-    ...exchanges.flows.map((f, i) => ({ key: `f${i}`, section: fromNature(f.categories?.[0]) ? "resource" : "emission", kind: "flow",
+    ...exchanges.flows.map((f, i) => ({ key: `f${i}`, section: f.resource ? "resource" : "emission", kind: "flow",
       index: f.index, ...namedFlow(f), amount: f.amount, unit: f.unit, comment: f.comment, ex: f })),
   ].map((r) => ({ ...r, shown: positive(r.section, r.amount ?? 0) }));
 }
@@ -258,7 +257,7 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
   const users = edit ? usersOf(ctx, edit.read) : [];
   const inUse = (p) => !!p.code && users.some((u) => u.uses[1] === p.code);
   const toggle = (r, what) => setUnfolded((u) => (u?.key === r.key && u.what === what ? null : { key: r.key, what }));
-  const kindOf = (r) => (r.kind === "flow" ? r.section : "process");  // what its search looks through
+  const kindOf = (r) => (r.kind === "flow" ? r.section : r.section === "waste" ? "waste" : "process");  // what its search looks through
   const keep = (e) => e.stopPropagation();  // a gesture in the field of a row is no gesture of the row
   const nameCell = (r) => {
     if (r.mark === "removed") return html`<s>${r.name}</s>`;

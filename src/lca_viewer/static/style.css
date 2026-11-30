@@ -122,6 +122,7 @@ header .fu { position: relative; flex: 1 1 300px; min-width: 240px; }
   display: inline-block; font-size: 11px; font-weight: 400; padding: 0 6px; border-radius: 10px;
   border: 1px solid var(--border); color: var(--muted); margin-left: 4px;
 }
+.tag-chip.no-match { color: var(--bar-negative); }
 .query-builder .condition select:first-child { width: 130px; }
 select.method { max-width: 300px; }
 .amount { width: 80px; }

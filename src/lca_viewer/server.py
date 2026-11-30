@@ -27,7 +27,7 @@ from .analysis import (OTHER, flow_contribution, flow_contributors, group_contri
 from .analysis import compare_methods, direct_emitters, unlinked_flows
 from .codes import location_name
 from .model import BuiltDatabase
-from .query import (EXCHANGE_FIELDS, EXCHANGE_TYPES, FLOW_EXCHANGE_TYPES, derived_activities, derived_flows, evaluate,
+from .query import (CLASSIFICATION, EXCHANGE_FIELDS, EXCHANGE_TYPES, FLOW_EXCHANGE_TYPES, derived_activities, derived_flows, evaluate,
                     field_options, search, suggest_values, without_exchange)
 from .tree import Tree
 from .view import View, below_cutoff
@@ -69,10 +69,12 @@ QUERY_FIELDS = [
 ]
 GROUP_BY_FIELDS = ["location", "activity_type", "flow_type", "isic_division", "cpc_section", "reference_product", "unit", "database",
                    "exchange_type"]
+# The fields a database may not record: offered only where a process has a value. Its other classifications
+# (``query.classification_field``) come with them.
+RECORDED_FIELDS = ("activity_type", "isic", "isic_division", "cpc", "cpc_section")
 # Elementary flows (rules with ``target="flows"``)
 FLOW_FIELDS = ["name", "compartment", "subcompartment", "unit"]
 # The rules of the tree can also test the exchange bringing a row in: its type and its amount (``query.EXCHANGE_FIELDS``)
-RULE_QUERY_FIELDS = [*QUERY_FIELDS, *EXCHANGE_FIELDS]
 RULE_FLOW_FIELDS = [*FLOW_FIELDS, *EXCHANGE_FIELDS]
 # Recorded data of the exchange supplying a row that the list can show as columns (comments are sent apart)
 EXCHANGE_COLUMNS = ["uncertainty type", "loc", "scale", "scale without pedigree", "shape", "minimum", "maximum",
@@ -358,7 +360,17 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             layouts[n] = _layout(model)
         return layouts[n]
 
-    META_FIELDS = ["name", "reference_product", "location", "unit", "activity_type", "isic", "cpc", "database", "code"]
+    classifications = sorted(c for c in activities.columns if str(c).startswith(CLASSIFICATION))
+
+    def offered(fields: list[str]) -> list[str]:
+        """``fields`` without those this database does not record, its other classifications before ``database``."""
+        found = [f for f in fields if f not in RECORDED_FIELDS or (activities[f] != "").any()]
+        at = found.index("database")
+        return [*found[:at], *classifications, *found[at:]]
+
+    query_fields, group_by_fields = offered(QUERY_FIELDS), offered(GROUP_BY_FIELDS)
+    recorded = [*RECORDED_FIELDS, *classifications]
+    META_FIELDS = ["name", "reference_product", "location", "unit", "database", "code", *recorded]
     rows_by_product = model.A.tocsr()  # row j: the activities using product j
     products = activities["reference_product"].astype(str).to_numpy()
     units = activities["unit"].astype(str).to_numpy()
@@ -390,6 +402,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         """Metadata of activity ``i`` used to name chart rows."""
         r = activities.iloc[i]
         values = {f: r.get(f) for f in META_FIELDS}  # importers may not provide every field
+        values.update({f: None for f in recorded if values[f] == ""})
         # models built before the column existed have none: not multifunctional as far as they know
         return {"index": int(i), **{f: (None if v is None or pd.isna(v) else str(v)) for f, v in values.items()},
                 "multifunctional": bool(r.get("multifunctional", False))}
@@ -406,10 +419,10 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             "activities": model.size,
             "layout": layout_of(),
             "methods": [{"name": list(m.name), "unit": m.unit} for m in model.methods],
-            "query_fields": QUERY_FIELDS,
-            "group_by_fields": GROUP_BY_FIELDS,
+            "query_fields": query_fields,
+            "group_by_fields": group_by_fields,
             "flow_query_fields": FLOW_FIELDS,
-            "rule_query_fields": RULE_QUERY_FIELDS,
+            "rule_query_fields": [*query_fields, *EXCHANGE_FIELDS],
             "rule_flow_query_fields": RULE_FLOW_FIELDS,
             "default_root": describe(root) if root is not None else None,
             "default_method": default_method,
@@ -439,7 +452,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         if field in EXCHANGE_FIELDS:
             return [t for t in (FLOW_EXCHANGE_TYPES if target == "flows" else EXCHANGE_TYPES)
                     if field == "exchange_type" and q.lower() in t]
-        if field not in (FLOW_FIELDS if target == "flows" else QUERY_FIELDS):
+        if field not in (FLOW_FIELDS if target == "flows" else [*QUERY_FIELDS, *classifications]):
             raise HTTPException(404, f"Unknown field {field}")
         return suggest_values(flows if target == "flows" else activities, field, q, limit)
 
@@ -451,7 +464,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             types = (FLOW_EXCHANGE_TYPES if target == "flows" else EXCHANGE_TYPES) if field == "exchange_type" else ()
             items = [{"value": t, "count": ""} for t in types if q.lower() in t]
             return {"items": items, "named": False, "total": len(items)}
-        if field not in (FLOW_FIELDS if target == "flows" else QUERY_FIELDS):
+        if field not in (FLOW_FIELDS if target == "flows" else [*QUERY_FIELDS, *classifications]):
             raise HTTPException(404, f"Unknown field {field}")
         return field_options(flows if target == "flows" else activities, field, q, limit)
 
@@ -471,7 +484,8 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             if node.flow is not None:
                 f = flows.iloc[node.flow]
                 return {"flow": int(node.flow), "name": f["name"], "location": f["place"], "unit": f["unit"],
-                        "compartment": f["compartment"], "subcompartment": f["subcompartment"], "waste": False, **common}
+                        "compartment": f["compartment"], "subcompartment": f["subcompartment"], "waste": False,
+                        "resource": bool(f["resource"]), **common}
             return {**meta(node.product), "unit": activities["unit"].iat[node.product],
                     "waste": bool(model.diagonal[node.product] < 0), **common}
 
@@ -555,7 +569,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             elif r.kind == "flow":
                 f = flows.iloc[r.node.flow]
                 out["flow"] = {"index": int(r.node.flow), "name": f["name"], "compartment": f["compartment"],
-                               "subcompartment": f["subcompartment"]}
+                               "subcompartment": f["subcompartment"], "resource": bool(f["resource"])}
                 exchange_columns(out, emitted(r))  # comments were those of technosphere exchanges only
             if r.regroup:
                 out["regroup"] = r.regroup
@@ -617,7 +631,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
                 emissions.append({
                     "index": row, "name": model.flows["name"].iat[row],
                     "categories": list(categories.iat[row]) if categories is not None else [],
-                    **e, "impact": amount * float(model.methods[k].cfs[row]) * per_unit,
+                    "resource": is_resource(row), **e, "impact": amount * float(model.methods[k].cfs[row]) * per_unit,
                 })
             elif positive and row == index:
                 production.append(e)
@@ -668,7 +682,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             "index": index, "name": f["name"], "compartment": f["compartment"], "subcompartment": f["subcompartment"],
             "place": f["place"], "unit": f["unit"], "id": None if "id" not in flows or pd.isna(f["id"]) else str(f["id"]),
             "resource": is_resource(index), "method": k, "cf": float(model.methods[k].cfs[index]), "factors": factors,
-            "location": description.pop("location", None), "description": description, "name_parts": name_parts(f["name"]),
+            "location": description.pop("location", None), "description": description,
             "emitters": int(B[index].nnz), "same_substance": int(len(siblings) - 1),
             "exchanges_available": model.has_exchanges, "exchanges_pending": model.exchanges_pending,
             "exchanges": exchanges,
@@ -689,9 +703,8 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             raise HTTPException(404, f"No flow {index}")
 
     def is_resource(index: int) -> bool:
-        """A flow taken from nature (its compartment says so), else an emission."""
-        c = str(flows["compartment"].iat[index]).lower()
-        return c.startswith("natural resource") or c in ("resource", "raw", "raw materials", "land")
+        """A natural resource (an input from nature), else an emission (``query.is_resource``)."""
+        return bool(flows["resource"].iat[index])
 
     def flow_description(index: int, folder: str | None, project: str | None) -> dict:
         """CAS number, formula, synonyms, location and comment of a flow: from the model (built with them), else from
@@ -719,12 +732,6 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             if v is not None:
                 out[field] = v if isinstance(v, list) else str(v)
         return out
-
-    def name_parts(name: str) -> dict:
-        """What the name of a flow says by its structure (ecoinvent: "Substance, qualifier, …"): the substance and
-        its qualifiers (fossil, biogenic, ion, in ground, …)."""
-        parts = [p.strip() for p in str(name).split(", ") if p.strip()]  # ", ": not the commas of "1,4-Butanediol"
-        return {"substance": parts[0] if parts else str(name), "qualifiers": parts[1:]}
 
     def flow_meta(index: int) -> dict:
         return {"flow": int(index), "name": flows["name"].iat[index], "compartment": flows["place"].iat[index],
@@ -1634,7 +1641,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             raise ValueError(f"{database} is open: close it first (Close, in the list of loaded databases), then rebuild it")
         if importlib.util.find_spec("bw2data") is None:
             raise ValueError("Brightway is not installed in the Python environment running lca_viewer: "
-                             "run pip install -e \".[brightway]\" in it, then restart the app")
+                             "run lca_explorer setup, then restart the app")
         building = (f"Building {database} (the databases it uses once for the project: about 15 s for ecoinvent "
                     f"before it opens)" if not state["built"]
                     else f"Reading the exchanges of {database}" if current else f"Building {database} again")
@@ -2612,12 +2619,13 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     @app.get("/api/brightway/search")
     def search_nodes(folder: str, project: str, q: str = "", kind: str = "process", database: str | None = None,
                      limit: int = 40, filters: str | None = None):
-        """Processes, resources or emissions of a project, for the exchanges of a new dataset. ``filters``:
+        """Processes, processes treating a waste (``waste``), resources or emissions of a project, for the exchanges of
+        a new dataset. ``filters``:
         a predicate as in ``query`` (JSON) on name, reference_product, location and database of processes;
         name, compartment, subcompartment, unit and database of flows."""
         import json
 
-        if kind not in ("process", "resource", "emission"):
+        if kind not in ("process", "waste", "resource", "emission"):
             raise HTTPException(400, f"Unknown kind {kind!r}")
         try:
             predicate = json.loads(filters) if filters else None
@@ -2634,7 +2642,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     def node_options(folder: str, project: str, field: str, kind: str = "process", q: str = "", limit: int = 200,
                      database: str | None = None):
         """The values of a filter field of ``/api/brightway/search``, with counts and names of codes."""
-        if kind not in ("process", "resource", "emission"):
+        if kind not in ("process", "waste", "resource", "emission"):
             raise HTTPException(400, f"Unknown kind {kind!r}")
         try:
             return sources.node_options(folder_of(folder), project, kind, field, q, limit, database)

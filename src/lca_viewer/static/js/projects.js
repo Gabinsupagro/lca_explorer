@@ -126,7 +126,7 @@ function EcoinventForm({ folder, project, existing, biosphere, unlinked, onJob, 
   if (!status.installed) return html`
     ${head()}
     <p>The download needs <code>ecoinvent_interface</code> and <code>keyring</code> in the Python environment running
-      lca_viewer: run <code>pip install ecoinvent_interface keyring</code> in it, then restart the app.</p>
+      lca_viewer: run <code>lca_explorer setup</code>, then restart the app.</p>
     ${actions(null)}`;
   if (!status.username) return html`
     ${head(html`<${Popover} text="Your ecoquery.ecoinvent.org account, with a licence for the releases." label="About the account" />`)}

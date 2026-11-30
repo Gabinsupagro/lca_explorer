@@ -22,7 +22,7 @@ the whole tree). Two forms:
 
 - **named group**: `name` + `predicate` — matching children go into one group;
 - **group by**: `by` = a metadata field — children partitioned by value
-  (thematic grouping: location, ISIC division, CPC section, activity type…).
+  (thematic grouping: location, activity type, a classification the database records…).
 
 Manual grouping = named group with `{"products": [...]}` scoped to one node.
 
@@ -181,9 +181,12 @@ explicit `products`. Chosen over a text DSL for the first version because a UI
 filter builder maps 1:1 onto it and it is trivially serialisable in saved
 views; a text syntax can be parsed into the same structure later.
 
-Derived fields for thematic grouping: `activity_type` (market / market group /
-treatment / production, from the ecoinvent naming convention),
-`isic_division`, `cpc_section`.
+Fields a database may record, offered only where a process has a value (nothing is guessed from names):
+`activity_type` (the `activity type` of the dataset, as written: ecoinvent's *market activity*, *ordinary transforming
+activity*…), `isic` and `cpc` (the first classification whose system name starts with ISIC or CPC) with the derived
+`isic_division` and `cpc_section`, and one field per other classification system, `classification.<system name>`
+(`query.classification_field`). A condition on a classification the open database does not record matches nothing.
+`flow_type` (*product* or *waste*: what the process produces in a negative quantity is a waste) is always there.
 
 ## Global grouping (`analysis.py`)
 

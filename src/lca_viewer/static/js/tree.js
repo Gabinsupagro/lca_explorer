@@ -7,10 +7,10 @@ import { html } from "./html.js";
 import { fmt, fmtAmount, pct, unit } from "./format.js";
 import { dragProcess } from "./state.js";
 import { rowNames } from "./names.js";
-import { COLOR_HINTS, COLOR_MODES, colorHex, colorModeOf, groupColors, paletteStamp } from "./colors.js";
+import { COLOR_HINTS, COLOR_MODES, colorHex, colorModeLabel, colorModeOf, groupColors, paletteStamp } from "./colors.js";
 import {
   COLUMNS, columnText, cutoffReason, FLOW_TYPES, flowGrouping, flowTypeOf, groupingOf, hasDetails, inOthers,
-  labelKey, movable, ORGANIZE, ORGANIZE_FLOWS, ORGANIZE_FLOWS_HINTS, ORGANIZE_HINTS, processGrouping, rowAmount,
+  labelKey, movable, ORGANIZE, ORGANIZE_FLOWS, ORGANIZE_FLOWS_HINTS, ORGANIZE_HINTS, organizeLabel, processGrouping, recordedFields, rowAmount,
   sectionOf, shareOf, shortLabel
 } from "./rows.js";
 import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
@@ -308,12 +308,13 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
   const item = (on, label, run, title) => ({ key: label, label: `${on ? "✓ " : "   "}${label}`, run, title });
   // The By… menus show what they apply
   const groupMore = [byProcesses && byProcesses !== "product" && fieldLabel(byProcesses, false), ["compartment", "subcompartment"].includes(byFlows) && FLOW_FIELD_LABELS[byFlows]].filter(Boolean);
-  const organizeMore = [["location", "activity_type"].includes(view.organize) && ORGANIZE[view.organize].toLowerCase(),
+  const processFields = ["location", ...recordedFields(fields)];  // what Organise by and Color by offer of the processes
+  const organizeMore = [view.organize && !["none", "type"].includes(view.organize) && fieldLabel(view.organize, false),
     ["subcompartment", "type"].includes(view.organizeFlows) && `flows: ${ORGANIZE_FLOWS[view.organizeFlows].toLowerCase()}`].filter(Boolean);
   const moreLabel = (chosen) => (chosen.length ? `By ${chosen.join(", ")} ▾` : "By…");
   const colorMode = colorModeOf(view);
   const colorBy = (mode) => set(colorMode === mode ? { groupColors: false } : { colorBy: mode, groupColors: true });
-  const colorMore = ["location", "activity_type", "compartment"].includes(colorMode) ? [COLOR_MODES[colorMode].toLowerCase()] : [];
+  const colorMore = !["none", "group", "type"].includes(colorMode) ? [fieldLabel(colorMode, false)] : [];
   const shownLegend = legend.slice(0, LEGEND_MAX);
   const sections = {
     organize: html`
@@ -324,7 +325,7 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
         <${MenuButton} label=${moreLabel(organizeMore)} className=${organizeMore.length ? "primary" : ""}
           title="Headings in the list, without grouping: one choice for the processes and one for the direct emissions"
           items=${[
-            ...["location", "activity_type"].map((k) => item(view.organize === k, ORGANIZE[k], () => organize("organize", k), ORGANIZE_HINTS[k])),
+            ...processFields.map((k) => item(view.organize === k, organizeLabel(k), () => organize("organize", k), ORGANIZE_HINTS[k])),
             ...["subcompartment", "type"].map((k) => item(view.organizeFlows === k, `${ORGANIZE_FLOWS[k]} (flows)`, () => organize("organizeFlows", k), ORGANIZE_FLOWS_HINTS[k])),
           ]} />
       </div>`,
@@ -347,8 +348,8 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
         ${choice(colorMode === "group", COLOR_MODES.group, COLOR_HINTS.group, () => colorBy("group"))}
         ${choice(colorMode === "type", COLOR_MODES.type, COLOR_HINTS.type, () => colorBy("type"))}
         <${MenuButton} label=${moreLabel(colorMore)} className=${colorMore.length ? "primary" : ""}
-          title="Colour by another criterion: location, activity type, compartment. One at a time"
-          items=${["location", "activity_type", "compartment"].map((k) => item(colorMode === k, `${COLOR_MODES[k]}${k === "compartment" ? " (flows)" : ""}`, () => colorBy(k), COLOR_HINTS[k]))} />
+          title="Colour by another criterion: location, a field of the processes, compartment. One at a time"
+          items=${[...processFields, "compartment"].map((k) => item(colorMode === k, `${colorModeLabel(k)}${k === "compartment" ? " (flows)" : ""}`, () => colorBy(k), COLOR_HINTS[k]))} />
       </div>
       ${colorMode !== "none" && html`
         <div class="color-legend" aria-label="Colours in use">
@@ -382,11 +383,11 @@ function viewSettings(view, display, cutoffText) {
   const settings = {
     display: [DISPLAYS.find(([k]) => k === display)?.[1] ?? DISPLAYS[0][1]],
     cutoff: [cutoffText],
-    organize: [ORGANIZE[view.organize], ORGANIZE_FLOWS[view.organizeFlows] && `${ORGANIZE_FLOWS[view.organizeFlows]} (flows)`],
+    organize: [view.organize && view.organize !== "none" && organizeLabel(view.organize), ORGANIZE_FLOWS[view.organizeFlows] && `${ORGANIZE_FLOWS[view.organizeFlows]} (flows)`],
     group: [view.groupByRules !== false && "Rules",
       grouping.processes && (grouping.processes === "product" ? "Product" : fieldLabel(grouping.processes, false)),
       grouping.flows && (grouping.flows === "name" ? "Substance" : flowField(grouping.flows))],
-    color: [COLOR_MODES[colorMode]],
+    color: [colorMode !== "none" && colorModeLabel(colorMode)],
     rows: [view.hideOthers && "Hide others", view.collapseSingletons && "Collapse singletons"],
   };
   return Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, v.filter(Boolean)]));

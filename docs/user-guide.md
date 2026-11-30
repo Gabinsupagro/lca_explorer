@@ -33,7 +33,9 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   under one row) or *Merge* (one process with their inventories added,
   common inputs summed). The new row opens with a name chosen for it, ready to change: Enter keeps what you typed,
   Esc the name proposed; that is one step, *Group: name* or *Merge: name*. Or use the *Rules* panel (quick rules, group by
-  location / activity type / ISIC, or your own filter).
+  location or any field your database records, or your own filter). The quick
+  rules other than *Waste treatment* rely on ecoinvent's names and CPC classes:
+  one that matches no process of your database is marked ⚠.
 - **Right-click** a process for its window: its exchanges, impacts, information, and *Used by*: which processes
   use its product, and how much each takes in this product system.
 - **Exchanges** (a panel of a process, in its tab or its window): its exchanges as the dataset records them, in
@@ -294,8 +296,7 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
     (the app expects none of any particular database): short ones as rows, nested ones folded under their name, long
     texts under *Description*. All are typed in place; emptying one takes it away, and *+ Field* or *+ Text* adds one
     of any name (those the project uses are suggested). A number stays a number. The same for the other fields of the
-    reference product's exchange. Database and code say what the dataset is and stay; the *activity type* is not a
-    field of the dataset but inferred from its name (hover its **i**).
+    reference product's exchange. Database and code say what the dataset is and stay.
   - Units, locations and the values of fields are **suggested** from those the project already uses, units by their
     short form (kg, kWh) and grouped by what they measure; any other text can be typed.
   - An exchange window (**i** on a row of a tree): the amount in the dataset of the process above (Enter).
@@ -325,14 +326,16 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
   deleted (unless that one is staged for deletion, earlier in the list).
 - **New process** and **New from template…** (the buttons of the *Changes* panel): a name, a location and a database of
   the project, or a new one. The first starts empty; the second asks for a **template**, any process of the project
-  (ecoinvent included), and the new one starts as a copy of it, with its products, exchanges, uncertainties,
-  fields; the template is not changed. *New process from this one…* (the **⋯** menu of a process
-  window) opens the same dialog with that process as template. (Negative technosphere inputs of a template are read as
-  waste to treatment when what supplies them treats waste, else as avoided products.) *Create* stages the new process
-  and opens its window in edit mode, where it is filled in. A process with co-products goes into a database with
-  Brightway's `multifunctional` backend (such as a new one made here): it is split into one allocated process per
-  product, as for an imported SimaPro CSV, each product taking its percentage of every input and emission. A staged
-  process cannot yet be used as an input by another staged one.
+  (ecoinvent included), and the new one starts as a copy of it, with its products, exchanges, uncertainties, fields; the
+  template is not changed. *New process from this one…* (the **⋯** menu of a process window) opens the same dialog with
+  that process as template. (Negative technosphere inputs of a template are read as waste to treatment when what
+  supplies them treats waste, else as avoided products.) *Waste to treatment* is an output: its search offers the
+  processes that treat a waste, those whose product is made in a negative quantity. A treatment sold as a service (a
+  positive product) is an *input from technosphere*. *Create* stages the new process and opens its window in edit mode,
+  where it is filled in. A process with co-products goes into a database with Brightway's `multifunctional` backend
+  (such as a new one made here): it is split into one allocated process per product, as for an imported SimaPro CSV,
+  each product taking its percentage of every input and emission. A staged process cannot yet be used as an input by
+  another staged one.
 - **Any process can be edited**, ecoinvent's included (lock the databases you want to keep as they are). Only what you
   change is written: exchanges are changed one by one, and the rest stays as it was. Edited processes keep their
   products' identity, so the datasets using them stay linked and their results follow. A product another dataset uses
@@ -449,29 +452,50 @@ browser keeps its own tree, groups and charts.
   `pkill -f "lca-viewer serve"` — this stops it for everyone.
 - **Logs**: `/tmp/lca_viewer.log`.
 - **Account**: log in as `user1` (the only account on this server). The
-  script uses files under `/home/user1` (code, the `lca_viewer` conda env,
-  the cached ecoinvent database), which other accounts cannot read.
+  script uses files under `/home/user1` (code and its `.venv`, uv, the cached
+  ecoinvent database), which other accounts cannot read.
+- **After an update of the code**, restart the server: the script first brings
+  `.venv` to the new `uv.lock` (this needs uv installed for `user1`, and the
+  internet when packages changed).
 
 ## Manual setup, step by step
 
 What `lca_explorer.cmd` does, one command at a time. Run every command from the repository folder.
 
-### 1. Install conda
+### 1. Install uv
 
-Install Miniforge from [conda-forge.org/download](https://conda-forge.org/download/)
-(Anaconda or Miniconda work too), then open a terminal where conda works: the *Miniforge Prompt* on Windows,
-a new terminal on macOS and Linux.
+[uv](https://docs.astral.sh/uv/getting-started/installation/) installs Python and the packages. It needs no admin
+rights:
 
-### 2. Create the Python environment
-
-```bash
-conda create -n lca_viewer -c conda-forge python=3.12 pip
-conda activate lca_viewer
-pip install -e ".[brightway,fast]" fastapi uvicorn py7zr
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-On a Mac with an Apple chip, use `".[brightway]"` instead of `".[brightway,fast]"` (the fast solver needs an
-Intel processor).
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Then open a new terminal.
+
+### 2. Install the app
+
+```bash
+uv sync --no-dev --extra brightway --extra fast
+```
+
+uv downloads Python 3.12 if needed and installs the packages in `.venv`, in the folder, at the versions of `uv.lock`
+(the ones the tests pass with). The fast solver (`fast`) needs an Intel or AMD processor: elsewhere, as on a Mac with
+an Apple chip, it is left out by itself. There is no environment to activate: `uv run` uses this folder's.
+
+**An environment of your own instead** (one with your own Brightway, say; Python 3.10 or later), with whatever
+versions fit there:
+
+```bash
+uv pip install --python <path of its python> -e ".[brightway,fast]"
+```
+
+Then, in that environment activated, step 4 is `lca-viewer serve --open`. Its packages are yours to update: after an
+update of the app, run this command (or `lca_explorer setup --python …`) again.
 
 ### 3. Choose where Brightway keeps its data (optional)
 
@@ -490,7 +514,7 @@ mkdir -p data/brightway && export BRIGHTWAY2_DIR=$PWD/data/brightway
 ### 4. Start the app
 
 ```bash
-lca-viewer serve --open
+uv run --no-dev --extra brightway --extra fast lca-viewer serve --open
 ```
 
 The app opens in your browser at **http://localhost:8765** (or 8766, 8767… if another program already
@@ -503,19 +527,28 @@ button for it); Ctrl+C in the terminal stops it too. The terminal shows the app'
 `lca_explorer.cmd` runs it in the background instead, with its output in `data/server.log`: its terminal only shows
 the port and PID, and closes by itself when the app stops (closing it, or Ctrl+C there, leaves the app running). It starts with no database:
 load one from **Projects**, or import one with **+ Add database** (see above). Next time, only this step is
-needed, in a terminal where the `lca_viewer` environment is active.
+needed.
 
 ### If something goes wrong
 
-- **`lca-viewer` is not recognised**: the environment isn't active. Run `conda activate lca_viewer` (step 2).
+- **`lca-viewer` is not recognised**: put `uv run` before it, from the repository folder.
+- **`uv` is not recognised**: open a new terminal after installing it, or give its full path (installed by
+  `lca_explorer`: `.local\bin\uv.exe` in your user folder, `~/.local/bin/uv` on macOS and Linux).
+- **Start again from scratch**: delete the `.venv` folder (not `data`) and start the app. uv keeps the Pythons and
+  packages it downloaded in the folders that `uv python dir` and `uv cache dir` show.
 
 ## Development
 
-Install the test tools too (`pip install pytest httpx`), then:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then, in the folder of a clone or of a git
+worktree:
 
 ```bash
-python -m pytest tests -q
+uv run pytest tests -q
 ```
+
+`uv run` first creates or updates the folder's `.venv` (the app with Brightway and the fast solver, editable, and the
+test tools of the `dev` group of `pyproject.toml`), so each folder runs its own code with nothing to activate and no
+`PYTHONPATH`. The page's tests also need [Node.js](https://nodejs.org/) (skipped without it).
 
 The slow tests, the page's flows through the API (each job an `lca-viewer` process),
 are skipped unless you add `--slow`.
@@ -529,7 +562,9 @@ two lines of the others:
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ```
 
-Add `--reload` to `lca-viewer serve` to restart it when Python code changes;
+`uv run lca-viewer serve --reload` serves the app and restarts it when Python code changes;
 front-end files (`src/lca_viewer/static/`) only need a browser reload
-(Ctrl+Shift+R). More in [environment.md](environment.md) and
+(Ctrl+Shift+R). After changing the dependencies or the version in
+`pyproject.toml`, run `uv lock` and commit `uv.lock`; `uv lock --upgrade-package <name>` takes a newer version of a
+package. More in [environment.md](environment.md) and
 [README.md](README.md).

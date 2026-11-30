@@ -121,14 +121,18 @@ class TestSearchQuery:
         # FR is the only FR wheat production
         assert result[0] == 1, "FR wheat production should rank first"
 
-    def test_market_ranks_first_for_product(self, search_model):
-        """Market for a product should rank before non-market production."""
-        activities = derived_activities(search_model)
+    def test_the_most_used_ranks_first_for_a_product(self, search_model):
+        """Among the processes of a product, the one most others take comes first, whatever its name."""
+        activities = derived_activities(search_model).copy()
+        activities.loc[3, "uses"] = 5
 
         result = search(activities, "wheat grain")
-        assert len(result) > 0
-        # The market should come first
-        assert activities.iloc[result[0]]["name"].startswith("market for wheat grain")
+        assert result[0] == 3
+
+    def test_uses_counts_the_other_processes_taking_a_product(self, search_model):
+        # electricity (row 4) is taken by the three wheat productions; the market for wheat by none
+        uses = derived_activities(search_model)["uses"]
+        assert uses.iat[4] == 3 and uses.iat[0] == 0
 
     def test_exact_name_match_ranks_first(self, search_model):
         """Exact name match should rank first."""
@@ -408,9 +412,7 @@ class TestWithDerivedFields:
         df = with_derived_fields(search_model.activities)
 
         assert "activity_type" in df.columns
-        # Check specific activity types
-        assert df.iloc[0]["activity_type"] == "market"
-        assert df.iloc[1]["activity_type"] == "production"
+        assert set(df["activity_type"]) == {""}  # none recorded: none guessed
 
     def test_adds_isic_division(self, search_model):
         """with_derived_fields adds isic_division column."""

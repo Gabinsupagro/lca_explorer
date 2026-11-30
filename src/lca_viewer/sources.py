@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 from .codes import location_name
-from .query import evaluate, field_options
+from .query import evaluate, field_options, is_resource, makes_waste
 
 # Node types of bw2data that are not processes: elementary flows, and products of SimaPro-style imports
 NON_PROCESS_TYPES = {"emission", "natural resource", "economic", "inventory indicator", "social", "product", "waste"}
@@ -455,6 +455,7 @@ def node_options(base, project: str, kind: str, field: str, text: str = "", limi
     """The values of a field of the nodes ``search_nodes`` looks through, as ``query.field_options`` gives them
     for a model (with names for locations): the helper of the filters of the search."""
     path = project_dir(base, project) / "lci" / "databases.db"
+    kind = "process" if kind == "waste" else kind
     frame = _process_frame(path) if kind == "process" else _flow_frame(path, kind, database)
     if field not in frame.columns or field == "code":
         raise ValueError(f"Unknown field {field!r}")
@@ -463,21 +464,36 @@ def node_options(base, project: str, kind: str, field: str, text: str = "", limi
     return field_options(frame, field, text, limit)
 
 
-RESOURCE_COMPARTMENTS = {"natural resource", "resources", "resource", "raw", "raw materials"}
-
-
 def _resource(flow: dict) -> bool:
-    """A resource (input from nature): by its type, or by its compartment in databases from
-    SimaPro, where every flow is an "emission" and resources are in "Resources" (e.g. BAFU)."""
-    return flow["type"] == "natural resource" or (bool(flow["categories"])
-                                                   and flow["categories"][0].lower() in RESOURCE_COMPARTMENTS)
+    """A resource (input from nature), as ``query.is_resource`` tells."""
+    return is_resource(flow["type"], flow["categories"][0] if flow["categories"] else "")
+
+
+def _with_product(con, node: dict) -> dict:
+    """A process of the search with the name and unit of its product, read from the product's own record where the
+    process does not record them (a process with a separate product node)."""
+    if node["reference_product"] and node["unit"]:
+        return node
+    key = (node["database"], node["code"])
+    for kind, in_database, in_code, blob in con.execute(
+            "SELECT type, input_database, input_code, data FROM exchangedataset WHERE output_database = ? AND output_code = ? "
+            "AND type IN ('production', 'technosphere')", key).fetchall():
+        data = _project_data(blob)
+        made = data.get("functional") or (kind == "production" and data.get("functional") is None and data.get("amount"))
+        if made and (in_database, in_code) != key and (row := _fetch(con, (in_database, in_code))):
+            product = _node(row)
+            node["reference_product"] = node["reference_product"] or product["reference_product"] or product["name"]
+            node["unit"] = product["unit"] or node["unit"]
+            break
+    node["reference_product"] = node["reference_product"] or node["name"]
+    return node
 
 
 def _filtered_nodes(path: Path, words: list[str], kind: str, database: str | None, limit: int, filters: dict) -> list[dict]:
     """``search_nodes`` with ``filters`` (a predicate of ``query``, over name, reference_product, location and database
     of processes; name, compartment, subcompartment, unit and database of flows) as well as the words."""
     first = words[0] if words else ""
-    if kind == "process":
+    if kind in ("process", "waste"):
         frame = _process_frame(path)
         mask = evaluate(filters, frame).copy()
         if database:
@@ -489,14 +505,16 @@ def _filtered_nodes(path: Path, words: list[str], kind: str, database: str | Non
         hits = frame[mask]
         order = np.lexsort([hits["name"].str.len().to_numpy(), ~hits["name"].str.lower().str.startswith(first).to_numpy(),
                             ~hits["location"].str.lower().isin(words).to_numpy()])
-        hits = hits.iloc[order].head(limit)
+        hits = hits.iloc[order]
         found = []
         with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
             for database_, code in zip(hits["database"], hits["code"]):  # the data (unit) of the few shown only
                 row = con.execute("SELECT database, code, name, product, location, type, data FROM activitydataset "
                                   "WHERE database = ? AND code = ?", (database_, code)).fetchone()
-                if row:
-                    found.append(_node(row))
+                if row and (kind != "waste" or _treats_waste(con, (database_, code))):
+                    found.append(_with_product(con, _node(row)))
+                if len(found) == limit:
+                    break
         return found
     frame = _flow_frame(path, kind, database)
     mask = evaluate(filters, frame).copy()
@@ -512,7 +530,7 @@ def _filtered_nodes(path: Path, words: list[str], kind: str, database: str | Non
 
 def search_nodes(base, project: str, text: str, kind: str = "process", database: str | None = None,
                  limit: int = 40, filters: dict | None = None) -> list[dict]:
-    """Processes (``kind="process"``), resources or emissions of a project matching the words of
+    """Processes (``kind="process"``; ``"waste"``: those treating a waste), resources or emissions of a project matching the words of
     ``text`` (in the name, product and location of processes; name and compartment of flows) and the
     ``filters`` (a predicate as in ``query``), read-only.
 
@@ -523,7 +541,7 @@ def search_nodes(base, project: str, text: str, kind: str = "process", database:
     first = words[0] if words else ""
     if filters:
         return _filtered_nodes(path, words, kind, database, limit, filters)
-    if kind != "process":
+    if kind not in ("process", "waste"):
         found = [f for f in _flows(path)
                  if _resource(f) == (kind == "resource") and (not database or f["database"] == database)
                  and all(w in f["_text"] for w in words)]
@@ -540,10 +558,18 @@ def search_nodes(base, project: str, text: str, kind: str = "process", database:
     query = (f"SELECT database, code, name, product, location, type, data FROM activitydataset "
              f"WHERE {' AND '.join(where)} ORDER BY LOWER(name) NOT LIKE ?, LENGTH(name), name LIMIT ?")
     with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
-        found = [_node(r) for r in con.execute(query, [*params, f"{first}%", limit * 10])]
-    # A word that is a location code ("fr") picks that location rather than words containing it ("from")
-    found.sort(key=lambda n: (n["location"] or "").lower() not in words)  # stable: keeps the SQL order
-    return found[:limit]
+        if kind == "waste":  # which treat one is read from their exchanges: process by process, until there are enough
+            found = []
+            for r in con.execute(query, [*params, f"{first}%", -1]):
+                if _treats_waste(con, (r[0], r[1])):
+                    found.append(_node(r))
+                if len(found) == limit * 10:
+                    break
+        else:
+            found = [_node(r) for r in con.execute(query, [*params, f"{first}%", limit * 10])]
+        # A word that is a location code ("fr") picks that location rather than words containing it ("from")
+        found.sort(key=lambda n: (n["location"] or "").lower() not in words)  # stable: keeps the SQL order
+        return [_with_product(con, n) for n in found[:limit]]
 
 
 def adapters() -> list[dict]:
@@ -662,15 +688,19 @@ def _users(con, parts: dict) -> list[dict]:
 
 
 def _treats_waste(con, key: tuple) -> bool:
-    """Whether the node ``key`` is a waste, or a process treating one: something produces it in a
-    negative amount (ecoinvent), or takes it as its functional input in a negative amount (SimaPro)."""
-    rows = con.execute("SELECT type, data FROM exchangedataset WHERE input_database = ? AND input_code = ? "
-                       "AND (type = 'production' OR (type = 'technosphere' AND output_code = ?))", (*key, key[1])).fetchall()
-    for kind, blob in rows:
-        data = _project_data(blob)
-        if (kind == "production" or data.get("functional")) and (data.get("amount") or 0) < 0:
-            return True
-    return False
+    """Whether the node ``key`` is a waste, or a process treating one: what makes its product makes it in a negative
+    quantity (``query.makes_waste``)."""
+    def exchanges(side: str) -> list[tuple]:
+        return [(kind, (database, code), _project_data(blob)) for kind, database, code, blob in con.execute(
+            f"SELECT type, input_database, input_code, data FROM exchangedataset WHERE {side}_database = ? "
+            f"AND {side}_code = ? AND type IN ('production', 'technosphere')", key).fetchall()]
+
+    own = exchanges("output")
+    made = ([x for x in own if x[2].get("functional")]
+            or [x for x in own if x[0] == "production" and x[1] == key and x[2].get("functional") is None])
+    if not made:  # a product node: what the processes making it do
+        made = [x for x in exchanges("input") if x[2].get("functional")]
+    return any(makes_waste(kind, data) for kind, _, data in made)
 
 
 def _sd2(data: dict):

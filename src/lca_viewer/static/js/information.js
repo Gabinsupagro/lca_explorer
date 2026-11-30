@@ -3,10 +3,9 @@
 // The *Information* panel of a process window (glossary 1.3): `ProcessInformation`, read, or edited in place.
 import { useState } from "preact/hooks";
 import { html } from "./html.js";
-import { ACTIVITY_TYPE_HELP, unit, unitWithQuantity } from "./format.js";
+import { unit, unitWithQuantity } from "./format.js";
 import { EditState, Field } from "./edit.js";
 import { AddField, FieldRows, isText, TextTree } from "./fields.js";
-import { Popover } from "./overlays.js";
 import { LocationField, UnitField, useProjectValues } from "./suggest.js";
 
 export {
@@ -85,8 +84,6 @@ function ProcessInformation({ info, details: d, edit, production }) {
         ${row("Location", editing
           ? html`<span class="location-field"><${LocationField} value=${p.location} onValue=${(v) => set({ location: v })} />${placeName && html`<span class="muted">${placeName}</span>`}</span>`
           : location ? `${location}${placeName && placeName !== location ? ` · ${placeName}` : ""}` : "–", changed(p?.location, was?.location))}
-        ${info.activity_type && html`<tr><th>Activity type <${Popover} label="How the activity type is inferred" text=${ACTIVITY_TYPE_HELP} /></th>
-          <td title=${ACTIVITY_TYPE_HELP}>${info.activity_type} <span class="muted">(inferred from the name)</span></td></tr>`}
         ${info.multifunctional && row("Products", "Multifunctional: it has more than one product")}
         ${row("Database", info.database)}
         ${info.code && html`<tr><th>Code</th><td class="mono muted">${info.code}</td></tr>`}

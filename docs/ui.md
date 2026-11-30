@@ -167,8 +167,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     fields (*Starts with*, *Type in dataset*, ISIC, authors, the documentation list), and a lognormal scale recomputed
     with ecoinvent's pedigree factors. Exchanges: uncertainty (`stats_arrays`), pedigree scores (whatever they are),
     formula and comment are typed as recorded, nothing computed; their other stored fields are kept, not shown.
-  - **Activity type** is inferred from the name (`query.activity_type`, ecoinvent's naming), and says so where it
-    shows (`ACTIVITY_TYPE_HELP`).
+  - **Activity type** is the one the dataset records, never guessed from its name: in *Information* it is a field like
+    any other.
   - **Suggested values** (`suggest.js`, `GET /api/brightway/values`): units, locations and the values of fields the project uses, under the field (`SuggestField`, drawn on the page so a window does not clip
     it); any other text is taken. Units show their short form, grouped by what they measure (`quantityOf`), and are
     stored by their Brightway name. Decision: a list of the app's own, not `<datalist>`, which has no groups.
@@ -271,9 +271,10 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   applies or not the rules of the Rules panel to the tree, which keep their place in the panel (adding a rule,
   or grouping rows, while it is off switches it on, since the group would not show); group by
   product, …: one grouping of the processes and one of the flows, since the first leaves nothing for the next), *Organise
-  by* (headings without grouping: the processes by type, location or activity type, the direct emissions by compartment,
+  by* (headings without grouping: the processes by type, location or a field the database records (activity type, ISIC
+  division, CPC section, another classification), the direct emissions by compartment,
   subcompartment or type; none when grouped by the same field), *Color by* (one mode, like a switch: *Rules*, *Type*, or
-  in *By…* location, activity type, compartment of the flows; under it the colours in use, a click on a swatch picks
+  in *By…* location, those fields, compartment of the flows; under it the colours in use, a click on a swatch picks
   another, *Colours…* opens the Settings dialog), *Rows* (hide others, collapse singletons), columns). Decision: *Rules*
   is both in *Group by* and in *Color by*, two switches: rows can be grouped by the rules, coloured by them, or both. Each tab has its own options, so in a
   split the panes can show the same process in a list and as a Sankey; the options follow the
@@ -394,9 +395,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 - **Search**: the box of the top bar is the value of the first **filter**, which starts
   as *activity name* *contains* (what is typed fills it in, and editing it in the panel
   changes the box; its field and operator can be changed), built with
-  the same query builder as grouping rules (location, activity type, ISIC,
-  CPC, product, …, with value suggestions), to which more filters are added. Filters alone browse the
-  database (e.g. all `RER` market groups). Decision: one way to search instead of free
+  the same query builder as grouping rules (location, product, the fields the
+  database records, …, with value suggestions), to which more filters are added. Filters alone browse the
+  database (e.g. everything located in `RER`). Decision: one way to search instead of free
   words next to the filters; free words matched the name, the product or a location
   code together (`electricity low voltage fr`), which is now a name filter and a
   location filter. The **(i)** after the value of a
@@ -423,8 +424,10 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   highlighted words, the location in grey; ↑/↓/Enter to choose (Ctrl/⌘+Enter or
   Ctrl/⌘-click: in a new tab), Esc to close.
   Ranking (`query.search`, punctuation ignored): exact name, exact product,
-  markets first, name/product starting with the text, text contained as a
-  phrase, shorter names.
+  name/product starting with the text, text contained as a phrase; among those
+  alike, the processes whose product most others take (so a market, which many
+  take, comes before a producer, whatever its name), then name and product
+  starting with the text, shorter names.
 - **Left — tree**: expand/collapse (▸/▾), amount (waste shown as
   "x kg treated"), impact, share bar — the share **of the total** or **of
   the parent row**, following the cut-off basis switch (total | parent; the
@@ -924,13 +927,15 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     query can only be renamed —, remove; the eye switches a rule off and on without losing
     it, crossed out while it is off; what rules do is in the **(i)** next to *Active rules*;
     the *merge* button of a rule is gone, a group is merged from its row), quick groups (transport,
-    electricity, heat & fuels, infrastructure, waste treatment, pesticides
+    electricity, heat & fuels, infrastructure, waste treatment (the processes
+    whose product is a waste, in any database), pesticides
     (CPC 3466 and "pesticide, unspecified"), fertilisers (CPC 3461–3465:
     mineral, organic and organo-mineral fertilisers, manure), agricultural
     machinery (tractors, harvesters, agricultural machinery and trailers, and
     the field operations using them: tillage, sowing, harvesting, spraying,
-    fertilising, mowing, … — by product name, as ecoinvent names them), by
-    location / activity type / ISIC), and the shared query builder — the same component as the search
+    fertilising, mowing, … — by product name, as ecoinvent names them; a preset
+    that matches no process of the database is marked ⚠, on its button and on its
+    rule), by location or a field the database records), and the shared query builder — the same component as the search
     filters, so a filter reads and behaves the same in both places — with a
     live "matches N activities, e.g. …" preview; scope everywhere or under
     the selected row. *Group elementary flows* makes the same kinds of rules
@@ -940,7 +945,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     processes, not of flows. The colours are settings of the workspace, the same in every tab, chart
     and comparison: Settings › *Colours* (the Settings icon of the left sidebar's foot, or *Colours…* under *Color by*) picks
     one palette for every mode (automatic hues, categorical, colour-blind safe, vivid, soft, earth), given in the order
-    of the rules (a location, activity type or compartment: from its name; the exchange types: in their order, or
+    of the rules (a location, field or compartment: from its name; the exchange types: in their order, or
     their own colours with *Automatic*), and lists the rules, the types and the values given a colour, to pick
     another one (*reset* goes back to the palette's; choosing a palette clears them; kept in the picks's `ruleColors`,
     `type:…`, `location:…` for the others). Each rule

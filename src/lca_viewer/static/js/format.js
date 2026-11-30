@@ -4,13 +4,9 @@
 
 export {
   count, download, downloadCsv, elapsed, fmt, fmtAmount, fmtAxis, fmtBytes, pct, plural, quantityLabel, truncate,
-  ACTIVITY_TYPE_HELP, quantityOf, unit, unitWithQuantity
+  quantityOf, unit, unitWithQuantity
 };
 
-// How the app tells the activity type of a process (lca_viewer.query.activity_type): for its tooltips
-const ACTIVITY_TYPE_HELP = "Inferred by LCA Explorer from the activity name, not read from the database: a name starting "
-  + "with “market group for” is a market group, with “market for” a market, with “treatment of” or “treatment, ” a "
-  + "treatment; any other name is production (naming of ecoinvent: other databases show mostly production).";
 
 function fmt(x) {
   if (x === 0) return "0";

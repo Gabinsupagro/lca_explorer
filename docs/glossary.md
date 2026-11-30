@@ -146,15 +146,15 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Link** | An entry of `A` between two processes: the amount of a product one process takes from another. A link is material supply, a waste treatment, an avoided product (substitution), or, in consequential models, any other mechanism that makes one process respond to another. | Group rules on *exchange* fields match links. |
 | **Exchange** | One amount recorded in one dataset, per unit of the process: an input, an avoided product, a waste to treatment, a resource, an emission, with its comment, uncertainty, pedigree and formula. Kinds: technosphere, avoided, waste, resource, emission. | A link sums the exchanges of one input. |
 | **Product system** | Everything a product draws on through links, as far as they go. The tree unfolds it from a tab's process. | ISO 14040 word. **Supply chain** is kept for its material links only (O2). |
-| **Elementary flow** (**flow**) | A substance exchanged with nature: a node of the biosphere database, a row of `B`. It has a name, a compartment and a unit, no quantity. **Resource**: taken from nature; **emission**: given to it. | |
+| **Elementary flow** (**flow**) | A substance exchanged with nature: a node of the biosphere database, a row of `B`. It has a name, a compartment and a unit, no quantity. **Resource** (natural resource): an input from the biosphere; **emission**: an output to it. | A flow is a resource by its type (`natural resource`), else by its compartment (`query.is_resource`). |
 | **Compartment** | Where a flow goes or comes from, as a path of one or more levels: *air*, *air / urban air close to ground*, *soil / agricultural*. The first level is the **compartment**, the next ones the **subcompartment**. | Brightway stores it in `categories`, a tuple: nested, and the same word Brightway and ISO use for impact categories. The app never says *category* for it. |
 | **Substance** | The name of a flow across its compartments (*Same substance*, *By flow* in Compare). | |
 | **Inventory flow** | A flow in a product system (the entries of `B·s`): a flow opened from a process tab, whose *Emitted by* adds up that product system. | Not an object of its own. |
 | **Location** | The geography of a process (*FR*, *RER*, *GLO*). | |
-| **Activity type** | The kind of an ecoinvent process (market, transformation…). | An ecoinvent field: kept. |
-| **ISIC**, **CPC** | The classifications of a process and of a product. | |
+| **Activity type** | The kind of a process (ecoinvent: *market activity*, *ordinary transforming activity*…), as its dataset records it. | Never guessed from a name: blank where the database records none. |
+| **Classification** | A code or class a dataset records under a classification system (**ISIC**, **CPC**, or any other), each system a field under its own name. | The app names the divisions of ISIC and the sections of CPC. |
 | **System model** | How a database allocates and links: *cut-off*, *APOS*, *consequential*. | Never shortened to *cut-off*, which is the display cut-off (3.4). |
-| **Waste treatment** | A process whose product has a negative amount (−1 kg treated); shown as an amount treated. | |
+| **Waste treatment** | A process whose product is made in a negative quantity (−1 kg treated): its product is a **waste**; shown as an amount treated. | *Waste to treatment* is an output of the process that sends it. A treatment sold as a service, with a positive product, is an input from technosphere. |
 | **Market** | An ecoinvent process that mixes the suppliers of a product (*market for …*). | |
 
 ### 3.2 Impact assessment

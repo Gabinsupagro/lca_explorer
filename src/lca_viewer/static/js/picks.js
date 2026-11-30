@@ -12,7 +12,7 @@ import {
 } from "./names.js";
 import { RULE_PALETTES } from "./colors.js";
 import { DEFAULT_VIEW, defaultStart, defaultView, oneGrouping, withOrganize } from "./rows.js";
-import { defaultRuleSet } from "./rules.js";
+import { currentRule, defaultRuleSet } from "./rules.js";
 import { EmptyState, Popover } from "./overlays.js";
 import { MenuButton } from "./menus.js";
 import { Fold } from "./controls.js";
@@ -203,7 +203,8 @@ function initPicks(info, seed) {
     : seed?.chartMethods ? seed.chartMethods.map((k, n) => seeded(seed.chartMethodNames?.[n], k)) : first?.chartMethods ?? null;
   const seeded_rules = (seed?.rules || []).filter((r) => r.scope === "*");
   const ruleSet = defaultRuleSet();
-  const sets = stored?.sets && Object.keys(stored.sets).length ? stored.sets : seeded_rules.length ? { Default: seeded_rules } : { [ruleSet.name]: ruleSet.rules };
+  const kept = stored?.sets && Object.keys(stored.sets).length ? stored.sets : seeded_rules.length ? { Default: seeded_rules } : { [ruleSet.name]: ruleSet.rules };
+  const sets = Object.fromEntries(Object.entries(kept).map(([name, rules]) => [name, rules.map(currentRule)]));
   return {
     method, chartMethods: chart ? chart.filter((k) => k >= 0) : familyOf(info, method), sets, set: stored?.set in sets ? stored.set : Object.keys(sets)[0],
     attribution: stored?.attribution === "direct" ? "direct" : "first_match",  // of the impacts to the rules: the Rules contribution and Compare

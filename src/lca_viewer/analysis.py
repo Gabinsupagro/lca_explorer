@@ -53,7 +53,7 @@ from scipy.sparse.csgraph import dijkstra
 from .model import BuiltDatabase, _factorized_solver
 import pandas as pd
 
-from .query import EXCHANGE_FIELDS, derived_activities, derived_flows, evaluate, predicate_fields, uses_exchange
+from .query import CLASSIFICATION, EXCHANGE_FIELDS, derived_activities, derived_flows, evaluate, predicate_fields, uses_exchange
 
 OTHER = "other"
 
@@ -83,7 +83,8 @@ def _edges(model: BuiltDatabase):
 def _entry_mask(predicate: dict, table: pd.DataFrame, rows: np.ndarray, kind: np.ndarray, amount: np.ndarray) -> np.ndarray:
     """``predicate`` over some entries of a matrix: the fields of ``table`` at ``rows``, with the exchange of each."""
     fields = predicate_fields(predicate) - set(EXCHANGE_FIELDS)
-    frame = pd.DataFrame({f: table[f].to_numpy()[rows] for f in fields})
+    # a classification this database does not record is left out: the predicate takes it as blank
+    frame = pd.DataFrame({f: table[f].to_numpy()[rows] for f in fields if f in table or not f.startswith(CLASSIFICATION)})
     frame["_row"], frame["exchange_type"], frame["exchange_amount"] = rows, kind, amount
     return evaluate(predicate, frame)
 
@@ -103,7 +104,7 @@ def _flow_mask(model: BuiltDatabase, predicate: dict, B: sp.csr_matrix) -> sp.cs
         return sp.diags(evaluate(predicate, flows).astype(float)) @ (B != 0).astype(float)
     E = B.tocoo()
     rows, cols = E.row.astype(np.int64), E.col.astype(np.int64)
-    resource = flows["compartment"].astype(str).str.contains("resource", case=False).to_numpy()
+    resource = flows["resource"].to_numpy()
     kind = np.where(resource[rows], "resource", "emission")
     amount = E.data / np.abs(model.diagonal[cols])
     hit = _entry_mask(predicate, flows, rows, kind, amount).astype(float)

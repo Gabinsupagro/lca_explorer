@@ -190,8 +190,11 @@ builds do: the server itself never imports bw2data.
   Needs a database with the `multifunctional` backend: new databases made by
   the panel have it (`default_allocation="manual_allocation"`).
 - **Exchanges**: technosphere inputs link to a process's product node when it
-  has a separate one (`editing._supplier`); waste to treatment is a negative
-  technosphere amount (as in ecoinvent, where treatment produces -1); avoided
+  has a separate one (`editing._supplier`); waste to treatment is an output,
+  stored as a negative technosphere amount, to a process whose product is made in
+  a negative quantity only (`query.makes_waste`: ecoinvent's treatments, SimaPro's
+  functional inputs; `editing._check_waste` refuses a treatment sold as a service,
+  which is a technosphere input); avoided
   products are `substitution` exchanges; resources and emissions `biosphere`.
   Each carries its comment and its uncertainty (`editing._uncertainty`): a lognormal's SD² becomes
   `uncertainty type` 2 with `scale = ln(SD²)/2`, the one before a pedigree, if recorded, `scale without pedigree`

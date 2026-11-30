@@ -223,15 +223,6 @@ def test_information_shows_whatever_fields_a_database_records():
     assert "quantityOf(name)" in body("unitChoices")  # units by what they measure
 
 
-def test_the_activity_type_says_how_it_is_inferred():
-    assert "<${Popover}" in body("ProcessInformation") and "text=${ACTIVITY_TYPE_HELP}" in body("ProcessInformation")
-    help_text = APP[APP.index("const ACTIVITY_TYPE_HELP"):]
-    help_text = help_text[:help_text.index(";\n\n")]
-    for start in ("market group for", "market for", "treatment of", "treatment, ", "production"):
-        assert start in help_text, start
-    assert APP.count("ACTIVITY_TYPE_HELP") > 4  # the Information panel, the window's subtitle, Color by and Organise by
-
-
 def test_the_secondary_field_of_a_name_is_grey_text():
     rule = next(line for line in CSS.splitlines() if line.startswith(".loc-chip {"))
     assert "var(--muted)" in rule and "border" not in rule

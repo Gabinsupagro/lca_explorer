@@ -84,7 +84,8 @@ function resizeSplit(node, splitId, sizes) {
 const paneOfTab = (layout, tabId) => panesOf(layout).find((p) => p.tabs.includes(tabId));
 
 // The title of a process tab: its name, location and index, and what the Name display may ask for (the product…)
-const processTitleOf = (root) => ({ ...pick(root, ["reference_product", "unit", "activity_type", "isic", "cpc", "database"]),
+const processTitleOf = (root) => ({ ...pick(root, ["reference_product", "unit", "activity_type", "isic", "cpc", "database",
+  ...Object.keys(root).filter((k) => k.startsWith("classification."))]),
   name: root.name, location: root.location, index: root.index });
 // A tab's title as the Name display has it: { main, qual } (process or flow tabs), the model tabs by their name
 function tabTitleNames(title) {

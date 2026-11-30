@@ -73,7 +73,6 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
   const u = unit(info.unit);
   const error = emitters.error || same.error;
   const d = info.description || {};
-  const parts = info.name_parts || { substance: info.name, qualifiers: [] };
   const inChain = scoped && scope;
   return html`
     <div class="info-body" ref=${body}>
@@ -132,8 +131,6 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
         <section>
           <table class="kv">
             <tr><th>Name</th><td>${info.name}</td></tr>
-            <tr><th>Substance</th><td>${parts.substance}${parts.qualifiers.length > 0 && html` <span class="muted">· ${parts.qualifiers.join(", ")}</span>`}
-              <span class="muted" title="Read from the structure of the name: the substance, then its qualifiers"> (from the name)</span></td></tr>
             ${d.cas && html`<tr><th>CAS number</th><td class="mono">${d.cas}</td></tr>`}
             ${d.formula && html`<tr><th>Formula</th><td class="mono">${d.formula}</td></tr>`}
             ${d.synonyms && html`<tr><th>Synonyms</th><td>${d.synonyms.join("; ")}</td></tr>`}

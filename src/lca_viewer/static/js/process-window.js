@@ -5,7 +5,7 @@ import { Fragment } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { exchangesStamp, request } from "./api.js";
-import { ACTIVITY_TYPE_HELP, count, fmt, fmtAmount, pct, unit } from "./format.js";
+import { count, fmt, fmtAmount, pct, unit } from "./format.js";
 import { dragProcess, EditorContext, PicksContext, TabUseContext } from "./state.js";
 import { methodLabel, processTitle } from "./names.js";
 import { rowAmount } from "./rows.js";
@@ -392,8 +392,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
           ${info && html`<span class="loc-chip">${info.location}</span>`}
           ${staged && html` <span class="chip staged" title="A change of this process is staged: the tree and the impacts are those of the last build">changes staged</span>`}
           ${editing && locked && html` <span class="chip" title="Its database is locked">🔒 locked</span>`}`,
-        subtitle: info && (exchange ? `Exchange · ${info.reference_product} · ${unit(info.unit)}`
-          : html`<span title=${ACTIVITY_TYPE_HELP}>${info.activity_type}</span> · ${info.reference_product} · ${unit(info.unit)}`),
+        subtitle: info && (exchange ? `Exchange · ${info.reference_product} · ${unit(info.unit)}` : [info.activity_type, info.reference_product, unit(info.unit)].filter(Boolean).join(" · ")),
         extra: info && renamed && html`<div class="window-subtitle muted">renamed in this view · ${info.name}</div>` }}>
       ${error && html`<div class="error">${error}</div>`}
       ${(info || docked) && html`

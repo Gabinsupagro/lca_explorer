@@ -31,6 +31,7 @@ import math
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from .query import makes_waste
 from .sources import EXCHANGE_CORE, UNCERTAINTY_PARAMETERS, exchange_fields, plain, process_fields, product_fields
 
 UNCERTAINTY_KEYS = ("uncertainty type", "loc", "scale", "shape", "minimum", "maximum", "negative", "scale without pedigree")
@@ -41,7 +42,8 @@ SECTIONS = {
     "technosphere": ("technosphere", 1),
     "resource": ("biosphere", 1),
     "emission": ("biosphere", 1),
-    # As in ecoinvent: a treatment process produces -1 unit of waste, so its users take a negative amount
+    # Waste is an output of the process: whoever treats it makes it in a negative quantity (``query.makes_waste``), so
+    # the exchange is stored as a negative input. A treatment sold as a service is an ordinary technosphere input.
     "waste": ("technosphere", -1),
 }
 
@@ -467,6 +469,20 @@ def _refuse(what: str, users: dict) -> None:
         raise ValueError(f"{what} is used by {listed}: remove it from {'them' if len(names) > 1 else 'it'} first")
 
 
+def _check_waste(node) -> None:
+    """Refuse as *Waste to treatment* what does not treat a waste: its amount, stored negative, would count backwards."""
+    from bw2data.backends.schema import ExchangeDataset as ED
+
+    made = [(e["type"], e) for e in _functional_edges(node)]
+    if not made:  # a product node: what the processes making it do
+        query = ED.select(ED.type, ED.data).where(ED.input_database == node["database"], ED.input_code == node["code"],
+                                                  ED.type.in_(["production", "technosphere"]))
+        made = [(e.type, e.data) for e in query if e.data.get("functional")]
+    if not any(makes_waste(kind, data) for kind, data in made):
+        raise ValueError(f"{node['name']} does not treat a waste, so it cannot take one as waste to treatment: add it "
+                         f"as an input from technosphere")
+
+
 def _stored(section: str, amount: float, edge=None) -> float:
     """The amount to store for an exchange of the form. A new one takes the sign of its section (waste to
     treatment is negative); one that exists keeps its own convention: a negative input of the technosphere
@@ -482,6 +498,8 @@ def _write_exchanges(bd, node, exchanges: list[dict]) -> None:
             raise ValueError(f"Unknown exchange section {e['section']!r}")
         kind, _ = SECTIONS[e["section"]]
         other = bd.get_node(database=e["database"], code=e["code"])
+        if e["section"] == "waste":
+            _check_waste(other)
         if kind != "biosphere":
             other = _supplier(other)
         amount = _stored(e["section"], float(e["amount"]))
@@ -511,6 +529,8 @@ def _update_exchange(bd, edge, e: dict) -> None:
         if edge["type"] != "biosphere":
             other = _supplier(other)
         if other.key != tuple(edge["input"]):
+            if e["section"] == "waste":
+                _check_waste(other)
             edge["input"] = other.key
             changed = True
     if amount != float(edge["amount"]):
@@ -638,7 +658,7 @@ def _write(bd, project: str, spec: dict, created: list | None = None, processed:
         if name in bd.databases:
             raise ValueError(f"Database {name!r} already exists in project {project!r}")
         if multifunctional is None:
-            raise ValueError("Writing datasets needs Brightway's multifunctional library (pip install multifunctional)")
+            raise ValueError("Writing datasets needs Brightway's multifunctional library (run lca_explorer setup again)")
         db = bd.Database(name, backend="multifunctional")
         db.register(default_allocation="manual_allocation", format="lca_viewer dataset editor")
         if created is not None:

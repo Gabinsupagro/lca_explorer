@@ -53,11 +53,11 @@ function ExchangeEditor({ exchange: e, held, onChange }) {
 
 const ALTERNATIVES_ASKED = 500;
 // The nodes an exchange can be swapped with: the other processes making the same product in the same unit; for a flow,
-// the same substance in its other compartments. ``node``: what it links to now; ``kind``: "process", "resource" or
-// "emission"; ``onPick(node)``
+// the same substance in its other compartments. ``node``: what it links to now; ``kind``: "process", "waste" (a process
+// treating one), "resource" or "emission"; ``onPick(node)``
 function Alternatives({ node, kind, onPick }) {
   const ctx = useContext(EditorContext);
-  const process = kind === "process";
+  const process = kind !== "resource" && kind !== "emission";
   const field = process ? "reference_product" : "name";
   const wanted = process ? node.reference_product || node.name : node.name;
   const [found, setFound] = useState({});
