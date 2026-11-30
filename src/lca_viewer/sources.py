@@ -265,18 +265,28 @@ def _node_counts(project_dir: Path, cache: dict | None = None) -> dict[str, dict
     return out
 
 
+_projects_cache: dict[str, tuple[list, list]] = {}  # projects.db -> (its stamp, the projects read)
+
+
 def _projects(base) -> list[tuple[str, bool, Path]]:
-    """(name, made with Brightway 2.5, folder) of the projects in a Brightway data folder."""
+    """(name, made with Brightway 2.5, folder) of the projects in a Brightway data folder, read again only when
+    ``projects.db`` is written (asked for each method whose flows are matched)."""
     base = Path(base).expanduser()
     projects_db = base / "projects.db"
     if not projects_db.is_file():
         raise FileNotFoundError(f"No Brightway projects in {base} (no projects.db)")
+    stamp, key = _file_stamp(projects_db), str(projects_db)
+    cached = _projects_cache.get(key)
+    if cached and cached[0] == stamp:
+        return cached[1]
     with closing(sqlite3.connect(f"file:{projects_db.as_posix()}?mode=ro", uri=True)) as con:
         columns = {row[1] for row in con.execute("PRAGMA table_info(projectdataset)")}
         full = "full_hash" if "full_hash" in columns else "0"
         rows = con.execute(f"SELECT name, data, {full} FROM projectdataset ORDER BY name COLLATE NOCASE").fetchall()
-    return [(name, bool(_project_data(blob).get("25")), base / _safe_filename(name, bool(full_hash)))
-            for name, blob, full_hash in rows]
+    found = [(name, bool(_project_data(blob).get("25")), base / _safe_filename(name, bool(full_hash)))
+             for name, blob, full_hash in rows]
+    _projects_cache[key] = (stamp, found)
+    return found
 
 
 def project_names(base) -> list[str]:

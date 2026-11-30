@@ -17,6 +17,8 @@ import { EmptyState, Popover } from "./overlays.js";
 import { MenuButton } from "./menus.js";
 import { Fold } from "./controls.js";
 import { ListView, pointOf } from "./list.js";
+import { MappingMenu } from "./mapping-files.js";
+import { SETTINGS } from "./state.js";
 
 export {
   defaultNameFormat, defaultNaming, defaultPicks, familyOf, ImpactModelList, initPicks, LibraryCoverage, methodKey, MethodMenu,
@@ -80,14 +82,16 @@ function LibraryCoverage({ methods, chosen, biosphere }) {
   const ticked = methods.filter((m) => m.library && chosen.has(methodKey(m.name)));
   if (!ticked.length) return null;
   const matched = ticked.reduce((a, m) => a + m.matched, 0);
+  const mapped = ticked.reduce((a, m) => a + (m.mapped || 0), 0);
   const total = ticked.reduce((a, m) => a + m.factors, 0);
   const lossy = ticked.filter((m) => m.matched < m.factors).sort((a, b) => (b.factors - b.matched) - (a.factors - a.matched));
   const from = [...new Set(ticked.flatMap((m) => m.databases || []))].filter((d) => !(biosphere || []).includes(d));
   return html`
     <div class=${`library-coverage${lossy.length ? " lossy" : ""}`}>
       <p><b>Methods library</b>: ${plural(ticked.length, "model")} ticked.
-        ${lossy.length ? html` ${count(matched)} of ${count(total)} factors find an elementary flow of the project; <b>${count(total - matched)} are dropped</b>${` (${plural(lossy.length, "model")}): `}flows its biosphere${biosphere?.length ? ` (${biosphere.join(", ")})` : ""} does not have, or names otherwise.`
+        ${lossy.length ? html` ${count(matched)} of ${count(total)} factors find an elementary flow of the project; <b>${count(total - matched)} are dropped</b>${` (${plural(lossy.length, "model")}): `}flows its biosphere${biosphere?.length ? ` (${biosphere.join(", ")})` : ""} does not have, or names otherwise (a mapping file may find them).`
           : ` All their ${count(total)} factors find an elementary flow of the project.`}
+        ${mapped > 0 && html` The mapping files help ${count(mapped)} of them reach ${mapped === 1 ? "a flow" : "flows"}.`}
         ${from.length > 0 && html` <span class="muted">Their factors were read on ${from.join(", ")}: they are found here by flow code (the UUID ecoinvent keeps across releases), else by name and compartments.</span>`}
         <${Popover} label="About methods of another release" text="A factor characterises one elementary flow. ecoinvent publishes its methods for each release, on that release's elementary flows. Flows keep their code (UUID) from one release to the next, so most factors are found; the flows a newer release added are not in an older biosphere (their factors are dropped and change nothing: no exchange of the database uses them), but flows renamed, split or replaced are lost too, and their impacts with them. For an older database, prefer the methods of its own release (those of the project), or copy them from a project of that release." /></p>
       ${lossy.length > 0 && html`<ul class="report-list">${lossy.slice(0, 8).map((m) => html`<li key=${methodKey(m.name)}>${m.name.slice(1).join(" | ")}${" "}<span class="muted small">${count(m.matched)} of ${count(m.factors)} factors (${count(m.factors - m.matched)} dropped)</span></li>`)}
@@ -314,12 +318,23 @@ function AddMethods({ info, origin, onAdded }) {
   const [chosen, setChosen] = useState(() => new Set());
   const [job, setJob] = useState(null);
   const [biosphere, setBiosphere] = useState(null);
+  const [mapping, setMapping] = useState({ files: [], chosen: null });  // the mapping files; chosen null: the project's
+  const [stamp, setStamp] = useState(0);  // Settings closed: the library and the mapping files may have changed
+  useEffect(() => {
+    const again = () => setStamp((n) => n + 1);
+    window.addEventListener("library-changed", again);
+    return () => window.removeEventListener("library-changed", again);
+  }, []);
   useEffect(() => {
     if (!open) return;
-    const q = new URLSearchParams({ folder: origin.folder, project: origin.project });
-    serverRequest(`/api/brightway/methods?${q}`).then((r) => { setBiosphere(r.biosphere); setListing([...r.methods, ...(r.library || [])].filter((m) => methodNamed(info, m.name) < 0)); })
-      .catch((e) => setError(e.message));
-  }, [open, info]);
+    const q = new URLSearchParams({ folder: origin.folder, project: origin.project, ...(mapping.chosen ? { mappings: mapping.chosen.join(",") } : {}) });
+    serverRequest(`/api/brightway/methods?${q}`).then((r) => {
+      setBiosphere(r.biosphere);
+      setMapping((m) => ({ files: r.mapping_files, chosen: m.chosen, used: r.mappings }));
+      setListing([...r.methods, ...(r.library || [])].filter((m) => methodNamed(info, m.name) < 0));
+    }).catch((e) => setError(e.message));
+  }, [open, info, mapping.chosen?.join(","), stamp]);
+  const used = mapping.chosen ?? mapping.used ?? [];
   useEffect(() => {
     if (job?.status !== "running" || !job.id) return;
     const timer = setTimeout(() => serverRequest(`/api/jobs/${job.id}`).then((j) => {
@@ -332,19 +347,22 @@ function AddMethods({ info, origin, onAdded }) {
   const running = job?.status === "running";
   const add = () => {
     setJob({ status: "running", message: "Starting…" });
-    serverRequest("/api/methods/add", { key: DATABASE, methods: names }).then(setJob).catch((e) => setJob({ status: "failed", error: e.message }));
+    serverRequest("/api/methods/add", { key: DATABASE, methods: names, mappings: used }).then(setJob).catch((e) => setJob({ status: "failed", error: e.message }));
   };
   if (!open) return html`
     <p class="note"><button class="link" onClick=${() => setOpen(true)}
       title=${`Methods of ${origin.project} and of the methods library that this database was not built with`}>Add impact methods…</button></p>`;
   return html`
     <h3 class="fold-head">Add impact methods
-      <${Popover} label="About adding methods" text=${`The methods of the project ${origin.project} and of the Methods library (Projects) that this database was not built with. Only their impacts are computed (the model is not built again): seconds, plus a few for each method on a large database. They are added for all the databases of the project.`} />
+      <${Popover} label="About adding methods" text=${`The methods of the project ${origin.project} and of the methods library (Settings › Methods library) that this database was not built with. Only their impacts are computed (the model is not built again): seconds, plus a few for each method on a large database. They are added for all the databases of the project.`} />
       <button class="link" onClick=${() => setOpen(false)} aria-label="Close">×</button></h3>
     ${error && html`<div class="error">${error}</div>`}
     ${!listing ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>`
       : !listing.length ? html`<p class="muted small">The database has all the impact methods of ${origin.project} and of the methods library.</p>` : html`
         <${ImpactModelList} methods=${listing} chosen=${chosen} setChosen=${setChosen} />
+        ${listing.some((m) => m.library) && html`<div class="row"><${MappingMenu} files=${mapping.files} chosen=${used}
+          setChosen=${(ids) => setMapping((m) => ({ ...m, chosen: ids }))}
+          onManage=${() => { savePreference("libraryPanel", "mappings"); SETTINGS.open?.("library"); }} /></div>`}
         <${LibraryCoverage} methods=${listing} chosen=${chosen} biosphere=${biosphere} />
         <div class="row">
           <button class="primary" disabled=${!names.length || running} onClick=${add}>

@@ -10,7 +10,7 @@ import {
 } from "./js/api.js";
 import { loadPreference, loadSaved, savePreference } from "./js/prefs.js";
 import {
-  EditorContext, MODEL_WINDOW_OPENERS, PicksContext, ROOT_SETTERS, TAB_API, WindowsContext
+  EditorContext, MODEL_WINDOW_OPENERS, PicksContext, ROOT_SETTERS, SETTINGS, TAB_API, WindowsContext
 } from "./js/state.js";
 import { applyNaming, methodLabel, nameFormat } from "./js/names.js";
 import { applyPalette, RULE_PALETTES } from "./js/colors.js";
@@ -87,6 +87,7 @@ function App() {
   const [projectsOpen, setProjectsOpen] = useState(false);
   // The Settings dialog: false, true (its first section) or the key of the section it opens at
   const [settingsOpen, setSettingsOpen] = useState(false);
+  SETTINGS.open = (section) => setSettingsOpen(section || true);
   // Ctrl/⌘ + K: the search of the top bar
   useEffect(() => {
     const onKey = (e) => {
@@ -567,6 +568,8 @@ function App() {
     <header class="top-bar">
       <div class="top-left">
       <h1>LCA Explorer</h1>
+      ${databases && !databases.some((d) => d.key === DATABASE) && html`<button onClick=${() => setSettingsOpen(true)}
+        title="Settings: the app's settings, the methods library">Settings</button>`}
       ${databases && html`<button class="new-process-button" onClick=${() => setNewProcess({})} disabled=${!origin}
         title=${origin ? "A new process: empty, or from an existing one as its template" : "Open a database of a Brightway project to make processes in it"}>+ New process</button>`}
       ${outdated && html`<button class="primary" disabled=${rebuilding?.status === "running"} onClick=${rebuild}
@@ -590,15 +593,18 @@ function App() {
         </span>`}
       </div>
     </header>
-    ${settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen} onClose=${() => setSettingsOpen(false)} />`}
     ${projectsOpen &&html`<${ProjectsDialog} onClose=${() => setProjectsOpen(false)} onDatabases=${setDatabases} onLocks=${refreshEditor} />`}
     ${newProcess && origin && html`<${NewProcessDialog} from=${newProcess.from} onClose=${() => setNewProcess(null)} />`}`;
+  // Settings, drawn after the page and its dialogs (over Projects when opened from there)
+  const settingsDialog = settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen}
+    onClose=${() => { setSettingsOpen(false); window.dispatchEvent(new CustomEvent("library-changed")); }} />`;
   if (databases && !databases.some((d) => d.key === DATABASE)) {
     // Nothing loaded yet, or the database of this address is not loaded any more
     return html`
       <div class="app">
         ${topBar(null)}
         <div class="welcome"><${ProjectsDialog} missing=${DATABASE && decodeURIComponent(DATABASE)} /></div>
+        ${settingsDialog}
       </div>`;
   }
   if (!info || !layout || !picks) return error ? html`<${EmptyState}>${error}<//>` : html`<${EmptyState} busy>Opening the database…<//>`;
@@ -683,6 +689,7 @@ function App() {
     <${WindowsContext.Provider} value=${windowsApi}>
     <div class=${`app ${stale ? "stale" : ""} ${comparing ? "comparing" : ""}`}>
       ${topBar(comparing ? null : html`<${ProcessSearch} root=${focusedRoot?.index === undefined ? null : focusedRoot} fields=${info.query_fields} onSelect=${pickRoot} />`)}
+      ${settingsDialog}
       <div class="body">
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
           <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote} comparing=${comparing}

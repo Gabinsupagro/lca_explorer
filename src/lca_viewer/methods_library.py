@@ -128,10 +128,12 @@ def _factor(f: dict) -> dict:
 # ---------------------------------------------------------------- the library (files)
 
 class Library:
-    """The methods of ``folder`` (``data/methods``), one JSON file each, named by the method's id."""
+    """The methods of ``folder`` (``data/methods``), one JSON file each, named by the method's id. ``mappings``: the
+    mapping files (:class:`lca_viewer.mapping_files.MappingFiles`) that help find their flows."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, mappings=None):
         self.folder = Path(folder)
+        self.mappings = mappings
         self.lock = threading.RLock()
         # The files read, by name: (their stamp, the method). A library of hundreds of methods (all those of an
         # ecoinvent release: 600 methods, 100 MB) is read once, then only the files changed since.
@@ -205,19 +207,39 @@ class Library:
                     self._memos[key] = known
         return known
 
-    def digest(self, method: dict) -> str:
-        """:func:`digest` of a method of :meth:`all`, computed once while its file is unchanged."""
-        return self._memo(method, "digest", lambda: digest(method))
+    def mapper(self, ids):
+        """The :class:`lca_viewer.mapping_files.Mapper` of the mapping files ``ids``, or None."""
+        return self.mappings.mapper(ids) if self.mappings and ids else None
 
-    def coverage(self, method: dict, base, project: str) -> dict:
-        """``{"matched", "total"}`` of :func:`coverage` (no rows), kept while the file and the project's flows are
-        unchanged: the build form lists every method of the library with them."""
-        matcher = project_matcher(base, project)
+    def used_mappings(self, ids) -> list[str]:
+        """Those of ``ids`` that are mapping files."""
+        return self.mappings.existing(ids) if self.mappings else []
 
-        def count() -> dict:
-            cover = coverage(method, base, project)
-            return {"matched": cover["matched"], "total": cover["total"]}
-        return self._memo(method, ("coverage", matcher.serial), count)
+    def digest(self, method: dict, mappings=()) -> str:
+        """:func:`digest` of a method of :meth:`all`, computed once while its file is unchanged; with ``mappings``
+        (ids of mapping files), changes with their rules too."""
+        own = self._memo(method, "digest", lambda: digest(method))
+        if not mappings:
+            return own
+        parts = [own]
+        for id in mappings:
+            try:
+                parts.append(f"{id}:{self.mappings.get(id)['digest']}")
+            except (KeyError, AttributeError):
+                parts.append(f"{id}:gone")
+        return hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()[:16]
+
+    def resolve(self, method: dict, base, project: str, mappings=()) -> list[dict]:
+        """:func:`resolve` of a method of :meth:`all` on the flows of ``project``, kept while the method, the flows
+        and the mapping files are unchanged."""
+        matcher, mapper = project_matcher(base, project), self.mapper(mappings)
+        return self._memo(method, ("resolve", matcher.serial, mapper and mapper.digest),
+                          lambda: resolve(method["factors"], matcher, mapper))
+
+    def coverage(self, method: dict, base, project: str, mappings=()) -> dict:
+        """``{"matched", "mapped", "total"}`` of :func:`coverage` (no rows), kept while the file, the project's flows
+        and the mapping files are unchanged: the build form lists every method of the library with them."""
+        return counts(self.resolve(method, base, project, mappings))
 
     def finder(self):
         """``find(name)`` of :meth:`find`, the library read once for many names."""
@@ -374,8 +396,12 @@ class Library:
             method = find(entry["name"])
             if method is None:
                 return f"{' | '.join(entry['name'][1:])} is no longer in the methods library"
-            if model_name_of(method) != entry["name"] or self.digest(method) != entry["library"]:
-                return "methods of the library changed since the model was built"
+            mappings = entry.get("mappings") or []
+            if len(self.used_mappings(mappings)) < len(mappings):
+                return "a mapping file the database was built with was deleted"
+            if model_name_of(method) != entry["name"] or self.digest(method, mappings) != entry["library"]:
+                return ("methods of the library or their mapping files changed since the model was built" if mappings
+                        else "methods of the library changed since the model was built")
         return None
 
 
@@ -492,15 +518,51 @@ def project_matcher(base, project: str) -> Matcher:
     return cached[1]
 
 
-def coverage(method: dict, base, project: str) -> dict:
-    """For each factor, the flow of ``project`` it applies to (its node id) or why none; counts."""
-    matcher = project_matcher(base, project)
-    rows = []
-    for f in method["factors"]:
+_TAKEN_FLOW = "the flow its mapping file gives has a factor of its own already"
+
+
+def resolve(factors: list[dict], matcher: Matcher, mapper=None) -> list[dict]:
+    """For each factor, the flows of a project it applies to: ``{"targets": [(flow, factor on it)], "mapped": [those
+    of the targets that a mapping file gives], "how": "key", "code", "name" or "mapping" (None: no flow), "reason":
+    why none}``. The factors first take the flows they find by themselves; then the mapping files (``mapper``) give
+    the flows left without a factor those of the factors they stand for: a flow renamed or merged from one release of
+    a biosphere to another takes the factor of the flow that replaced it, also when that factor found a flow already.
+    A mapping never adds to a factor found by itself, nor gives two factors to one flow."""
+    out, taken = [], set()
+    for f in factors:
         flow, how = matcher.find(f["database"], f["code"], f["name"], f["categories"], f["unit"])
-        rows.append({"database": f["database"], "code": f["code"], "id": flow and flow["id"],
-                     "how": how if flow else None, "reason": None if flow else how})
-    return {"factors": rows, "matched": sum(1 for r in rows if r["id"] is not None), "total": len(rows)}
+        if flow is None:
+            out.append({"targets": [], "mapped": [], "how": None, "reason": how})
+        else:
+            taken.add(flow["id"])
+            out.append({"targets": [(flow, float(f["cf"]))], "mapped": [], "how": how, "reason": None})
+    if mapper:
+        # the factors that found no flow by themselves first: a flow two factors stand for is theirs
+        for k in sorted(range(len(factors)), key=lambda k: bool(out[k]["targets"])):
+            found = mapper.find(factors[k], matcher)
+            fresh = [(flow, float(factors[k]["cf"]) * by) for flow, by in found if flow["id"] not in taken]
+            if fresh:
+                taken.update(flow["id"] for flow, _ in fresh)
+                out[k] = {"targets": out[k]["targets"] + fresh, "mapped": fresh, "how": out[k]["how"] or "mapping",
+                          "reason": None}
+            elif found and not out[k]["targets"]:
+                out[k]["reason"] = _TAKEN_FLOW
+    return out
+
+
+def counts(resolved: list[dict]) -> dict:
+    """``{"matched", "mapped", "total"}`` of :func:`resolve`: the factors that find a flow, those a mapping file
+    gives one (more)."""
+    return {"matched": sum(1 for r in resolved if r["targets"]),
+            "mapped": sum(1 for r in resolved if r["mapped"]), "total": len(resolved)}
+
+
+def coverage(method: dict, base, project: str, mapper=None) -> dict:
+    """For each factor, the flow of ``project`` it applies to (its node id) or why none; counts."""
+    resolved = resolve(method["factors"], project_matcher(base, project), mapper)
+    rows = [{"database": f["database"], "code": f["code"], "id": r["targets"][0][0]["id"] if r["targets"] else None,
+             "how": r["how"], "reason": r["reason"]} for f, r in zip(method["factors"], resolved)]
+    return {"factors": rows, **counts(resolved)}
 
 
 # ---------------------------------------------------------------- adding methods
@@ -696,17 +758,19 @@ def parse_csv(text: str) -> tuple[list[dict], list[dict]]:
     return factors, bad
 
 
-def match_rows(rows: list[dict], base, project: str) -> tuple[list[dict], list[dict]]:
-    """CSV rows matched to the flows of a project: the factors found, and the rows left (with the reason)."""
+def match_rows(rows: list[dict], base, project: str, mapper=None) -> tuple[list[dict], list[dict]]:
+    """CSV rows matched to the flows of a project: the factors found, and the rows left (with the reason). ``mapper``:
+    mapping files, for the flows no row finds by itself (:func:`resolve`)."""
     matcher = project_matcher(base, project)
+    factors = [{"database": r.get("database"), "code": r.get("code"), "name": r["name"], "unit": r["unit"],
+                "categories": [c for c in (r["compartment"], *re.split(r"\s*[,/]\s*", r["subcompartment"])) if c],
+                "cf": r["cf"]} for r in rows]
     found, left = [], []
-    for r in rows:
-        compartments = [c for c in (r["compartment"], *re.split(r"\s*[,/]\s*", r["subcompartment"])) if c]
-        flow, how = matcher.find(r.get("database"), r.get("code"), r["name"], compartments, r["unit"])
-        if flow is None:
-            left.append({k: v for k, v in r.items() if k != "cf"} | {"reason": how})
-        else:
-            found.append({**{k: flow[k] for k in ("database", "code", "name", "categories", "unit")}, "cf": r["cf"]})
+    for r, resolved in zip(rows, resolve(factors, matcher, mapper)):
+        if not resolved["targets"]:
+            left.append({k: v for k, v in r.items() if k != "cf"} | {"reason": resolved["reason"]})
+        for flow, cf in resolved["targets"]:
+            found.append({**{k: flow[k] for k in ("database", "code", "name", "categories", "unit")}, "cf": cf})
     return found, left
 
 
@@ -718,7 +782,7 @@ def _shown(row: dict, file: str) -> dict:
 
 def import_csv(library: Library, files, base, project: str, name=None, unit: str = "", description: str = "",
                id: str | None = None, file: str = "", on_conflict: str = "skip", suffix: str = " (copy)",
-               only=None) -> dict:
+               only=None, mappings=()) -> dict:
     """CSV files of factors matched to the flows of ``project``: one method per method named in a file (a ``method``
     column, or its parts' columns), else one per file, named after the file (or ``name``, for a single file); or
     (``id``) all their factors set in one method of the library. A method's name is taken as the file gives it; it is
@@ -728,6 +792,7 @@ def import_csv(library: Library, files, base, project: str, name=None, unit: str
 
     Returns ``{"methods": [summary, with "wanted" when renamed], "method": the first, "skipped": [{"method", "name",
     "source", "file", "reason", "taken"}], "matched", "unmatched": [rows of no flow, with the reason, file, method]}``."""
+    mapper = library.mapper(mappings)
     if isinstance(files, str):
         files = [(files, file)]
     single = len(files) == 1
@@ -755,7 +820,7 @@ def import_csv(library: Library, files, base, project: str, name=None, unit: str
         wanted = {tuple(str(p) for p in n) for n in only}
         groups = {k: g for k, g in groups.items() if k in wanted}
     if id:
-        found, left = match_rows([r for g in groups.values() for r in g["rows"]], base, project)
+        found, left = match_rows([r for g in groups.values() for r in g["rows"]], base, project, mapper)
         method = summary(library.set_factors(id, found))
         return {"method": method, "methods": [method], "skipped": [], "matched": len(found),
                 "unmatched": unmatched + [_shown(r, "") for r in left]}
@@ -763,7 +828,7 @@ def import_csv(library: Library, files, base, project: str, name=None, unit: str
     with library.lock:
         taken = library.taken()
         for group in groups.values():
-            found, left = match_rows(group["rows"], base, project)
+            found, left = match_rows(group["rows"], base, project, mapper)
             unmatched += [_shown(r, ", ".join(group["files"])) for r in left]
             entry = {"method": group["name"], "name": group["name"], "source": group["source"],
                      "file": ", ".join(group["files"])}
@@ -799,12 +864,13 @@ def to_csv(method: dict) -> str:
 
 # ---------------------------------------------------------------- builds
 
-def build_entries(library: Library, names, base, project: str) -> tuple[list[list[str]], list[dict]]:
+def build_entries(library: Library, names, base, project: str, mappings=()) -> tuple[list[list[str]], list[dict]]:
     """For a build of ``project`` with the methods ``names``: the names, those of the library under their current
     name (one renamed since) and those no longer in it left out, and the library methods as the build process takes
-    them (:func:`register_file`): ``{"name", "unit", "digest", "data": [[node id, cf], ...]}``, the factors on flows
-    of the project."""
-    out_names, entries, flows, find = [], [], None, None
+    them (:func:`register_file`): ``{"name", "unit", "digest", "data": [[node id, cf], ...]}`` (and ``"mappings"``,
+    the ids of the mapping files used), the factors on flows of the project. ``mappings``: those ids, or a function
+    that gives them for a name."""
+    out_names, entries, find = [], [], None
     for name in names:
         if not is_library(name):
             out_names.append(list(name))
@@ -816,16 +882,14 @@ def build_entries(library: Library, names, base, project: str) -> tuple[list[lis
         current = model_name_of(method)
         if current in out_names:
             continue
-        if flows is None:
-            flows = project_matcher(base, project)
-        data = {}
-        for f in method["factors"]:
-            flow, _ = flows.find(f["database"], f["code"], f["name"], f["categories"], f["unit"])
-            if flow is not None:
-                data[flow["id"]] = data.get(flow["id"], 0.0) + float(f["cf"])
+        used = library.used_mappings(mappings(list(name)) if callable(mappings) else mappings)
+        data: dict = {}
+        for factor in library.resolve(method, base, project, used):
+            for flow, cf in factor["targets"]:
+                data[flow["id"]] = data.get(flow["id"], 0.0) + cf
         out_names.append(current)
-        entries.append({"name": current, "unit": method["unit"], "digest": library.digest(method),
-                        "data": [[k, v] for k, v in data.items()]})
+        entries.append({"name": current, "unit": method["unit"], "digest": library.digest(method, used),
+                        **({"mappings": used} if used else {}), "data": [[k, v] for k, v in data.items()]})
     return out_names, entries
 
 
@@ -904,6 +968,8 @@ class ImportRequest(BaseModel):
     suffix: str = " (copy)"
     only: list[list[str]] | None = None
     """The methods to add (their names in a model, as read from the files), the others passed over."""
+    mappings: list[str] = []
+    """Mapping files (ids), for the flows no row finds by itself."""
 
 
 def router(library: Library, folder_of, uploaded=lambda path: None):
@@ -980,7 +1046,8 @@ def router(library: Library, folder_of, uploaded=lambda path: None):
             found(req.id)
         try:
             out = checked(import_csv, library, files, folder_of(req.folder), req.project, req.name, req.unit,
-                          req.description, req.id, on_conflict=req.on_conflict, suffix=req.suffix, only=req.only)
+                          req.description, req.id, on_conflict=req.on_conflict, suffix=req.suffix, only=req.only,
+                          mappings=req.mappings)
         except FileNotFoundError as e:
             raise HTTPException(404, str(e)) from None
         if not any(s["taken"] for s in out["skipped"]):  # kept while methods skipped may be added renamed

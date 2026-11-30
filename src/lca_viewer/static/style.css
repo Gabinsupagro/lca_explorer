@@ -896,7 +896,30 @@ tr.form-row > td { padding: 0 0 4px; }
 .source-choice button.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .form-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .form-actions .spacer { flex: 1; }
-/* The methods library (Projects): its list, its forms and the editor of a method */
+/* The methods library (Settings): its bars, its folder trees, its forms and the editor of a model */
+.dialog.settings-dialog.wide { width: min(1180px, calc(100vw - 32px)); height: 92vh; }
+.methods-library > .panel-bar { margin: 0 0 6px; }
+.library-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; font-size: 12px; }
+.library-bar .menu-field { margin: 0; }
+.library-bar label.check { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.library-bar .view-group-label, .mapping-menu .view-group-label { min-width: 0; }
+.mapping-menu { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.folder-tree-list { font-size: 12.5px; }
+.folder-tree-list .tree-name { display: inline-flex; align-items: center; gap: 6px; }
+.folder-tree-list .tree-chevron { display: inline-flex; justify-content: center; align-items: center; flex: none; width: 12px; }
+.folder-tree-list .tree-chevron .chevron { margin: 0 2px 2px 0; }
+.folder-tree-list .tree-chevron .chevron.open { margin-bottom: 4px; }
+.folder-tree-list tr.tree-folder { cursor: pointer; }
+.folder-tree-list td .row-actions-cell { display: inline-flex; gap: 4px; align-items: center; justify-content: flex-end; width: 100%; }
+.folder-tree-list td.actions { text-align: right; }
+.project-names .built { font-weight: 600; }
+.coverage-cell { display: block; width: 100%; }
+.coverage-detail h4 { display: flex; align-items: center; gap: 6px; }
+.coverage-detail h4 .close { margin-left: auto; font-size: 16px; }
+.database-flows .method-choice { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.database-flows .method-choice select { max-width: 480px; }
+.database-flows h5 { margin: 14px 0 4px; font-size: 12.5px; }
+.database-flows .method-models summary { cursor: pointer; margin: 8px 0 4px; font-size: 12px; }
 .project-form .name-parts { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-end; }
 .project-form .name-parts label { flex: 1 1 150px; }
 .name-part { display: flex; gap: 4px; align-items: center; }

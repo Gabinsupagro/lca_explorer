@@ -864,12 +864,10 @@ def test_the_impact_models_are_one_list_everywhere():
 
 
 def test_sections_fold_by_their_header_everywhere():
-    # U2: the projects table and the methods library are sections; the unlinked flows are a Fold
+    # U2: the projects table is sections; the unlinked flows are a Fold
     dialog = body("ProjectsDialog")
     assert "isFolded=${(name) => !unfolded.has(name)} onFold=${toggleProject}" in dialog
     assert 'savePreference("unfoldedProjects"' in dialog
-    assert '<${Fold} className="methods-library"' in body("MethodsLibrary")
-    assert 'savePreference("methodsLibraryOpen"' in body("MethodsLibrary")
     assert '<${Fold} className="model-unlinked"' in body("UnlinkedFlows")
     assert "model-unlinked > .fold-toggle" not in CSS
 
@@ -912,10 +910,41 @@ console.log(JSON.stringify([
     ]
 
 
+def test_the_methods_library_is_managed_in_settings():
+    # a section of Settings, not a section under the projects: its panels, folder trees and mapping files
+    assert '["library", "Methods library"]' in APP and "<${MethodsLibrary} />" in body("LibrarySettings")
+    assert "MethodsLibrary" not in body("ProjectsDialog")
+    page = body("MethodsLibrary")
+    panel = body("DatabaseFlowsPanel")
+    assert "<${DatabaseFlowsPanel}" in page and "<${CoverageBar}" in panel and "<${FlowsWithoutFactor}" in panel
+    assert "<${PanelBar}" in page and all(f"<${{{p}}}" in page for p in ("LibraryPanel", "ProjectsPanel", "MappingFiles"))
+    for name in ("LibraryPanel", "ProjectsPanel"):
+        assert "<${FolderTree}" in body(name) and "<${CoverageBar}" in body(name) and "coverageColumns(" in body(name), name
+    # mapping files are chosen where models meet a database: a build, an addition, a CSV import, the coverage
+    for name in ("BuildForm", "AddMethods", "LibraryForm", "CoverageBar"):
+        assert "<${MappingMenu}" in body(name), name
+    assert "mappings: used" in body("BuildForm") and "mappings: used" in body("AddMethods")
+    assert "SETTINGS.open = " in body("App")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_folders_of_the_methods():
+    import json
+
+    script = APP[APP.index("const byLabel = "):APP.index("// The impact models as a tree of folders")] + """
+const names = [["EF", "climate", "GWP100"], ["EF", "climate", "GWP20"], ["EF", "water", "use"], ["Mine"], ["IPCC", "climate", "GWP100"]];
+const shape = (nodes) => nodes.map((n) => (n.folder ? [n.label, n.folder.path.length, n.folder.items.length, shape(n.folder.children)] : n.label));
+console.log(JSON.stringify(shape(folderTree(names.map((name) => ({ name })), (m) => m.name))));
+"""
+    # a folder holding one thing is joined to it
+    assert json.loads(run_node(script)) == [
+        ["EF", 1, 3, [["climate", 2, 2, ["GWP20", "GWP100"]], "water | use"]], "IPCC | climate | GWP100", "Mine"]
+
+
 def test_the_lists_built_apart_are_lists():
     # U3: the coverage lists, the contributions, the Tabs panel, the rules, the projects, the storage, the library
     for name in ("CoverageList", "ContributionList", "TabsPanel", "GroupPanel", "ProjectsDialog", "StorageDialog",
-                 "MethodsLibrary", "CurateNames", "MethodEditor"):
+                 "FolderTree", "MappingFiles", "CurateNames", "MethodEditor"):
         assert "<${ListView}" in body(name) or "${list({" in body(name), name
     for gone in ("function CoverageTable(", "function FlowSearch(", "function MethodSelect(", '<ul class="rules">',
                  "storage-table", "coverage-tree", 'class="process-row', "pane-group", "method-filter", "method-tree"):

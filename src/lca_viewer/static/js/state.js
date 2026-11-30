@@ -5,7 +5,7 @@ import { createContext } from "preact";
 
 export {
   dragProcess, EditorContext, keyboardOwner, MODEL_WINDOW_OPENERS, PicksContext, processDrag, ROOT_SETTERS,
-  setKeyboardOwner, TAB_API, TabUseContext, takeProcessDrag, VIEW_OPTIONS_OPENERS, WINDOW_OPENERS, WindowsContext
+  SETTINGS, setKeyboardOwner, TAB_API, TabUseContext, takeProcessDrag, VIEW_OPTIONS_OPENERS, WINDOW_OPENERS, WindowsContext
 };
 
 // ---------------------------------------------------------------- editing: shared pieces
@@ -34,6 +34,7 @@ const WINDOW_OPENERS = {};  // tab id -> the function that opens the window of t
 const MODEL_WINDOW_OPENERS = {};  // tab id (process, flow or model tab) -> the function that opens the impact model window of a method (the Methods panel)
 const ROOT_SETTERS = {};  // tab id -> the function that makes a process the process of the tab (the search in the top bar)
 const VIEW_OPTIONS_OPENERS = {};  // process tab id -> the function that opens the window of the tab's view options at (x, y): the Tabs panel, key v
+const SETTINGS = {};  // ``open(section)``: opens the Settings dialog at a section (App): the mapping files' menu, Projects
 // ---------------------------------------------------------------- dragging a process
 // The process being dragged from a row (an activity index), for the panes and the Tabs panel to take
 let processDrag = null;

@@ -9,6 +9,19 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **The methods library is in Settings** ([docs/methods-library.md](docs/methods-library.md)), no longer a section under
+  the projects. *Library*: the app's impact models in folders by the parts of their names, a folder moved or renamed at
+  once. *In projects*: every impact model of all the Brightway projects in the same folders, with the projects that
+  have and use it, copied to the library by model or by folder. **Coverage on a database**: for each model, the factors
+  that find an elementary flow and the flows the database exchanges that get a factor, with the factors that find none
+  and the database's flows the model has no factor for (likely gaps marked).
+- **Database flows** (*Settings › Methods library*): how much of the elementary flows a database exchanges an impact
+  method captures, all its models together, in total and by biosphere database, and the flows it misses despite the
+  mapping files chosen (CSV).
+- **Mapping files** (`data/mappings/`): correspondences between elementary flows, from a CSV file, a randonneur
+  datapackage or randonneur_data, chosen in a menu when building a database, adding impact methods or importing CSV
+  factors. They give factors to flows left without one; a project remembers the files of its builds, and a file changed
+  or deleted marks its databases as to rebuild.
 - **Processes are edited in their windows** ([docs/user-guide.md](docs/user-guide.md), *Editing processes*). The
   **pencil** at the top right of a process window (**e**) turns its edit mode on: its *Exchanges* and *Information*
   panels keep their rows and take fields (amounts, comments, uncertainty, products, name, location, description,

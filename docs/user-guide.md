@@ -164,19 +164,28 @@ with its progress in the dialog.
 
 ### Your own impact methods: the methods library
 
-The **Methods library** section of *Projects* (below the projects; unfold it
-with its arrow) keeps impact methods of your own, in the app's `data/methods`
-folder rather than in a Brightway project, so one method serves the databases
-of all your projects. Its **+** adds one:
+**Settings › Methods library** (the cog at the foot of the left sidebar, or
+*Settings* in the top bar when no database is open) keeps impact models of your
+own, with the names you give them, in the app's `data/methods` folder rather than
+in a Brightway project, so one model serves the databases of all your projects.
 
-- **Copy methods of a project**: pick the project and tick the methods (a
-  family at once, or *All*); each copy keeps its method's name, and its factors
-  can then be edited. Copying all the methods of an ecoinvent release (some 600)
-  takes about 20 seconds: a bar shows the progress, and *Stop* keeps those
-  copied so far.
-- **New empty method**: give its name (family, category, indicator: as many
+Its **Library** panel shows them in folders made of the parts of their names
+(impact method and source, category, indicator). Click a folder to open it; its
+⋯ menu moves or renames it, which renames all its models. **In projects** shows,
+in the same folders, every impact model of your Brightway projects: which projects
+have it, whether it is in the library, and a *Copy* button for a model or a whole
+folder.
+
+*Add models* in the *Library* panel adds some:
+
+- **Copy models of a project**: pick the project and tick the models (an impact
+  method at once, or *All*); each copy keeps its name, and its factors can then
+  be edited. Copying all the models of an ecoinvent release (some 600) takes
+  about 20 seconds: a bar shows the progress, and *Stop* keeps those copied so
+  far.
+- **New empty model**: give its name (family, category, indicator: as many
   parts as you need) and unit, then add factors in the editor.
-- **Import a CSV file** of factors, one per row: flow name, compartment,
+- **Import CSV files** of factors, one per row: flow name, compartment,
   subcompartment, unit, factor (a header row with these names may give them in
   another order; comma, semicolon or tab separated). The rows are matched to the
   elementary flows of the project you choose; those that match no flow (another
@@ -190,14 +199,46 @@ project does not have are greyed out. *Import CSV…* sets factors from a file,
 *Export CSV* saves them (with each flow's database and code, which an import
 reads back), *Duplicate…* and *Delete…* do what they say.
 
+**How much a model maps to a database.** Choose a database in *Coverage on*,
+above the folders. *Coverage* is the share of a model's factors that find an
+elementary flow of its project; *Flows used* counts the flows the database (and
+the databases it uses) exchanges that get a factor, the only ones that change a
+result. A folder adds up its models. Click a coverage to list the factors that
+find no flow; you can export them as a mapping file to fill. The same panel
+lists, the other way round, the flows the database exchanges that the model has
+**no factor** for, with their number of exchanges, and exports them as CSV. Most
+are expected (a climate model only has greenhouse gases); those marked *Likely
+gap* are of a substance the model characterises in another compartment. Flows
+dropped when the database was imported are not in it and cannot show up: read
+the import's report of unlinked exchanges.
+
+**How much of a database an impact method captures.** In the *Database flows*
+panel, choose a database in *Coverage on*, any mapping files, and an impact method
+from the library or your projects. All its models count together: a flow is
+captured when at least one has a factor for it. You get the share of the flows and
+exchanges captured, in total and for each biosphere database, what each model
+captures, and the list of missed flows, which you can export as CSV. Many misses
+are normal; check those marked *Likely gap* first.
+
+**Mapping files** say which elementary flows are the same substance written two
+ways (a flow renamed between two ecoinvent releases, a name from another
+software). In the *Mapping files* panel, import a CSV file or a randonneur JSON
+file, or take one of randonneur_data's correspondences between biospheres. Then
+choose them in the *Mapping files* menu when you build a database, add impact
+methods, import CSV factors or look at coverage. They only fill gaps: a flow that
+has a factor of its own keeps it. They cannot find substances a database's
+biosphere does not have.
+
 When you **build** a database (*Build and open*, *Rebuild and open*), the list
 of methods shows the library's after the project's, under the family name
 followed by *· library*; *Add impact methods* in the Methods panel of an open
 database lists them too. In the database the method is named with *library* as
 its source. A factor applies to the flow of the same database and code in the
 project, else of the same code (ecoinvent's flows keep their codes from one
-version to the next), else of the same name and compartments. After you edit a
-method, the databases built with it are shown as to rebuild in *Projects*.
+version to the next), else of the same name and compartments, else through the
+mapping files chosen. The project remembers them for its next builds. After you
+edit a model or delete a mapping file, the databases built with it are shown as
+to rebuild in *Projects*.
 
 **Methods of another ecoinvent release.** A characterisation factor belongs to
 one elementary flow (one row of the biosphere database, keyed by its code, the

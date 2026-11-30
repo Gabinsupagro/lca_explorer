@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The *Settings* dialog: the app's settings by section (view options, names, methods, rules, colours, shortcuts, about),
-// `SHORTCUTS`.
+// The *Settings* dialog: the app's settings by section (view options, names, methods, methods library, rules, colours,
+// shortcuts, about), `SHORTCUTS`.
 import { useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { SOURCE_URL } from "./api.js";
@@ -19,6 +19,7 @@ import { MenuSelect } from "./menus.js";
 import { NumberInput } from "./controls.js";
 import { ImpactModelList, methodNamed, modelCycle, ModelNameFormat } from "./picks.js";
 import { defaultRuleSet, PaletteSwitch, PRESETS, ruleKey } from "./rules.js";
+import { MethodsLibrary } from "./methods-library.js";
 
 export {
   SettingsDialog, SHORTCUTS
@@ -79,8 +80,8 @@ const SHORTCUTS = [
 // ---------------------------------------------------------------- the dialog
 // The sections of Settings: [key, label]. ``SettingsDialog`` opens at ``section`` (a key; else the first): the Colours…
 // links open "colours".
-const SECTIONS = [["view", "View options"], ["names", "Names"], ["methods", "Methods"], ["rules", "Rules"], ["colours", "Colours"],
-  ["shortcuts", "Shortcuts"], ["about", "About"]];
+const SECTIONS = [["view", "View options"], ["names", "Names"], ["methods", "Methods"], ["library", "Methods library"],
+  ["rules", "Rules"], ["colours", "Colours"], ["shortcuts", "Shortcuts"], ["about", "About"]];
 // The settings each section keeps (prefs.js ``loadSetting``): its *Default settings* clears them
 const SECTION_SETTINGS = { view: ["view", "newTab", "exchangeSections"], names: ["naming", "modelNames"], methods: ["methods"], rules: ["rules"] };
 const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
@@ -152,16 +153,17 @@ function SettingsDialog({ info, picks, section, onClose }) {
     SECTIONS.forEach(([key]) => resetSection(key));
     clearDefaults();
   };
-  const pages = { view: ViewSettings, names: NameSettings, methods: MethodSettings, rules: RuleSettings, colours: ColourSettings,
-    shortcuts: ShortcutSettings, about: AboutSettings };
+  const pages = { view: ViewSettings, names: NameSettings, methods: MethodSettings, library: LibrarySettings, rules: RuleSettings,
+    colours: ColourSettings, shortcuts: ShortcutSettings, about: AboutSettings };
   const Page = pages[at];
   const footer = html`
     <div class="row settings-foot">
-      <span class="setting-hint">Kept in this browser, for every database.</span>
+      <span class="setting-hint">${at === "library" ? "The methods library and its mapping files are kept by the app (data/methods, data/mappings)."
+        : "Kept in this browser, for every database."}</span>
       <button disabled=${!anyChanged && !hasDefaults()} onClick=${resetAll} title="Every section back to the settings of a first start, and the saved defaults of the lists">Default settings (all)</button>
     </div>`;
   return html`
-    <${Modal} title="Settings" className="settings-dialog" onClose=${onClose} footer=${footer}>
+    <${Modal} title="Settings" className=${`settings-dialog ${at === "library" ? "wide" : ""}`} onClose=${onClose} footer=${footer}>
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="Sections of the settings">
           ${SECTIONS.map(([key, label]) => html`
@@ -302,6 +304,15 @@ function MethodSettings({ info, picks, settings, onReset, changed }) {
     ${picks && html`<${PicksButtons} what="impact models"
       take=${() => setSaved({ main: info.methods[picks.method].name, shown: [...elsewhere(saved), ...picks.chartMethods.map((k) => info.methods[k].name)] })}
       apply=${() => { if (main >= 0) { picks.setMethod(main); picks.setChartMethods(chosen); } }} />`}`;
+}
+
+// ---------------------------------------------------------------- Methods library
+// The app's own impact models and mapping files, and those of the projects (methods-library.js): kept by the server, so
+// no *Default settings* here
+function LibrarySettings() {
+  return html`
+    <${SectionHead} title="Methods library" note="Impact models kept by the app with curated names, those of the Brightway projects, how much each maps to a database, and the mapping files that help." />
+    <${MethodsLibrary} />`;
 }
 
 // ---------------------------------------------------------------- Rules

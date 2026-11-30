@@ -918,8 +918,10 @@ def _build(cache: Path, info: dict, project_dir: Path, database: str, names: lis
                 m, token = before
                 m = Method(m.name, m.unit, np.concatenate([m.cfs, extra.get(n, np.zeros(len(flow_ids) - len(m.cfs)))]))
             loaded.append(m)
+            given = registered(n)  # a method of the library: its digest, and the mapping files that helped
             entries.append({"name": list(n), "unit": m.unit, "token": token,
-                            **({"library": registered(n)["digest"]} if registered(n) else {})})
+                            **({"library": given["digest"]} if given else {}),
+                            **({"mappings": given["mappings"]} if given and given.get("mappings") else {})})
         log("Reading the factors of the methods on flows outside the project cache")
         unlinked = _unlinked_flows(order, flow_ids)
         _replace_pickle(cache / "flows.pkl", flows)
