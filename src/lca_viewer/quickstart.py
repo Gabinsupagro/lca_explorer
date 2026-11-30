@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""``lca-viewer setup``: record the Python the start script runs the app with.
+"""``lca-viewer setup``: record the Python the start script runs the app with, in ``data/python.txt``.
 
 The app starts with no database: *Projects* offers the built models (``data/catalog.json``)
 and the databases of the user's Brightway projects. Also the helpers that unpack an ecoSpold2
@@ -26,7 +26,7 @@ def unpack(archive: Path, target: Path) -> None:
     try:
         import py7zr
     except ImportError:
-        raise SystemExit("Unpacking needs py7zr (pip install py7zr), or unpack the archive with 7-Zip "
+        raise SystemExit("Unpacking needs py7zr (run lca_explorer setup again), or unpack the archive with 7-Zip "
                          "and give the folder instead.") from None
     if target.exists():
         raise SystemExit(f"{target} exists but has no ecoSpold2 datasets: delete it and run setup again.")
@@ -41,6 +41,8 @@ def unpack(archive: Path, target: Path) -> None:
 def run(args) -> None:
     data = Path(args.data).resolve()
     data.mkdir(parents=True, exist_ok=True)
-    # lca_explorer.cmd serves with the Python that ran the setup
-    (data / "python.txt").write_text(sys.executable + "\n", encoding="utf-8")
+    # lca_explorer.cmd serves with the Python that ran the setup. "own": an environment the user chose, which the
+    # launcher does not update; without it, only this folder's .venv is run
+    record = [sys.executable, "own"] if getattr(args, "own", False) else [sys.executable]
+    (data / "python.txt").write_text("\n".join(record) + "\n", encoding="utf-8")
     print("lca_viewer is installed.")

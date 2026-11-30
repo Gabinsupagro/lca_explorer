@@ -1,4 +1,6 @@
-# Batch files need CRLF, shell scripts LF, whatever the checkout settings
+# Batch files need CRLF, shell scripts LF, whatever the checkout settings; uv writes its lock with LF
+uv.lock text eol=lf
+.python-version text eol=lf
 *.cmd text eol=crlf
 *.sh text eol=lf
 

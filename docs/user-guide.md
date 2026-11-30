@@ -426,29 +426,50 @@ browser keeps its own tree, groups and charts.
   `pkill -f "lca-viewer serve"` — this stops it for everyone.
 - **Logs**: `/tmp/lca_viewer.log`.
 - **Account**: log in as `user1` (the only account on this server). The
-  script uses files under `/home/user1` (code, the `lca_viewer` conda env,
-  the cached ecoinvent database), which other accounts cannot read.
+  script uses files under `/home/user1` (code and its `.venv`, uv, the cached
+  ecoinvent database), which other accounts cannot read.
+- **After an update of the code**, restart the server: the script first brings
+  `.venv` to the new `uv.lock` (this needs uv installed for `user1`, and the
+  internet when packages changed).
 
 ## Manual setup, step by step
 
 What `lca_explorer.cmd` does, one command at a time. Run every command from the repository folder.
 
-### 1. Install conda
+### 1. Install uv
 
-Install Miniforge from [conda-forge.org/download](https://conda-forge.org/download/)
-(Anaconda or Miniconda work too), then open a terminal where conda works: the *Miniforge Prompt* on Windows,
-a new terminal on macOS and Linux.
+[uv](https://docs.astral.sh/uv/getting-started/installation/) installs Python and the packages. It needs no admin
+rights:
 
-### 2. Create the Python environment
-
-```bash
-conda create -n lca_viewer -c conda-forge python=3.12 pip
-conda activate lca_viewer
-pip install -e ".[brightway,fast]" fastapi uvicorn py7zr
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-On a Mac with an Apple chip, use `".[brightway]"` instead of `".[brightway,fast]"` (the fast solver needs an
-Intel processor).
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Then open a new terminal.
+
+### 2. Install the app
+
+```bash
+uv sync --no-dev --extra brightway --extra fast
+```
+
+uv downloads Python 3.12 if needed and installs the packages in `.venv`, in the folder, at the versions of `uv.lock`
+(the ones the tests pass with). The fast solver (`fast`) needs an Intel or AMD processor: elsewhere, as on a Mac with
+an Apple chip, it is left out by itself. There is no environment to activate: `uv run` uses this folder's.
+
+**An environment of your own instead** (one with your own Brightway, say; Python 3.10 or later), with whatever
+versions fit there:
+
+```bash
+uv pip install --python <path of its python> -e ".[brightway,fast]"
+```
+
+Then, in that environment activated, step 4 is `lca-viewer serve --open`. Its packages are yours to update: after an
+update of the app, run this command (or `lca_explorer setup --python …`) again.
 
 ### 3. Choose where Brightway keeps its data (optional)
 
@@ -467,7 +488,7 @@ mkdir -p data/brightway && export BRIGHTWAY2_DIR=$PWD/data/brightway
 ### 4. Start the app
 
 ```bash
-lca-viewer serve --open
+uv run --no-dev --extra brightway --extra fast lca-viewer serve --open
 ```
 
 The app opens in your browser at **http://localhost:8765** (or 8766, 8767… if another program already
@@ -480,19 +501,28 @@ button for it); Ctrl+C in the terminal stops it too. The terminal shows the app'
 `lca_explorer.cmd` runs it in the background instead, with its output in `data/server.log`: its terminal only shows
 the port and PID, and closes by itself when the app stops (closing it, or Ctrl+C there, leaves the app running). It starts with no database:
 load one from **Projects**, or import one with **+ Add database** (see above). Next time, only this step is
-needed, in a terminal where the `lca_viewer` environment is active.
+needed.
 
 ### If something goes wrong
 
-- **`lca-viewer` is not recognised**: the environment isn't active. Run `conda activate lca_viewer` (step 2).
+- **`lca-viewer` is not recognised**: put `uv run` before it, from the repository folder.
+- **`uv` is not recognised**: open a new terminal after installing it, or give its full path (installed by
+  `lca_explorer`: `.local\bin\uv.exe` in your user folder, `~/.local/bin/uv` on macOS and Linux).
+- **Start again from scratch**: delete the `.venv` folder (not `data`) and start the app. uv keeps the Pythons and
+  packages it downloaded in the folders that `uv python dir` and `uv cache dir` show.
 
 ## Development
 
-Install the test tools too (`pip install pytest httpx`), then:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then, in the folder of a clone or of a git
+worktree:
 
 ```bash
-python -m pytest tests -q
+uv run pytest tests -q
 ```
+
+`uv run` first creates or updates the folder's `.venv` (the app with Brightway and the fast solver, editable, and the
+test tools of the `dev` group of `pyproject.toml`), so each folder runs its own code with nothing to activate and no
+`PYTHONPATH`. The page's tests also need [Node.js](https://nodejs.org/) (skipped without it).
 
 The slow tests, the page's flows through the API (each job an `lca-viewer` process),
 are skipped unless you add `--slow`.
@@ -506,7 +536,9 @@ two lines of the others:
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ```
 
-Add `--reload` to `lca-viewer serve` to restart it when Python code changes;
+`uv run lca-viewer serve --reload` serves the app and restarts it when Python code changes;
 front-end files (`src/lca_viewer/static/`) only need a browser reload
-(Ctrl+Shift+R). More in [environment.md](environment.md) and
+(Ctrl+Shift+R). After changing the dependencies or the version in
+`pyproject.toml`, run `uv lock` and commit `uv.lock`; `uv lock --upgrade-package <name>` takes a newer version of a
+package. More in [environment.md](environment.md) and
 [README.md](README.md).

@@ -47,6 +47,11 @@
    cleared from the app; the graph of a project's databases in its ⚙ menu. In phases: graph, storage menu,
    project cache, memory.
 
+9. **uv instead of conda**, for users and development: done on Windows (a `.venv` per folder, `uv.lock`, the
+   launchers installing uv). Left: run the launchers on macOS (Apple chip and Intel) and Linux, and the CI workflows
+   on GitHub; move the shared server (install uv for its account, then restart with `scripts/serve.sh`); remove the
+   old conda environments once nothing uses them. See [environment.md](environment.md).
+
 ## Ideas parked
 
 - "Transparent markets": option to replace market nodes by their suppliers

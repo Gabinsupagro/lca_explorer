@@ -9,12 +9,30 @@ description = "Process explorer and contribution analysis for life cycle assessm
 requires-python = ">=3.10"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
-dependencies = ["numpy", "scipy", "pandas"]
+dependencies = ["numpy", "scipy", "pandas", "fastapi", "uvicorn", "py7zr"]
 
 [project.optional-dependencies]
-brightway = ["bw2data>=4", "bw2calc>=2", "bw2io>=0.9.17", "bw_simapro_csv", "ecoinvent_interface", "keyring"]
-fast = ["pypardiso"]
-dev = ["pytest"]
+brightway = [
+    "bw2data>=4", "bw2calc>=2", "bw2io>=0.9.17", "bw_simapro_csv", "ecoinvent_interface", "keyring",
+    "multifunctional", "platformdirs", "randonneur", "randonneur_data",
+]
+# The fast solver needs Intel MKL: x86-64 only (not Apple chips, nor ARM Linux or Windows)
+fast = ["pypardiso; platform_machine == 'AMD64' or platform_machine == 'x86_64'"]
+
+# What `uv run` and `uv sync` install in a development folder (the launcher leaves it out: --no-dev)
+[dependency-groups]
+dev = ["lca-viewer[brightway,fast]", "pytest", "httpx"]
+
+[tool.uv]
+# Pythons uv downloads, never those of the system or of conda: the same everywhere, and nothing else to install
+python-preference = "only-managed"
+# uv.lock must have packages to install on each of these
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
 
 [project.scripts]
 lca-viewer = "lca_viewer.cli:main"

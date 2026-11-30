@@ -16,5 +16,5 @@ One file per theme; each records the decisions taken and why.
 | [methods-library.md](methods-library.md) | the methods library (Settings): storage, folders, the models of the projects, coverage on a database, mapping files, builds |
 | [project-cache.md](project-cache.md) | design (not implemented): cache per Brightway project in segments, storage menu, database graph |
 | [reference-example.md](reference-example.md) | the dataset used for all checks (GLO wheat, feed) |
-| [environment.md](environment.md) | conda env, data folders, how to run |
+| [environment.md](environment.md) | uv, dependencies, data folders, how to run |
 | [research/](research/) | background research (Activity Browser, existing tools) |
