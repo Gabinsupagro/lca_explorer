@@ -19,12 +19,14 @@ import pickle
 import re
 import sqlite3
 import unicodedata
+from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from .codes import location_name
 from .query import evaluate, field_options
 
 # Node types of bw2data that are not processes: elementary flows, and products of SimaPro-style imports
@@ -678,21 +680,155 @@ def _sd2(data: dict):
     return None
 
 
+# Brightway's (stats_arrays) uncertainty types -> the parameters each one takes (a lognormal: its SD², and the SD²
+# before the pedigree when the exchange records it)
+UNCERTAINTY_PARAMETERS = {2: ("sd2", "sd2_basic"), 3: ("scale",), 4: ("minimum", "maximum"), 5: ("minimum", "maximum", "loc"),
+                          6: ("loc",), 7: ("minimum", "maximum"), 8: ("scale", "shape", "loc"), 9: ("scale", "shape", "loc"),
+                          10: ("loc", "shape", "minimum", "maximum"), 11: ("loc", "scale", "shape"),
+                          12: ("shape", "loc", "scale")}
+# What Brightway itself holds of a node, shown in places of its own: every other field is one the database records.
+# (``lca_viewer``: the app's mark; ``mf_…``: what the allocation of multi-output processes adds.)
+NODE_CORE = {"name", "location", "unit", "reference product", "production amount", "type", "database", "code", "id",
+             "comment", "exchanges", "lca_viewer", "default_allocation"}
+# Likewise of a production exchange (its unit and name repeat those of its product)
+EXCHANGE_CORE = {"id", "input", "output", "type", "amount", "comment", "functional", "unit", "name", "uncertainty type", "loc",
+                 "scale", "shape", "minimum", "maximum", "negative", "scale without pedigree", "pedigree", "formula"}
+
+
+def _finite(value) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(value)
+
+
+def plain(value):
+    """A value of a dataset as JSON carries it: tuples as lists, what JSON has no type for as text, no NaN."""
+    if value is None or isinstance(value, (bool, str)):
+        return value
+    if isinstance(value, int):
+        return int(value)
+    if isinstance(value, float):
+        return float(value) if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {str(k): plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [plain(v) for v in value]
+    return str(value)
+
+
+def _empty(value) -> bool:
+    return value is None or (isinstance(value, (str, list, tuple, dict)) and not value)
+
+
+def process_fields(data: dict) -> dict:
+    """The fields a database records of a process besides those of Brightway, whatever they are, nested as stored."""
+    return {k: plain(v) for k, v in data.items() if k not in NODE_CORE and not str(k).startswith("mf_") and not _empty(v)}
+
+
+def product_fields(data: dict) -> dict:
+    """The same of a production exchange. The allocation percentage the app keeps among its properties is not one."""
+    out = {k: plain(v) for k, v in data.items() if k not in EXCHANGE_CORE and not str(k).startswith("mf_") and not _empty(v)}
+    if isinstance(out.get("properties"), dict):
+        out["properties"] = {k: v for k, v in out["properties"].items() if k != "manual_allocation"}
+        if not out["properties"]:
+            del out["properties"]
+    return out
+
+
+def exchange_fields(data: dict) -> dict:
+    """What an exchange holds besides its amount and comment, as the app edits it: ``{"uncertainty": {"type",
+    "sd2", "sd2_basic" | parameters}, "pedigree", "formula", "variable"}``. A lognormal one is told by its SD² and,
+    when recorded, the SD² before the pedigree (``sd2_basic``); the pedigree is its scores, whatever they are."""
+    kind = int(data.get("uncertainty type") or 0)
+    pedigree = {str(k): int(v) if float(v).is_integer() else float(v)
+                for k, v in (data.get("pedigree") or {}).items() if _finite(v)}
+    uncertainty = {"type": kind}
+    if kind == 2:
+        for name, key in (("sd2", "scale"), ("sd2_basic", "scale without pedigree")):
+            if _finite(data.get(key)):
+                uncertainty[name] = round(math.exp(2 * float(data[key])), 6)
+    else:
+        for key in UNCERTAINTY_PARAMETERS.get(kind, ()):
+            if _finite(data.get(key)):
+                uncertainty[key] = float(data[key])
+    return {"uncertainty": uncertainty, "pedigree": pedigree or None, "formula": str(data.get("formula") or ""),
+            "variable": str(data.get("variable name") or "")}
+
+
+_values_cache: dict[str, tuple[list, dict]] = {}
+_SUGGESTED = 2000  # the values suggested for one field at most
+
+
+def _suggested(counts: Counter) -> list[list]:
+    """The values worth suggesting, the most used first: all of a few, else those used more than once (a field that
+    differs in every process, such as an identifier, has none)."""
+    shown = counts.most_common(_SUGGESTED)
+    if len(counts) > 200:
+        shown = [(v, n) for v, n in shown if n > 1]
+    return [[v, n] for v, n in shown]
+
+
+def project_values(base, project: str) -> dict:
+    """The values a project already uses, to suggest when a dataset is edited: ``{"units": [[unit, count]],
+    "locations": [[code, count, name]], "fields": [[field, count]], "values": {field: [[value, count]]}, "pairs":
+    {field: {name: [[value, count]]}}}``, the most used first. ``values``: of the fields holding a short text;
+    ``pairs``: of those holding (name, value) pairs, as classifications. Cached until the database file changes (a few
+    seconds to read for a large project)."""
+    path = project_dir(base, project) / "lci" / "databases.db"
+    stamp = _file_stamp(path)
+    cached = _values_cache.get(str(path))
+    if cached and cached[0] == stamp:
+        return cached[1]
+    units, locations, fields = Counter(), Counter(), Counter()
+    texts: dict[str, Counter] = {}
+    pairs: dict[str, dict[str, Counter]] = {}
+    if path.is_file():
+        with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
+            for location, kind, blob in con.execute("SELECT location, type, data FROM activitydataset"):
+                data = _project_data(blob)
+                if location:
+                    locations[location] += 1
+                if data.get("unit"):
+                    units[str(data["unit"])] += 1
+                if kind in FLOW_TYPES:  # the fields suggested are those of processes
+                    continue
+                for key, value in data.items():
+                    if key in NODE_CORE or str(key).startswith("mf_") or _empty(value):
+                        continue
+                    fields[key] += 1
+                    if isinstance(value, str) and len(value) <= 80 and "\n" not in value:
+                        texts.setdefault(key, Counter())[value] += 1
+                    elif isinstance(value, (list, tuple)):
+                        for c in value:
+                            if isinstance(c, (list, tuple)) and len(c) == 2 and all(isinstance(x, str) for x in c):
+                                pairs.setdefault(key, {}).setdefault(c[0], Counter())[c[1]] += 1
+    values = {
+        "units": [[u, n] for u, n in units.most_common()],
+        "locations": [[code, n, location_name(code)] for code, n in locations.most_common()],
+        "fields": [[k, n] for k, n in fields.most_common()],
+        "values": {k: _suggested(found) for k, found in texts.items()},
+        "pairs": {k: {name: _suggested(found) for name, found in sorted(names.items())} for k, names in pairs.items()},
+    }
+    _values_cache[str(path)] = (stamp, values)
+    return values
+
+
 def read_dataset(base, project: str, database: str, code: str) -> dict:
     """A process as the *Create dataset* form takes it (read-only, without bw2data):
 
     ``{"database", "code", "editable", "multifunctional", "process": {"name", "location", "comment",
-    "documentation"}, "products": [{"code", "name", "amount", "unit", "allocation", "comment", "used"}],
+    "fields"}, "products": [{"code", "name", "amount", "unit", "allocation", "comment", "used"}],
     "exchanges": [{"section", "node", "amount", "comment", "sd2"}], "used_by": [{"database", "code",
     "name", "uses"}], "warnings": [...]}``.
+
+    ``process`` also holds the ``fields`` its database records (:func:`process_fields`), each product those of its
+    production exchange (:func:`product_fields`), and each exchange its uncertainty, pedigree and formula
+    (:func:`exchange_fields`). The comment is a text, or texts nested by name, as stored.
 
     ``code`` can be any process; for one allocated from a multi-output process, the dataset is its
     parent's. Any dataset can be written again in place, ecoinvent's included: each exchange and
     product carries its ``id``, so that what the form cannot show (pedigree, other uncertainties,
-    formulas) is left as it is. ``used_by`` (the first ones) and ``used`` tell what keeps a product,
+    formulas) is left as it is where it is not changed. ``used_by`` (the first ones) and ``used`` tell what keeps a product,
     or the whole dataset, from being removed. Negative inputs from the technosphere are waste to
-    treatment when what supplies them treats waste, else avoided products; uncertainties other than
-    lognormal are not copied.
+    treatment when what supplies them treats waste, else avoided products.
     """
     path = project_dir(base, project) / "lci" / "databases.db"
     with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
@@ -716,7 +852,8 @@ def read_dataset(base, project: str, database: str, code: str) -> dict:
                 shares = 100 * e["mf_allocation_factor"]
             products.append({"code": product_code, "name": name, "amount": e.get("amount"), "unit": unit or node["unit"] or "unit",
                              "allocation": shares, "comment": e.get("comment") or "", "id": e["id"],
-                             "process_code": e.get("mf_allocated_process_code") or key[1]})
+                             "process_code": e.get("mf_allocated_process_code") or key[1],
+                             "fields": product_fields(e)})
         if not products:
             raise ValueError(f"{node['name']} has no product")
         if len(products) == 1:
@@ -748,21 +885,19 @@ def read_dataset(base, project: str, database: str, code: str) -> dict:
             else:
                 warnings.append(f"An exchange of type {kind!r} ({target['name']}) was not copied")
                 continue
-            if e.get("uncertainty type") not in (None, 0, 2):
-                warnings.append(f"The uncertainty of {target['name']} is not lognormal: it was not copied")
             exchanges.append({"section": section, "node": target, "amount": amount, "comment": e.get("comment") or "",
-                              "sd2": _sd2(e), "id": e["id"]})
+                              "sd2": _sd2(e), "id": e["id"], **exchange_fields(e)})
 
         used_by = _users(con, parts)
         used = {tuple(u["uses"]) for u in used_by}
         for p in products:
             p["used"] = (key[0], p["code"]) in used
-    kept = (data.get("lca_viewer") or {}).get("comment")  # the comment as typed, without the documentation after it
+    kept = (data.get("lca_viewer") or {}).get("comment")  # written by an earlier version: the comment as typed
     return {
         "database": key[0], "code": key[1], "editable": True,
         "multifunctional": node["type"] == "multifunctional" or any(p["code"] != key[1] for p in products),
         "process": {"name": node["name"], "location": node["location"] or "",
-                    "comment": data.get("comment") or "" if kept is None else kept,
-                    "documentation": dict(data.get("documentation") or {})},
+                    "comment": plain(data.get("comment") or "") if kept is None else kept,
+                    "fields": process_fields(data)},
         "products": products, "exchanges": exchanges, "used_by": used_by, "warnings": sorted(set(warnings)),
     }

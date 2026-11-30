@@ -238,7 +238,7 @@ function rowMembers(row, rootImpact, onMember, { methodInfo, actions }) {
   const things = parts.some((p) => p.index === undefined) ? "flows" : "processes";
   const kind = row.kind === "merged" ? "Merged" : "Group";
   return {
-    head: { name: html`${row.custom || row.label} <span class="loc-chip">${kind.toLowerCase()}</span>`,
+    head: { name: html`${row.custom || row.label} <span class="tag-chip">${kind.toLowerCase()}</span>`,
       subtitle: `${parts.length} ${things} · ${fmt(total)} ${methodInfo.unit} (${pct(rootImpact ? total / rootImpact : 0)} of the total)` },
     footer: actions,
     help: `Each member's amount and impact, and its share of the ${kind.toLowerCase()} row.${sameUnit ? "" : ` The ${things} differ in kind: amounts do not add up.`} Click one for its details.`,

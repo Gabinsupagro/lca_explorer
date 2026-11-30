@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Rows of the tree as data (glossary 3.3, 3.4): columns, the default view, cut-off, sections, *Organise by*, grouping of rows, others, frontier, row labels. No components.
-import { count, fmtAmount, unit } from "./format.js";
+import { ACTIVITY_TYPE_HELP, count, fmtAmount, unit } from "./format.js";
 import { loadSetting } from "./prefs.js";
 import { groupColors } from "./colors.js";
 import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
 import { PRESETS } from "./rules.js";
-import { uncertaintyText } from "./exchanges.js";
+import { uncertaintyText } from "./uncertainty.js";
 import { organizeFlows } from "./model-window.js";
 
 export {
@@ -152,7 +152,7 @@ function flowTypeOf(r) {
 // last, with no heading.
 const ORGANIZE = { type: "Type", location: "Location", activity_type: "Activity type" };
 const ORGANIZE_HINTS = { type: "Sections by exchange type: inputs from technosphere, direct emissions, waste…", location: "Sections by location",
-  activity_type: "Sections by activity type (market, production…)" };
+  activity_type: `Sections by activity type. ${ACTIVITY_TYPE_HELP}` };
 const ORGANIZE_FLOWS = { compartment: "Compartment", subcompartment: "Subcompartment", type: "Type" };
 const ORGANIZE_FLOWS_HINTS = { compartment: "Direct emissions in sections by compartment: air, water, soil, natural resource",
   subcompartment: "Direct emissions in sections by compartment and subcompartment", type: "Direct emissions in sections: inputs from nature, emissions" };

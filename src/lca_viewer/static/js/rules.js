@@ -216,7 +216,7 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
             { key: "rule", label: "Rule", sort: false, value: ({ r }) => ruleText(r), tip: ({ r }) => ruleText(r),
               cell: ({ r }) => html`${rules.length > 1 && html`<span class="grip" aria-hidden="true">⠿</span>`}${r.target === "flows" && "flows: "}${r.by
                 ? html`<b>group by ${r.by === "name" && r.target === "flows" ? "substance" : r.by}</b>` : html`<b>${r.name}</b> <small class="muted">← ${describePredicate(r.predicate)}</small>`}`,
-              chip: ({ r }) => r.scope !== "*" && html`<span class="loc-chip" title=${`Under ${r.scope}: this tab only`}>this tab</span>` },
+              chip: ({ r }) => r.scope !== "*" && html`<span class="tag-chip" title=${`Under ${r.scope}: this tab only`}>this tab</span>` },
             { key: "actions", label: "", kind: "actions", sort: false, width: 112, value: () => "", cell: ({ r, i }) => html`
               ${!(r.target === "flows" && r.by) && colorModeOf(view) === "group" && html`
                 <input type="color" class="swatch" value=${colorHex(colorOf(ruleKey(r)))} onClick=${(e) => e.stopPropagation()}

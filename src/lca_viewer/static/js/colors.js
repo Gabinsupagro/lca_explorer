@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Colours: the rule palette (`applyPalette`), `colorOf`, *Color by* modes, legends, `PALETTE`, `cssVar`.
 import { h } from "preact";
+import { ACTIVITY_TYPE_HELP } from "./format.js";
 import { FLOW_TYPES, flowTypeOf, isFlowRow } from "./rows.js";
 
 export {
@@ -60,7 +61,7 @@ function colorHex(color) {
 // "location", "activity_type" (processes), "compartment" (elementary flows). ``view.groupColors`` false: none.
 const COLOR_MODES = { group: "Rules", type: "Type", location: "Location", activity_type: "Activity type", compartment: "Compartment" };
 const COLOR_HINTS = { group: "By your rules: a group and the rows below it take its rule's colour", type: "By exchange type: technosphere, waste, emissions…",
-  location: "Processes by their location", activity_type: "Processes by their activity type", compartment: "Direct emissions by compartment" };
+  location: "Processes by their location", activity_type: `Processes by their activity type. ${ACTIVITY_TYPE_HELP}`, compartment: "Direct emissions by compartment" };
 const colorModeOf = (view) => (view.groupColors ? view.colorBy || "group" : "none");
 // What gives a row its colour in ``mode``: { key (of colorFor, and of the colours picked), name (the legend's) }, or none
 function colorKeyOf(r, mode) {

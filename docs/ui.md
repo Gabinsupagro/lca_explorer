@@ -150,10 +150,32 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     rows of the dataset take the places of the built database's (`editedRows`, matched by what each exchange links
     to), sort and filter on what the project holds (typing moves nothing); added rows come last in their section,
     removed ones stay, struck. Amounts are the dataset's own (a multi-output process: the whole dataset's, whichever
-    of its allocated processes the window shows). A row's *replace* and × float over its name; *add* is a line under
-    the list. Until the dataset is read, the panel shows the built database's. The exchange window edits an amount
+    of its allocated processes the window shows). A row's name is a search (`NodePicker` with `value`): picking
+    relinks the exchange, as the product's name is typed in its row. ⇄ and × float over it; ⇄ only swaps with an
+    **alternative** (`Alternatives`: the same reference product, or the same substance, in the same unit). (i) opens
+    all the fields of the exchange under its row (`ExchangeEditor`): uncertainty, pedigree, formula, variable,
+    comment. *add* is a line under the list. Until the dataset is read, the panel shows the built database's.
+    Decision (replaced): a *replace* button opening a search in the row; SD² the one uncertainty typed. The exchange window edits an amount
     (`Editable`, `quickEdit`). Decision (replaced): a dialog form (`DatasetForm`), then tables of fields of their own
     (`DatasetExchanges`, `DatasetInformation`) whose layout differed from View's.
+  - **Database-agnostic fields** (`information.js`, `fields.js`): the app names no field of any database, as
+    Brightway does not. Besides what Brightway holds of every node (`sources.NODE_CORE`), whatever a dataset records is
+    shown under its stored name, nested as stored: short values as rows, lists on one line, (name, value) pairs and
+    objects as rows under their field (folded from nine parts), long texts under *Description*. Any of them is typed,
+    emptied to take it away, or added by name. Only what changed is written, in the type it had
+    (`editing._field_changes`). Decision (replaced, by the user): rows and texts named after ecoinvent's and SimaPro's
+    fields (*Starts with*, *Type in dataset*, ISIC, authors, the documentation list), and a lognormal scale recomputed
+    with ecoinvent's pedigree factors. Exchanges: uncertainty (`stats_arrays`), pedigree scores (whatever they are),
+    formula and comment are typed as recorded, nothing computed; their other stored fields are kept, not shown.
+  - **Activity type** is inferred from the name (`query.activity_type`, ecoinvent's naming), and says so where it
+    shows (`ACTIVITY_TYPE_HELP`).
+  - **Suggested values** (`suggest.js`, `GET /api/brightway/values`): units, locations and the values of fields the project uses, under the field (`SuggestField`, drawn on the page so a window does not clip
+    it); any other text is taken. Units show their short form, grouped by what they measure (`quantityOf`), and are
+    stored by their Brightway name. Decision: a list of the app's own, not `<datalist>`, which has no groups.
+  - **Descriptions are Markdown** (`markdown.js`), read and typed (`MarkdownField`: rendered until clicked). Chosen by
+    the user. A comment nested by name (a dict) shows as headings. The renderer is the app's (no
+    library): it makes elements only (no HTML from the text is run), keeps line breaks, and leaves `*` and `_` inside
+    words and formulas, since descriptions are mostly plain text.
   - **Staged by itself** (`editDraft` → `send`): each keystroke changes a *working copy* (`drafts`, in `edit.js`, so
     that typing draws only the panels), staged 600 ms later, one request at a time. A copy that cannot be staged
     (`problemsOf`) stays a draft, says why in its window and its row of the list, and disables *Apply*; one equal to
@@ -164,10 +186,10 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     staged before). The text is made by the page: nothing is a text file or a git repository on disk. The left
     sidebar's *Changes* panel (`ChangesPanel`) lists them, with *Apply*; it only tracks changes.
     While it is hidden the top bar counts them (`.staged-notice`: a button there moves nothing of the page).
-  - **A new process** (`NewProcessDialog`: *+ New process* in the top bar, or *New process from this one…* in a
-    window's menu): a name, a location, a database and, optionally, a **template**, an existing process of the project
-    it starts as a copy of (`formOf(read, true)`: no ids, no product codes). *Create* stages it and opens its window.
-    Decision (replaced): a form in the left sidebar, which only tracks changes.
+  - **A new process** (`NewProcessDialog`: *+ New process* and *New from template…* in the *Changes* panel, or *New
+    process from this one…* in a window's menu): a name, a location, a database and, optionally, a **template**, an
+    existing process of the project it starts as a copy of (`formOf(read, true)`: no ids, no product codes). *Create*
+    stages it and opens its window. Decision (replaced): a form in the left sidebar, then a button of the top bar.
   - **⋯ of a process window** (`datasetMenu`): *New process from this one…* and, while it is edited, *Delete* / *Undo
     delete*. A new
     process, and a change opened from the list (whose database may not be the one open), is a `DatasetWindow`: a
@@ -175,9 +197,10 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     sidebar does not close a window being edited.
   - `EditorContext` carries what the windows, the panes and the sidebar need (project, staged changes, locked
     databases, which windows are edited, apply and open).
-  - An exchange's source is replaced on its row (**⇄**: the exchange keeps its id, amount, comment and uncertainty;
-    `editing._update_exchange` links it to the new process or flow) and, for a product, with *use instead* in the
-    *Alternatives* panel of its window, which stages that replacement in the dataset(s) of the process(es) above it.
+  - An exchange's source is changed on its row (its name, or **⇄** for an alternative: the exchange keeps its id,
+    amount, comment and uncertainty; `editing._update_exchange` links it to the new process or flow) and, for a
+    product, with *use instead* in the *Alternatives* panel of its window, which stages that replacement in the
+    dataset(s) of the process(es) above it.
 - **Rebuild required**: `/api/databases` gives each Brightway-built model's `outdated` (what
   changed in the project since: `sources.changes`); the top bar shows the button when it is set.
 - **Reading exchanges…**: a database opens once its impacts are computed, while its build still reads the
@@ -391,13 +414,13 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   The menu is drawn on the page itself, outside the filter panel, which stays open.
   The filters are always shown under the search box while it is open (there is no
   *Filters* button). The search of processes and flows of **editing**
-  (adding an exchange, replacing one, a new process's template) has the same filters, on the fields it can read without opening
+  (adding an exchange, changing one, a new process's template) has the same filters, on the fields it can read without opening
   the datasets: location, reference product, name and database for processes;
   compartment, subcompartment, substance, unit and database for flows
   (`/api/brightway/search?filters=` takes a predicate as in [grouping.md](grouping.md),
   `/api/brightway/options` the values for the (i), from the project rather than from the open model).
   Results show the match count,
-  highlighted words, location chips; ↑/↓/Enter to choose (Ctrl/⌘+Enter or
+  highlighted words, the location in grey; ↑/↓/Enter to choose (Ctrl/⌘+Enter or
   Ctrl/⌘-click: in a new tab), Esc to close.
   Ranking (`query.search`, punctuation ignored): exact name, exact product,
   markets first, name/product starting with the text, text contained as a
@@ -603,8 +626,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   treatment, generating the waste — with the amount per unit of their
   product and, largest first, the amount each takes in this functional
   unit's product system and its share; *go to*
-  to open the tree at it), the ecoinvent description, included activities, time period, classifications,
-  authors and file. *Used by* has the amount per unit and its unit and, in a process of the tab's product system,
+  to open the tree at it), the description and the fields the dataset records,
+  whatever they are. *Used by* has the amount per unit and its unit and, in a process of the tab's product system,
   the amount it takes in that chain, its unit and its share; its rows, like those of *Alternatives*, open with
   Space or a right-click and are used with Enter or a double-click (*Row clicks*). The actions of the window ("Use in
   this tab", "Open in new tab", *New process from this one…* and, in edit mode, *Delete*) are in the **⋯** menu at the top right of the window, not at
@@ -627,7 +650,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   its production is negative), an avoided product when it is a substitution or a negative input, as the tree reads
   it; both are shown positive, as in the form. A list of the windows with sections (header, foldable, the count while folded): name
   by the *Name display* (`processNames`, `flowTitleNames`: by default the product, the activity in the tooltip) with
-  its grey part (the location; a flow: its compartment) as a chip, amount (`fmtAmount`), unit and the **comment**, in a column
+  its grey part (the location; a flow: its compartment) after it, amount (`fmtAmount`), unit and the **comment**, in a column
   of its own on one line (`oneLine`; all of it in the cell's tooltip). Right-clicking the headers opens a **columns
   menu** (`ColumnMenu` with `options=EXCHANGE_PANEL_COLUMNS`, as the tree's) to show or hide the location /
   compartment, amount, unit, comment, uncertainty (`uncertaintyText`), pedigree (the five scores, their names in the
@@ -659,7 +682,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   the export (↓) gives the chart as PNG or the table as CSV (`multi-indicator.csv`: value and share per method).
   Decision: here rather than in *Explore*, since the panel is already about the process in several methods; not in a
   window's *Characterisation*, which has no tree.
-  Descriptions are stored in the cached model (`details.pkl`, 77 MB for
+  Descriptions and fields are stored in the cached model (`details.pkl`, 108 MB for
   ecoinvent, loaded on first use).
   **Explore** (in a window) is an instance of the main view's left sidebar (header, list, bars
   and the keys of the list, ↑ on its top row unselects it so that ←/→ switch panel again), rooted at the window's process (amount 1, its
@@ -672,8 +695,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   by product* and *Split by flow type* only. Space, **i** and the **(i)** of a
   process or flow row replace the window with that process's, that exchange's or
   that flow's window (←/Backspace comes back, the explorer then starts afresh);
-  **Enter** makes the process the process of the tab, **Ctrl/⌘+Enter** of a new tab. *Reference product exchange* (production
-  volume, price, carbon and water content, dry mass, …) is in *Description*; comments,
+  **Enter** makes the process the process of the tab, **Ctrl/⌘+Enter** of a new tab. *Reference product exchange* (the other fields
+  its database records of it, such as production volume or properties) is in *Information*; comments,
   uncertainty (distribution, σ with and without pedigree), pedigree scores, formula
   and variable name of an exchange are in its exchange window. Exchanges are stored in the cached
   model (`exchanges.sqlite`, 105 MB for ecoinvent 3.9.1, read one activity
@@ -682,7 +705,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   exchange) comes last; empty panels are not shown. **Information** starts with *Product*, *Unit* (the unit and
   what it measures: "kg · mass", "MJ · energy", "m2·a · land occupation", from `UNITS` and `QUANTITIES`),
   *Activity* and *Location* as plain text with its name ("FR · France", "RER · Europe", "GLO · Global": `location_name`
-  of `/api/activity/{index}`, from `codes.py`, as the filter builder's names). The exchange window has no
+  of `/api/activity/{index}`, from `codes.py`, as the filter builder's names). Then *Fields of the dataset* and *Description*, whatever the database records. The exchange window has no
   panels or actions. Rows followed inside a window (a supplier, a user, an
   exchange, a flow's emitter) replace it and are kept in a
   history: **←** next to × (or **Backspace**) goes back; opening a window
@@ -718,7 +741,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   factors); sections come in the order of their largest flow. *Location* gathers the flows by their location
   (regionalised flows, as LC-IMPACT or IMPACT World+ make), the flows without one under *no location*, last; a model
   built before the flows kept their location has none to give: the option is hidden and the bar says *Location:
-  rebuild to see locations*. A flow with a location has its chip by its name. Decision: organize rather than group, since summing factors makes
+  rebuild to see locations*. A flow with a location has it by its name. Decision: organize rather than group, since summing factors makes
   no sense. A filter box, the first 300 flows then *Show all*, *Export CSV* in its ⋯ menu. **Compare with** (the
   methods of the same category name first, e.g. the climate change of another family or version, then by family)
   calls the method of the window *ref.* (a tag by its title) and the chosen one *comp.* (a tag by the select, its
@@ -798,7 +821,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   A flow of the *Uncharacterised* tab or of the impact model window opens the same flow window (from the impact model window, with
   that model as the active one in its header).
 - **Flow window** (no exchange data: that is **i**): header with the icon, the name and the compartment as plain text
-  (they are what the flow is, as a process's name), a location chip only when the flow carries one (regionalised flows,
+  (they are what the flow is, as a process's name), a location only when the flow carries one (regionalised flows,
   as LC-IMPACT or IMPACT World+ make; the ecoinvent biosphere databases have none), and *Flow · emission · unit* under
   it; chips switch the compartments of a substance; then the panels, as the process's:
   - *Characterisation* (the process's *Exchanges*): the models that characterise the flow, with the factor and its

@@ -10,9 +10,11 @@ import { Chevron } from "./icons.js";
 import { EmptyState, Modal, Popover } from "./overlays.js";
 import { MenuSelect } from "./menus.js";
 import { nodeLabel, NodePicker } from "./search.js";
+import { LocationField } from "./suggest.js";
+import { pedigreeText, uncertaintyProblem, uncertaintySummary, UNCERTAINTY_FIELDS } from "./uncertainty.js";
 
 export {
-  AddExchange, bwQuery, ChangesPanel, DATASET_SECTIONS, datasetMenu, datasetUrl, diffMarks, DOCUMENTATION_FIELDS, Editable,
+  AddExchange, bwQuery, ChangesPanel, DATASET_SECTIONS, datasetMenu, datasetUrl, diffMarks, Editable,
   EditState, exchangeKeys, Field, NewProcessDialog, patchExchange, patchSupplier, quickEdit, usersOf, useWorking
 };
 
@@ -25,50 +27,83 @@ const DATASET_SECTIONS = [
   ["waste", "Waste to treatment", "process", "Add a waste: search the process treating it"],
   ["avoided", "Avoided products", "process", "Add an avoided product: search the process it replaces"],
 ];
-const DOCUMENTATION_FIELDS = [
-  ["technology", "Technology"], ["time period", "Time period"], ["geography", "Geography"],
-  ["data sources", "Data sources and literature"], ["collection method", "Collection method"],
-  ["data treatment", "Data treatment"], ["allocation rules", "Allocation rules"], ["verification", "Verification"],
-  ["data entry by", "Data entry by"],
-];
-const BW_UNITS = ["kilogram", "cubic meter", "kilowatt hour", "megajoule", "unit", "ton kilometer", "square meter",
-  "square meter-year", "hectare", "litre", "meter", "kilometer", "hour", "person kilometer", "kilogram day"];
 const KIND = { create: "New", edit: "Edit", delete: "Delete" };
 const bwQuery = (o) => `folder=${encodeURIComponent(o.folder)}&project=${encodeURIComponent(o.project)}`;
 const datasetUrl = (o, database, code) => `/api/brightway/dataset?${bwQuery(o)}&database=${encodeURIComponent(database)}&code=${encodeURIComponent(code)}`;
 
-// A dataset as it is edited (its *form*): amounts are text. A copy has no identity: no ids, no product codes.
-// ``id`` (of an exchange, of a product's exchange) lets the server change what is there instead of rewriting it.
+// A dataset as it is edited (its *form*): amounts are text. ``fields``: what the database records besides, whatever it
+// is, as stored (what is typed over becomes text; the server gives it back its type). A copy has no identity: no ids,
+// no product codes. ``id`` (of an exchange, of a product's exchange) lets the server change what is there instead of
+// rewriting it.
+const asText = (v) => (v === null || v === undefined ? "" : String(v));
+const mapValues = (object, change) => Object.fromEntries(Object.entries(object || {}).map(([k, v]) => [k, change(v)]));
+// The uncertainty, pedigree and formula of an exchange as typed
+const exchangeExtras = (e) => ({ uncertainty: mapValues(e.uncertainty || { type: 0 }, asText),
+  pedigree: e.pedigree ? mapValues(e.pedigree, asText) : null, formula: e.formula || "", variable: e.variable || "" });
 function formOf(read, copy = false) {
   return {
     ...(copy ? {} : { database: read.database }),
     process: { name: copy ? `${read.process.name} (copy)` : read.process.name, location: read.process.location || "GLO",
-      comment: read.process.comment || "", documentation: read.process.documentation || {} },
+      comment: read.process.comment || "", fields: read.process.fields || {} },
     products: read.products.map((p) => ({ ...(copy ? {} : { code: p.code, id: p.id, processCode: p.process_code }), name: p.name,
-      amount: String(p.amount), unit: p.unit, allocation: String(p.allocation), comment: p.comment || "" })),
+      amount: String(p.amount), unit: p.unit, allocation: String(p.allocation), comment: p.comment || "", fields: p.fields || {} })),
     exchanges: read.exchanges.map((e) => ({ ...(copy ? {} : { id: e.id }), section: e.section, node: e.node, amount: String(e.amount),
-      comment: e.comment || "", sd2: e.sd2 ? String(e.sd2) : "" })),
+      comment: e.comment || "", ...exchangeExtras(e) })),
   };
+}
+// A form staged by an earlier version of the app says less than one does now: what it does not say is as the project
+// holds it (``base``), but what it typed
+function completed(form, base) {
+  if (!form || (form.process.fields && form.exchanges.every((e) => e.uncertainty))) return form;
+  const held = (e) => base?.exchanges.find((x) => e.id && x.id === e.id);
+  const { documentation, ...process } = form.process;
+  return { ...form, process: { ...process, fields: process.fields
+      || { ...(base?.process.fields || {}), ...(Object.values(documentation || {}).some(Boolean) ? { documentation } : {}) } },
+    products: form.products.map((p) => ({ fields: base?.products.find((x) => x.code && x.code === p.code)?.fields || {}, ...p })),
+    exchanges: form.exchanges.map(({ sd2, ...e }) => {
+      if (e.uncertainty) return e;
+      const was = held(e);
+      return { ...exchangeExtras(was || {}), ...(sd2 ? { uncertainty: { ...(was?.uncertainty || {}), type: "2", sd2 } } : {}), ...e };
+    }) };
 }
 
 // The database a form writes into
 const targetOf = (form) => (form.database === "__new__" ? (form.newDatabase || "").trim() : form.database);
 
 // What the server writes for a form (``code``: the dataset it replaces, if any)
+// The uncertainty typed, as numbers: only the parameters of its type
+const uncertaintySpec = (u) => {
+  const type = Number(u?.type) || 0;
+  return { type, ...Object.fromEntries((UNCERTAINTY_FIELDS[type] || []).filter(([k]) => asText(u[k]) !== "").map(([k]) => [k, Number(u[k])])) };
+};
 function specOf(form, code) {
   const several = form.products.length > 1;
   return {
     database: targetOf(form), new_database: form.database === "__new__", ...(code ? { code } : {}),
     process: form.process,
     products: form.products.map((p) => ({ code: p.code, name: p.name, unit: p.unit, comment: p.comment,
-      amount: Number(p.amount), allocation: several ? Number(p.allocation) : 100 })),
+      amount: Number(p.amount), allocation: several ? Number(p.allocation) : 100, fields: p.fields })),
     exchanges: form.exchanges.map((e) => ({ id: e.id, section: e.section, database: e.node.database, code: e.node.code,
-      amount: Number(e.amount), comment: e.comment, sd2: e.sd2 ? Number(e.sd2) : null })),
+      amount: Number(e.amount), comment: e.comment,
+      ...(e.uncertainty ? { uncertainty: uncertaintySpec(e.uncertainty), formula: e.formula || "", variable: e.variable || "",
+        pedigree: e.pedigree && mapValues(e.pedigree, Number) } : { sd2: e.sd2 ? Number(e.sd2) : null }) })),
   };
 }
 
-// What keeps a form from being staged
-function problemsOf(form) {
+// A text typed over a number of ``was`` that is none: the name of its field, else null
+function notNumber(now, was, name) {
+  if (typeof was === "number") return asText(now).trim() !== "" && !Number.isFinite(Number(now)) ? name : null;
+  if (!was || typeof was !== "object" || !now || typeof now !== "object") return null;
+  for (const [key, value] of Object.entries(now)) {
+    const found = notNumber(value, was[key], Array.isArray(now) ? name : key);
+    if (found) return found;
+  }
+  return null;
+}
+// What keeps a form from being staged (``base``: what the project holds)
+function problemsOf(form, base) {
+  const wrong = notNumber(form.process.fields, base?.process.fields, "fields")
+    || form.products.map((p) => notNumber(p.fields, base?.products.find((x) => x.code === p.code)?.fields, p.name)).find(Boolean);
   const several = form.products.length > 1;
   const shares = form.products.reduce((s, p) => s + (Number(p.allocation) || 0), 0);
   return [
@@ -77,7 +112,8 @@ function problemsOf(form) {
     form.products.some((p) => !p.name.trim() || !Number(p.amount)) && "give each product a name and an amount",
     several && Math.abs(shares - 100) > 1e-6 && `the allocation percentages add up to ${shares}, not 100`,
     form.exchanges.some((e) => String(e.amount).trim() === "" || Number.isNaN(Number(e.amount))) && "give each exchange an amount",
-    form.exchanges.some((e) => e.sd2 && !(Number(e.sd2) > 1)) && "SD² must be greater than 1",
+    form.exchanges.map(uncertaintyProblem).find(Boolean),
+    wrong && `${wrong} is a number`,
   ].filter(Boolean);
 }
 
@@ -85,6 +121,22 @@ function problemsOf(form) {
 // A form as lines of text, as the lines of a file git would track: key -> { section, text, link: what it points to }
 const asNumber = (v) => (String(v).trim() !== "" && Number.isFinite(Number(v)) ? String(Number(v)) : String(v));
 const oneLine = (v) => String(v ?? "").replace(/\r?\n/g, " ⏎ ");
+// The uncertainty, pedigree and formula of an exchange, after its line
+function extrasText(e) {
+  return [uncertaintySummary(e.uncertainty), e.pedigree && `pedigree ${pedigreeText(e.pedigree)}`,
+    e.formula && `formula ${oneLine(e.formula)}`, e.variable && `variable ${e.variable}`].filter(Boolean).map((t) => `  ${t}`).join("");
+}
+// The lines of a value nested as it is: one per part, named by the path to it. An empty one has its line too: a field
+// just added is a difference, kept while it is typed (written, it is none)
+function flatten(add, key, section, name, value) {
+  if (value === null || value === undefined) return;
+  const pair = (x) => Array.isArray(x) && x.length === 2 && typeof x[0] === "string" && (x[1] === null || typeof x[1] !== "object");
+  if (Array.isArray(value) && value.every((x) => x === null || typeof x !== "object")) add(key, section, `${name}: ${oneLine(value.join("; "))}`);
+  else if (Array.isArray(value) && value.every(pair)) value.forEach(([n, v], i) => add(`${key}/${i}`, section, `${name} › ${n}: ${oneLine(v)}`));
+  else if (typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) flatten(add, `${key}/${k}`, section, `${name} › ${Array.isArray(value) ? Number(k) + 1 : k.replace(/_/g, " ")}`, v);
+  } else add(key, section, `${name}: ${oneLine(value)}`);
+}
 function linesOf(form) {
   const lines = new Map();
   if (!form) return lines;
@@ -92,20 +144,21 @@ function linesOf(form) {
   const p = form.process;
   add("name", "Process", `name: ${p.name}`);
   add("location", "Process", `location: ${p.location}`);
-  if (p.comment) add("comment", "Process", `comment: ${oneLine(p.comment)}`);
-  for (const [key, label] of DOCUMENTATION_FIELDS) {
-    if (p.documentation?.[key]) add(`doc:${key}`, "Process", `${label.toLowerCase()}: ${oneLine(p.documentation[key])}`);
-  }
+  if (p.comment) flatten(add, "comment", "Process", "comment", p.comment);
+  for (const [k, v] of Object.entries(p.fields || {})) flatten(add, `field:${k}`, "Process", k.replace(/_/g, " "), v);
   const several = form.products.length > 1;
-  form.products.forEach((x, i) => add(`product:${x.code || i}`, "Products",
-    `${asNumber(x.amount)} ${unit(x.unit)}  ${x.name}${several ? `  (${asNumber(x.allocation)} %)` : ""}${x.comment ? `  # ${oneLine(x.comment)}` : ""}`));
+  form.products.forEach((x, i) => {
+    add(`product:${x.code || i}`, "Products",
+      `${asNumber(x.amount)} ${unit(x.unit)}  ${x.name}${several ? `  (${asNumber(x.allocation)} %)` : ""}${x.comment ? `  # ${oneLine(x.comment)}` : ""}`);
+    for (const [k, v] of Object.entries(x.fields || {})) flatten(add, `product:${x.code || i}/${k}`, "Products", k.replace(/_/g, " "), v);
+  });
   const seen = {};
   for (const [section, title] of DATASET_SECTIONS) {
     for (const e of form.exchanges.filter((x) => x.section === section)) {
       const link = `${e.node.database}/${e.node.code}`;
       seen[link] = (seen[link] || 0) + 1;
       add(e.id ? `exchange:${e.id}` : `added:${section}:${link}:${seen[link]}`, title,
-        `${e.amount === "" ? "?" : asNumber(e.amount)} ${unit(e.node.unit || "")}  ${e.node.name} (${nodeLabel(e.node)})${e.sd2 ? `  SD² ${asNumber(e.sd2)}` : ""}${e.comment ? `  # ${oneLine(e.comment)}` : ""}`, link);
+        `${e.amount === "" ? "?" : asNumber(e.amount)} ${unit(e.node.unit || "")}  ${e.node.name} (${nodeLabel(e.node)})${extrasText(e)}${e.comment ? `  # ${oneLine(e.comment)}` : ""}`, link);
     }
   }
   return lines;
@@ -195,7 +248,7 @@ async function send(key) {
   const draft = drafts.get(key);
   if (!draft) return null;
   try {
-    const problem = problemsOf(draft.form)[0];
+    const problem = problemsOf(draft.form, draft.base)[0];
     if (problem) return problem;
     const { ctx, kind, form } = draft;
     const staged = stagedOf(ctx, draft);
@@ -256,7 +309,7 @@ function useWorking(ctx, target) {
     entry = { ...found, key: keyOf(ctx, found), base: null };
     staged = ctx.staged.find((c) => c.id === target.id);
     draft = all.get(entry.key);
-    const form = draft?.form ?? staged?.form;
+    const form = completed(draft?.form ?? staged?.form, null);
     if (!form) return { gone: true };
     entry.form = form;
     entry.database = targetOf(form);
@@ -266,12 +319,12 @@ function useWorking(ctx, target) {
     entry = { ...found, key: keyOf(ctx, found), base: formOf(read) };
     staged = ctx.staged.find((c) => c.kind !== "create" && c.database === read.database && c.code === read.code);
     draft = all.get(entry.key);
-    entry.form = draft?.form || (staged?.kind === "edit" && staged.form) || entry.base;
+    entry.form = completed(draft?.form || (staged?.kind === "edit" && staged.form) || entry.base, entry.base);
   }
   const deleted = staged?.kind === "delete";
   const locked = ctx.locked.includes(entry.database) || !!read?.locked;
   return { read, base: entry.base, form: entry.form, entry, locked, deleted, staged, changed: !!(staged || draft),
-    problem: draft ? draft.error || problemsOf(draft.form)[0] || null : null,
+    problem: draft ? draft.error || problemsOf(draft.form, draft.base)[0] || null : null,
     change: (patch) => { if (!locked && !deleted) editDraft(ctx, entry, patch); }, discard: () => discard(ctx, entry) };
 }
 
@@ -284,7 +337,7 @@ async function quickEdit(ctx, database, code, patch) {
   const staged = stagedOf(ctx, found);
   if (staged?.kind === "delete") throw new Error(`The deletion of ${read.process.name} is staged: undo it first`);
   const base = formOf(read), key = keyOf(ctx, found);
-  editDraft(ctx, { ...found, key, base, form: staged?.form || base }, (form) => patch(form, read));
+  editDraft(ctx, { ...found, key, base, form: completed(staged?.form || base, base) }, (form) => patch(form, read));
   const problem = await flushDraft(key);
   if (problem) throw new Error(problem);
 }
@@ -418,17 +471,16 @@ function AddExchange({ working, onAdd }) {
       <${MenuSelect} label="What to add" value=${section} options=${options} onChange=${setSection} />
       ${chosen
         ? html`<${NodePicker} key=${section} folder=${ctx.origin.folder} project=${ctx.origin.project} kind=${chosen[2]} placeholder=${chosen[3]}
-            onPick=${(node) => { onAdd(); change((f) => f.exchanges.push({ section, node, amount: "", comment: "", sd2: "" })); }} />`
-        : html`<button onClick=${() => change((f) => f.products.push({ name: "", amount: "1", unit: f.products[0].unit, allocation: "0", comment: "" }))}>+ Co-product</button>`}
-      <datalist id="bw-units">${BW_UNITS.map((u) => html`<option value=${u} />`)}</datalist>
+            onPick=${(node) => { onAdd(); change((f) => f.exchanges.push({ section, node, amount: "", comment: "", ...exchangeExtras({}) })); }} />`
+        : html`<button onClick=${() => change((f) => f.products.push({ name: "", amount: "1", unit: f.products[0].unit, allocation: "0", comment: "", fields: {} }))}>+ Co-product</button>`}
     </div>`;
 }
 
 // ---------------------------------------------------------------- a new process
 // A new process, empty or made from an existing one as its template (any process of the project): named and given its
 // database here, then staged and opened in its window, in edit mode, where it is filled in. ``from``: { database,
-// code } the template to start with, if any.
-function NewProcessDialog({ from, onClose }) {
+// code } the template to start with, if any; ``pickTemplate``: it opens on the search of one.
+function NewProcessDialog({ from, pickTemplate, onClose }) {
   const ctx = useContext(EditorContext);
   const project = useProject(ctx);
   const [name, setName] = useState("");
@@ -452,7 +504,10 @@ function NewProcessDialog({ from, onClose }) {
     if (name === template.form.process.name) setName("");
     setTemplate(null);
   }
-  useEffect(() => { if (from) takeTemplate(from); box.current?.querySelector("input.process-name")?.focus(); }, []);
+  useEffect(() => {
+    if (from) takeTemplate(from);
+    box.current?.querySelector(pickTemplate ? ".template input" : "input.process-name")?.focus();
+  }, []);
   const several = (template?.form.products.length || 0) > 1;  // co-products need Brightway's multifunctional backend
   const writable = (project?.databases || []).filter((d) => (d.processes || d.backend === "multifunctional")
     && !ctx.locked.includes(d.name) && (!several || d.backend === "multifunctional"));
@@ -465,8 +520,8 @@ function NewProcessDialog({ from, onClose }) {
     const id = Math.random().toString(36).slice(2, 12);
     const copy = template?.form;
     const form = { project: ctx.origin.project, database, newDatabase,
-      process: { ...(copy?.process || { comment: "", documentation: {} }), name: name.trim(), location: location.trim() || "GLO" },
-      products: copy?.products || [{ name: name.trim(), amount: "1", unit: "kilogram", allocation: "100", comment: "" }],
+      process: { ...(copy?.process || { comment: "", fields: {} }), name: name.trim(), location: location.trim() || "GLO" },
+      products: copy?.products || [{ name: name.trim(), amount: "1", unit: "kilogram", allocation: "100", comment: "", fields: {} }],
       exchanges: copy?.exchanges || [] };
     const found = { kind: "create", id };
     const key = keyOf(ctx, found);
@@ -484,12 +539,12 @@ function NewProcessDialog({ from, onClose }) {
       <button class="primary" disabled=${!!missing || busy} onClick=${create}>Create</button>
     </div>`;
   // Enter creates it and Esc closes the dialog, unless the template's search takes them
-  const inPicker = (e) => !!e.target.closest?.(".node-picker");
+  const inPicker = (e) => !!e.target.closest?.(".node-picker, .suggest-open");
   return html`
     <${Modal} title="New process" className="new-process-dialog" onClose=${onClose} footer=${footer} escapes=${(e) => !inPicker(e)}>
       <div class="new-process" ref=${box} onKeyDown=${(e) => { if (e.key === "Enter" && e.target.matches("input") && !inPicker(e)) create(); }}>
         <label>Name <input class="process-name" value=${name} onInput=${(e) => setName(e.target.value)} placeholder="Name" /></label>
-        <label>Location <input value=${location} onInput=${(e) => setLocation(e.target.value)} placeholder="GLO, FR, RER…" /></label>
+        <label>Location <${LocationField} value=${location} onValue=${setLocation} placeholder="GLO, FR, RER…" /></label>
         <label>Database
           <select value=${database} onChange=${(e) => setDatabase(e.target.value)} disabled=${!project}>
             <option value="">Choose…</option>
@@ -519,14 +574,15 @@ function Change({ item }) {
   const [open, setOpen] = useState(true);
   const { entry, staged, draft } = item;
   const kind = staged?.kind || entry.kind;
-  const form = kind === "delete" ? null : draft?.form ?? staged?.form;
+  const typed = kind === "delete" ? null : draft?.form ?? staged?.form;
   const known = draft?.base ?? staged?.base;
   // a change staged by an earlier version of the app does not say what it started from: read again
   const { read } = useDataset(ctx, !known && kind !== "create" ? entry.database : null, entry.code);
   const base = kind === "create" ? null : known ?? (read && formOf(read));
+  const form = completed(typed, base);
   const diff = kind !== "create" && !base ? null : kind === "edit" && !form ? null : diffForms(base, form);
   const name = form?.process.name || base?.process.name || staged?.title.replace(/^(New|Edit|Delete) /, "") || "";
-  const problem = draft ? draft.error || problemsOf(draft.form)[0] : null;
+  const problem = draft ? draft.error || problemsOf(draft.form, draft.base)[0] : null;
   const target = kind === "create" ? { id: entry.id } : { database: entry.database, code: entry.code };
   return html`
     <li class=${`change ${kind}`}>
@@ -563,8 +619,8 @@ function changesOf(ctx, all) {
   return [...list.values()];
 }
 
-// The *Changes* panel: it tracks what is staged, as git shows changes, with *Apply*, which writes it all together into
-// the project.
+// The *Changes* panel: a new process, empty or from a template, and what is staged, tracked as git shows changes, with
+// *Apply*, which writes it all together into the project.
 function ChangesPanel() {
   const ctx = useContext(EditorContext);
   const all = useDrafts();
@@ -583,7 +639,7 @@ function ChangesPanel() {
   const origin = ctx.origin;
   if (!origin) return html`<${EmptyState}>Open a database of a Brightway project (<em>Projects</em>) to edit its processes: their changes show here.<//>`;
   const changes = changesOf(ctx, all);
-  const blocked = changes.filter((c) => c.draft && (c.draft.error || problemsOf(c.draft.form).length));
+  const blocked = changes.filter((c) => c.draft && (c.draft.error || problemsOf(c.draft.form, c.draft.base).length));
   const running = job?.status === "running";
   const hit = ctx.affected.includes(origin.database);
   async function apply(rebuild) {
@@ -605,7 +661,11 @@ function ChangesPanel() {
   return html`
     <div class="changes-panel">
       <h3>Changes <span class="muted">· ${origin.project}</span>
-        <${Popover} text="Edit a process in its window (the pencil at its top right, then Exchanges or Information; ⋯ to delete one), or make one (New process, in the top bar): each change is staged and listed here. Apply writes them together into the project. Impacts are those of the last build." label="About the changes" /></h3>
+        <${Popover} text="Edit a process in its window (the pencil at its top right, then Exchanges or Information; ⋯ to delete one), or make one with the buttons below: each change is staged and listed here. Apply writes them together into the project. Impacts are those of the last build." label="About the changes" /></h3>
+      <div class="new-process-buttons">
+        <button onClick=${() => ctx.newProcess()} title="A new process, empty: named, then filled in in its window">+ New process</button>
+        <button onClick=${() => ctx.newProcess(undefined, true)} title="A new process that starts as a copy of an existing one, searched in the project">New from template…</button>
+      </div>
       ${error && html`<div class="error">${error}</div>`}
       ${ctx.outdated && html`
         <div class="edit-warning">

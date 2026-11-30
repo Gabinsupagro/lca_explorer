@@ -517,7 +517,7 @@ function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, o
               <th class="num">${unit}</th><th class="num">Share</th></tr></thead>
             <tbody>${entries.map(([n, v]) => html`
               <tr class="clickable ${n === group ? "selected" : ""}" onClick=${() => choose(n)}>
-                <td>${n === group ? "▾" : "▸"} ${colorModeOf(view) === "group" && html`<span class="swatch" style=${{ background: colorOfGroup(n) }}></span>`}${n}${n in flowGroups && html` <span class="loc-chip">flows</span>`}</td>
+                <td>${n === group ? "▾" : "▸"} ${colorModeOf(view) === "group" && html`<span class="swatch" style=${{ background: colorOfGroup(n) }}></span>`}${n}${n in flowGroups && html` <span class="tag-chip">flows</span>`}</td>
                 <td class="num">${fmt(v)}</td><td class="num">${pct(v / total)}</td>
               </tr>`)}
             </tbody>

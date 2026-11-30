@@ -39,14 +39,20 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/folder-tree.js` | The folder tree of impact models (by the parts of their names), in a list | `FolderTree`, `folderTree` |
 | `js/mapping-files.js` | Mapping files: their panel and the menu that chooses them | `MappingFiles`, `MappingMenu`, `useMappingFiles` |
 | `js/methods-library.js` | *Settings › Methods library*: the library, the models of the projects, coverage, *Database flows* | `MethodsLibrary` |
+| `js/markdown.js` | Markdown, for descriptions, read and typed | `Markdown`, `MarkdownField` |
+| `js/suggest.js` | Fields suggesting the values of the project (units, locations…) | `SuggestField`, `UnitField`, `LocationField`, `useProjectValues` |
+| `js/uncertainty.js` | Uncertainty and pedigree of exchanges: types, parameters, words, checks | `uncertaintyText`, `uncertaintySummary`, `UNCERTAINTY_TYPES`, `PEDIGREE` |
 | `js/edit.js` | Editing: the working copies of datasets and their diff, the fields of the windows being edited, the *New process* dialog, the *Changes* panel | `useWorking`, `Field`, `EditState`, `AddExchange`, `NewProcessDialog`, `ChangesPanel`, `datasetMenu`, `quickEdit` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
 | `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |
-| `js/exchanges.js` | Exchanges: uncertainty, pedigree, exchange window, *Exchanges* panel | `ProcessExchanges`, `ExchangeWindow`, `ExchangeMeta` |
+| `js/exchange-editor.js` | Under a row being edited: all its fields, its alternatives | `ExchangeEditor`, `Alternatives` |
+| `js/exchanges.js` | Exchanges: exchange window, *Exchanges* panel | `ProcessExchanges`, `ExchangeWindow`, `ExchangeMeta` |
 | `js/flow-window.js` | The flow window and flow tab | `FlowTab` |
 | `js/model-window.js` | The impact model window and tab, *Unlinked flows* | `ModelTab` |
 | `js/impacts.js` | *Impacts* and its sub-panels (*Multi indicator*, *By process*, *By flow*, *By rule*, *Uncharacterised*) | `ImpactsPanels`, `MultiIndicator`, `ProcessContributions`, `FlowContribution`, `GlobalPanel`, `UncharacterisedPanel` |
-| `js/process-window.js` | The process window and its panels (*Information*), the dataset window | `ProcessWindow`, `DatasetWindow` |
+| `js/fields.js` | The fields a database records, whatever they are: rows, nested texts, adding one | `FieldRows`, `TextTree`, `AddField` |
+| `js/information.js` | The *Information* panel, read or edited | `ProcessInformation` |
+| `js/process-window.js` | The process window and its panels, the dataset window | `ProcessWindow`, `DatasetWindow` |
 | `js/process-tab.js` | A process tab (`TabTree`): view state, tree, keys, floating windows | `TabTree` |
 | `js/compare.js` | Compare mode, compared tabs and baseline | `ComparisonView`, `compareStep` |
 | `js/sidebar.js` | The left sidebar (its vertical panel bar, its foot) and its *Tabs* panel | `LeftSidebar`, `PanelsFollow` |

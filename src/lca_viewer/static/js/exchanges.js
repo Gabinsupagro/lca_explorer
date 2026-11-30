@@ -4,43 +4,27 @@
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { request } from "./api.js";
-import { fmt, fmtAmount, plural, unit } from "./format.js";
+import { fmtAmount, plural, unit } from "./format.js";
 import { loadSetting } from "./prefs.js";
 import { flowTitleNames, processNames } from "./names.js";
 import { fromNature } from "./rows.js";
 import { FlowIcon } from "./icons.js";
-import { ListView } from "./list.js";
+import { ListColumnsContext, ListView } from "./list.js";
 import { FloatingWindow, windowKeys } from "./windows.js";
 import { AddExchange, DATASET_SECTIONS, diffMarks, EditState, exchangeKeys, Field, usersOf } from "./edit.js";
 import { EditorContext } from "./state.js";
 import { NodePicker } from "./search.js";
+import { UnitField } from "./suggest.js";
+import { pedigreeText, pedigreeTip, uncertaintySummary, uncertaintyText } from "./uncertainty.js";
+import { Alternatives, ExchangeEditor } from "./exchange-editor.js";
 import { ProcessWindow } from "./process-window.js";
 
 export {
-  ExchangeMeta, ExchangeWindow, hasExchangeMeta, NO_ROWS, ProcessExchanges, suppliedTo, uncertaintyText
+  ExchangeMeta, ExchangeWindow, hasExchangeMeta, NO_ROWS, ProcessExchanges, suppliedTo
 };
 
 // ---------------------------------------------------------------- chart panel
 // ---------------------------------------------------------------- exchange metadata (info window)
-// Brightway's uncertainty type ids (stats_arrays)
-const UNCERTAINTY_TYPES = ["undefined", "none", "lognormal", "normal", "uniform", "triangular", "Bernoulli",
-  "discrete uniform", "Weibull", "gamma", "beta", "generalized extreme value", "Student's t"];
-const PEDIGREE = [["reliability", "reliability"], ["completeness", "completeness"], ["temporal correlation", "time"],
-  ["geographical correlation", "geography"], ["further technological correlation", "technology"]];
-
-function uncertaintyText(e) {
-  const type = e["uncertainty type"];
-  if (type === undefined || type <= 1) return null;
-  if (type === 2 && e.scale !== undefined) {
-    const basic = e["scale without pedigree"];
-    return `lognormal, σ = ${fmt(e.scale)} (GSD² = ${fmt(Math.exp(2 * e.scale))})${basic ? `; basic σ = ${fmt(basic)}` : ""}`;
-  }
-  if (type === 3 && e.scale !== undefined) return `normal, sd = ${fmt(e.scale)}`;
-  const params = [["min", e.minimum], [type === 5 ? "mode" : "loc", type === 4 ? undefined : e.loc], ["max", e.maximum],
-    ["scale", type === 5 ? undefined : e.scale], ["shape", e.shape]].filter(([, v]) => v !== undefined);
-  return `${UNCERTAINTY_TYPES[type] ?? `type ${type}`}${params.length ? `: ${params.map(([k, v]) => `${k} ${fmt(v)}`).join(", ")}` : ""}`;
-}
-
 const hasExchangeMeta = (e) => e.comment || e.pedigree || e.formula || e["uncertainty type"] > 1;
 
 function ExchangeMeta({ e }) {
@@ -51,7 +35,7 @@ function ExchangeMeta({ e }) {
       <table class="kv">
         ${uncertainty && html`<tr><th>Uncertainty</th><td>${uncertainty}</td></tr>`}
         ${e.pedigree && html`<tr><th>Pedigree</th><td title="Data quality scores, 1 (best) to 5">
-          ${PEDIGREE.map(([k, label]) => `${label} ${e.pedigree[k] ?? "–"}`).join(" · ")}</td></tr>`}
+          ${pedigreeTip(e.pedigree)}</td></tr>`}
         ${e.formula && html`<tr><th>Formula</th><td class="mono">${e.formula}</td></tr>`}
         ${e["variable name"] && html`<tr><th>Variable</th><td class="mono">${e["variable name"]}</td></tr>`}
       </table>
@@ -134,8 +118,6 @@ function inputSection(e) {
   return e.amount < 0 ? "avoided" : "technosphere";
 }
 const oneLine = (text) => (text || "").replace(/\s+/g, " ").trim();
-const pedigreeText = (e) => (e?.pedigree ? PEDIGREE.map(([k]) => e.pedigree[k] ?? "–").join(",") : "");
-const pedigreeTip = (e) => (e?.pedigree ? PEDIGREE.map(([k, label]) => `${label} ${e.pedigree[k] ?? "–"}`).join(" · ") : undefined);
 // The sections of the default layout ("nested", the Exchanges panel's setting): the technosphere (products, inputs,
 // waste to treatment, avoided products) and the elementary flows (resources as inputs, emissions as outputs,
 // one sub-section per compartment, air, water and soil first). The sections of the form are ``EXCHANGE_SECTIONS``.
@@ -241,18 +223,26 @@ function editedRows(info, working, built) {
   });
   return [...products, ...present, ...removed].sort((a, b) => a.order - b.order);
 }
+// A row under a row of the list, across its columns (Esc closes it)
+function DetailRow({ onClose, children }) {
+  const columns = useContext(ListColumnsContext);
+  return html`<tr class="exchange-detail" onKeyDown=${(e) => { e.stopPropagation(); if (e.key === "Escape") onClose(); }} onContextMenu=${(e) => e.stopPropagation()}>
+    <td colspan=${columns?.length || 1}>${children}</td></tr>`;
+}
 // ``onOpen(row, e)``: the window of its process or flow; ``onExchange(row, e)``: its exchange window; ``onUse(row, inTab)``:
 // Enter (double-click) on a process or a flow (Ctrl/⌘: in a new tab). Its keys are those of the lists of the windows (``windowKeys``, and in a
 // tab the docked window's).
 // Its columns after the name are chosen as in every list (right-click on the headers), kept in the browser under
 // ``exchangeColumns``: the location or compartment after the name (``place``), the amount, the unit, the comment; the
 // uncertainty, the pedigree and the formula are hidden at first.
-// ``edit``: the dataset as it is edited (``useWorking``), in a window in edit mode: the same list, its amounts, comments,
-// uncertainty (SD²) and products typed in place, a row's *replace* and × at the right of its name, one more exchange
-// from the line under the list. With ``edit.readOnly``, the dataset as staged, read (a dataset window).
+// ``edit``: the dataset as it is edited (``useWorking``), in a window in edit mode: the same list, every row typed in
+// place (its process or flow searched in its name, its amount, comment and formula; a product: its name, unit and
+// allocation). A row's (i) opens all of its fields under it (uncertainty, pedigree, formula…), ⇄ the alternatives it
+// can be swapped with, × removes it; one more exchange from the line under the list. With ``edit.readOnly``, the dataset
+// as staged, read (a dataset window).
 function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, onUse }) {
   const ctx = useContext(EditorContext);
-  const [replacing, setReplacing] = useState(null);  // the key of the row whose process or flow is being replaced
+  const [unfolded, setUnfolded] = useState(null);  // what is open under a row: { key, what: "fields" | "swap" }
   const focusNew = useRef(false);  // an exchange was added: its amount takes the focus
   const built = builtRows(index, info, exchanges);
   const rows = edit ? editedRows(info, edit, built) : built;
@@ -267,6 +257,9 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
   const several = edit?.form.products.length > 1;
   const users = edit ? usersOf(ctx, edit.read) : [];
   const inUse = (p) => !!p.code && users.some((u) => u.uses[1] === p.code);
+  const toggle = (r, what) => setUnfolded((u) => (u?.key === r.key && u.what === what ? null : { key: r.key, what }));
+  const kindOf = (r) => (r.kind === "flow" ? r.section : "process");  // what its search looks through
+  const keep = (e) => e.stopPropagation();  // a gesture in the field of a row is no gesture of the row
   const nameCell = (r) => {
     if (r.mark === "removed") return html`<s>${r.name}</s>`;
     if (r.product) {
@@ -274,18 +267,15 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
         <span class="product-fields"><${Field} value=${r.product.name} label="Product name" onValue=${(name) => set(r, { name })} />
           ${several && html`<${Field} className="share-field" value=${r.product.allocation} label="Allocation %" onValue=${(allocation) => set(r, { allocation })} />%`}</span>`;
     }
-    if (fields && replacing === r.key) {
-      return html`<span class="replace-picker" onClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => { e.stopPropagation(); if (e.key === "Escape") setReplacing(null); }}>
-        <${NodePicker} folder=${ctx.origin.folder} project=${ctx.origin.project} kind=${r.kind === "flow" ? r.section : "process"}
-          placeholder=${`Replace ${r.typed.node.name} by…`} onPick=${(node) => { set(r, { node }); setReplacing(null); }} />
-        <button class="link" onClick=${() => setReplacing(null)}>cancel</button></span>`;
-    }
-    return r.name;
+    if (!fields) return r.name;
+    return html`<span class="node-field" onClick=${keep} onDblClick=${keep} onMouseDown=${keep} onContextMenu=${keep} onKeyDown=${keep}>
+      <${NodePicker} folder=${ctx.origin.folder} project=${ctx.origin.project} kind=${kindOf(r)} value=${r.name} label=${`${r.kind === "flow" ? "Flow" : "Process"} of the exchange`}
+        placeholder=${`${r.name}: type to search another ${r.kind === "flow" ? "flow" : "process"}`} onPick=${(node) => set(r, { node })} /></span>`;
   };
   // The buttons of a row, over the right of its name while it is pointed at: they take no room
   const actions = (r) => {
     if (!fields) return "";
-    const button = (label, sign, run, disabled) => html`<button type="button" aria-label=${label} title=${label} disabled=${disabled}
+    const button = (label, sign, run, disabled, pressed) => html`<button type="button" aria-label=${label} title=${label} disabled=${disabled} aria-pressed=${pressed}
       onClick=${(e) => { e.stopPropagation(); run(); }} onDblClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => e.stopPropagation()}>${sign}</button>`;
     if (r.mark === "removed") {
       return html`<span class="row-actions shown">${button("Put this exchange back", "↺", () => edit.change((f) => f.exchanges.push(structuredClone(r.held))))}</span>`;
@@ -294,9 +284,10 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
       return several ? html`<span class="row-actions">${button(inUse(r.product) ? "Another dataset uses this product: it cannot be removed" : "Remove this co-product",
         "×", () => edit.change((f) => f.products.splice(r.productIndex, 1)), inUse(r.product))}</span>` : "";
     }
-    return replacing === r.key ? "" : html`<span class="row-actions">
-      ${button(`Replace: link this exchange to another ${r.kind} (its amount, comment and uncertainty stay)`, "⇄", () => setReplacing(r.key))}
-      ${button("Remove this exchange", "×", () => { setReplacing(null); edit.change((f) => f.exchanges.splice(r.exchangeIndex, 1)); })}</span>`;
+    return html`<span class=${`row-actions ${unfolded?.key === r.key ? "shown" : ""}`}>
+      ${button(r.kind === "flow" ? "Swap with an alternative: the same substance in another compartment (the rest of the exchange stays)"
+        : "Swap with an alternative: another process making the same product (the rest of the exchange stays)", "⇄", () => toggle(r, "swap"), false, unfolded?.key === r.key && unfolded.what === "swap")}
+      ${button("Remove this exchange", "×", () => { setUnfolded(null); edit.change((f) => f.exchanges.splice(r.exchangeIndex, 1)); })}</span>`;
   };
   const amountCell = (r) => {
     if (r.mark === "removed") return html`<s>${fmtAmount(r.shown)}</s>`;
@@ -305,15 +296,23 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
     return html`<${Field} value=${r.typed.amount} label=${`Amount of ${r.name}`} onValue=${(amount) => set(r, { amount })}
       inputRef=${fresh ? (el) => { if (el && focusNew.current) { focusNew.current = false; el.focus(); } } : undefined} />`;
   };
-  const unitCell = (r) => (fields && r.product ? html`<${Field} value=${r.product.unit} label="Unit" list="bw-units" onValue=${(value) => set(r, { unit: value })} />` : unit(r.unit));
+  const unitCell = (r) => (fields && r.product ? html`<${UnitField} value=${r.product.unit} onValue=${(value) => set(r, { unit: value })} />` : unit(r.unit));
   const commentCell = (r) => (r.mark === "removed" || !fields ? oneLine(r.mark === "removed" ? r.comment : r.typed.comment)
     : html`<${Field} multiline value=${r.typed.comment} label=${`Comment on ${r.name}`} onValue=${(comment) => set(r, { comment })} />`);
-  // the lognormal uncertainty is typed; another kind is shown, and kept
-  const uncertaintyCell = (r) => {
-    const recorded = uncertaintyText(r.ex) || "";
-    if (r.product || r.mark === "removed" || r.ex?.["uncertainty type"] > 2) return recorded;
-    if (!fields) return r.typed.sd2 ? `lognormal, SD² = ${r.typed.sd2}` : "";
-    return html`<span class="sd2-field">SD² <${Field} value=${r.typed.sd2} label=${`SD² of ${r.name}`} placeholder="—" onValue=${(sd2) => set(r, { sd2 })} /></span>`;
+  // The uncertainty and pedigree as typed: a click opens the fields of the exchange, where they are chosen
+  const opened = (r, text, label) => (!fields ? text : html`<button type="button" class="link cell-open" aria-label=${`${label} of ${r.name}`}
+    onClick=${(e) => { e.stopPropagation(); toggle(r, "fields"); }}>${text || "—"}</button>`);
+  const exchangeCell = (draw) => (r) => (r.product || r.mark === "removed" ? "" : draw(r));
+  const uncertaintyCell = exchangeCell((r) => opened(r, uncertaintySummary(r.typed.uncertainty), "Uncertainty"));
+  const pedigreeCell = exchangeCell((r) => opened(r, pedigreeText(r.typed.pedigree), "Pedigree"));
+  const formulaCell = exchangeCell((r) => (!fields ? r.typed.formula
+    : html`<${Field} value=${r.typed.formula} label=${`Formula of ${r.name}`} onValue=${(formula) => set(r, { formula })} />`));
+  // Under a row: all the fields of its exchange, or the alternatives it can be swapped with
+  const below = (r) => {
+    if (!fields || unfolded?.key !== r.key || r.product || r.mark === "removed") return null;
+    return html`<${DetailRow} key=${`${r.key}:${unfolded.what}`} onClose=${() => setUnfolded(null)}>${unfolded.what === "swap"
+      ? html`<${Alternatives} node=${r.typed.node} kind=${kindOf(r)} onPick=${(node) => { set(r, { node }); setUnfolded(null); }} />`
+      : html`<${ExchangeEditor} exchange=${r.typed} held=${edit.base?.exchanges.find((x) => x.id === r.typed.id)} onChange=${(values) => set(r, values)} />`}<//>`;
   };
   const columns = [
     { key: "name", label: "Exchange", title: "Its process or flow: right-click for its window, double-click to use it in the tab; (i): the exchange (comment, uncertainty, pedigree)",
@@ -326,8 +325,8 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
       value: (r) => oneLine(r.comment), tip: (r) => r.comment?.trim() || undefined, cell: edit ? commentCell : undefined },
     { key: "uncertainty", label: "Uncertainty", width: 200, hidden: true, title: "Uncertainty distribution recorded on the exchange", value: (r) => uncertaintyText(r.ex) || "", cell: edit ? uncertaintyCell : undefined },
     { key: "pedigree", label: "Pedigree", width: 90, hidden: true, title: "Pedigree scores of the exchange: reliability, completeness, time, geography, technology",
-      value: (r) => pedigreeText(r.ex), tip: (r) => pedigreeTip(r.ex) },
-    { key: "formula", label: "Formula", width: 140, hidden: true, title: "Formula of the amount, as recorded", value: (r) => r.ex?.formula || "" },
+      value: (r) => pedigreeText(r.ex?.pedigree), tip: (r) => pedigreeTip((r.typed || r.ex)?.pedigree), cell: edit ? pedigreeCell : undefined },
+    { key: "formula", label: "Formula", width: 140, hidden: true, title: "Formula of the amount, as recorded", value: (r) => r.ex?.formula || "", cell: edit ? formulaCell : undefined },
   ];
   // a row of the dataset with no process or flow of the built database (added, replaced) has no window to open
   const opens = (run) => run && ((r, e) => r.index !== undefined && run(r, e));
@@ -335,7 +334,8 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
     <${ListView} key=${`dataset-${index ?? "new"}-${layout}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
       className=${`exchange-list ${fields ? "fields" : ""}`} empty="The dataset records no exchange." match=${(r) => `${r.name} ${r.full} ${r.comment || ""}`}
       filter=${built.length ? built.length > 8 : undefined} rowClass=${(r) => r.mark || ""}
-      onOpen=${opens(onOpen)} onInfo=${onExchange} hasInfo=${(r) => !r.own && r.index !== undefined} onUse=${opens(onUse)} columns=${columns} columnsKey="exchangeColumns" />
+      onOpen=${opens(onOpen)} onInfo=${fields ? (r) => toggle(r, "fields") : onExchange} below=${below}
+      hasInfo=${(r) => (fields ? !r.product && r.mark !== "removed" : !r.own && r.index !== undefined)} onUse=${opens(onUse)} columns=${columns} columnsKey="exchangeColumns" />
     ${fields && html`<${AddExchange} working=${edit} onAdd=${() => { focusNew.current = true; }} />`}
     ${edit && !edit.readOnly && html`<${EditState} working=${edit} />`}`;
 }

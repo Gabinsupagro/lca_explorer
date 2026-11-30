@@ -60,7 +60,7 @@ function StorageDialog({ onClose }) {
   // row gestures; their buttons act. Sizes sort as numbers.
   const list = (props) => html`<${ListView} className="storage-list" selectable=${false} nameWidth=${160} ...${props} />`;
   const size = (key, label, value, title) => ({ key, label, kind: "num", format: fmtBytes, width: 84, title, value });
-  const openChip = (i) => (i.open ? html` <span class="loc-chip">open</span>` : "");
+  const openChip = (i) => (i.open ? html` <span class="tag-chip">open</span>` : "");
   // the project caches: a section per project (its size and its Delete), its segments as rows
   const segmentRows = projects.flatMap((p) => p.segments.map((path) => segments[path]).filter(Boolean).map((seg) => ({ ...seg, project: p.path })));
   const projectSections = (shown) => projects.map((p) => ({

@@ -115,8 +115,11 @@ header .fu { position: relative; flex: 1 1 300px; min-width: 240px; }
 .search-results > div.active { background: var(--hover); }
 .search-results small { color: var(--muted); }
 .search-results mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
-.loc-chip {
-  display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 10px;
+/* The secondary field of a name (a location, a compartment: the Name display): grey text after it */
+.loc-chip { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 4px; }
+/* A word that tags something (a kind, "open", "this tab") */
+.tag-chip {
+  display: inline-block; font-size: 11px; font-weight: 400; padding: 0 6px; border-radius: 10px;
   border: 1px solid var(--border); color: var(--muted); margin-left: 4px;
 }
 .query-builder .condition select:first-child { width: 130px; }
@@ -695,7 +698,7 @@ table.results tr.selected td { background: var(--selected); }
 .list-view table.plist tr.current td.name { color: var(--accent); }
 .list-view table.plist .chip { font-size: 11px; padding: 0 6px; border-radius: 9px; }
 .name-cell { display: flex; gap: 4px; align-items: center; min-width: 0; }
-.name-cell .loc-chip, .name-cell .info-btn, .name-cell .toggle { flex: none; }
+.name-cell .loc-chip, .name-cell .tag-chip, .name-cell .info-btn, .name-cell .toggle { flex: none; }
 .name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .share-cell { display: flex; align-items: center; gap: 6px; }
 .share-gauge { flex: 1; min-width: 24px; height: 7px; border-radius: 3px; background: var(--hover); overflow: hidden; }
@@ -1056,11 +1059,65 @@ textarea.field.text-field { height: auto; resize: vertical; overflow: auto; whit
 .list-view table.plist td.name { position: relative; }
 .list-view table.plist.sectioned .name-text:has(.field), .list-view table.plist .name-text:has(.field) { flex: 1; }
 .list-view table.plist td.name:has(.node-picker), .list-view table.plist .name-text:has(.node-picker) { overflow: visible; flex: 1; }
-.replace-picker { display: flex; gap: 4px; align-items: center; }
-.replace-picker .node-picker { flex: 1; }
+.node-field { display: block; }
+.list-view table.plist td.name .node-field .node-picker { width: 100%; }
+.list-view table.plist td .node-picker input.field { width: 100%; text-overflow: ellipsis; }
+.list-view table.plist td .search-panel { white-space: normal; font-weight: 400; }
 .product-fields { display: flex; gap: 4px; align-items: center; }
 .product-fields .share-field { width: 52px; flex: none; text-align: right; }
-.sd2-field { display: flex; gap: 4px; align-items: center; }
+.cell-open { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+/* Under a row being edited: all the fields of its exchange, or the alternatives it can be swapped with */
+.list-view table.plist tr.exchange-detail > td { height: auto; white-space: normal; padding: 4px 8px 8px 24px; background: var(--hover); }
+table.exchange-editor th { width: 1%; white-space: nowrap; padding-right: 10px; }
+table.exchange-editor td { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+table.exchange-editor td > .field { flex: 1 1 100%; }
+table.exchange-editor label { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; }
+.alternative-list > p { margin: 0 0 4px; }
+.alternative-list > input { width: min(320px, 100%); margin-bottom: 4px; }
+.alternative-list ul { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; }
+.alternative-list li button { display: block; width: 100%; text-align: left; border: 0; border-radius: 4px; background: none; padding: 2px 6px; }
+.alternative-list li button:hover, .alternative-list li button:focus-visible { background: var(--selected); }
+/* The fields of the Information panel */
+.location-field, .property-fields { display: flex; gap: 4px; align-items: center; }
+.location-field .field { width: 220px; flex: none; }
+.property-fields .field:last-child { flex: 1; }
+.field.score-field { width: 34px; text-align: center; }
+/* The fields a database records, under their own names, nested as stored */
+.nest-fold { display: inline-flex; gap: 4px; align-items: center; border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.add-field { display: inline-flex; gap: 6px; align-items: center; margin-top: 6px; }
+.add-field .field { width: 220px; }
+/* Texts under the description, those nested further in */
+.text-tree > h5 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.text-tree > h5::first-letter { text-transform: uppercase; }
+.text-tree.nested { margin-left: 12px; }
+/* The values suggested under a field (drawn on the page: not clipped by the window the field is in) */
+.suggest-list {
+  position: fixed; z-index: 10000; overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 4px 0; font-size: 13px;
+}
+.suggest-group { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.suggest-item { padding: 2px 10px 2px 14px; cursor: pointer; }
+.suggest-item.active { background: var(--hover); }
+.suggest-item b { font-weight: 500; }
+.new-process-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.new-process label input.field { padding: 4px 8px; border-color: var(--border); border-radius: 6px; }
+/* A description rendered from Markdown, and one that a click turns into its source */
+.markdown { line-height: 1.45; overflow-wrap: anywhere; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown p, .markdown ul, .markdown ol, .markdown pre, .markdown blockquote, .markdown table { margin: 6px 0; }
+.markdown ul, .markdown ol { padding-left: 20px; }
+.markdown h5, .markdown h6 { margin: 10px 0 4px; font-size: 13px; }
+.markdown h6 { color: var(--muted); }
+.markdown blockquote { padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
+.markdown pre { overflow: auto; padding: 6px 8px; background: var(--bg); border-radius: 6px; font-size: 12px; }
+.markdown code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; }
+.markdown table { border-collapse: collapse; width: auto; }
+.markdown th, .markdown td { border: 1px solid var(--border); padding: 2px 8px; text-align: left; }
+.markdown hr { border: 0; border-top: 1px solid var(--border); }
+.markdown-field { cursor: text; border: 1px solid color-mix(in srgb, var(--edit) 40%, var(--border)); border-radius: 4px; padding: 2px 4px; background: var(--panel); min-height: 22px; }
+.markdown-field:hover, .markdown-field:focus-visible { border-color: var(--edit); }
+.markdown-field > p.muted { margin: 0; }
 .row-actions { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: inline-flex; gap: 2px; visibility: hidden; }
 .row-actions button { padding: 0 5px; line-height: 16px; font-size: 12px; background: var(--panel); }
 tr:hover .row-actions, tr:focus-within .row-actions, .row-actions.shown { visibility: visible; }
@@ -1369,3 +1426,5 @@ section.fold.model-unlinked { margin-top: 10px; }
 .window.process-window.editing > .window-header, .pane-tab.editing { background: var(--edit-soft); }
 .window-header-icons button.edit-btn { display: inline-flex; align-items: center; color: var(--muted); }
 .window-header-icons button.edit-btn.active { color: var(--edit); border-color: var(--edit); background: var(--panel); }
+.info-body table.exchange-editor td textarea.field.text-field { height: auto; min-height: 40px; line-height: 1.45; }
+.info-body .recorded table.kv th { white-space: nowrap; padding-right: 12px; }  /* a field name in full */

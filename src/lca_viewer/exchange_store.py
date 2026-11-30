@@ -39,10 +39,14 @@ PRODUCTION_FIELDS = EXCHANGE_FIELDS + ["production volume", "properties"]
 
 
 def exchange_data(data: dict) -> dict:
-    """Metadata of one exchange shown in the activity pop-up; the product properties (price,
-    carbon content, …) and production volume are kept for production exchanges only."""
+    """Metadata of one exchange shown in the activity pop-up; the other fields of the product (properties such as price
+    or carbon content, production volume, whatever the database records) are kept for production exchanges only."""
     out = {}
-    for k in PRODUCTION_FIELDS if data.get("type") == "production" else EXCHANGE_FIELDS:
+    keys = EXCHANGE_FIELDS
+    if data.get("type") == "production":  # and whatever else its database records of the product
+        keys = PRODUCTION_FIELDS + [k for k in data if k not in PRODUCTION_FIELDS and k not in
+                                    ("id", "input", "output", "type", "name", "functional", "negative") and not str(k).startswith("mf_")]
+    for k in keys:
         v = data.get(k)
         if v is None:
             continue
