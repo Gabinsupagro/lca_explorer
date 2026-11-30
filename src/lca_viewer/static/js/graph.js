@@ -5,7 +5,6 @@ import { h } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { fmt, pct, truncate } from "./format.js";
-import { EditorContext } from "./state.js";
 import { rowNames } from "./names.js";
 import { groupColors, paletteStamp } from "./colors.js";
 import { inOthers, movable, rowAmount, shareOf } from "./rows.js";
@@ -254,7 +253,6 @@ function sankeyMarks({ graph, byId, view, colors, selection, focus, onSelect, on
 }
 
 function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, view, orientation: chosenOrientation, setOrientation, sankey, focus }) {
-  const { editing } = useContext(EditorContext);
   // The Sankey is a tree drawn left to right
   const orientation = sankey ? "horizontal" : chosenOrientation;
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
@@ -383,10 +381,10 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
                 ${r.regroup && html`
                   <text x=${x + BOX.w - 10} y=${y + 17} class="ungroup" text-anchor="end"
                         onClick=${(e) => { e.stopPropagation(); onRegroup(r.regroup); }}>regroup</text>`}
-                ${r.kind === "group" && r.products && !editing && html`
+                ${r.kind === "group" && r.products && html`
                   <text x=${x + BOX.w - (ungroupable(r) ? 62 : 10)} y=${y + 17} class="unmerge" text-anchor="end"
                         onClick=${(e) => { e.stopPropagation(); onMergeGroup(r); }}>merge</text>`}
-                ${r.kind === "merged" && !editing && html`
+                ${r.kind === "merged" && html`
                   <text x=${x + BOX.w - 10} y=${y + 17} class="unmerge" text-anchor="end"
                         onClick=${(e) => { e.stopPropagation(); onUnmerge(r); }}>unmerge</text>`}
                 ${r.pinned && html`

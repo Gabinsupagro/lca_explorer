@@ -18,7 +18,7 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   (right-click or Space on a row) or docked in a pane as a **tab** (**+** for a new one, double-click or Enter on a
   row). Drag a tab onto the edge of a pane to compare side by side or one above the other, or use the split buttons
   at the right of the tab bar. A process window has its panels: *Explore* (the tree), *Exchanges*, *Impacts*,
-  *Used by*, *Alternatives*, *Information*. The right sidebar is Edit mode's.
+  *Used by*, *Alternatives*, *Information*.
 - **Search** a process at the top of the page (what you type fills a first filter, *activity name contains*;
   add filters for the location, product or classification under the box; the **(i)** of a
   filter lists its values and what codes stand for); ↑/↓ and Enter to choose.
@@ -26,7 +26,7 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   (click a model's box in turn: ✓ shown together, ★ the main model, then unticked), and the group rules in its *Rules*
   panel (a rule set shared by all tabs). The *Tabs* panel lists the tabs open (right-click one for its window). The
   **cut-off** and the other **view options** (the display, colours…) are the strip above the tree; the sliders icon of
-  a tab in the *Tabs* panel (or **v**) takes you there. **Ctrl/⌘ + ←** and **→** hide or show the left and the right sidebar.
+  a tab in the *Tabs* panel (or **v**) takes you there. **Ctrl/⌘ + ←** hides or shows the left sidebar's panel.
 - The **display** of the tree (view options) is **List** (a table), **Graph** (nodes and links) or **Sankey**.
   Expand with ▸ or ±.
 - **Group / Merge**: Ctrl/⌘-click sibling rows, then *Group* (bundle them
@@ -231,74 +231,57 @@ database, prefer the methods of its own release (those of its project, or
 copied from a project of that release); copy a newer method to compare, or for
 a method the older release lacks.
 
-## Creating a dataset
+## Editing processes
 
-**New process** (in *Edit* mode, its panel on the right) enters a new process as in SimaPro, and writes
-it into a Brightway project:
+**Edit mode** belongs to a window: the **pencil** at the top right of a process window (a tab, or a floating window;
+**e**) turns it on and off, for the project the open database was built from. The window being edited turns plum; the
+rest of the page stays as it is. The left sidebar's *Changes* panel only tracks what is staged.
 
-- **Save into**: a database of the project being edited, or a new database.
-- **Process**: name, location, comment, and the documentation fields
-  (technology, time period, geography, data sources, collection method, data
-  treatment, allocation rules, verification, data entry by).
-- **Products**: the reference product, or several **co-products** with their
-  allocation percentages (adding up to 100). The process is then split into
-  one allocated process per product with Brightway's `multifunctional`
-  library, as for an imported SimaPro CSV: each product takes its percentage
-  of every input and emission.
-- **Inputs from technosphere**, **inputs from nature**, **emissions**, **waste
-  to treatment** and **avoided products**: search the processes or flows of
-  the project (all its databases, e.g. ecoinvent and its biosphere), then give
-  each one its amount (for the product amounts above), an optional lognormal
-  uncertainty (SD², as in SimaPro) and a comment.
 
-*Stage the new process*, then *Apply and rebuild* to explore it. The form is kept
-in the browser until you *Clear* it, so a dataset can be entered in several
-sittings. A dataset with co-products goes into a database made by this panel
-(Brightway's `multifunctional` backend); a single-output one can go into any
-database of the project.
-
-**View and Edit modes.** The switch in the top bar sets the mode.
-*View* is the explorer on the built database: fast, precalculated.
-*Edit* opens the right sidebar, for the project the open database
-was built from. Nothing there writes to Brightway at once: each change is *staged*,
-and *Apply* makes them all in one transaction. *Apply and rebuild* then builds the open database
-again if the changes affect it (it keeps being served until the new one is ready) and goes back
-to View. The number of staged changes shows on the Edit button; they are kept by the server
-(`data/pending`), so they survive a reload.
-
-- **Impacts that may be wrong are greyed out**: in Edit mode once staged changes affect the open
-  database (theirs, and the databases using them), and in either mode when the project changed
-  since the database was built. The top bar then shows **Rebuild required**, and the same goes for
-  the other models listed in *Projects* (*outdated*).
-- **View-only features are left out in Edit mode**: merging, custom names and replacing a
-  supplier by an alternative only change how the view looks, not the data, so they are hidden
-  and not applied; they come back in View.
-  Pins, cut-off and groups stay; they act on the impacts of the last build.
-- **Double-click a value to change it** (the process's name or location, its reference product,
-  its unit, an input's amount, the description…), in the tree or in a window. It is staged
-  like any other change. In the tree, the name is the process's own name (the label shown may
-  be its product), and the amount is the input in the dataset of the process above, not the
-  amount of this product system. The window has an **Edit…** entry (its ⋯ menu) for the whole form.
-- **Lock a database** (*Projects*, in the *Options* of each database): nothing in it can be
-  edited, deleted or added to, whichever database is open when one of its processes is reached.
-  The lock is kept by the server (`data/locks.json`) and enforced when changes are staged and
-  again when they are applied. Copying from a locked database is fine.
-
-- **New process** opens the form, empty, or filled from a copy of any process of
-  the project (ecoinvent included): its products, exchanges, lognormal uncertainties and
-  documentation. Negative technosphere inputs are read as waste to treatment when what
-  supplies them treats waste (negative production, as in ecoinvent), else as avoided products.
-- **Edit**, **Copy as new** and **Delete** act on the focused tab's process. Any process can
-  be edited, ecoinvent's included (lock the databases you want to keep as they are). What the
-  form cannot show (pedigree, formulas, uncertainties other than lognormal) is left as it is:
-  exchanges are changed one by one.
-- Edited processes keep their products' identity, so the datasets using them stay linked
-  and their results follow. Co-products can be added to a process with one product, and
-  removed (down to one) when no other dataset of the project uses them; a used product
-  cannot be removed, nor a dataset deleted while another one uses a product of it (unless
-  that one is staged for deletion, earlier in the list). The error names the datasets.
-- A failed apply makes nothing: the error says which change, and they stay staged.
-  A staged process cannot yet be used as an input by another staged one.
+- **The same panels, with fields.** *Exchanges* and *Information* keep their rows and columns; what can be changed
+  becomes a field where it is:
+  - *Exchanges*: amounts, comments, products (name, amount, unit, and co-products with their allocation percentages),
+    and the lognormal uncertainty (SD², as in SimaPro) in the *Uncertainty* column (right-click the headers to show
+    it). Point at a row for **⇄** (link it to another process or flow) and **×** (remove it: it stays in its place,
+    struck, with ↺ to put it back). The line under the list adds an exchange: choose its section, then search a
+    process or a flow of the project (all its databases).
+  - *Information*: the process's name, location, product, unit, description and documentation fields.
+  - An exchange window (**i** on a row of a tree): the amount in the dataset of the process above (Enter).
+- **e** on the row of another process in a tree opens its window in edit mode.
+- **Staged as you type.** Nothing is written to Brightway at once: each change is *staged*, and listed in the *Changes*
+  panel as git shows changes, the lines removed (−) and added (+) of each process. What cannot be staged yet (an
+  amount missing, percentages not adding up to 100) says why, at the foot of the panel and in the list. A change undone
+  by hand (an amount typed back) leaves the list; **×** discards one, *Discard all* all of them. A click on a name opens
+  its window. The staged changes are kept by the server (`data/staged`), so they survive a reload; the icon of the
+  panel counts them, and while the panel is hidden the top bar says how many there are.
+- **Apply** writes them all in one transaction. *Apply and rebuild* then builds the open database again if the changes
+  affect it (it keeps being served until the new one is ready) and shows it. A failed apply makes nothing: the error
+  says which change, and they stay staged.
+- **⋯** of a process window: *New process from this one…* and, while it is being edited, *Delete* (staged like any change; *Undo
+  delete* takes it back, and the changes staged before on that process are gone). A process another one uses cannot be
+  deleted (unless that one is staged for deletion, earlier in the list).
+- **New process** (the button of the top bar): a name, a location and a database of the project, or a new one. It
+  starts empty, or from a **template**: search any process of the project (ecoinvent included) and the new one starts
+  as a copy of it, with its products, exchanges, lognormal uncertainties and documentation; the template is not
+  changed. *New process from this one…* (the **⋯** menu of a process window) opens the same dialog with that process
+  as template. (Negative technosphere inputs of a template are read as waste to treatment when what supplies them
+  treats waste, else as avoided products.) *Create* stages the new process and opens its window in edit mode, where it
+  is filled in. A process with co-products goes into a database with Brightway's `multifunctional` backend (such as a
+  new one made here): it is split into one allocated process per product, as for an imported SimaPro CSV, each product
+  taking its percentage of every input and emission. A staged process cannot yet be used as an input by another staged
+  one.
+- **Any process can be edited**, ecoinvent's included (lock the databases you want to keep as they are). What these
+  panels cannot show (pedigree, formulas, uncertainties other than lognormal) is left as it is: exchanges are changed
+  one by one. Edited processes keep their products' identity, so the datasets using them stay linked and their results
+  follow. A product another dataset uses cannot be removed.
+- **Impacts that may be wrong are greyed out**: in a window being edited once staged changes affect the open database
+  (theirs, and the databases using them), and everywhere when the project changed since the database was built. The top
+  bar then shows **Rebuild required**, and the same goes for the other databases listed in *Projects* (*outdated*).
+  The tree and the impacts are those of the last build.
+- **Lock a database** (*Projects*, in the *Options* of each database): nothing in it can be edited, deleted or added
+  to, whichever database is open when one of its processes is reached. The lock is kept by the server
+  (`data/locks.json`) and enforced when changes are staged and again when they are applied. Copying from a locked
+  database is fine.
 
 ## Adding Agribalyse (or another SimaPro CSV database)
 

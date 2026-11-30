@@ -44,10 +44,7 @@ export {
 // else a tab: the same process window, with the same tree and panels
 function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewTab, onCloseTab, float }) {
   const windows = useContext(WindowsContext);
-  // Edit mode: merges, custom names and replaced suppliers only change how the view looks, not the data: they are
-  // left out (and kept in the tab, for the view mode); pins, cut-off and groups stay
-  const editor = useContext(EditorContext);
-  const editing = editor.editing;
+  const editor = useContext(EditorContext);  // the edit mode of its window, and e on its rows
   const box = useRef(null);
   const treeSection = useRef(null);
   // Keyboard navigation: the row the arrows move from (and its position, kept when it
@@ -139,9 +136,9 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const [labels, setLabels] = useState({});
   const [renaming, setRenaming] = useState(null);
   const allData = useMemo(() => {
-    const rows = withLabels(rawData.rows, editing ? {} : labels);
+    const rows = withLabels(rawData.rows, labels);
     return { ...rawData, rows: organizing(view) ? splitRows(rows, view) : rows };
-  }, [rawData, labels, editing, view.organize, view.organizeFlows]);
+  }, [rawData, labels, view.organize, view.organizeFlows]);
   // Hide others: the others rows are left out of the list, the tree and the Sankey (the chart keeps them)
   const data = useMemo(() => (view.hideOthers ? { ...allData, rows: withoutOthers(allData.rows) } : allData),
     [allData, view.hideOthers]);
@@ -351,8 +348,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
 
   const viewState = (exp = expanded) => ({
     root: [root.index], amount, expanded: [...exp], rules: [...(view.groupByRules === false ? [] : rules), ...flowRulesOf(view)], cutoff: cutoffValue(cutoff, cutoffBasis), cutoff_basis: cutoffBasis, method, methods: chartMethods,
-    pinned: [...pinned], others: [...others], merges: editing ? [] : merges, ungrouped: [...ungrouped],
-    substitutions: editing ? {} : substitutions, group_products: view.groupProducts, collapse_singletons: view.collapseSingletons,
+    pinned: [...pinned], others: [...others], merges, ungrouped: [...ungrouped],
+    substitutions, group_products: view.groupProducts, collapse_singletons: view.collapseSingletons,
     colour_rules: rules,
     attribution: picks.attribution,
   });
@@ -364,7 +361,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       .then((d) => { if (!cancelled) { setData(d); setError(null); } })
       .catch((e) => !cancelled && setError(e.message));
     return () => { cancelled = true; };
-  }, [root, amount, method, picks.attribution, cutoff, cutoffBasis, expanded, rules, chartMethods, pinned, others, merges, ungrouped, substitutions, ...TREE_OPTIONS.map((k) => view[k]), info, editing]);
+  }, [root, amount, method, picks.attribution, cutoff, cutoffBasis, expanded, rules, chartMethods, pinned, others, merges, ungrouped, substitutions, ...TREE_OPTIONS.map((k) => view[k]), info]);
   // The tab's state is kept for the next visit (renaming does not reload the rows)
   useEffect(() => {
     if (!root || !info) return;
@@ -372,7 +369,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       layout: info.layout, methodName: info.methods[method]?.name, chartMethodNames: chartMethods.map((k) => info.methods[k]?.name) });
   }, [root, amount, method, cutoff, cutoffBasis, expanded, rules, chartMethods, ...TREE_OPTIONS.map((k) => view[k]), pinned, others, merges, ungrouped, substitutions, labels, info]);
   function startRename(row) {
-    if (editing || !labelKey(row)) return;
+    if (!labelKey(row)) return;
     // The tree and Sankey views have no inline editor: ask
     if (display !== "list") {
       const name = window.prompt("Rename (empty: original name)", rowNames(row, rowsById, view).main);
@@ -411,7 +408,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   }
   // A group or merge just made: its row in rename mode, its name preselected (the List display; the others keep it)
   function nameNew(rowId, kind) {
-    if (!rowId || editing || display !== "list") return rowId;
+    if (!rowId || display !== "list") return rowId;
     naming.current = { id: rowId, kind };
     setRenaming(rowId);
     return rowId;
@@ -694,6 +691,16 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     }
     const found = rows.findIndex((r) => r.id === cursor.current.id);
     const row = rows[found >= 0 ? found : Math.min(cursor.current.index, rows.length - 1)];
+    // e: on the row of another process, its window in edit mode, on its exchanges; else this window's edit mode
+    if (key === "e" && !e.shiftKey) {
+      if (!editor.origin) return false;
+      const other = found >= 0 && selection.size === 1 && treeSection.current?.offsetParent && row.kind === "process" && row.meta
+        && row.meta.index !== root?.index;
+      const own = float ? float.key : id;
+      if (other) openInfo({ index: row.meta.index, row, panel: "exchanges", edit: true });
+      else editor.setEditing(own, !editor.isEditing(own));
+      return true;
+    }
     const moveTo = (r) => {
       cursor.current = { id: r.id, index: rows.indexOf(r) };
       anchor.current = r.id;
@@ -767,19 +774,13 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
         else if (movableSelection.length) { followCursor.current = true; moveToOthers(movableSelection.filter((r) => !inOthers(r)).map((r) => r.id)); }
         return true;
       case "m":
-        if (editing) return true;
         followCursor.current = true;
         if (selectedRows.length === 1 && row.kind === "merged") unmerge(row);
         else if (canMerge) selectNew(mergeSelected());
         else followCursor.current = false;
         return true;
       case "r":
-        if (!editing && selectedRows.length === 1) startRename(row);
-        return true;
-      case "e":
-        // Edit mode: the form of the process (its exchanges, products, documentation)
-        if (!editing || selectedRows.length !== 1 || row.kind !== "process" || !row.meta) return false;
-        editor.openForm({ edit: { database: row.meta.database, code: row.meta.code } });
+        if (selectedRows.length === 1) startRename(row);
         return true;
       case "Enter":
         // The process becomes the process of the tab (a flow opens in a flow tab); with Ctrl/⌘ in a new tab instead
@@ -809,6 +810,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       // Another floating window that has the focus has its own keys; so has a row of a panel of this window (the
       // window's keys, ``dockedKeys``), floating or docked
       const own = box.current?.contains(e.target);
+      if (e.defaultPrevented && e.key === "e") return;  // its window took it
       if (keyboardOwner !== id || e.target.closest?.("input, textarea, select, [contenteditable], .view-strip-box, .window > .window-header, .window > .panel-bar, .window > .info-body")
         || (!own && e.target.closest?.(".floating-window"))) return;
       // A tree button clicked last (▸, a chip) would also react to Space
@@ -858,9 +860,9 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
         onMember=${(r) => { const next = infoTargetOf(r); if (next) follow(next); }} />`;
     if (bundle?.parts) return html`<${MembersWindow} ...${common} row=${bundle} methodInfo=${methodInfo} rootImpact=${rootImpact}
         actions=${bundle.kind === "merged"
-          ? !editing && html`<button onClick=${() => unmerge(bundle)} title="Split back into the original processes">Unmerge</button>`
+          ? html`<button onClick=${() => unmerge(bundle)} title="Split back into the original processes">Unmerge</button>`
           : html`
-            ${bundle.products && !editing && html`<button onClick=${() => mergeRows([bundle])} title="Merge into one process whose inventory is the union of the members'">Merge</button>`}
+            ${bundle.products && html`<button onClick=${() => mergeRows([bundle])} title="Merge into one process whose inventory is the union of the members'">Merge</button>`}
             ${ungroupable(bundle) && html`<button onClick=${() => ungroup(bundle)}>Ungroup</button>`}
             ${groupLocked(bundle) && html`<button disabled title=${GROUP_LOCKED}>Ungroup</button>`}`}
         onMember=${(part) => follow(part.flow !== undefined
@@ -915,7 +917,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
               <span>${selection.size} selected · o or × moves them to others</span>
               <button disabled=${!canGroup} onClick=${groupSelected}
                 title="Bundle the selected sibling rows under one row; expanding it shows them">Group</button>
-              ${!editing && html`<button disabled=${!canMerge} onClick=${mergeSelected}
+              ${html`<button disabled=${!canMerge} onClick=${mergeSelected}
                 title="Combine the selected sibling processes (or the processes of a selected group) into one process: inventories added, common inputs summed">Merge</button>`}
               <button onClick=${() => setSelection(new Set())} aria-label="Clear selection">×</button>
             </div>`}
@@ -948,7 +950,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       rule=${picks.attribution} setRule=${picks.setAttribution} onLocate=${goTo} onInfo=${openProcessInfo} />`,
   }[contributionTab];
   const treePanels = {
-    characterisation: html`<${MultiIndicator} key=${editing ? "edit" : "view"} data=${allData} info=${info} chartMethods=${chartMethods}
+    characterisation: html`<${MultiIndicator} data=${allData} info=${info} chartMethods=${chartMethods}
       view=${view} onPickMethods=${() => picks.show("methods")} />`,
     contributionTab,
     contribution: root && ((characterisation, count) => html`<${ImpactsPanels} tab=${contributionTab} setTab=${setContributionTab}
@@ -958,7 +960,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     <${TabUseContext.Provider} value=${tabUse}>
     <div class="fu-view" ref=${box} style=${{ display: visible ? "" : "none" }}>
       ${root
-        ? html`<${ProcessWindow} docked=${!float} active=${visible} tree=${treeNode} target=${{ index: root.index, row: null, ...(float ? float.target : {}) }}
+        ? html`<${ProcessWindow} windowKey=${float ? float.key : id} docked=${!float} active=${visible} tree=${treeNode} target=${{ index: root.index, row: null, ...(float ? float.target : {}) }}
             win=${float ? float.win : {}} model=${info} onDock=${float ? float.onDock : undefined}
             method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${float ? float.onClose : () => {}} onBack=${float ? float.onBack : null}
             onUseAsRoot=${float ? float.useInTab : selectRoot} onOpenTab=${(r, place) => onOpenTab(id, r, place)} root=${root} amount=${amount}

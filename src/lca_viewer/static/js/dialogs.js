@@ -29,10 +29,10 @@ const SHORTCUTS = [
   ["Anywhere", [
     ["Ctrl/⌘ + K", "Search a process in the top bar: Enter shows it in the tab, Ctrl/⌘ + Enter opens it in a new tab"],
     ["v", "View mode; when already in View mode, the view options strip of the tab in focus, at the top of Explore (as its sliders icon in the Tabs panel)"],
-    ["e", "Edit mode (a Brightway-built database); when already in Edit mode, open the form of the selected process, as below"],
+    ["e", "Edit mode of the window in focus, on or off (its pencil; a Brightway-built database); on a process row of a tree, as below"],
     ["c", "Compare mode"],
     ["s", "Search a process in the top bar (as Ctrl/⌘ + K)"],
-    ["Ctrl/⌘ + ←  →", "Hide or show the left sidebar (tabs, methods, rules) / in Edit mode, the right sidebar"],
+    ["Ctrl/⌘ + ←", "Hide or show the left sidebar's panel (tabs, methods, rules, changes)"],
   ]],
   ["Lists and trees (the one clicked last)", [
     ["↓ ↑", "Select the row below / above"],
@@ -43,7 +43,7 @@ const SHORTCUTS = [
     ["Space", "Open (or close) the window of the process or flow (also a right-click)"],
     ["i", "Open (or close) the window of its exchange (info): comment and uncertainty"],
     ["Enter", "Show the process in the tab; a flow opens in a flow tab (also a double-click)"],
-    ["e", "In Edit mode: open the form of the process, to change it"],
+    ["e", "Open the window of the selected process in edit mode, on its exchanges (the tab's own process: its edit mode on or off)"],
     ["t / w", "A new tab like this one / close this tab"],
     ["Ctrl/⌘ + Enter", "Open the process in a new tab (also Ctrl/⌘ + double-click)"],
     ["r", "Rename the row in this view (the database is not changed)"],

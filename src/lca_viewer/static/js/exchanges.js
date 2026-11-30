@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Exchanges: their metadata (uncertainty, pedigree), the exchange window, the *Exchanges* panel.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { request } from "./api.js";
 import { fmt, fmtAmount, plural, unit } from "./format.js";
@@ -11,7 +11,9 @@ import { fromNature } from "./rows.js";
 import { FlowIcon } from "./icons.js";
 import { ListView } from "./list.js";
 import { FloatingWindow, windowKeys } from "./windows.js";
-import { DATASET_SECTIONS } from "./edit.js";
+import { AddExchange, DATASET_SECTIONS, diffMarks, EditState, exchangeKeys, Field, usersOf } from "./edit.js";
+import { EditorContext } from "./state.js";
+import { NodePicker } from "./search.js";
 import { ProcessWindow } from "./process-window.js";
 
 export {
@@ -65,7 +67,7 @@ function ExchangeWindow({ target, info, method, float }) {
   const common = { target, win: float.win, onClose: float.onClose, onBack: float.onBack };
   if (target.flow !== undefined) return html`<${FlowExchangeWindow} ...${common} method=${method} methods=${info.methods}
       onOpen=${(index) => float.follow({ index, row: null })} onFlow=${float.follow} />`;
-  return html`<${ProcessWindow} ...${common} model=${info} method=${method} methodInfo=${info.methods[method]}
+  return html`<${ProcessWindow} ...${common} windowKey=${float.key} model=${info} method=${method} methodInfo=${info.methods[method]}
       rootImpact=${target.context?.rootImpact ?? 0} onFollow=${float.follow} onOpenTab=${float.openTab} onUseAsRoot=${float.useInTab} />`;
 }
 
@@ -120,10 +122,10 @@ function suppliedTo(row, rowsById) {
   return p?.kind === "process" && p.meta ? [p.meta] : p?.kind === "merged" ? p.metas || [] : [];
 }
 
-// The Exchanges panel of a process window: its exchanges as its dataset records them, in the sections of the process form
-// (its products, then DATASET_SECTIONS, in that order) and as compact as the form's tables. The type of an input is read
-// as the tree reads it (``flowTypeOf``): from a waste treatment, waste; a substitution or a negative input, an avoided
-// product; waste and avoided products are shown positive, as in the form.
+// The Exchanges panel of a process window: its exchanges as its dataset records them, each in a section of a dataset
+// (its products, then DATASET_SECTIONS), drawn in the layout of the setting (``exchangeSections``). The type of an input is read as the tree reads it
+// (``flowTypeOf``): from a waste treatment, waste; a substitution or a negative input, an avoided product; waste and
+// avoided products are shown positive.
 const EXCHANGE_SECTIONS = [["product", "Products"], ...DATASET_SECTIONS.map(([key, label]) => [key, label])];
 function inputSection(e) {
   if (e.waste) return "waste";
@@ -161,53 +163,179 @@ function exchangeSections(shown, layout) {
   const total = (s) => s.items.length + all.filter((c) => c.parent === s.key).reduce((n, c) => n + total(c), 0);
   return all.filter((s) => total(s) > 0).map((s) => ({ ...s, count: plural(total(s), "exchange") }));
 }
-// ``onOpen(row, e)``: the window of its process or flow; ``onExchange(row, e)``: its exchange window; ``onUse(row, inTab)``:
-// Enter (double-click) on a process or a flow (Ctrl/⌘: in a new tab). Its keys are those of the lists of the windows (``windowKeys``, and in a
-// tab the docked window's). Nothing is edited here: Edit mode is the top bar's (the exchange window edits an amount).
-// Its columns after the name are chosen as in every list (right-click on the headers), kept in the browser under
-// ``exchangeColumns``: the location or compartment after the name (``place``), the amount, the unit, the comment; the
-// uncertainty, the pedigree and the formula are hidden at first.
-function ProcessExchanges({ index, info, exchanges, onOpen, onExchange, onUse }) {
+// A process named by the *Name display* (``processNames``: by default its product, the location as the chip); its
+// tooltip gives the activity and the product. A flow likewise.
+const named = (m) => {
+  const n = processNames(m);
+  return { name: n.main, place: n.qual, full: [m.name, m.reference_product && m.reference_product !== m.name && `product: ${m.reference_product}`, m.location].filter(Boolean).join(" · ") };
+};
+const namedFlow = (f) => {
+  const n = flowTitleNames({ name: f.name, place: (f.categories || []).join(", ") });
+  return { name: n.main, place: n.qual, compartment: f.categories?.[0] || "", full: [f.name, ...(f.categories || [])].join(" · ") };
+};
+// The rows of the exchanges the built database records (``/api/activity/{index}/exchanges``)
+function builtRows(index, info, exchanges) {
+  if (!exchanges?.available) return [];
   const positive = (section, amount) => (section === "waste" || section === "avoided" ? Math.abs(amount) : amount);
-  // A process named by the *Name display* (``processNames``: by default its product, the location as the chip); its
-  // tooltip gives the activity and the product
-  const named = (m) => {
-    const n = processNames(m);
-    return { name: n.main, place: n.qual, full: [m.name, m.reference_product && m.reference_product !== m.name && `product: ${m.reference_product}`, m.location].filter(Boolean).join(" · ") };
-  };
   const p = exchanges.production;
-  const rows = [
+  return [
     ...(p ? [{ key: "production", section: "product", kind: "process", own: true, index, ...named(info),
       amount: p.amount, unit: p.unit ?? info.unit, comment: p.comment, ex: p }] : []),
     ...exchanges.inputs.map((e, i) => ({ key: `p${i}`, section: inputSection(e), kind: "process", index: e.index, ...named(e),
       amount: e.amount, unit: e.unit, comment: e.comment, ex: e })),
-    ...exchanges.flows.map((f, i) => {
-      const n = flowTitleNames({ name: f.name, place: (f.categories || []).join(", ") });
-      return { key: `f${i}`, section: fromNature(f.categories?.[0]) ? "resource" : "emission", kind: "flow", index: f.index,
-        name: n.main, place: n.qual, compartment: f.categories?.[0] || "", full: [f.name, ...(f.categories || [])].join(" · "), amount: f.amount, unit: f.unit, comment: f.comment, ex: f };
-    }),
+    ...exchanges.flows.map((f, i) => ({ key: `f${i}`, section: fromNature(f.categories?.[0]) ? "resource" : "emission", kind: "flow",
+      index: f.index, ...namedFlow(f), amount: f.amount, unit: f.unit, comment: f.comment, ex: f })),
   ].map((r) => ({ ...r, shown: positive(r.section, r.amount ?? 0) }));
+}
+// The rows of a dataset being edited (``working``, see ``useWorking``), each in the place of the row of the built
+// database (``built``) that stands for the same exchange, so that nothing moves when editing starts; the exchanges
+// added come last in their section. What a row sorts and filters on is what the project holds (``amount``,
+// ``comment``), so that no row moves while it is typed in; ``typed``: what is edited (null: removed).
+function editedRows(info, working, built) {
+  const { base, form } = working;
+  const taken = new Set();
+  const linkedTo = (r, database, code) => r.ex?.input?.[0] === database && r.ex.input[1] === code;
+  // The built row, not taken yet, that passes ``test``; the one of the closest amount
+  const take = (test, amount) => {
+    let best = -1;
+    const off = (i) => Math.abs(Math.abs(built[i].amount) - Math.abs(Number(amount)));
+    built.forEach((r, i) => { if (!taken.has(i) && test(r) && (best < 0 || off(i) < off(best))) best = i; });
+    if (best >= 0) taken.add(best);
+    return best;
+  };
+  const productPlace = new Map((base?.products || []).map((p, i) => [p.code, take((r) => r.section === "product"
+    && (base.products.length === 1 || linkedTo(r, working.entry.database, p.code)), p.amount)]).filter(([, at]) => at >= 0));
+  const place = new Map((base?.exchanges || []).map((e) => [e.id, take((r) => r.section !== "product"
+    && linkedTo(r, e.node.database, e.node.code), e.amount)]).filter(([, at]) => at >= 0));
+  const mark = diffMarks(base, form);
+  const keys = exchangeKeys(form);
+  const nameOf = (section, node) => (section === "resource" || section === "emission"
+    ? { kind: "flow", ...namedFlow(node) } : { kind: "process", ...named(node) });
+  const rowOf = (e, held, at) => {
+    const found = built[at];
+    const same = !!found && linkedTo(found, e.node.database, e.node.code);  // not replaced by another
+    return { section: e.section, ...(same ? { kind: found.kind, name: found.name, place: found.place, compartment: found.compartment, full: found.full,
+      index: found.index, ex: found.ex }
+      : { ...nameOf(e.section, e.node), ex: {} }), node: e.node, unit: e.node.unit,
+      amount: held ? Number(held.amount) : null, shown: held ? Number(held.amount) : null, comment: held?.comment };
+  };
+  const products = form.products.map((p, i) => {
+    const at = productPlace.get(p.code) ?? -1;
+    const found = built[at];
+    const held = base?.products.find((x) => x.code && x.code === p.code);
+    const own = !found || !!found.own;
+    return { key: `product:${p.code || i}`, section: "product", kind: "process", own, index: own ? undefined : found.index,
+      name: found?.name ?? p.name, place: found?.place ?? processNames({ ...info, location: form.process.location }).qual, full: found?.full ?? p.name,
+      ex: found?.ex || {}, product: p, productIndex: i, amount: held ? Number(held.amount) : null, shown: held ? Number(held.amount) : null,
+      unit: p.unit, comment: held?.comment, typed: p, mark: mark(`product:${p.code || i}`), order: at >= 0 ? at : built.length + i };
+  });
+  const present = form.exchanges.map((e, i) => {
+    const held = e.id ? base?.exchanges.find((x) => x.id === e.id) : null;
+    const at = e.id ? place.get(e.id) ?? -1 : -1;
+    return { ...rowOf(e, held, at), key: keys[i], exchangeIndex: i, typed: e, mark: mark(keys[i]),
+      order: at >= 0 ? at : (held ? 1e6 : 2e6) + i };
+  });
+  const removed = (base?.exchanges || []).filter((e) => !form.exchanges.some((x) => x.id === e.id)).map((e, i) => {
+    const at = place.get(e.id) ?? -1;
+    return { ...rowOf(e, e, at), key: `exchange:${e.id}`, typed: null, held: e, mark: "removed", order: at >= 0 ? at : 1e6 + i };
+  });
+  return [...products, ...present, ...removed].sort((a, b) => a.order - b.order);
+}
+// ``onOpen(row, e)``: the window of its process or flow; ``onExchange(row, e)``: its exchange window; ``onUse(row, inTab)``:
+// Enter (double-click) on a process or a flow (Ctrl/⌘: in a new tab). Its keys are those of the lists of the windows (``windowKeys``, and in a
+// tab the docked window's).
+// Its columns after the name are chosen as in every list (right-click on the headers), kept in the browser under
+// ``exchangeColumns``: the location or compartment after the name (``place``), the amount, the unit, the comment; the
+// uncertainty, the pedigree and the formula are hidden at first.
+// ``edit``: the dataset as it is edited (``useWorking``), in a window in edit mode: the same list, its amounts, comments,
+// uncertainty (SD²) and products typed in place, a row's *replace* and × at the right of its name, one more exchange
+// from the line under the list. With ``edit.readOnly``, the dataset as staged, read (a dataset window).
+function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, onUse }) {
+  const ctx = useContext(EditorContext);
+  const [replacing, setReplacing] = useState(null);  // the key of the row whose process or flow is being replaced
+  const focusNew = useRef(false);  // an exchange was added: its amount takes the focus
+  const built = builtRows(index, info, exchanges);
+  const rows = edit ? editedRows(info, edit, built) : built;
+  const fields = !!edit && !edit.readOnly && !edit.locked && !edit.deleted;
   const layout = loadSetting("exchangeSections", "nested");
   const sections = (shown) => exchangeSections(shown, layout);
-  if (!exchanges.available) return html`<p class="muted">${exchanges.pending
+  if (!edit && !exchanges.available) return html`<p class="muted">${exchanges.pending
     ? "Reading the exchanges of the database (comments, uncertainty)… they show here in a moment."
     : "This model has no exchanges recorded: build it again to see them."}</p>`;
+  // ---- what a row being edited shows in its cells
+  const set = (r, values) => edit.change((form) => Object.assign(r.product ? form.products[r.productIndex] : form.exchanges[r.exchangeIndex], values));
+  const several = edit?.form.products.length > 1;
+  const users = edit ? usersOf(ctx, edit.read) : [];
+  const inUse = (p) => !!p.code && users.some((u) => u.uses[1] === p.code);
+  const nameCell = (r) => {
+    if (r.mark === "removed") return html`<s>${r.name}</s>`;
+    if (r.product) {
+      return !fields ? html`${r.product.name}${several ? html` <span class="muted">${r.product.allocation} %</span>` : ""}` : html`
+        <span class="product-fields"><${Field} value=${r.product.name} label="Product name" onValue=${(name) => set(r, { name })} />
+          ${several && html`<${Field} className="share-field" value=${r.product.allocation} label="Allocation %" onValue=${(allocation) => set(r, { allocation })} />%`}</span>`;
+    }
+    if (fields && replacing === r.key) {
+      return html`<span class="replace-picker" onClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => { e.stopPropagation(); if (e.key === "Escape") setReplacing(null); }}>
+        <${NodePicker} folder=${ctx.origin.folder} project=${ctx.origin.project} kind=${r.kind === "flow" ? r.section : "process"}
+          placeholder=${`Replace ${r.typed.node.name} by…`} onPick=${(node) => { set(r, { node }); setReplacing(null); }} />
+        <button class="link" onClick=${() => setReplacing(null)}>cancel</button></span>`;
+    }
+    return r.name;
+  };
+  // The buttons of a row, over the right of its name while it is pointed at: they take no room
+  const actions = (r) => {
+    if (!fields) return "";
+    const button = (label, sign, run, disabled) => html`<button type="button" aria-label=${label} title=${label} disabled=${disabled}
+      onClick=${(e) => { e.stopPropagation(); run(); }} onDblClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => e.stopPropagation()}>${sign}</button>`;
+    if (r.mark === "removed") {
+      return html`<span class="row-actions shown">${button("Put this exchange back", "↺", () => edit.change((f) => f.exchanges.push(structuredClone(r.held))))}</span>`;
+    }
+    if (r.product) {
+      return several ? html`<span class="row-actions">${button(inUse(r.product) ? "Another dataset uses this product: it cannot be removed" : "Remove this co-product",
+        "×", () => edit.change((f) => f.products.splice(r.productIndex, 1)), inUse(r.product))}</span>` : "";
+    }
+    return replacing === r.key ? "" : html`<span class="row-actions">
+      ${button(`Replace: link this exchange to another ${r.kind} (its amount, comment and uncertainty stay)`, "⇄", () => setReplacing(r.key))}
+      ${button("Remove this exchange", "×", () => { setReplacing(null); edit.change((f) => f.exchanges.splice(r.exchangeIndex, 1)); })}</span>`;
+  };
+  const amountCell = (r) => {
+    if (r.mark === "removed") return html`<s>${fmtAmount(r.shown)}</s>`;
+    if (!fields) return r.typed.amount === "" ? "–" : fmtAmount(Number(r.typed.amount));
+    const fresh = !r.product && !r.typed.id && r.typed.amount === "";
+    return html`<${Field} value=${r.typed.amount} label=${`Amount of ${r.name}`} onValue=${(amount) => set(r, { amount })}
+      inputRef=${fresh ? (el) => { if (el && focusNew.current) { focusNew.current = false; el.focus(); } } : undefined} />`;
+  };
+  const unitCell = (r) => (fields && r.product ? html`<${Field} value=${r.product.unit} label="Unit" list="bw-units" onValue=${(value) => set(r, { unit: value })} />` : unit(r.unit));
+  const commentCell = (r) => (r.mark === "removed" || !fields ? oneLine(r.mark === "removed" ? r.comment : r.typed.comment)
+    : html`<${Field} multiline value=${r.typed.comment} label=${`Comment on ${r.name}`} onValue=${(comment) => set(r, { comment })} />`);
+  // the lognormal uncertainty is typed; another kind is shown, and kept
+  const uncertaintyCell = (r) => {
+    const recorded = uncertaintyText(r.ex) || "";
+    if (r.product || r.mark === "removed" || r.ex?.["uncertainty type"] > 2) return recorded;
+    if (!fields) return r.typed.sd2 ? `lognormal, SD² = ${r.typed.sd2}` : "";
+    return html`<span class="sd2-field">SD² <${Field} value=${r.typed.sd2} label=${`SD² of ${r.name}`} placeholder="—" onValue=${(sd2) => set(r, { sd2 })} /></span>`;
+  };
   const columns = [
     { key: "name", label: "Exchange", title: "Its process or flow: right-click for its window, double-click to use it in the tab; (i): the exchange (comment, uncertainty, pedigree)",
-      value: (r) => r.name, tip: (r) => r.full },
+      value: (r) => r.name, tip: (r) => r.full, cell: edit ? nameCell : undefined, chip: edit ? actions : undefined },
     { key: "place", label: "Location / compartment", kind: "chip", title: "After the name: the location of a process, the compartment of a flow",
       value: (r) => r.place || "", cell: (r) => (!r.place ? "" : r.kind === "flow" ? html` <span class="muted small">${r.place}</span>` : html` <span class="loc-chip">${r.place}</span>`) },
-    { key: "amount", label: "Amount", kind: "num", format: fmtAmount, title: "As recorded in the dataset (waste and avoided products positive, as in the process form)", value: (r) => r.shown },
-    { key: "unit", label: "Unit", kind: "unit", width: 60, value: (r) => unit(r.unit) },
+    { key: "amount", label: "Amount", kind: "num", format: fmtAmount, title: "As recorded in the dataset (waste and avoided products positive)", value: (r) => r.shown, cell: edit ? amountCell : undefined },
+    { key: "unit", label: "Unit", kind: "unit", width: 72, value: (r) => unit(r.unit), cell: edit ? unitCell : undefined },
     { key: "comment", label: "Comment", width: 220, title: "Comment on the exchange, on one line (hover it for all of it; i: the exchange window)",
-      value: (r) => oneLine(r.comment), tip: (r) => r.comment?.trim() || undefined },
-    { key: "uncertainty", label: "Uncertainty", width: 200, hidden: true, title: "Uncertainty distribution recorded on the exchange", value: (r) => uncertaintyText(r.ex) || "" },
+      value: (r) => oneLine(r.comment), tip: (r) => r.comment?.trim() || undefined, cell: edit ? commentCell : undefined },
+    { key: "uncertainty", label: "Uncertainty", width: 200, hidden: true, title: "Uncertainty distribution recorded on the exchange", value: (r) => uncertaintyText(r.ex) || "", cell: edit ? uncertaintyCell : undefined },
     { key: "pedigree", label: "Pedigree", width: 90, hidden: true, title: "Pedigree scores of the exchange: reliability, completeness, time, geography, technology",
       value: (r) => pedigreeText(r.ex), tip: (r) => pedigreeTip(r.ex) },
     { key: "formula", label: "Formula", width: 140, hidden: true, title: "Formula of the amount, as recorded", value: (r) => r.ex?.formula || "" },
   ];
+  // a row of the dataset with no process or flow of the built database (added, replaced) has no window to open
+  const opens = (run) => run && ((r, e) => r.index !== undefined && run(r, e));
   return html`
-    <${ListView} key=${`dataset-${index}-${layout}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
-      className="exchange-list" empty="The dataset records no exchange." match=${(r) => `${r.name} ${r.full} ${r.comment || ""}`}
-      onOpen=${onOpen} onInfo=${onExchange} hasInfo=${(r) => !r.own} onUse=${onUse} columns=${columns} columnsKey="exchangeColumns" />`;
+    <${ListView} key=${`dataset-${index ?? "new"}-${layout}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
+      className=${`exchange-list ${fields ? "fields" : ""}`} empty="The dataset records no exchange." match=${(r) => `${r.name} ${r.full} ${r.comment || ""}`}
+      filter=${built.length ? built.length > 8 : undefined} rowClass=${(r) => r.mark || ""}
+      onOpen=${opens(onOpen)} onInfo=${onExchange} hasInfo=${(r) => !r.own && r.index !== undefined} onUse=${opens(onUse)} columns=${columns} columnsKey="exchangeColumns" />
+    ${fields && html`<${AddExchange} working=${edit} onAdd=${() => { focusNew.current = true; }} />`}
+    ${edit && !edit.readOnly && html`<${EditState} working=${edit} />`}`;
 }

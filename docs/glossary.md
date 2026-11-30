@@ -25,9 +25,9 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Top bar** | The strip at the top: the title, the search, the mode switch. |
+| **Top bar** | The strip at the top: the title, *New process*, the search, the mode switch. |
 | **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set. |
-| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods* and *Rules*: what the whole workspace shares. Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **database selector** (the name of the database shown; a click chooses another one loaded, or **Open new…**: the *Projects* dialog) and the Settings icon; icons only while the panel is hidden. The **right sidebar** shows in Edit mode only: the process in focus, the staged changes, *Apply and rebuild*. |
+| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods*, *Rules* and *Changes* (what is staged). Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **database selector** (the name of the database shown; a click chooses another one loaded, or **Open new…**: the *Projects* dialog) and the Settings icon; icons only while the panel is hidden. |
 | **Workspace** | The space between the sidebars. It is cut into panes by splits. |
 | **Pane** | A part of the workspace with a **tab bar** and its docked windows. A **split** puts panes side by side or one above the other (a tab dragged to a pane's edge); the **divider** between them is dragged. |
 
@@ -42,7 +42,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | **Focused window** | The window the keys act on: the floating window pressed last, else the active tab of the pane used last. It is framed in its kind's colour, named in the focus field, and the *Rules* panel and the search act on it. |
 | **Pinned** | A floating window that stays open when another opens or when you click elsewhere on the page, and is kept with the workspace (it is there again when the page reloads). Only one unpinned floating window is open at a time. |
 | **Window history** | The objects opened one from another in the same floating window (process → flow → model …): a link inside a floating window replaces it in place, ← goes back. A link inside a tab opens a floating window. |
-| **Window header** | A window's title lines: its kind mark, its name, its subtitle, and its icons (pin, ←, ⋯, ×). |
+| **Window header** | A window's title lines: its kind mark, its name, its subtitle, and its icons (←, the pencil, ⋯, pin, ×). |
 
 ### 1.3 Inside a window or a sidebar
 
@@ -69,7 +69,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Dialog** | A window that blocks the page until it is closed (Esc, ×, a click beside it): *Projects*, *Storage*, *Settings*, the process form, the attribution help. |
+| **Dialog** | A window that blocks the page until it is closed (Esc, ×, a click beside it): *Projects*, *New process*, *Storage*, *Settings*, the attribution help. |
 | **Menu** | A list of actions that opens from a button (▾, ⋯) or a right-click. |
 | **Popover** | A small box anchored to a control that explains it or lists its values: the **(i)**, the values of a search field. A **tooltip** is the browser's own hint on hover. |
 | **Step** | One change of a tab's tree (a merge, a group or rule, rows moved to others or pinned, a cut-off, a replaced input, a rename, group by product, a reset), named by what it did. Ctrl/⌘+Z undoes the last step (and the other changes of the tab: impact model, view options); a step undone stays **ahead** until the next change. |
@@ -83,7 +83,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | **Search** | The box of the top bar, with its filters below it: finds a process to show in the tab in focus (Enter) or in a new tab (Ctrl/⌘ + Enter). A **picker** is a search that adds a process or a flow to a form. A filter box (above a list) only narrows the list. |
 | **View options** | The settings of one process tab: *Display*, *Cut-off*, *Organise by*, *Group by*, *Color by*, *Rows*. They are the **view options strip** at the top of *Explore*: one line of icons, one per section, a click showing that section's choices under it. The sliders icon of the tab in the *Tabs* panel, or v, shows it. |
 | **Chip** | A small tag next to a name: a location, a path, the *merge* action of a group. The **kind mark** is the icon of a window's kind (a drop for flows, the model mark). |
-| **Mode** | *View* (explore), *Compare* (the compared tabs side by side: *Compare contributions*, *Cascade*, *Multi indicator matrix*, split *By rule*, *By tree* or *By flow*), *Edit* (stage changes, apply them, rebuild). The **mode switch** is at the right of the top bar. |
+| **Mode** | *View* (explore) and *Compare* (the compared tabs side by side: *Compare contributions*, *Cascade*, *Multi indicator matrix*, split *By rule*, *By tree* or *By flow*), chosen by the **mode switch** at the right of the top bar. **Edit mode** is not one of them: a process window's own, turned on by the **pencil** of its header (e). Its *Exchanges* and *Information* panels keep their rows and take fields, and it turns plum. |
 
 ### Retired front-end words
 
@@ -94,7 +94,8 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | pop-up, popup | floating window; or dialog, menu, popover | *Pop-up* named four things. |
 | window (for a pane), window frame, *a new window* | pane | *Window* now means a floating or docked window. |
 | anchored window | docked window | One word for it. |
-| left panel, side panel, right panel, edit panel, lens | left sidebar, right sidebar | *Panel* is a section of a window or sidebar only. |
+| left panel, side panel, lens | left sidebar | *Panel* is a section of a window or sidebar only. |
+| right sidebar, right panel, process form, *Edit* panel | a process window in edit mode; the *Changes* panel | Edit mode has no sidebar or dialog of its own. |
 | tab (for a panel), tabs of a panel | panel, panel bar | *Tab* is a docked window only. |
 | *Processes* panel | *Tabs* panel | It lists the tabs of every pane, flow and model tabs included. |
 | Tree (display), tree view, tree graph | Graph | *Tree* is the object; its displays are List, Graph, Sankey. |
@@ -263,7 +264,8 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **App data folder** | `data/`: the catalog (`catalog.json`), `cache/`, `uploads/`, `methods/`, `locks.json`. |
 | **Catalog** | The list of built databases the app knows. |
 | **Methods library** | Impact methods of the user's own, one JSON file per impact model in `data/methods/`, chosen at a build next to the project's. A library model has a **source** and **former names**; the **matcher** finds its flows in a project. |
-| **Staged change** | An edit collected in Edit mode, not yet written. **Apply** writes the staged changes in one transaction, then rebuilds. A **draft** is a new process kept in the browser until it is staged. |
+| **Template** | The existing process a new process starts as a copy of (*New process* dialog); it is not changed. |
+| **Staged change** | An edit made in Edit mode, not yet written: one per process, staged as it is typed, shown as a **diff** (lines removed and added) in the *Changes* panel. A **draft** is a change typed but not stageable yet. **Apply** writes the staged changes in one transaction, then rebuilds. |
 | **View state** | What a tab sends with each request: its root, expanded nodes, rules, merges, cut-off, pins. The server keeps no state. A **saved view** is a view state in a file. |
 | **Settings** | The app's settings, a dialog of sections: *View options* (the **default view** a new process tab starts with), *Names* (the name display of every database), *Methods* and *Rules* (what a database opened with no picks yet starts with: its impact models and rule set), *Colours*, *Shortcuts* (the keys, read only), *About* (version, licence, source code). Kept in the browser, the same for every database. *Default settings* resets a section, or all of them. |
 
@@ -279,7 +281,7 @@ glossary:
 | Windows | `FloatingWindow`, `WindowFrame`, `ObjectWindow`, `ProcessWindow`, `FlowWindow`, `ModelWindow`, `ModelView`, `FlowExchangeWindow`, `OthersWindow`, `MembersWindow`, `useWindowStack`, `windowKeys`; classes `.process-window`, `.flow-window`, `.model-window`, `.others-window`, `.window-dock`, `.window-resize`, `.window-focus` |
 | Focus | `FocusField`, `focusLabel`, `.focus-field` |
 | Panes | `.pane-group`, `.pane-head`, `.pane-new`; `paneApi` (what the *Tabs* panel is given of the panes) |
-| Sidebars | `LeftSidebar`, `EditSidebar`, `TabsPanel`, `SidebarIcon`; `rightOpen`, `rightWidth`, `rightWidthFor`; `leftOpen` (the left sidebar's panel shown, else its panel bar alone); classes `.left-sidebar` (`.hidden`: its panel hidden), `.right-sidebar`, `.sidebar-resizer`, `.sidebar-reopen` (the right sidebar's), `.sidebar-menu`, `.edit-sidebar`, `.tab-row` |
+| Sidebar | `LeftSidebar`, `TabsPanel`, `ChangesPanel`; `leftOpen` (the left sidebar's panel shown, else its panel bar alone); classes `.left-sidebar` (`.hidden`: its panel hidden), `.sidebar-resizer`, `.sidebar-menu`, `.changes-panel`, `.tab-row` |
 | The left sidebar's panel bar and foot | `PanelBar` with `vertical` (`.panel-bar.vertical`); `.sidebar-foot` (its foot), `DatabaseSelect` (`compact`: the icon alone), `DatabaseIcon`, `SettingsIcon` (a cog; `GearIcon` is the ⋯ of a menu) |
 | What the left sidebar chooses for every tab | `picks`, `setPicks`, `picksApi`, `PicksContext` (it was `lens`) |
 | Panels | `IMPACTS_PANELS`, `ImpactsPanels`, `FlowPanelBar`, `flowPanelsOf`, `.panel-bar`, `.sub-panel-bar`, `.impacts-panel`, `.multi-indicator` |

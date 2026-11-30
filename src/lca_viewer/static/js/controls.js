@@ -94,6 +94,7 @@ const PANEL_TIPS = {
   groups: "Group processes by your own criteria, beyond how individual flow or process contribute.",
   processes: "Your open tabs: compare, reorder, close. Drop a process here to open it.",
   methods: "The indicator of the tree and charts, and the ones to show together.",
+  changes: "The changes staged in the project: review and apply them.",
   global: "The score split by your rules over the whole product system, to see what each rule weighs.",
 };
 
