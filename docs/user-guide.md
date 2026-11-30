@@ -33,7 +33,9 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   under one row) or *Merge* (one process with their inventories added,
   common inputs summed). The new row opens with a name chosen for it, ready to change: Enter keeps what you typed,
   Esc the name proposed; that is one step, *Group: name* or *Merge: name*. Or use the *Rules* panel (quick rules, group by
-  location / activity type / ISIC, or your own filter).
+  location or any field your database records, or your own filter). The quick
+  rules other than *Waste treatment* rely on ecoinvent's names and CPC classes:
+  one that matches no process of your database is marked ⚠.
 - **Right-click** a process for its window: its exchanges, impacts, information, and *Used by*: which processes
   use its product, and how much each takes in this product system.
 - **Exchanges** (a panel of a process, in its tab or its window): its exchanges as the dataset records them, in
@@ -306,7 +308,9 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
   as a copy of it, with its products, exchanges, lognormal uncertainties and documentation; the template is not
   changed. *New process from this one…* (the **⋯** menu of a process window) opens the same dialog with that process
   as template. (Negative technosphere inputs of a template are read as waste to treatment when what supplies them
-  treats waste, else as avoided products.) *Create* stages the new process and opens its window in edit mode, where it
+  treats waste, else as avoided products.) *Waste to treatment* is an output: its search offers the processes that
+  treat a waste, those whose product is made in a negative quantity. A treatment sold as a service (a positive
+  product) is an *input from technosphere*. *Create* stages the new process and opens its window in edit mode, where it
   is filled in. A process with co-products goes into a database with Brightway's `multifunctional` backend (such as a
   new one made here): it is split into one allocated process per product, as for an imported SimaPro CSV, each product
   taking its percentage of every input and emission. A staged process cannot yet be used as an input by another staged

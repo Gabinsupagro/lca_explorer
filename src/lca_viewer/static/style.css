@@ -115,6 +115,7 @@ header .fu { position: relative; flex: 1 1 300px; min-width: 240px; }
 .search-results > div.active { background: var(--hover); }
 .search-results small { color: var(--muted); }
 .search-results mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
+.loc-chip.no-match { color: var(--bar-negative); }
 .loc-chip {
   display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 10px;
   border: 1px solid var(--border); color: var(--muted); margin-left: 4px;

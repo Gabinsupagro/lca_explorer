@@ -117,48 +117,14 @@ class TestQueryEvaluate:
 
 
 class TestWithDerivedFields:
-    """Test query.with_derived_fields activity type derivation."""
+    """The activity type is the one recorded: nothing is guessed from names (``query.with_derived_fields``)."""
 
-    def test_activity_type_market_for(self, grouping_model):
-        """activity_type should be 'market' for 'market for' names."""
-        activities = with_derived_fields(grouping_model.activities)
-        assert activities.iloc[0]["activity_type"] == "market"
-        assert activities.iloc[5]["activity_type"] == "market"
+    def test_no_activity_type_where_none_is_recorded(self, grouping_model):
+        assert set(with_derived_fields(grouping_model.activities)["activity_type"]) == {""}
 
-    def test_activity_type_market_group(self, grouping_model):
-        """activity_type should be 'market group' for 'market group for' names."""
-        # Create a test dataframe with market group
-        df = pd.DataFrame({
-            "name": ["market group for something", "other"],
-            "reference_product": ["prod", "prod"],
-            "location": ["GLO", "GLO"],
-            "unit": ["kg", "kg"],
-            "isic": [None, None],
-            "cpc": [None, None],
-        })
-        result = with_derived_fields(df)
-        assert result.iloc[0]["activity_type"] == "market group"
-
-    def test_activity_type_treatment(self, grouping_model):
-        """activity_type should be 'treatment' for 'treatment of' and 'treatment,' names."""
-        df = pd.DataFrame({
-            "name": ["treatment of waste", "treatment, landfill", "other"],
-            "reference_product": ["waste", "waste", "prod"],
-            "location": ["GLO", "GLO", "GLO"],
-            "unit": ["kg", "kg", "kg"],
-            "isic": [None, None, None],
-            "cpc": [None, None, None],
-        })
-        result = with_derived_fields(df)
-        assert result.iloc[0]["activity_type"] == "treatment"
-        assert result.iloc[1]["activity_type"] == "treatment"
-        assert result.iloc[2]["activity_type"] == "production"
-
-    def test_activity_type_default_production(self, grouping_model):
-        """activity_type should be 'production' for other names."""
-        activities = with_derived_fields(grouping_model.activities)
-        assert activities.iloc[1]["activity_type"] == "production"  # bread production
-        assert activities.iloc[4]["activity_type"] == "production"  # transport
+    def test_the_recorded_activity_type_is_kept(self):
+        df = pd.DataFrame({"name": ["market for something", "other"], "activity_type": ["ordinary transforming activity", None]})
+        assert list(with_derived_fields(df)["activity_type"]) == ["ordinary transforming activity", ""]
 
 
 class TestViewBasic:

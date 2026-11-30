@@ -19,7 +19,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .query import EXCHANGE_FIELDS, derived_activities, derived_flows, evaluate, exchange_frame, uses_exchange
+from .query import (CLASSIFICATION, EXCHANGE_FIELDS, derived_activities, derived_flows, evaluate, exchange_frame,
+                    uses_exchange)
 from .tree import DIRECT, Node, Tree
 
 ROOT_SCOPE = "*"
@@ -374,8 +375,9 @@ class View:
                     at = EXCHANGE_FIELDS.index(rule.by)
                     value_of = lambda c: str(self._exchanges.get(c.id, ("", ""))[at])  # noqa: E731
                 else:
-                    column = table[rule.by]
-                    value_of = lambda c: str(column.iat[index(c)])  # noqa: E731
+                    # a classification this database does not record groups nothing apart
+                    column = table[rule.by] if rule.by in table or not rule.by.startswith(CLASSIFICATION) else None
+                    value_of = (lambda c: "") if column is None else (lambda c: str(column.iat[index(c)]))  # noqa: E731
                 buckets: dict[str, list[Node]] = {}
                 for c in free:
                     buckets.setdefault(value_of(c), []).append(c)
@@ -523,7 +525,7 @@ class View:
                 continue
             amount = float(sign * c.amount / output) if output else 0.0
             if c.flow is not None:
-                kind = "resource" if "resource" in str(self._flows["compartment"].iat[c.flow]).lower() else "emission"
+                kind = "resource" if self._flows["resource"].iat[c.flow] else "emission"
             elif m.diagonal[c.product] < 0:
                 kind = "waste"
             else:

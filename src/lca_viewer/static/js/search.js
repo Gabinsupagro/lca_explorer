@@ -99,7 +99,7 @@ function ProcessSearch({ root, onSelect, fields }) {
                     <small><${Highlight} text=${r.reference_product} words=${words} /> · ${unit(r.unit)}</small>
                   </div>`)}
               </div>`
-            : html`<div class="search-meta">Type part of an activity name: it fills the first filter above (change its field or add filters: location, product, ISIC…).</div>`}
+            : html`<div class="search-meta">Type part of an activity name: it fills the first filter above (change its field or add filters: location, product, database…).</div>`}
         </div>`}
     </div>`;
 }
@@ -114,7 +114,7 @@ const NODE_FILTER_FIELDS = { process: ["location", "reference_product", "name", 
 // The search of a process or a flow of the project, for the exchanges of a dataset: words and filters (always shown while
 // it is open, as in the search of the top bar), the values of the filters read from the project
 function NodePicker({ folder, project, kind, placeholder, onPick }) {
-  const flows = kind !== "process";
+  const flows = kind === "resource" || kind === "emission";  // else processes ("waste": those treating one)
   const [text, setText] = useState("");
   const [filters, setFilters] = useState(() => emptyQuery(flows ? "compartment" : "location", "eq"));
   const [open, setOpen] = useState(false);
@@ -169,7 +169,7 @@ function NodePicker({ folder, project, kind, placeholder, onPick }) {
               <div key=${`${n.database}/${n.code}`} class=${i === active ? "active" : ""} onMouseEnter=${() => setActive(i)}
                    onMouseDown=${(e) => { e.preventDefault(); pick(n); }}>
                 <div><b>${n.name}</b> <span class="loc-chip">${nodeLabel(n)}</span></div>
-                <small>${kind === "process" && n.reference_product ? `${n.reference_product} · ` : ""}${unit(n.unit || "")} · ${n.database}</small>
+                <small>${!flows && n.reference_product ? `${n.reference_product} · ` : ""}${unit(n.unit || "")} · ${n.database}</small>
               </div>`)}
           </div>
         </div>`}
