@@ -68,7 +68,9 @@ function Alternatives({ node, kind, onPick }) {
     serverRequest(`/api/brightway/search?folder=${encodeURIComponent(ctx.origin.folder)}&project=${encodeURIComponent(ctx.origin.project)}&kind=${kind}`
       + `&limit=${ALTERNATIVES_ASKED}&filters=${encodeURIComponent(JSON.stringify(predicate))}`)
       .then((nodes) => {
-        const others = nodes.filter((n) => unit(n.unit) === unit(node.unit) && !(n.database === node.database && n.code === node.code));
+        // not what it links to now: that node, or a process whose product node it is
+        const linked = (database, code) => database === node.database && code === node.code;
+        const others = nodes.filter((n) => unit(n.unit) === unit(node.unit) && !linked(n.database, n.code) && !(n.product && linked(...n.product)));
         others.sort((a, b) => (b.name === node.name) - (a.name === node.name) || a.name.localeCompare(b.name) || nodeLabel(a).localeCompare(nodeLabel(b)));
         if (live) setFound({ list: others });
       }).catch((e) => live && setFound({ error: e.message }));

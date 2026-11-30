@@ -11,7 +11,8 @@ Changes on `dev`, not released yet.
 
 - **Any Brightway database, not only ecoinvent's conventions.** *Build a database again* to read the new fields.
   - A process with a separate product node shows its product's name and unit (it showed *None*, and *Alternatives*
-    failed).
+    failed). The filters of the search of an exchange find it by that product, so **⇄** lists the other processes
+    making it.
   - The **activity type** is the one the dataset records (ecoinvent: *market activity*, *ordinary transforming
     activity*…), no longer guessed from names: blank, and not offered, where a database records none.
   - Every **classification** a database records is a field (filters, grouping, *Organise by*, colours, names), not only

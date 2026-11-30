@@ -139,6 +139,15 @@ def test_waste_to_treatment_offers_what_treats_a_waste_only(project):
     assert {"disposal service", "sorting"} <= {n["name"] for n in sources.search_nodes(project, "toy", "s", "process")}
 
 
+def test_processes_are_filtered_by_the_product_of_their_product_node(project):
+    by_product = {"field": "reference_product", "op": "eq", "value": "steel"}
+    (found,) = sources.search_nodes(project, "toy", "", "process", filters=by_product)
+    assert (found["name"], found["reference_product"], found["unit"]) == ("market for steel", "steel", "kilogram")
+    assert found["product"] == ["n", "steel"]  # what an exchange links to: not an alternative to itself
+    values = sources.node_options(project, "toy", "process", "reference_product")["items"]
+    assert {"steel", "haulage", "scrap", "disposal service"} <= {v["value"] for v in values}
+
+
 def test_waste_to_treatment_refuses_a_service_and_takes_a_treatment(project):
     import bw2data as bd
 

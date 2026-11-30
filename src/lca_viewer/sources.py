@@ -435,6 +435,13 @@ def _process_frame(path: Path) -> pd.DataFrame:
         rows = con.execute(f"SELECT database, code, name, COALESCE(product, ''), COALESCE(location, '') FROM activitydataset "
                            f"WHERE COALESCE(type, 'process') NOT IN ({','.join('?' * len(NOT_SUPPLIERS))})",
                            sorted(NOT_SUPPLIERS)).fetchall()
+        products = _product_nodes(con)
+    # the product of a process that does not record it: its product node's, else its own name
+    for i, (database, code, name, product, location) in enumerate(rows):
+        if not product:
+            own = products.get((database, code))
+            product = (own["reference_product"] or own["name"]) if own else name
+            rows[i] = (database, code, name, product or "", location)
     frame = pd.DataFrame(rows, columns=["database", "code", "name", "reference_product", "location"])
     _process_cache[str(path)] = (stamp, frame)
     return frame
@@ -469,22 +476,31 @@ def _resource(flow: dict) -> bool:
     return is_resource(flow["type"], flow["categories"][0] if flow["categories"] else "")
 
 
-def _with_product(con, node: dict) -> dict:
-    """A process of the search with the name and unit of its product, read from the product's own record where the
-    process does not record them (a process with a separate product node)."""
-    if node["reference_product"] and node["unit"]:
-        return node
-    key = (node["database"], node["code"])
-    for kind, in_database, in_code, blob in con.execute(
-            "SELECT type, input_database, input_code, data FROM exchangedataset WHERE output_database = ? AND output_code = ? "
-            "AND type IN ('production', 'technosphere')", key).fetchall():
+def _product_nodes(con, key: tuple | None = None) -> dict[tuple, dict]:
+    """The product node of each process that makes one apart from itself (the first it makes): ``{(database, code):
+    node of the product}``, of the process ``key`` only if given."""
+    query = ("SELECT e.output_database, e.output_code, e.type, e.data, p.database, p.code, p.name, p.product, p.location, "
+             "p.type, p.data FROM exchangedataset e JOIN activitydataset p ON p.database = e.input_database "
+             "AND p.code = e.input_code WHERE e.type IN ('production', 'technosphere') AND p.type IN ('product', 'waste')")
+    if key:
+        query += " AND e.output_database = ? AND e.output_code = ?"
+    out: dict[tuple, dict] = {}
+    for database, code, kind, blob, *product in con.execute(query, key or ()):
         data = _project_data(blob)
         made = data.get("functional") or (kind == "production" and data.get("functional") is None and data.get("amount"))
-        if made and (in_database, in_code) != key and (row := _fetch(con, (in_database, in_code))):
-            product = _node(row)
-            node["reference_product"] = node["reference_product"] or product["reference_product"] or product["name"]
-            node["unit"] = product["unit"] or node["unit"]
-            break
+        if made and (database, code) != (product[0], product[1]) and (database, code) not in out:
+            out[(database, code)] = _node(product)
+    return out
+
+
+def _with_product(con, node: dict) -> dict:
+    """A process of the search with its product: the name and unit of the product, read from the product's own record
+    where it has one (``product``: its ``[database, code]``, which exchanges link to)."""
+    key = (node["database"], node["code"])
+    if product := _product_nodes(con, key).get(key):
+        node["reference_product"] = node["reference_product"] or product["reference_product"] or product["name"]
+        node["unit"] = product["unit"] or node["unit"]
+        node["product"] = [product["database"], product["code"]]
     node["reference_product"] = node["reference_product"] or node["name"]
     return node
 
