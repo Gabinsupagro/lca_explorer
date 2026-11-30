@@ -1,36 +1,58 @@
-"""First-time setup, step 0: choose or create the Python environment, install lca_viewer in
-it, run ``lca-viewer setup`` there, then make ``lca_explorer`` a command of every new terminal
+"""Setup: install the app's Python and packages with uv, record it for the launcher
+(``lca-viewer setup``), then make ``lca_explorer`` a command of every new terminal
 (see :func:`add_command`).
 
-Run by launch.py (itself started by lca_explorer.cmd) with whatever Python was found (conda's
-base one, or any Python 3.7+), so it uses the standard library only. ``--yes`` takes the default answers; other
-arguments are passed on to ``lca-viewer setup``.
+The app runs in the folder's own environment, ``.venv``, with the versions of ``uv.lock`` and a
+Python that uv downloads. ``--python PATH`` installs it into an environment of the user's instead
+(one that has their own Brightway, say), with whatever versions fit there.
+
+Run by launch.py (itself started by lca_explorer.cmd through ``uv run``), so it uses the standard
+library only. ``--yes`` takes the default answers; other arguments are passed on to
+``lca-viewer setup``.
 """
 
-import json
 import os
-import platform
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LAST = ROOT / "data" / "python.txt"  # written by lca-viewer setup
-ENV_NAME = "lca_viewer"
+LAST = ROOT / "data" / "python.txt"  # written by lca-viewer setup: the Python, then "own" if the user chose it
 WINDOWS = os.name == "nt"
+EXTRAS = ("brightway", "fast")  # "fast" is empty where Intel MKL has no package (see pyproject.toml)
 YES = False  # set by main() from --yes
 
 
-def env_python(prefix) -> Path:
-    return Path(prefix) / ("python.exe" if WINDOWS else "bin/python")
+def venv_python() -> Path:
+    """The Python of the app's own environment."""
+    return ROOT / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python")
 
 
-def env_vars(python) -> dict:
-    """Environment to run ``python`` with: a conda env on Windows needs its DLL folders on PATH
-    when it is not activated (same as lca_explorer.cmd)."""
+def same_path(a, b) -> bool:
+    """Without following links: on macOS and Linux a .venv's Python is one to uv's."""
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def recorded():
+    """``(python, own)`` from the last setup, or ``(None, False)``."""
+    try:
+        lines = LAST.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None, False
+    if not lines or not lines[0].strip():
+        return None, False
+    return Path(lines[0].strip()), lines[1:2] == ["own"]
+
+
+def env_vars(python=None) -> dict:
+    """The environment uv and the app run in: without the variables that would make them use other
+    code or another environment than this folder's. A conda environment chosen with ``--python``
+    on Windows also needs its DLL folders on PATH, as it is not activated."""
     env = dict(os.environ)
-    if WINDOWS:
+    for name in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT"):
+        env.pop(name, None)
+    if WINDOWS and python is not None and (Path(python).parent / "conda-meta").is_dir():
         prefix = Path(python).parent
         env["PATH"] = os.pathsep.join([str(prefix), str(prefix / "Library" / "bin"), str(prefix / "Scripts"),
                                        env.get("PATH", "")])
@@ -38,132 +60,111 @@ def env_vars(python) -> dict:
 
 
 def probe(python):
-    """((major, minor), lca_viewer installed) for a Python, or None if it doesn't run."""
-    code = "import sys, importlib.util; print('%d.%d' % sys.version_info[:2], importlib.util.find_spec('lca_viewer') is not None)"
+    """((major, minor), the folder lca_viewer is installed from or None) for a Python, or None if
+    it doesn't run."""
+    code = ("import sys, importlib.util; s = importlib.util.find_spec('lca_viewer'); "
+            "print('%d.%d' % sys.version_info[:2]); print(s.origin if s and s.origin else '')")
     try:
-        out = subprocess.run([str(python), "-c", code], capture_output=True, text=True, env=env_vars(python), timeout=60)
+        # -I: the current folder and PYTHONPATH must not make a package look installed
+        out = subprocess.run([str(python), "-I", "-X", "utf8", "-c", code], capture_output=True, text=True,
+                             encoding="utf-8", env=env_vars(python), timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if out.returncode:
         return None
-    version, installed = out.stdout.split()
-    return tuple(int(x) for x in version.split(".")), installed == "True"
+    version, origin = (out.stdout.splitlines() + [""])[:2]
+    return (tuple(int(x) for x in version.split(".")),
+            Path(origin).parent.parent if origin else None)
 
 
-def find_conda():
-    names = ("miniconda3", "anaconda3", "miniforge3", "mambaforge")
-    bases = [Path(sys.prefix)] + [Path(p) for p in [os.environ.get("MINIFORGE_DIR")] if p] + [Path.home() / n for n in names]
-    if WINDOWS:
-        for var in ("LOCALAPPDATA", "ProgramData"):
-            if os.environ.get(var):
-                bases += [Path(os.environ[var]) / n for n in names]
-    else:
-        bases += [Path("/opt") / n for n in names]
-    candidates = [os.environ.get("CONDA_EXE"), shutil.which("conda")]
-    for base in bases:
-        candidates += [base / "Scripts" / "conda.exe", base / "condabin" / "conda.bat", base / "bin" / "conda"]
-    return next((str(c) for c in candidates if c and Path(c).is_file()), None)
+def find_uv():
+    """uv: the one running this script (``uv run`` sets UV), else on PATH, else where
+    scripts/install_uv puts it."""
+    name = "uv.exe" if WINDOWS else "uv"
+    install_dir = os.environ.get("UV_INSTALL_DIR") or str(Path.home() / ".local" / "bin")
+    candidates = [os.environ.get("UV"), shutil.which("uv"), str(Path(install_dir) / name)]
+    return next((c for c in candidates if c and Path(c).is_file()), None)
 
 
-def conda_envs(conda) -> list:
-    """Prefixes of the conda environments, without the base one."""
-    out = subprocess.run([conda, "env", "list", "--json"], capture_output=True, text=True)
-    if out.returncode:
-        return []
-    return [Path(p) for p in json.loads(out.stdout)["envs"] if not (Path(p) / "condabin").is_dir()]
+def runs_this_folder(info) -> bool:
+    """Whether the Python probed (:func:`probe`) imports this folder's lca_viewer."""
+    return info is not None and info[1] is not None and same_path(info[1], ROOT / "src")
 
 
-def choose(options, default: int) -> int:
-    print("\nWhich Python environment should lca_viewer use?")
-    for i, (label, _) in enumerate(options, 1):
-        print(f"  {i}. {label}")
-    while True:
-        answer = "" if YES else input(f"Choose [{default + 1}]: ").strip()
-        if not answer:
-            return default
-        if answer.isdigit() and 1 <= int(answer) <= len(options):
-            return int(answer) - 1
-        print(f"  Type a number from 1 to {len(options)}")
+def sync() -> int:
+    """Brings ``.venv`` to ``uv.lock`` (creating it, with its Python, the first time); nothing to
+    download when it is up to date. Packages added to it by hand stay (``--inexact``)."""
+    uv = find_uv()
+    if uv is None:
+        print("uv was not found: start the app with lca_explorer.cmd, which offers to install it.")
+        return 1
+    command = [uv, "sync", "--frozen", "--no-dev", "--inexact", "--managed-python"]
+    for extra in EXTRAS:
+        command += ["--extra", extra]
+    done = subprocess.run(command, cwd=ROOT, env=env_vars()).returncode
+    if done == 0 and not runs_this_folder(probe(venv_python())):  # a .venv moved or copied with its folder
+        done = subprocess.run(command + ["--reinstall-package", "lca-viewer"], cwd=ROOT, env=env_vars()).returncode
+    return done
+
+
+def install_into(python: Path) -> int:
+    """Installs this folder's lca_viewer into the user's environment of ``python``."""
+    info = probe(python)
+    if info is None or info[0] < (3, 10):
+        print("%s doesn't run Python 3.10 or later." % python)
+        return 1
+    uv = find_uv()
+    if uv is None:
+        print("uv was not found: start the app with lca_explorer.cmd, which offers to install it.")
+        return 1
+    print("\nInstalling lca_viewer and its dependencies into %s..." % python)
+    return subprocess.run([uv, "pip", "install", "--python", str(python), "-e", ".[%s]" % ",".join(EXTRAS)],
+                          cwd=ROOT, env=env_vars(python)).returncode
+
+
+def parse(argv):
+    """``(--yes, the path given with --python or None, the other arguments)``."""
+    yes, python, rest, args = False, None, [], list(argv)
+    while args:
+        arg = args.pop(0)
+        if arg == "--yes":
+            yes = True
+        elif arg == "--python":
+            if not args:
+                raise SystemExit("--python needs the path of a Python executable")
+            python = args.pop(0)
+        elif arg.startswith("--python="):
+            python = arg.split("=", 1)[1]
+        else:
+            rest.append(arg)
+    return yes, python, rest
 
 
 def main(argv) -> int:
     global YES
-    YES = "--yes" in argv
+    YES, chosen, rest = parse(argv)
     sys.stdout.reconfigure(line_buffering=True)  # keep the order with the subprocesses' output when piped
     print("lca_viewer setup\n")
-    conda = find_conda()
-    options, default = [], None
 
-    last = Path(LAST.read_text(encoding="utf-8").strip()) if LAST.exists() else None
-    if last and (probe(last) or (None, False))[1]:
-        options.append((f"The one used last time ({last})", lambda: last))
-        default = 0
+    last, own = recorded()
+    if chosen is None and last is not None and not same_path(last, venv_python()):
+        print("The last setup used %s%s.\nThe app now installs into %s; that environment is left as it is, and so are "
+              "your Brightway projects and the data folder.\nTo use it instead: lca_explorer setup --python \"%s\"\n"
+              % (last, " (your choice)" if own else "", ROOT / ".venv", last))
+
+    if chosen is None:
+        python = venv_python()
+        print("Installing Python and the packages in %s with uv (a few minutes the first time)..." % (ROOT / ".venv"))
+        failed = sync()
     else:
-        last = None
-
-    envs = conda_envs(conda) if conda else []
-    for prefix in envs:
-        python = env_python(prefix)
-        info = probe(python) if python != last else None
-        if info and info[0] >= (3, 10):
-            installed = ", lca_viewer installed" if info[1] else ""
-            options.append((f"Conda environment '{prefix.name}' (Python {info[0][0]}.{info[0][1]}{installed})",
-                            lambda python=python: python))
-            if prefix.name == ENV_NAME and default is None:
-                default = len(options) - 1
-
-    def create_conda():
-        print(f"\nCreating the conda environment '{ENV_NAME}' (a few minutes)...")
-        subprocess.run([conda, "create", "-y", "-n", ENV_NAME, "--override-channels", "-c", "conda-forge",
-                        "python=3.12", "pip"], check=True)
-        return next(env_python(p) for p in conda_envs(conda) if p.name == ENV_NAME)
-
-    if conda and not any(p.name == ENV_NAME for p in envs):
-        options.append((f"Create a new conda environment '{ENV_NAME}' (Python 3.12, recommended)", create_conda))
-        if default is None:
-            default = len(options) - 1
-
-    venv = ROOT / ".venv"
-    venv_python = venv / ("Scripts/python.exe" if WINDOWS else "bin/python")
-    if venv_python.exists() and venv_python != last:
-        options.append((f"The .venv in this folder ({venv})", lambda: venv_python))
-    elif not venv.exists() and sys.version_info >= (3, 10):
-        def create_venv():
-            print(f"\nCreating {venv}...")
-            subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
-            return venv_python
-
-        options.append((f"Create a .venv in this folder with Python {sys.version_info[0]}.{sys.version_info[1]} "
-                        f"({sys.executable})", create_venv))
-    if default is None:
-        default = len(options) - 1 if options else 0
-
-    def other():
-        while True:
-            python = Path(input("Path of the Python executable: ").strip().strip("'\""))
-            info = probe(python)
-            if info and info[0] >= (3, 10):
-                return python
-            print("  That doesn't run Python 3.10 or later.")
-
-    options.append(("Another Python 3.10+: type its path", other))
-    if len(options) == 1:
-        print("No conda and no Python 3.10+ found. Installing Miniforge is the simplest:\n"
-              "  https://conda-forge.org/download/\n"
-              "then run the setup again. Or type the path of a Python 3.10+ below.")
-    python = Path(options[choose(options, default)][1]())
-
-    # The fast solver (pypardiso) needs Intel MKL: x86-64 only
-    extras = "brightway,fast" if platform.machine().lower() in ("x86_64", "amd64") else "brightway"
-    print(f"\nInstalling lca_viewer and its dependencies into {python} (a few minutes the first time)...")
-    install = subprocess.run([str(python), "-m", "pip", "install", "-e", f".[{extras}]", "fastapi", "uvicorn", "py7zr"],
-                             cwd=ROOT, env=env_vars(python))
-    if install.returncode:
-        print("\nThe installation failed (see above). Running the setup again and choosing a new "
-              "environment usually fixes it.")
+        python = Path(os.path.abspath(os.path.expanduser(chosen.strip().strip("'\""))))
+        failed = install_into(python)
+    if failed:
+        print("\nThe installation failed (see above). Check the internet connection and run the setup again.")
         return 1
 
-    done = subprocess.run([str(python), "-m", "lca_viewer.cli", "setup", *[a for a in argv if a != "--yes"]],
+    own_flag = ["--own"] if chosen is not None else []
+    done = subprocess.run([str(python), "-m", "lca_viewer.cli", "setup", *own_flag, *rest],
                           cwd=ROOT, env=env_vars(python)).returncode
     if done == 0:
         add_command()

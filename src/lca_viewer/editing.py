@@ -485,7 +485,7 @@ def _write(bd, project: str, spec: dict, created: list | None = None, processed:
         if name in bd.databases:
             raise ValueError(f"Database {name!r} already exists in project {project!r}")
         if multifunctional is None:
-            raise ValueError("Writing datasets needs Brightway's multifunctional library (pip install multifunctional)")
+            raise ValueError("Writing datasets needs Brightway's multifunctional library (run lca_explorer setup again)")
         db = bd.Database(name, backend="multifunctional")
         db.register(default_allocation="manual_allocation", format="lca_viewer dataset editor")
         if created is not None:

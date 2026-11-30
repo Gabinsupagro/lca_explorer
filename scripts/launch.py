@@ -1,11 +1,16 @@
 """Start LCA Explorer, setting it up first if that was never done.
 
-Run by lca_explorer.cmd with whatever Python it found: the one the setup recorded in
-data/python.txt, else conda's base Python or any Python 3.7+, so it uses the standard library only.
+Run by lca_explorer.cmd through ``uv run --no-project``, with a Python of uv's that has nothing
+installed, so it uses the standard library only.
 
     lca_explorer.cmd              set up if needed, then start the app and open the browser
-    lca_explorer.cmd setup        run the setup again (e.g. to choose another Python environment)
+    lca_explorer.cmd setup        run the setup again
+    lca_explorer.cmd setup --python PATH
+                                  install the app into an environment of yours, and run it there
     lca_explorer.cmd --port 8800  other arguments go to ``lca-viewer serve``
+
+Before each start, the app's environment (``.venv``) is brought to ``uv.lock``, so that an update
+of the folder needs no setup.
 
 The app runs in the background, its output in data/server.log, and stops when its last browser
 tab closes. The terminal stays open while it runs, to show its address and process id (PID), and
@@ -108,24 +113,44 @@ def wait_until_ready(server):
 
 
 def app_python():
-    """The Python of the installed app, from the last setup, or None if there is none."""
-    if not bootstrap.LAST.exists():
-        return None
-    python = Path(bootstrap.LAST.read_text(encoding="utf-8").strip())
-    info = bootstrap.probe(python) if python.exists() else None
-    return python if info and info[1] else None
+    """``(python, own)`` of the installed app, from the last setup; ``(None, False)`` if there is
+    none, or if it is not one this launcher runs: the record of an earlier version (a conda
+    environment) or of another folder."""
+    python, own = bootstrap.recorded()
+    if python is None or not python.exists():
+        return None, False
+    if not own and not bootstrap.same_path(python, bootstrap.venv_python()):
+        return None, False
+    info = bootstrap.probe(python)
+    installed = info is not None and info[1] is not None
+    # The folder's .venv must run the folder's code; the user's environment is given it before a start (update)
+    return (python, own) if installed and (own or bootstrap.runs_this_folder(info)) else (None, False)
+
+
+def update(python, own) -> bool:
+    """Before a start: the app's environment brought to uv.lock, or the user's one given this
+    folder's code if it runs another folder's. False if the app cannot start."""
+    if not own:
+        if bootstrap.sync():
+            print("\nThe packages could not be updated (see above): starting with those installed.")
+        return True
+    if bootstrap.runs_this_folder(bootstrap.probe(python)):
+        return True
+    print("%s runs the app of another folder: installing this one." % python)
+    return bootstrap.install_into(python) == 0
 
 
 def main(args) -> int:
-    python = app_python()
+    python, own = app_python()
     wants_setup = args[:1] == ["setup"]
     serve_args = [] if wants_setup else args
-    if python is None or wants_setup:
+    just_set_up = python is None or wants_setup
+    if just_set_up:
         if python is None:
             print("LCA Explorer is not set up yet: setting it up first.\n")
         if bootstrap.main(args[1:] if wants_setup else []):
             return 1
-        python = app_python()
+        python, own = app_python()
         if python is None:
             print("\nThe setup did not finish: run lca_explorer again to resume it.")
             return 1
@@ -136,6 +161,8 @@ def main(args) -> int:
             print("LCA Explorer is already running (port %d, PID %s): opening it at %s" % (running + (url,)))
             webbrowser.open(url)
             return 0
+    if not just_set_up and not update(python, own):
+        return 1
     print("\nLCA_explorer will open in a browser window...")
     server = start_in_background(python, serve_args)
     try:
@@ -149,7 +176,10 @@ def main(args) -> int:
         print("\n".join(lines[-25:]) or "(no output)")
         print("\nThe whole log: %s" % LOG)
         return 1
-    print("LCA Explorer is running at %s (port %s, PID %d); its log: %s" % (url, url.rsplit(":", 1)[1], server.pid, LOG))
+    port = url.rsplit(":", 1)[1]
+    # The app's own process id: on Windows a .venv's python.exe starts another process, which serves
+    pid = app_answers("http://127.0.0.1:" + port) or server.pid
+    print("LCA Explorer is running at %s (port %s, PID %s); its log: %s" % (url, port, pid, LOG))
     print("It stops when you close its last browser tab, and this window then closes by itself.")
     print("This window only shows where the app runs: closing it does not stop the app.")
     try:

@@ -2,7 +2,7 @@
 
 The fixture mimics an Agribalyse export: a crop, a multi-output dairy farm (economic allocation),
 a waste treatment, and inputs from ecoinvent under their SimaPro names. The Brightway tests need
-bw2data, bw2io, bw2calc and bw_simapro_csv (``pip install -e ".[brightway]"``) and are skipped otherwise.
+bw2data, bw2io, bw2calc and bw_simapro_csv (installed by ``uv sync``) and are skipped otherwise.
 """
 
 from pathlib import Path

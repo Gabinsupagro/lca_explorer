@@ -1634,7 +1634,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             raise ValueError(f"{database} is open: close it first (Close, in the list of loaded databases), then rebuild it")
         if importlib.util.find_spec("bw2data") is None:
             raise ValueError("Brightway is not installed in the Python environment running lca_viewer: "
-                             "run pip install -e \".[brightway]\" in it, then restart the app")
+                             "run lca_explorer setup, then restart the app")
         building = (f"Building {database} (the databases it uses once for the project: about 15 s for ecoinvent "
                     f"before it opens)" if not state["built"]
                     else f"Reading the exchanges of {database}" if current else f"Building {database} again")

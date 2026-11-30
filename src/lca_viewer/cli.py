@@ -506,6 +506,8 @@ def main(argv=None) -> None:
 
     p = sub.add_parser("setup", help="First-time setup: records the Python that lca_explorer.cmd starts the app with")
     p.add_argument("--data", default="data", help="Folder for the models and catalog.json (default: data)")
+    p.add_argument("--own", action="store_true",
+                   help="This Python is in an environment of yours, not the folder's .venv: the launcher leaves it as it is")
     p.set_defaults(func=setup)
 
     p = sub.add_parser("serve", help="Serve the explorer; databases are loaded from the page, or with --model")

@@ -1,5 +1,6 @@
 import argparse
 import json
+import sys
 from pathlib import Path, PurePosixPath
 
 from lca_viewer.quickstart import find_datasets, run
@@ -28,22 +29,38 @@ def test_register_and_catalog(tmp_path):
 
 
 def test_setup_only_records_the_python(tmp_path):
+    record = tmp_path / "data" / "python.txt"
     run(argparse.Namespace(data=str(tmp_path / "data")))
-    assert (tmp_path / "data" / "python.txt").exists()
+    assert record.read_text(encoding="utf-8").splitlines() == [sys.executable]
     assert not (tmp_path / "data" / "catalog.json").exists()
+    run(argparse.Namespace(data=str(tmp_path / "data"), own=True))
+    assert record.read_text(encoding="utf-8").splitlines() == [sys.executable, "own"]
 
 
-def test_launcher_sets_up_only_when_needed(tmp_path, monkeypatch):
-    import sys
-
+def scripts():
+    """The start scripts' modules (not part of the package)."""
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
     import bootstrap
     import launch
 
-    calls = []
-    python = tmp_path / "python"
-    python.write_text("")
+    return bootstrap, launch
+
+
+def installed_app(tmp_path, monkeypatch):
+    """A folder whose app is installed: ``(bootstrap, launch, its .venv's Python)``, probing faked."""
+    bootstrap, launch = scripts()
+    monkeypatch.setattr(bootstrap, "ROOT", tmp_path)
     monkeypatch.setattr(bootstrap, "LAST", tmp_path / "python.txt")
+    python = bootstrap.venv_python()
+    python.parent.mkdir(parents=True)
+    python.write_text("")
+    monkeypatch.setattr(bootstrap, "probe", lambda p: ((3, 12), tmp_path / "src"))
+    return bootstrap, launch, python
+
+
+def test_launcher_sets_up_only_when_needed(tmp_path, monkeypatch):
+    bootstrap, launch, python = installed_app(tmp_path, monkeypatch)
+    calls = []
 
     def fake_setup(args):
         calls.append(("setup", args))
@@ -61,7 +78,8 @@ def test_launcher_sets_up_only_when_needed(tmp_path, monkeypatch):
         return Server()
 
     monkeypatch.setattr(bootstrap, "main", fake_setup)
-    monkeypatch.setattr(bootstrap, "probe", lambda p: ((3, 12), True))
+    monkeypatch.setattr(bootstrap, "sync", lambda: calls.append(("sync",)) or 0)
+    monkeypatch.setattr(launch, "app_answers", lambda url: 1234)
     monkeypatch.setattr(launch, "running_app", lambda: None)
     monkeypatch.setattr(launch, "start_in_background", start)
     monkeypatch.setattr(launch, "wait_until_ready", lambda server: "http://localhost:8800")
@@ -69,19 +87,60 @@ def test_launcher_sets_up_only_when_needed(tmp_path, monkeypatch):
     assert launch.main(["--port", "8800"]) == 0  # not set up: setup, then serve with the arguments
     assert calls == [("setup", []), ("serve", ["--port", "8800"]), ("stopped",)]  # the window waits for the app
     calls.clear()
-    assert launch.main([]) == 0  # set up: serve only
-    assert calls == [("serve", []), ("stopped",)]
+    assert launch.main([]) == 0  # set up: .venv brought to uv.lock, then serve
+    assert calls == [("sync",), ("serve", []), ("stopped",)]
     calls.clear()
     assert launch.main(["setup", "--yes"]) == 0  # again on request
     assert calls == [("setup", ["--yes"]), ("serve", []), ("stopped",)]
 
 
+def test_launcher_runs_only_this_folder_or_a_chosen_python(tmp_path, monkeypatch):
+    bootstrap, launch, python = installed_app(tmp_path, monkeypatch)
+    assert launch.app_python() == (None, False)  # never set up
+    other = tmp_path / "conda" / "python"  # as an earlier version recorded it: set up again
+    other.parent.mkdir()
+    other.write_text("")
+    bootstrap.LAST.write_text(f"{other}\n", encoding="utf-8")
+    assert launch.app_python() == (None, False)
+    bootstrap.LAST.write_text(f"{other}\nown\n", encoding="utf-8")  # chosen with setup --python
+    assert launch.app_python() == (other, True)
+    bootstrap.LAST.write_text(f"{python}\n", encoding="utf-8")
+    assert launch.app_python() == (python, False)
+    monkeypatch.setattr(bootstrap, "probe", lambda p: ((3, 12), tmp_path / "copy" / "src"))
+    assert launch.app_python() == (None, False)  # a .venv copied from another folder
+    reinstalled = []
+    monkeypatch.setattr(bootstrap, "install_into", lambda p: reinstalled.append(p) or 0)
+    assert launch.update(other, own=True) and reinstalled == [other]
+
+
+def test_setup_installs_into_the_folder_or_the_chosen_python(tmp_path, monkeypatch):
+    bootstrap, _, python = installed_app(tmp_path, monkeypatch)
+    calls = []
+    monkeypatch.setattr(bootstrap, "sync", lambda: calls.append("sync") or 0)
+    monkeypatch.setattr(bootstrap, "install_into", lambda p: calls.append(("install", p)) or 0)
+    monkeypatch.setattr(bootstrap, "add_command", lambda: calls.append("command"))
+    monkeypatch.setattr(bootstrap.subprocess, "run",
+                        lambda command, **options: calls.append(command) or argparse.Namespace(returncode=0))
+    assert bootstrap.main(["--yes"]) == 0
+    assert calls == ["sync", [str(python), "-m", "lca_viewer.cli", "setup"], "command"]
+    calls.clear()
+    own = tmp_path / "own" / "python"
+    assert bootstrap.main(["--python", str(own), "--yes"]) == 0
+    assert calls == [("install", own), [str(own), "-m", "lca_viewer.cli", "setup", "--own"], "command"]
+
+
+def test_start_environment_has_no_other_code(monkeypatch):
+    bootstrap, _ = scripts()
+    names = {"PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT"}
+    for name in names:
+        monkeypatch.setenv(name, "elsewhere")
+    assert not names & set(bootstrap.env_vars())
+
+
 def test_lca_explorer_command(tmp_path):
     import os
-    import sys
 
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-    import bootstrap
+    bootstrap, _ = scripts()
 
     if os.name == "nt":  # PATH compares folders without case, with or without the final backslash
         assert bootstrap.with_folder(r"C:\a;C:\b", r"C:\app") == r"C:\app;C:\a;C:\b"

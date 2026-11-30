@@ -9,6 +9,13 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **Installed with [uv](https://docs.astral.sh/uv/), no longer conda**: `lca_explorer` offers to install uv (no admin
+  rights), which downloads Python and installs the packages in the folder's own `.venv`, at the versions the tests pass
+  with (`uv.lock`); an update needs no setup. **If you installed with conda**, start the app as before: it sets itself
+  up again once, leaving your Brightway projects, `data` folder and conda environment as they are.
+  `lca_explorer setup --python <path>` uses an environment of yours instead. For development, `uv run` in any clone or
+  worktree runs that folder's code, with nothing to activate.
+
 - **The methods library is in Settings** ([docs/methods-library.md](docs/methods-library.md)), no longer a section under
   the projects. *Library*: the app's impact models in folders by the parts of their names, a folder moved or renamed at
   once. *In projects*: every impact model of all the Brightway projects in the same folders, with the projects that
