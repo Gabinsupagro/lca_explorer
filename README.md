@@ -96,7 +96,8 @@ tab. The terminal stays open meanwhile, showing the app's port and process id (P
 app stops; closing it earlier does not stop the app. Run again while it runs,
 `lca_explorer.cmd` opens a tab on it. Extra arguments go to `lca-viewer serve` (`--port 8800`);
 `lca_explorer.cmd setup` runs the setup again. To run the app in a Python environment of yours instead (one with
-your own Brightway, say; Python 3.10 or later): `lca_explorer.cmd setup --python <path of its python>`.
+your own Brightway, say; Python 3.10 or later): `lca_explorer.cmd setup --python <path of its python>`, again after
+each update.
 
 ## Versions and updating
 

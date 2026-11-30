@@ -468,7 +468,8 @@ versions fit there:
 uv pip install --python <path of its python> -e ".[brightway,fast]"
 ```
 
-Then, in that environment activated, step 4 is `lca-viewer serve --open`.
+Then, in that environment activated, step 4 is `lca-viewer serve --open`. Its packages are yours to update: after an
+update of the app, run this command (or `lca_explorer setup --python …`) again.
 
 ### 3. Choose where Brightway keeps its data (optional)
 

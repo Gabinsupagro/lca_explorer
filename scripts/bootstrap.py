@@ -150,7 +150,8 @@ def main(argv) -> int:
     print("lca_viewer setup\n")
 
     last, own = recorded()
-    if chosen is None and last is not None and not same_path(last, venv_python()):
+    # An environment outside any app folder: a conda one of an earlier version, or one the user chose
+    if chosen is None and last is not None and (own or ".venv" not in last.parts):
         print("The last setup used %s%s.\nThe app now installs into %s; that environment is left as it is, and so are "
               "your Brightway projects and the data folder.\nTo use it instead: lca_explorer setup --python \"%s\"\n"
               % (last, " (your choice)" if own else "", ROOT / ".venv", last))
