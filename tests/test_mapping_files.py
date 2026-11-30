@@ -160,6 +160,21 @@ def test_the_inventory_and_the_coverage_of_a_database(project, client, tmp_path)
                        json={**body, "models": [{"id": model["id"]}], "mappings": [mapping["id"]]}).json()
     assert [(f["code"], f["to"][0]["code"], f["to"][0]["used"]) for f in read["mapped"]] == [("u-new", "ch4", True)]
     assert read["uncharacterised"] == []
+    # An impact method: its models together, by biosphere database, and the flows none captures
+    models = [{"id": model["id"]}, {"method": ["no", "such"]}]
+    whole = client.post("/api/library/coverage/method", json={**body, "models": models}).json()
+    assert (whole["flows"], whole["exchanges"], whole["captured"], whole["captured_exchanges"], whole["mapped"]) == (2, 4, 1, 2, 0)
+    assert whole["biospheres"] == [{"database": "bio", "flows": 2, "captured": 1, "mapped": 0, "exchanges": 4,
+                                    "captured_exchanges": 2}]
+    assert whole["models"][0] == {"used": 1} and "error" in whole["models"][1]
+    assert [(f["code"], f["database"], f["exchanges"]) for f in whole["missed"]] == [("ch4", "bio", 2)]
+    whole = client.post("/api/library/coverage/method", json={**body, "models": models, "mappings": [mapping["id"]]}).json()
+    assert (whole["captured"], whole["mapped"], whole["missed"]) == (2, 1, [])
+    # Together with the project's model, which has methane, nothing is missed
+    whole = client.post("/api/library/coverage/method",
+                        json={**body, "models": [{"id": model["id"]}, {"method": list(GWP), "from": ["toy"]}]}).json()
+    assert [m["used"] for m in whole["models"]] == [1, 2] and whole["captured"] == 2 and whole["missed"] == []
+    assert client.post("/api/library/coverage/method", json={**body, "models": []}).status_code == 400
     assert client.post("/api/library/coverage", json={**body, "database": "nope"}).status_code == 400
 
 

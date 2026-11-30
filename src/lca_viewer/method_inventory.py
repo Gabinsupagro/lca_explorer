@@ -230,17 +230,70 @@ class Coverage:
                   for f, r in zip(factors, resolved) if r["mapped"]]
         characterised = {(flow["database"], flow["code"]) for r in resolved for flow, _ in r["targets"]}
         substances = {methods_library._text(flow["name"]) for r in resolved for flow, _ in r["targets"]}
-        by_key = methods_library.project_matcher(base, project["name"]).by_key
-        without = []
-        for key, n in exchanged.items():
-            if key in characterised:
-                continue
-            flow = by_key.get(key) or {"database": key[0], "code": key[1], "name": "", "categories": [], "unit": ""}
-            without.append({**{k: flow[k] for k in ("database", "code", "name", "categories", "unit")},
-                            "exchanges": n, "elsewhere": methods_library._text(flow["name"]) in substances})
-        without.sort(key=lambda f: (not f["elsewhere"], -f["exchanges"], f["name"].lower()))
+        without = _without(base, project["name"], exchanged, characterised, substances)
         return {"unmatched": unmatched, "mapped": mapped, "template": template_csv(unmatched),
                 "flows": len(exchanged), "uncharacterised": without}
+
+    def method(self, base, project: dict, database: str, refs: list[dict], mappings=()) -> dict:
+        """How much of the elementary flows a database exchanges an impact method captures, all its models ``refs``
+        together: a flow is **captured** when at least one of them has a factor for it. ``flows`` and ``exchanges``:
+        those of the database (and of the databases it uses), ``captured`` and ``captured_exchanges``: those captured,
+        ``mapped``: captured only thanks to the mapping files. The same by biosphere database (``biospheres``), the
+        flows each model captures (``models``, in the order of ``refs``, or its ``error``), and the flows no model
+        captures (``missed``, as the uncharacterised flows of :meth:`factors`)."""
+        databases = closure(project, database)
+        exchanged = exchanged_flows(base, project["name"], databases)
+        mappings = self.library.used_mappings(mappings)
+        known = self._known() if any(ref.get("id") for ref in refs) else {}
+        captured, direct, substances, models = set(), set(), set(), []
+        for ref in refs:
+            try:
+                _, resolved = self._resolve(base, project["name"], ref, mappings, known)
+            except (ValueError, OSError, sqlite3.Error) as e:
+                models.append({"error": str(e)})
+                continue
+            mine = set()
+            for r in resolved:
+                by_mapping = {flow["id"] for flow, _ in r["mapped"]}
+                for flow, _ in r["targets"]:
+                    key = (flow["database"], flow["code"])
+                    mine.add(key)
+                    substances.add(methods_library._text(flow["name"]))
+                    if flow["id"] not in by_mapping:
+                        direct.add(key)
+            captured |= mine
+            models.append({"used": len(mine & exchanged.keys())})
+        captured &= exchanged.keys()
+        mapped = captured - direct
+        biospheres: dict[str, dict] = {}
+        for key, n in exchanged.items():
+            row = biospheres.setdefault(key[0], {"database": key[0], "flows": 0, "captured": 0, "mapped": 0,
+                                                 "exchanges": 0, "captured_exchanges": 0})
+            row["flows"] += 1
+            row["exchanges"] += n
+            if key in captured:
+                row["captured"] += 1
+                row["captured_exchanges"] += n
+                row["mapped"] += key in mapped
+        return {"databases": databases, "mappings": mappings, "flows": len(exchanged),
+                "exchanges": sum(exchanged.values()), "captured": len(captured),
+                "captured_exchanges": sum(exchanged[k] for k in captured), "mapped": len(mapped),
+                "biospheres": sorted(biospheres.values(), key=lambda r: (-r["flows"], r["database"])),
+                "models": models, "missed": _without(base, project["name"], exchanged, captured, substances)}
+
+
+def _without(base, project: str, exchanged: dict, characterised: set, substances: set) -> list[dict]:
+    """The flows exchanged that have no factor, with their number of exchanges; ``elsewhere``: their substance (name)
+    has a factor in another compartment. Those first, then the most exchanged."""
+    by_key = methods_library.project_matcher(base, project).by_key
+    out = []
+    for key, n in exchanged.items():
+        if key in characterised:
+            continue
+        flow = by_key.get(key) or {"database": key[0], "code": key[1], "name": "", "categories": [], "unit": ""}
+        out.append({**{k: flow[k] for k in ("database", "code", "name", "categories", "unit")},
+                    "exchanges": n, "elsewhere": methods_library._text(flow["name"]) in substances})
+    return sorted(out, key=lambda f: (not f["elsewhere"], -f["exchanges"], f["name"].lower()))
 
 
 # ---------------------------------------------------------------- API (/api/library/inventory, /api/library/coverage…)
@@ -303,5 +356,14 @@ def router(library: methods_library.Library, folder_of, projects_in, cache_of):
             raise HTTPException(400, "Give the model")
         return on_database(req, lambda folder, project: coverage.factors(folder, project, req.database, req.models[0],
                                                                          req.mappings))
+
+    @api.post("/coverage/method")
+    def method_coverage(req: CoverageRequest):
+        """How much of the elementary flows of a database an impact method captures (``models``: all its models), by
+        biosphere database, and the flows no model captures despite the mapping files."""
+        if not req.models:
+            raise HTTPException(400, "Give the models of the impact method")
+        return on_database(req, lambda folder, project: coverage.method(folder, project, req.database, req.models,
+                                                                        req.mappings))
 
     return api

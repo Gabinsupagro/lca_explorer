@@ -38,7 +38,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/storage.js` | The *Storage* dialog | `StorageDialog` |
 | `js/folder-tree.js` | The folder tree of impact models (by the parts of their names), in a list | `FolderTree`, `folderTree` |
 | `js/mapping-files.js` | Mapping files: their panel and the menu that chooses them | `MappingFiles`, `MappingMenu`, `useMappingFiles` |
-| `js/methods-library.js` | *Settings › Methods library*: the library, the models of the projects, coverage | `MethodsLibrary` |
+| `js/methods-library.js` | *Settings › Methods library*: the library, the models of the projects, coverage, *Database flows* | `MethodsLibrary` |
 | `js/edit.js` | Edit mode: the process form, quick edits of exchanges, the right sidebar | `DatasetForm`, `Editable`, `EditSidebar`, `patchExchange` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
 | `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |

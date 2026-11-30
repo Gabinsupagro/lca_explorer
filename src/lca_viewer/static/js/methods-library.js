@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The methods library (glossary 4.4), the page of *Settings*: `MethodsLibrary`, `LibraryPanel`, `ProjectsPanel`, coverage, `LibraryForm`, `AddReport`, `CurateNames`, `MethodEditor`.
+// The methods library (glossary 4.4), the page of *Settings*: `MethodsLibrary`, `LibraryPanel`, `ProjectsPanel`, coverage, `DatabaseFlowsPanel`, `LibraryForm`, `AddReport`, `CurateNames`, `MethodEditor`.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { serverRequest } from "./api.js";
-import { count, downloadCsv, fmt, plural, unit } from "./format.js";
+import { count, downloadCsv, fmt, pct, plural, unit } from "./format.js";
 import { loadPreference, savePreference } from "./prefs.js";
 import { familyKey, methodPath } from "./names.js";
 import { GearIcon } from "./icons.js";
@@ -302,6 +302,7 @@ function UnmatchedRows({ rows }) {
 // and *Mapping files*. Above the first two, the database their coverage is counted on, with the mapping files that help.
 const PANELS = [["library", "Library", "methods", "The impact models kept by the app, in folders by their names"],
   ["projects", "In projects", "explore", "Every impact model of the Brightway projects"],
+  ["database", "Database flows", "flow", "How much of a database's elementary flows an impact method captures, all its models together"],
   ["mappings", "Mapping files", "alternatives", "Correspondences between elementary flows, which help models find their flows"]];
 const readList = (key) => { try { return JSON.parse(loadPreference(key, "[]")); } catch { return []; } };
 
@@ -404,30 +405,125 @@ function saveText(filename, text) {
   URL.revokeObjectURL(url);
 }
 
-// The flows the database exchanges that the model has no factor for: those of a substance it characterises in another
-// compartment first (likely gaps), then the most exchanged
+// Flows a database exchanges that have no factor (``rows``), as a list and a CSV file: those of a substance that has a
+// factor in another compartment first (likely gaps), then the most exchanged. ``biosphere``: with their biosphere
+// database
+function FlowsWithoutFactor({ rows, filename, columnsKey, biosphere = false }) {
+  const compartment = (f) => (f.categories || []).join(", ");
+  const save = () => downloadCsv(filename,
+    ["name", "compartment", "unit", "exchanges", "substance characterised in another compartment", "biosphere database", "code"],
+    rows.map((f) => [f.name, compartment(f), f.unit, f.exchanges, f.elsewhere ? "yes" : "no", f.database, f.code]));
+  return html`
+    <${ListView} columnsKey=${columnsKey} className="uncharacterised-list" noun="flow" rows=${rows} rowKey=${(f) => `${f.database}/${f.code}`} limit=${100}
+      filterLabel="Filter the flows" match=${(f) => `${f.name} ${compartment(f)} ${f.unit} ${f.database}`} selectable=${false}
+      columns=${[
+        { key: "name", label: "Flow", value: (f) => f.name || f.code },
+        { key: "compartment", label: "Compartment", width: 190, value: compartment },
+        ...(biosphere ? [{ key: "database", label: "Biosphere database", width: 170, value: (f) => f.database }] : []),
+        { key: "unit", label: "Unit", kind: "unit", width: 70, value: (f) => unit(f.unit) },
+        { key: "elsewhere", label: "Likely gap", width: 80, title: "There is a factor for this substance in another compartment", value: (f) => (f.elsewhere ? "yes" : "") },
+        { key: "exchanges", label: "Exchanges", kind: "num", format: count, width: 84, value: (f) => f.exchanges },
+      ]} />
+    <div class="form-actions"><button onClick=${save}>Export them as CSV</button></div>`;
+}
+
+// The flows the database exchanges that the model has no factor for
 function UncharacterisedFlows({ found, database }) {
   const rows = found.uncharacterised;
   const likely = rows.filter((f) => f.elsewhere).length;
-  const compartment = (f) => (f.categories || []).join(", ");
-  const save = () => downloadCsv("uncharacterised flows.csv",
-    ["name", "compartment", "unit", "exchanges", "substance characterised in another compartment", "database", "code"],
-    rows.map((f) => [f.name, compartment(f), f.unit, f.exchanges, f.elsewhere ? "yes" : "no", f.database, f.code]));
   if (!rows.length) return html`<p>Every elementary flow ${database} exchanges has a factor.</p>`;
   return html`
     <p><b>${count(rows.length)}</b> of the ${count(found.flows)} elementary flows ${database} exchanges (with the databases it uses) have no factor in this model.
       ${likely ? html` <b>${count(likely)}</b> are of a substance it characterises in another compartment: likely gaps, listed first.` : ""}
       ${" "}<${Popover} label="About uncharacterised flows" text="Their amounts add nothing to the score. Most are expected: an impact model only characterises the substances that matter to it (a climate model, greenhouse gases). A substance it has a factor for in one compartment and not in another may be a gap, or a choice of the method. Exchanges: how many exchanges of these databases are of the flow (not their amount). Flows a database lost when it was imported are not in it, and are not listed." /></p>
-    <${ListView} columnsKey="uncharacterisedColumns" className="uncharacterised-list" noun="flow" rows=${rows} rowKey=${(f) => `${f.database}/${f.code}`} limit=${100}
-      filterLabel="Filter the flows" match=${(f) => `${f.name} ${compartment(f)} ${f.unit}`} selectable=${false}
-      columns=${[
-        { key: "name", label: "Flow", value: (f) => f.name || f.code },
-        { key: "compartment", label: "Compartment", width: 190, value: compartment },
-        { key: "unit", label: "Unit", kind: "unit", width: 70, value: (f) => unit(f.unit) },
-        { key: "elsewhere", label: "Likely gap", width: 80, title: "The model has a factor for this substance in another compartment", value: (f) => (f.elsewhere ? "yes" : "") },
-        { key: "exchanges", label: "Exchanges", kind: "num", format: count, width: 84, value: (f) => f.exchanges },
-      ]} />
-    <div class="form-actions"><button onClick=${save}>Export them as CSV</button></div>`;
+    <${FlowsWithoutFactor} rows=${rows} filename="uncharacterised flows.csv" columnsKey="uncharacterisedColumns" />`;
+}
+
+// The impact methods to count on a database: those of the library (by the first folder of their models), then those of
+// the projects (as the method lists group them): [{ key, label, group, models: [{ name, ref }] }]
+function impactMethods(methods, inventory) {
+  const out = new Map();
+  const add = (key, label, group, model) => {
+    if (!out.has(key)) out.set(key, { key, label, group, models: [] });
+    out.get(key).models.push(model);
+  };
+  (methods || []).forEach((m) => add(`library\u001f${libraryPath(m)[0]}`, libraryPath(m)[0], "library",
+    { name: m.name.slice(1).join(" | ") || m.name[0], ref: { id: m.id } }));
+  (inventory?.models || []).forEach((m) => add(`projects\u001f${familyKey(m)}`, familyKey(m), "projects",
+    { name: methodPath(m).rest.slice(1).join(" | ") || familyKey(m), ref: { method: m.name, from: m.projects } }));
+  return [...out.values()].sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label, undefined, { numeric: true }));
+}
+
+const share = (part, whole) => (whole ? part / whole : 0);
+
+// *Database flows*: how much of the elementary flows a database exchanges an impact method captures (all its models
+// together), by biosphere database, and the flows none of them captures despite the mapping files chosen
+function DatabaseFlowsPanel({ folder, target, mappings, bar, methods, inventory, stamp }) {
+  const [chosen, setChosenState] = useState(() => loadPreference("coverageMethod", ""));
+  const setChosen = (key) => { setChosenState(key); savePreference("coverageMethod", key); };
+  const all = useMemo(() => impactMethods(methods, inventory), [methods, inventory]);
+  const method = all.find((m) => m.key === chosen);
+  const [result, setResult] = useState(null);  // { of, found } or { of, error }
+  const of = target && method ? JSON.stringify([folder, target, method.key, method.models.length, mappings, stamp]) : null;
+  useEffect(() => {
+    if (!of) return;
+    let stale = false;
+    serverRequest("/api/library/coverage/method", { folder, ...target, mappings, models: method.models.map((m) => m.ref) })
+      .then((found) => !stale && setResult({ of, found })).catch((e) => !stale && setResult({ of, error: e.message }));
+    return () => { stale = true; };
+  }, [of]);
+  const current = result && result.of === of ? result : null;
+  const found = current?.found;
+  const group = (name, label) => html`<optgroup label=${label}>${all.filter((m) => m.group === name).map((m) => html`
+    <option key=${m.key} value=${m.key}>${m.label} (${plural(m.models.length, "model")})</option>`)}</optgroup>`;
+  const percent = (key, label, title, part, whole) => ({ key, label, title, kind: "num", format: pct, width: 130, value: (r) => share(r[part], r[whole]) });
+  const number = (key, label, title, value, width = 84) => ({ key, label, title, kind: "num", format: count, width, value });
+  const failed = found ? found.models.map((m, i) => ({ ...m, name: method.models[i].name })).filter((m) => m.error) : [];
+  const likely = found ? found.missed.filter((f) => f.elsewhere).length : 0;
+  return html`
+    <div class="library-panel database-flows">
+      <${CoverageBar} ...${bar} coverage=${{ progress: null, error: null }} />
+      <div class="row library-bar">
+        <label class="method-choice"><span class="view-group-label">Impact method</span>
+          <select value=${method ? chosen : ""} onChange=${(e) => setChosen(e.target.value)}>
+            <option value="">Choose an impact method…</option>
+            ${group("library", "Methods library")}${group("projects", "Projects")}
+          </select></label>
+        <${Popover} label="About the database flows" text="Of the elementary flows that the database, and the databases it uses, exchange: those that at least one model of the impact method has a factor for (captured), and those none has (missed), after the mapping files chosen. Counted by flow and by exchange, not by amount. Expect misses: a method only characterises the substances that matter to its models. A project's method is read from the database's project when it has it, else from another one, and its factors matched by code, by name and compartments, or through the mapping files." />
+      </div>
+      ${!target ? html`<p class="muted">Choose a database above.</p>` : !method ? html`<p class="muted">Choose an impact method.</p>`
+        : current?.error ? html`<div class="error">${current.error}</div>`
+        : !found ? html`<${EmptyState} busy>Matching the ${plural(method.models.length, "model")} of ${method.label}…<//>` : html`
+        <p><b>${method.label}</b> captures <b>${count(found.captured)}</b> of the ${count(found.flows)} elementary flows ${target.database} exchanges
+          (${pct(share(found.captured, found.flows))}), in ${count(found.captured_exchanges)} of ${count(found.exchanges)} exchanges (${pct(share(found.captured_exchanges, found.exchanges))}).
+          ${found.mappings.length ? html` ${count(found.mapped)} of them only thanks to the mapping files.` : ""}</p>
+        ${failed.length > 0 && html`<div class="error">${plural(failed.length, "model")} could not be counted: ${failed.slice(0, 3).map((m) => `${m.name}: ${m.error}`).join("; ")}</div>`}
+        <h5>By biosphere database</h5>
+        <${ListView} columnsKey="biosphereColumns" className="biosphere-list" noun="biosphere database" rows=${found.biospheres} rowKey=${(r) => r.database}
+          filter=${false} selectable=${false} empty="The database exchanges no elementary flow."
+          columns=${[
+            { key: "database", label: "Biosphere database", value: (r) => r.database },
+            number("flows", "Flows", "Elementary flows of this biosphere database that are exchanged", (r) => r.flows),
+            number("captured", "Captured", "Those a model of the method has a factor for", (r) => r.captured),
+            number("missed", "Missed", "Those no model has a factor for", (r) => r.flows - r.captured),
+            percent("share", "Flows captured", "Share of the flows exchanged", "captured", "flows"),
+            percent("exchanges", "Exchanges captured", "Share of the exchanges of these flows", "captured_exchanges", "exchanges"),
+            ...(found.mappings.length ? [number("mapped", "By mapping", "Captured only thanks to the mapping files", (r) => r.mapped)] : []),
+          ]} />
+        <details class="method-models">
+          <summary>Flows captured by each model</summary>
+          <${ListView} columnsKey="methodModelColumns" noun="model" rows=${found.models.map((m, i) => ({ ...m, name: method.models[i].name, i }))} rowKey=${(r) => r.i}
+            selectable=${false} columns=${[
+              { key: "name", label: "Impact model", value: (r) => r.name },
+              number("used", "Flows captured", "Elementary flows exchanged that the model has a factor for", (r) => r.used, 110),
+            ]} />
+        </details>
+        <h5>Missed flows</h5>
+        ${!found.missed.length ? html`<p>No flow is missed.</p>` : html`
+          <p><b>${count(found.missed.length)}</b> flows have no factor in any model of the method${found.mappings.length ? ", the mapping files chosen applied" : ""}.
+            ${likely ? html` <b>${count(likely)}</b> are of a substance it characterises in another compartment: likely gaps, listed first.` : ""}</p>
+          <${FlowsWithoutFactor} key=${of} rows=${found.missed} biosphere filename="missed flows.csv" columnsKey="missedColumns" />`}`}
+    </div>`;
 }
 
 // Under a model: its factors that find no flow on the database, those found through a mapping file, and the first as a
@@ -494,10 +590,11 @@ function MethodsLibrary() {
     <div class="methods-library">
       <${PanelBar} className="sub-panel-bar" label="Panels of the methods library" current=${panel} setCurrent=${setPanel}
         panels=${PANELS.map(([id, label, icon, tip]) => ({ id, label, icon, tip,
-          count: id === "library" ? methods?.length : id === "projects" ? inventory?.models.length : files?.length }))} />
+          count: id === "library" ? methods?.length : id === "projects" ? inventory?.models.length : id === "mappings" ? files?.length : undefined }))} />
       ${(error || projectsError) && html`<div class="error">${error || projectsError}</div>`}
       ${panel === "library" ? html`<${LibraryPanel} ...${shared} methods=${methods} setMethods=${setMethods} request=${request} />`
         : panel === "projects" ? html`<${ProjectsPanel} ...${shared} onLibrary=${goLibrary} />`
+        : panel === "database" ? html`<${DatabaseFlowsPanel} ...${shared} methods=${methods} />`
         : html`<${MappingFiles} files=${files} onChanged=${changed} />`}
     </div>`;
 }

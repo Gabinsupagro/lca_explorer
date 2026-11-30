@@ -73,7 +73,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   in a separate manager.
 - **Methods library** (a section of *Settings*, not of *Projects*; see `docs/methods-library.md`): the app's impact
   models in folders by the parts of their names (*Library*), the models of all the projects in the same folders (*In
-  projects*), and the *Mapping files*; a database chosen above the folders shows how much each model maps to it. Adding
+  projects*), *Database flows* (the flows of a database an impact method captures, all its models together, and those
+  it misses) and the *Mapping files*; a database chosen above the folders shows how much each model maps to it. Adding
   models (copies, a new one, CSV files), the **model editor** (`MethodEditor`), **Curate names** (`CurateNames`) and
   *Move or rename* of a folder all open in place. The build form and *Add impact methods* have a *Mapping files* menu
   (`MappingMenu`), under the picker, and `LibraryCoverage` sums the library models ticked; *Methods library…* in the

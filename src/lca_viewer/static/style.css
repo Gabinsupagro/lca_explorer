@@ -920,6 +920,10 @@ tr.form-row > td { padding: 0 0 4px; }
 .coverage-cell { display: block; width: 100%; }
 .coverage-detail h4 { display: flex; align-items: center; gap: 6px; }
 .coverage-detail h4 .close { margin-left: auto; font-size: 16px; }
+.database-flows .method-choice { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.database-flows .method-choice select { max-width: 480px; }
+.database-flows h5 { margin: 14px 0 4px; font-size: 12.5px; }
+.database-flows .method-models summary { cursor: pointer; margin: 8px 0 4px; font-size: 12px; }
 .project-form .name-parts { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-end; }
 .project-form .name-parts label { flex: 1 1 150px; }
 .name-part { display: flex; gap: 4px; align-items: center; }

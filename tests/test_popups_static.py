@@ -882,6 +882,8 @@ def test_the_methods_library_is_managed_in_settings():
     assert '["library", "Methods library"]' in APP and "<${MethodsLibrary} />" in body("LibrarySettings")
     assert "MethodsLibrary" not in body("ProjectsDialog")
     page = body("MethodsLibrary")
+    panel = body("DatabaseFlowsPanel")
+    assert "<${DatabaseFlowsPanel}" in page and "<${CoverageBar}" in panel and "<${FlowsWithoutFactor}" in panel
     assert "<${PanelBar}" in page and all(f"<${{{p}}}" in page for p in ("LibraryPanel", "ProjectsPanel", "MappingFiles"))
     for name in ("LibraryPanel", "ProjectsPanel"):
         assert "<${FolderTree}" in body(name) and "<${CoverageBar}" in body(name) and "coverageColumns(" in body(name), name

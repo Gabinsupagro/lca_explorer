@@ -9,7 +9,7 @@ projects. Code: `lca_viewer/methods_library.py` (storage, matching, CSV, API), `
 
 ## The page
 
-*Settings › Methods library* (`MethodsLibrary`) has three panels:
+*Settings › Methods library* (`MethodsLibrary`) has four panels:
 
 - **Library** (`LibraryPanel`): the library's models in a **folder tree** (`FolderTree`): the folders are the parts of
   their names (impact method and source, category, indicator…); a folder that holds one thing is joined to it.
@@ -20,6 +20,7 @@ projects. Code: `lca_viewer/methods_library.py` (storage, matching, CSV, API), `
   *Projects*, once by name, in the same folders, with the projects that have it (in bold: used by a built database) and
   whether it is in the library (the same name, or copied from it). One model, or all those of a folder that are not
   there, are copied to the library; filters by project and *Not in the library only*.
+- **Database flows** (`DatabaseFlowsPanel`): how much of a database an impact method captures, see below.
 - **Mapping files** (`MappingFiles`): see below.
 
 Decision: in Settings, not in *Projects*: the library belongs to the app, not to a project, and listing the models of
@@ -48,6 +49,18 @@ read from the database's project when it has the method, else from the first pro
 The models are counted 50 at a time (`useCoverage`). With more than 1,000 models in the *In projects* panel (3,700 in
 ten projects), only those of the open folders are counted (a `*` marks a folder partly counted); a project chosen as
 filter has all its models counted. A project method takes some 20 ms the first time (its factors read and matched).
+
+## Database flows: an impact method on a database
+
+The other way round from the coverage of a model: choose a database, mapping files and an impact method (a first folder
+of the library, or a group of the projects' models). All the method's models are taken together: a flow the database,
+or a database it uses, exchanges is **captured** when at least one has a factor for it (a factor of zero counts). The
+panel gives the share of flows and of exchanges captured, the same **by biosphere database**, how many are captured
+only thanks to the mapping files, the flows each model captures, and the **missed flows** with their biosphere database,
+likely gaps first, filtered and exported as CSV (`POST /api/library/coverage/method`, `method_inventory.Coverage.method`).
+
+Decision: counted by flows and exchanges, not amounts, which have different units. Decision: a panel of its own rather
+than a total on a folder of the tree: a union of flows is not the sum of its models, and the missed flows need room.
 
 ## Mapping files
 
@@ -286,6 +299,7 @@ methods it knows.
 | `GET /api/library/methods/{id}/csv` | the factors as CSV |
 | `GET /api/library/inventory?folder=` | the models of all the projects, and the projects that use the library's |
 | `POST /api/library/coverage` | `{folder, project, database, mappings?, models: [{id} or {method, from}]}` → `{databases, flows, models: [{total, matched, mapped, used}]}` |
+| `POST /api/library/coverage/method` | the same, all the models of an impact method → `{flows, exchanges, captured, captured_exchanges, mapped, biospheres, models, missed}` |
 | `POST /api/library/coverage/factors` | the same, one model → `{unmatched, mapped, template, flows, uncharacterised}` |
 | `GET /api/library/mappings`, `…/randonneur` | the mapping files; randonneur_data's correspondences |
 | `POST /api/library/mappings/import` | `{path, filename?, name?}` or `{randonneur, name?}` → the file, `left_out` |

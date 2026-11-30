@@ -212,6 +212,14 @@ gap* are of a substance the model characterises in another compartment. Flows
 dropped when the database was imported are not in it and cannot show up: read
 the import's report of unlinked exchanges.
 
+**How much of a database an impact method captures.** In the *Database flows*
+panel, choose a database in *Coverage on*, any mapping files, and an impact method
+from the library or your projects. All its models count together: a flow is
+captured when at least one has a factor for it. You get the share of the flows and
+exchanges captured, in total and for each biosphere database, what each model
+captures, and the list of missed flows, which you can export as CSV. Many misses
+are normal; check those marked *Likely gap* first.
+
 **Mapping files** say which elementary flows are the same substance written two
 ways (a flow renamed between two ecoinvent releases, a name from another
 software). In the *Mapping files* panel, import a CSV file or a randonneur JSON
