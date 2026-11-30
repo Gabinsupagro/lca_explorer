@@ -151,7 +151,7 @@ def test_view_options_open_from_each_process_of_the_processes_panel():
 def test_a_process_card_has_explore_then_exchanges():
     # The tree (a tab) and the explorer (a pop-up) are the Explore panel; the dataset's exchanges come second
     info = body("ProcessWindow")
-    assert '{ id: "process", label:' not in info and '{ id: "exchanges", label: "Exchanges", count: exchanges.available ?' in info
+    assert '{ id: "process", label:' not in info and '{ id: "exchanges", label: "Exchanges", count: edited ?' in info
     assert info.index('{ id: "explore", label: "Explore", icon: "explore" }') < info.index('{ id: "exchanges", label:')
     assert "<${ProcessExchanges}" in info
 
@@ -162,23 +162,62 @@ def test_the_exchanges_panel_follows_the_sections_of_the_process_form():
     assert 'const EXCHANGE_SECTIONS = [["product", "Products"], ...DATASET_SECTIONS' in APP
 
 
-def test_the_exchanges_panel_edits_nothing():
-    # Edit mode stays in the top bar: no Edit / Done editing / Edit process… here, no amount edited in place
-    panel = body("ProcessExchanges")
-    for gone in ("Done editing", "Edit process…", "enterEdit", "Editable", "patchExchange", "quickEdit", "EditorContext"):
-        assert gone not in panel
-
-
-def test_edit_mode_is_entered_from_the_top_bar():
+def test_edit_mode_is_a_window_s_own():
     app = body("App")
     switch = app[app.index('<span class="mode-switch"'):]
     switch = switch[:switch.index("</span>")]
-    assert 'label="View"' in switch and 'label="Compare"' in switch and 'label="Edit"' in switch
-    assert '`has-key ${editing ? "primary" : ""}`' in switch and "disabled=${!origin}" in switch
-    assert "(${stagedChanges.length} staged)" in switch  # the count of staged changes, on the button
-    assert "const editor = { editing, origin, staged: stagedChanges, locked: stagedView.locked, stale, stage, openForm: setDatasetOpen };" in app
-    assert "enterEdit" not in APP and "ctx.setMode" not in APP
-    assert "Review and apply in Edit mode" in app  # the staged-changes warning still enters it
+    assert 'label="View"' in switch and 'label="Compare"' in switch and 'label="Edit"' not in switch
+    # the pencil at the top right of a process window, floating or docked; no sidebar panel turns editing on
+    assert "const [editingWindows, setEditingWindows] = useState(() => new Set());" in app
+    assert "<${EditButton} edit=${edit} />" in body("WindowHeader")
+    assert "edit=${button}" in body("ProcessWindow") and "edit=${button}" in body("DatasetWindow")
+    assert "ctx.setEditing(windowKey, !on)" in body("editButton")
+    assert 'leftTab === "edit"' not in APP and "enterEdit" not in APP
+    # docked or floating, it is edited or not
+    assert "setEditing(w.id, editingRef.current.has(key))" in app and "setEditing(key, editingRef.current.has(id))" in app
+
+
+def test_the_left_sidebar_only_tracks_the_changes():
+    app = body("App")
+    assert '["changes", "Changes", "changes"]' in APP and "<${ChangesPanel} />" in body("LeftSidebar")
+    assert "right-sidebar" not in APP and "EditSidebar" not in APP and "mode-badge" not in APP
+    # changes not shown are said in the top bar, which moves nothing of the page
+    assert 'class="staged-notice"' in app and "staged-warning" not in APP + CSS
+    assert "diffForms(base, form)" in body("Change")
+    assert "apply(true)" in body("ChangesPanel") and "apply(false)" in body("ChangesPanel")
+
+
+def test_a_new_process_is_made_from_the_top_bar_empty_or_from_a_template():
+    app = body("App")
+    assert ">+ New process</button>" in app and "<${NewProcessDialog} from=${newProcess.from}" in app
+    dialog = body("NewProcessDialog")
+    assert "<${Modal}" in dialog and "<${NodePicker}" in dialog and "formOf(read, true)" in dialog  # the template: a copy
+    assert "ctx.openDataset({ id })" in dialog  # then filled in, in its window
+    assert "ctx.newProcess(target)" in body("datasetMenu")
+    assert "NewProcess" not in body("ChangesPanel")  # the panel only tracks changes
+
+
+def test_processes_are_edited_in_the_panels_of_view_mode():
+    # one Exchanges list and one Information panel, read or typed in: no panels built apart for editing
+    window = body("ProcessWindow")
+    assert window.count("<${ProcessExchanges}") == 1 and "exchanges=${exchanges} edit=${edited}" in window
+    assert window.count("<${ProcessInformation}") == 1
+    assert "DatasetExchanges" not in APP and "DatasetInformation" not in APP and "function DatasetForm(" not in APP
+    panel = body("ProcessExchanges")
+    assert "cell: edit ? amountCell : undefined" in panel and "<${ListView}" in panel
+    assert "<${Field}" in body("ProcessInformation")
+    # copy and delete are in the window's menu
+    assert "datasetMenu(ctx" in window
+    menu = body("datasetMenu")
+    assert 'label: "New process from this one…"' in menu and 'label: "Delete"' in menu
+    # every edit is staged by itself
+    assert "setTimeout(() => flushDraft(entry.key), STAGE_DELAY)" in body("editDraft")
+
+
+def test_only_the_window_being_edited_changes_colour():
+    rules = [line for line in CSS.splitlines() if ".editing" in line.split("{")[0] and "{" in line]
+    assert rules and all(".process-window" in line or ".pane" in line for line in rules), rules
+    assert ".app.editing" not in CSS
 
 
 def test_the_exchanges_panel_shows_comments_in_a_column():
@@ -457,13 +496,14 @@ def test_the_exchanges_panel_has_the_keys_of_the_popup_lists():
     plist = body("ListView")
     # Enter: the process of the tab; Ctrl/⌘+Enter: of a new tab
     assert "onUse(r, inTab)" in plist and 'const inTab = (e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter";' in plist
-    assert "onUse=${onUse}" in body("ProcessExchanges")  # processes and flows (Row clicks)
+    assert "onUse=${opens(onUse)}" in body("ProcessExchanges")  # processes and flows (Row clicks)
     # its rows are named by the Name display, as the tree and the tabs are
-    assert "processNames(m)" in body("ProcessExchanges") and "flowTitleNames(" in body("ProcessExchanges")
+    assert "const n = processNames(m);" in APP and "const n = flowTitleNames({ name: f.name" in APP
+    assert "...named(e)" in body("builtRows") and "...namedFlow(f)" in body("builtRows")
     # in a tab (a docked window): the window has the keys of the floating ones on its panels, ↑ on the first row goes
     # back to the active panel of its panel bar, ↓ on the panel bar enters the panel, and the tree leaves those keys to it
     info = body("ProcessWindow")
-    assert "onKeyDown=${full ? dockedKeys : windowKeys(" in info and "toTabs: () => tabsBar.current" in info
+    assert "full ? dockedKeys : windowKeys(" in info and "toTabs: () => tabsBar.current" in info
     assert 'const first = body.current?.querySelector("[data-nav]");' in info
     assert "if (toTabs) toTabs(); else box.focus(" in body("windowKeys")
     assert 'tabindex="-1" onKeyDown=${onKeyDown}>' in body("DockedWindow")
@@ -471,8 +511,8 @@ def test_the_exchanges_panel_has_the_keys_of_the_popup_lists():
 
 
 def test_information_names_the_unit_and_the_location():
-    info = body("ProcessWindow")
-    assert "unitWithQuantity(info.unit)" in info and "info.location_name" in info
+    info = body("ProcessInformation")
+    assert "unitWithQuantity(unitName)" in info and "info.location_name" in info
     assert '<tr><th>Location</th><td>${info.location ? html`<span class="loc-chip">' not in info
 
 
@@ -566,10 +606,6 @@ def test_contribution_names_processes_by_the_name_display():
     assert 'downloadCsv("contributions.csv"' in export and "offscreenImage(singleChartOption(" in export
     multi = body("MultiIndicator")
     assert 'stack: "total"' in multi and 'class="results multi-table"' in multi and 'name="multi-indicator"' in multi
-    app = body("App")
-    assert "const rightVisible = rightOpen && editing;" in app
-    assert '${editing && html`<aside class="right-sidebar"' in app
-    assert 'if (e.key === "ArrowRight" && !editingRef.current) return;' in app
 
 
 def test_the_tree_names_its_first_column_product():
@@ -577,15 +613,12 @@ def test_the_tree_names_its_first_column_product():
     assert "<tr><th>Product</th>" in tree and "Supply chain</th>" not in tree
 
 
-def test_the_panels_are_fitted_to_the_window():
-    # The workspace keeps its minimum; the left panel leaves the side panel its own, the side panel takes what is left
+def test_the_sidebar_is_fitted_to_the_window():
+    # The workspace keeps its minimum; the left sidebar takes at most what is left
     assert "const WORKSPACE_MIN = 360;" in APP
-    assert "panelRoom(true, rightOpen) - (rightOpen ? PANEL_MIN.right : 0)" in APP
-    assert "panelRoom(left > 0, true) - left" in APP
+    assert "clampWidth(width ?? FIRST_PANELS.leftWidth, PANEL_MIN, viewportWidth() - WORKSPACE_MIN - RESIZER)" in APP
     app = body("App")
-    assert "rightWidthFor(rightWidth, leftOpen ? leftShown : 0)" in app
-    assert "rightWidthFor(width + start - ev.clientX, leftOpen ? leftShown : 0)" in app
-    assert "panelRoom(true, rightVisible) - (rightVisible ? rightShown : 0)" in app
+    assert "leftWidthFor(width + ev.clientX - start)" in app
 
 
 def test_a_flow_or_model_tab_shows_the_panels_of_the_last_process_tab():
@@ -945,7 +978,7 @@ def test_every_window_is_one_frame_floating_or_docked():
     assert "return docked ? h(DockedWindow, props) : h(FloatingWindow, props);" in body("Window")
     for name in ["ProcessWindow", "FlowWindow", "ModelWindow"]:
         assert "<${Window} docked=${docked}" in body(name), name
-    assert "<${ProcessWindow} docked" in body("TabTree")
+    assert "<${ProcessWindow} windowKey=${float ? float.key : id} docked=${!float}" in body("TabTree")
     assert "<${FlowWindow} docked" in body("FlowTab") and "<${FlowPanels}" not in body("FlowTab")
     assert "<${ModelWindow} docked" in body("ModelTab")
     # the frames of before: the process tab's, the flow tab's, the model tab's (its own frame and empty keys)
@@ -956,7 +989,7 @@ def test_every_window_is_one_frame_floating_or_docked():
     # a docked window: its kind's class (its colour), focusable for its keys; it does not dock again nor close itself
     docked = body("DockedWindow")
     assert 'class=${`window docked-window ${className}`}' in docked and 'tabindex="-1"' in docked
-    assert "<${WindowHeader} head=${head} menu=${menu} />" in docked
+    assert "<${WindowHeader} head=${head} edit=${edit} menu=${menu} />" in docked
     assert "const asTab = !docked && info && onOpenTab" in body("FlowWindow")
     assert "const asTab = !docked && onOpenTab" in body("ModelWindow")
     assert "onDock=${onDock !== undefined ? onDock : info && !exchange && !docked" in body("ProcessWindow")
@@ -972,7 +1005,7 @@ def test_every_window_has_one_header():
     for part in ["${head.mark}${head.name}", "window-subtitle", "<${BackButton} onBack=${onBack} />", "<${MenuButton} items=${menu} />",
                  "<${PinButton}", 'aria-label="Close"']:
         assert part in header, part
-    assert "<${WindowHeader} head=${head} menu=${menu} onBack=${onBack} pinned=${win.pinned} onPin=${win.onPin} onClose=${onClose}" in body("FloatingWindow")
+    assert "<${WindowHeader} head=${head} edit=${edit} menu=${menu} onBack=${onBack} pinned=${win.pinned} onPin=${win.onPin} onClose=${onClose}" in body("FloatingWindow")
     assert 'e.target.closest(".window-header")' in body("FloatingWindow")  # the header moves a floating window
     assert ".floating-window > .window-header { cursor: move;" in CSS and ".info-head { cursor: move" not in CSS
     # the heads of the kinds: data for the header, not markup of their own
@@ -1023,7 +1056,7 @@ def test_a_floating_process_window_is_the_window_of_a_tab():
     app = body("App")
     assert "h(TabTree, { ...props, onNewTab: () => actions.add(focus), onCloseTab: () => closeWindow(w.key) })" in app
     tree = body("TabTree")
-    assert "<${ProcessWindow} docked=${!float} active=${visible} tree=${treeNode}" in tree
+    assert "docked=${!float} active=${visible} tree=${treeNode}" in tree
     window = body("ProcessWindow")
     assert "const full = !!tree;" in window and "full && { id: \"explore\"" in window
     assert "${full && html`<div class=\"docked-tree\"" in window
@@ -1140,7 +1173,7 @@ def test_the_exchanges_panel_setting_chooses_the_sections():
     assert 'setExchangeSections(k === "form" ? "form" : null)' in dialogs  # the default is saved as null
     panel = body("ProcessExchanges")
     assert 'loadSetting("exchangeSections", "nested")' in panel and "exchangeSections(shown, layout)" in APP
-    assert "dataset-${index}-${layout}" in panel
+    assert 'dataset-${index ?? "new"}-${layout}' in panel
     plist = body("ListView")
     assert "underFolded(section)" in plist and "data-depth=${section.depth || 0}" in plist
     assert "depth=${depth}" in plist and "top.map((r) => row(r))" in plist

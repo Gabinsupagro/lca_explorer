@@ -14,18 +14,18 @@ import {
 } from "./js/state.js";
 import { applyNaming, methodLabel, nameFormat } from "./js/names.js";
 import { applyPalette, RULE_PALETTES } from "./js/colors.js";
-import { SidebarIcon } from "./js/icons.js";
 import { EmptyState, Notice, Status } from "./js/overlays.js";
 import { KeyedLabel } from "./js/controls.js";
 import { FocusField, showUndock, undockedRect, undockPoint, undockStyle } from "./js/windows.js";
 import { ProcessSearch } from "./js/search.js";
 import { defaultPicks, initPicks, methodSummary, savePicks } from "./js/picks.js";
 import { ProjectsDialog } from "./js/projects.js";
-import { bwQuery, DatasetForm, datasetUrl, EditSidebar } from "./js/edit.js";
+import { bwQuery, NewProcessDialog } from "./js/edit.js";
 import { ExchangeWindow } from "./js/exchanges.js";
 import { FlowTab } from "./js/flow-window.js";
 import { ModelTab, modelTitle } from "./js/model-window.js";
 import { TabTree } from "./js/process-tab.js";
+import { DatasetWindow } from "./js/process-window.js";
 import { ComparisonView } from "./js/compare.js";
 import { LeftSidebar, PanelsFollow } from "./js/sidebar.js";
 import {
@@ -34,35 +34,21 @@ import {
 } from "./js/workspace.js";
 import { SettingsDialog } from "./js/dialogs.js";
 
-// The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left sidebar's panel (processes, methods,
-// rules) is hidden, its column of icons shown: the panel opens with an icon, the method or rule set of the status bar, or
-// Ctrl/⌘ + ←. The right sidebar is Edit mode's (View
-// mode has none), open when Edit mode starts (``rightOpen``); Ctrl/⌘ + → hides or shows it there. Until a panel is resized by
-// hand its width follows the window: the right sidebar 42 % of it, leaving the tree at least 720 px (its three columns and
-// names); a width dragged is kept, and fitted to a smaller window.
-const FIRST_PANELS = { leftOpen: false, rightOpen: true, leftWidth: 380 };  // the left sidebar's width: its column and its panel
-const PANEL_MIN = { left: 300, right: 280 };
-// The panels never push the page wider than the window: the workspace between them keeps WORKSPACE_MIN, the rest
-// (less the resizers, the button that reopens the right sidebar, or the left sidebar's column while its panel is hidden)
-// is what the two panels can share. The left sidebar is
-// fitted first (leaving the right sidebar its minimum), the right sidebar takes at most what is left; a window too small
-// for both minimums squeezes the workspace, and below that ``.body`` clips rather than scrolls.
+// The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left sidebar's panel (tabs, methods,
+// rules, changes) is hidden, its column of icons shown: the panel opens with an icon, the method or rule set of the status
+// bar, or Ctrl/⌘ + ←. Until the sidebar is resized by hand it has its first width; a width dragged is kept, and fitted
+// to a smaller window.
+const FIRST_PANELS = { leftOpen: false, leftWidth: 380 };  // the left sidebar's width: its column and its panel
+const PANEL_MIN = 300;
+// The sidebar never pushes the page wider than the window: the workspace keeps WORKSPACE_MIN, the rest (less the resizer)
+// is what the sidebar can take; a window too small for both squeezes the workspace, and below that ``.body`` clips rather
+// than scrolls.
 const WORKSPACE_MIN = 360;
-// A resizer, the button that reopens the right sidebar, the left sidebar's column (``.panel-bar.vertical``, its panel hidden)
-const PANEL_EDGE = { open: 4, closed: 30, column: 41 };
+const RESIZER = 4;
 const viewportWidth = () => document.documentElement.clientWidth || window.innerWidth;
-const panelRoom = (leftOpen, rightOpen) => viewportWidth() - WORKSPACE_MIN
-  - PANEL_EDGE[leftOpen ? "open" : "column"] - PANEL_EDGE[rightOpen ? "open" : "closed"];
 const clampWidth = (width, min, max) => Math.max(min, Math.min(width, max));
-// The left sidebar's width shown (``width``: as dragged, or null), the right sidebar open or not
-const leftWidthFor = (width, rightOpen) => clampWidth(width ?? FIRST_PANELS.leftWidth, PANEL_MIN.left,
-  panelRoom(true, rightOpen) - (rightOpen ? PANEL_MIN.right : 0));
-// The right sidebar's width shown (``width``: as dragged, or null: 42 % of the window, the tree keeping 720 px), next to
-// the left sidebar's ``left`` px (0: closed)
-const rightWidthFor = (width, left) => {
-  const wanted = width || Math.min(Math.round(viewportWidth() * 0.42), viewportWidth() - 720);
-  return clampWidth(wanted, PANEL_MIN.right, panelRoom(left > 0, true) - left);
-};
+// The left sidebar's width shown (``width``: as dragged, or null)
+const leftWidthFor = (width) => clampWidth(width ?? FIRST_PANELS.leftWidth, PANEL_MIN, viewportWidth() - WORKSPACE_MIN - RESIZER);
 const keptWidth = (name) => Number(loadPreference(name, "")) || null;
 // Keeps ``value`` as the preference ``name`` when it changes (not at the first render: a default that was never chosen is
 // not written, so that a later version's defaults still apply)
@@ -116,12 +102,9 @@ function App() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
-  // The process form: null (closed), or what to open it on: {} (a new process), { edit } (a dataset written
-  // by the app), { copyFrom } (a process to start from), { initial } (a change staged before)
-  const [datasetOpen, setDatasetOpen] = useState(null);
-  // "view": the model built from the database; "edit": change processes, staged then applied together
-  const [mode, setMode] = useState(() => loadPreference("mode", "view"));
-  useEffect(() => savePreference("mode", mode === "compare" ? "view" : mode), [mode]);  // the page opens on the explorer
+  // "view": the workspace; "compare": the compared tabs side by side. Edit mode is not one of them: it is a window's own
+  const [mode, setMode] = useState(() => (loadPreference("mode", "view") === "compare" ? "compare" : "view"));
+  useEffect(() => savePreference("mode", "view"), [mode]);  // the page opens on the explorer
   const comparing = mode === "compare";
   const comparingRef = useRef(false);
   comparingRef.current = comparing;
@@ -133,16 +116,11 @@ function App() {
   const [titles, setTitles] = useState({});
   const [dragging, setDragging] = useState(null);
   const [drop, setDrop] = useState(null);
-  // The panels as the user left them, else those of a first start (FIRST_PANELS); a width is null until dragged
-  const [rightOpen, setRightOpen] = useState(() => loadPreference("sideOpen", FIRST_PANELS.rightOpen ? "1" : "0") === "1");
-  const [rightWidth, setRightWidth] = useState(() => keptWidth("sideWidth"));
-  useChangeSaved("sideOpen", rightOpen ? "1" : "0");
-  useChangeSaved("sideWidth", rightWidth ? String(rightWidth) : "");
   // The left sidebar: the impact methods and the group rules (the picks of the workspace). ``leftOpen``: its panel shown
   // (hidden, the sidebar is its column of icons), ``leftTab``: the panel shown
   const [leftOpen, setLeftOpen] = useState(() => loadPreference("leftOpen", FIRST_PANELS.leftOpen ? "1" : "0") === "1");
   const [leftWidth, setLeftWidth] = useState(() => keptWidth("leftWidth"));
-  const [leftTab, setLeftTab] = useState(() => { const t = loadPreference("leftTab", "processes"); return t === "compare" || t === "view" ? "processes" : t; });
+  const [leftTab, setLeftTab] = useState(() => { const t = loadPreference("leftTab", "processes"); return t === "compare" || t === "view" ? "processes" : t === "edit" ? "changes" : t; });
   useChangeSaved("leftOpen", leftOpen ? "1" : "0");
   useChangeSaved("leftWidth", leftWidth ? String(leftWidth) : "");
   useEffect(() => savePreference("leftTab", leftTab), [leftTab]);
@@ -153,16 +131,13 @@ function App() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   watchStates.current = comparing || (leftOpen && leftTab === "processes");
-  // A side pane that is opened takes the focus (its panel's tab: ← and → switch panel)
-  const opened = useRef({ left: leftOpen, right: rightOpen, mounted: false });
+  // A sidebar panel that is opened takes the focus (its icon: up and down switch panel)
+  const opened = useRef({ left: leftOpen, mounted: false });
   useEffect(() => {
     const was = opened.current;
-    opened.current = { left: leftOpen, right: rightOpen, mounted: true };
-    if (!was.mounted) return;
-    const focusOn = (selector) => setTimeout(() => document.querySelector(selector)?.focus({ preventScroll: true }), 40);
-    if (leftOpen && !was.left) focusOn(".left-sidebar .panel-bar-list button.active");
-    if (rightOpen && !was.right) focusOn(".right-sidebar .edit-title button");
-  }, [leftOpen, rightOpen]);
+    opened.current = { left: leftOpen, mounted: true };
+    if (was.mounted && leftOpen && !was.left) setTimeout(() => document.querySelector(".left-sidebar .panel-bar-list button.active")?.focus({ preventScroll: true }), 40);
+  }, [leftOpen]);
   const processFocus = useRef([]);  // the process tabs, last in focus first (what the side and Rules panels show for a flow or model tab)
   const states = useRef({});  // tab id → its saved view (what a remounted tab starts from)
   const starts = useRef({});  // tab id → how a tab without a saved view starts
@@ -176,9 +151,22 @@ function App() {
   current.current = { layout, focus, floating };
   // Where the open database was built from (Brightway): the project that is edited
   const origin = databases?.find((d) => d.key === DATABASE)?.brightway || null;
-  const editing = mode === "edit" && !!origin;
-  // v: View mode, or in View mode the view options of the tab in focus (their window); e: Edit mode (in Edit mode the tree's e opens the form of the
-  // process); c: Compare mode; s: the search of the top bar. Not while typing, in a window or in a dialog.
+  // Edit mode, window by window (their pencil): the keys of the windows being edited, a docked one its tab's id, a
+  // floating one its own key
+  const [editingWindows, setEditingWindows] = useState(() => new Set());
+  const editingRef = useRef(editingWindows);
+  editingRef.current = editingWindows;
+  const setEditing = (key, on) => setEditingWindows((set) => {
+    if (set.has(key) === on) return set;
+    const next = new Set(set);
+    if (on) next.add(key); else next.delete(key);
+    return next;
+  });
+  // The left sidebar's panel that tracks the changes
+  const showChanges = () => { setLeftTab("changes"); setLeftOpen(true); };
+  // v: View mode, or in View mode the view options of the tab in focus (their window); e: Edit mode of the process tab in
+  // focus, on or off (unless its tree takes the key: on another process's row, it opens that one to edit); c: Compare
+  // mode; s: the search of the top bar. Not while typing, in a window or in a dialog.
   useEffect(() => {
     const onKey = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
@@ -192,9 +180,14 @@ function App() {
           document.dispatchEvent(new CustomEvent("lca:custom-view", { detail: { id } }));
         }
       } else if (e.key === "e") {
-        if (editing || !origin) return;
-        setMode("edit");
-        setRightOpen(true);
+        // after the tree's own keys, whichever listens first
+        setTimeout(() => {
+          const { layout: shown, focus: pane } = current.current;
+          const id = shown ? panesOf(shown).find((p) => p.id === pane)?.active : null;
+          if (e.defaultPrevented || !origin || !id || !states.current[id]?.root || comparingRef.current) return;
+          setEditing(id, !editingRef.current.has(id));
+        });
+        return;
       } else if (e.key === "c") setMode("compare");
       else if (e.key === "s") {
         const input = document.querySelector(".top-bar .fu-input input");
@@ -206,18 +199,14 @@ function App() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [mode, editing, !!origin]);
-  // Ctrl/⌘ + ← and →: hide or show the left sidebar's panel and, in Edit mode, the right one (the right sidebar; View mode has none)
-  // (not while typing: there they move by word)
-  const editingRef = useRef(false);
-  editingRef.current = editing;
+  }, [mode, !!origin]);
+  // Ctrl/⌘ + ←: hide or show the left sidebar's panel (not while typing: there it moves by word)
   useEffect(() => {
     const onKey = (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.defaultPrevented || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.defaultPrevented || e.key !== "ArrowLeft") return;
       if (e.target.closest?.("input, textarea, select, [contenteditable]") || document.querySelector(".modal-backdrop")) return;
-      if (e.key === "ArrowRight" && !editingRef.current) return;
       e.preventDefault();
-      if (e.key === "ArrowLeft") setLeftOpen((open) => !open); else setRightOpen((open) => !open);
+      setLeftOpen((open) => !open);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -225,19 +214,25 @@ function App() {
   // The changes staged for the project (kept by the server) with the databases they affect and the locked ones
   const [stagedView, setStagedView] = useState({ changes: [], affected: [], locked: [] });
   const stagedChanges = stagedView.changes;
-  const refreshEditor = () => origin && serverRequest(`/api/brightway/staged?${bwQuery(origin)}`).then(setStagedView).catch(() => { /* none */ });
+  const stagedRef = useRef(stagedChanges);  // the latest staged, ahead of the next render (edits are staged in turn)
+  stagedRef.current = stagedChanges;
+  const showStagedView = (view) => { stagedRef.current = view.changes; setStagedView(view); };
+  const [applied, setApplied] = useState(0);  // counts the changes written: the datasets are read again
+  const [newProcess, setNewProcess] = useState(null);  // the New process dialog: { from? } (its template)
+  const refreshEditor = () => origin && serverRequest(`/api/brightway/staged?${bwQuery(origin)}`).then(showStagedView).catch(() => { /* none */ });
   const refreshDatabases = () => serverRequest("/api/databases").then(setDatabases).catch(() => { /* kept as it was */ });
   useEffect(() => {
-    setStagedView({ changes: [], affected: [], locked: [] });
+    showStagedView({ changes: [], affected: [], locked: [] });
+    setNewProcess(null);
     refreshEditor();
   }, [origin?.folder, origin?.project]);
-  const stage = (change) => serverRequest("/api/brightway/staged", { folder: origin.folder, project: origin.project, change }).then(setStagedView);
-  const unstage = (id) => serverRequest("/api/brightway/staged/remove", { folder: origin.folder, project: origin.project, id }).then(setStagedView);
-  const unstageAll = () => serverRequest("/api/brightway/staged/remove", { folder: origin.folder, project: origin.project }).then(setStagedView);
-  // What the open model shows may be wrong: the project changed since it was built (a rebuild is required), or, in
-  // edit mode, staged changes affect it. Its impacts are greyed out.
+  const stage = (change) => serverRequest("/api/brightway/staged", { folder: origin.folder, project: origin.project, change }).then(showStagedView);
+  const unstage = (id) => serverRequest("/api/brightway/staged/remove", { folder: origin.folder, project: origin.project, id }).then(showStagedView);
+  const unstageAll = () => serverRequest("/api/brightway/staged/remove", { folder: origin.folder, project: origin.project }).then(showStagedView);
+  // What the open model shows may be wrong: the project changed since it was built (a rebuild is required). Its
+  // impacts are greyed out.
   const outdated = databases?.find((d) => d.key === DATABASE)?.outdated || null;
-  const stale = !!outdated || (editing && !!origin && stagedView.affected.includes(origin.database));
+  const stale = !!outdated;  // a window being edited greys its own impacts once staged changes affect them
   const [rebuilding, setRebuilding] = useState(null);
   const rebuild = () => serverRequest("/api/load", { brightway: origin.folder, project: origin.project, database: origin.database, rebuild: true, reopen: true })
     .then(setRebuilding).catch((e) => setRebuilding({ status: "failed", error: e.message }));
@@ -252,18 +247,24 @@ function App() {
   // The window in focus: a floating one, else the active tab of the pane in focus
   const focusedId = floating.find((w) => w.key === floatFocus)?.id ?? (floatFocus || !layout || !focus ? null : panesOf(layout).find((p) => p.id === focus)?.active);
   const focusedRoot = focusedId ? titles[focusedId] : null;
-  const [dataset, setDataset] = useState(null);
-  useEffect(() => {
-    setDataset(null);
-    if (!editing || focusedRoot?.index == null) return;
-    let live = true;
-    request(`/api/activity/${focusedRoot.index}`)
-      .then((a) => serverRequest(datasetUrl(origin, a.database, a.code)))
-      .then((d) => live && setDataset(d))
-      .catch(() => { /* not a Brightway process: nothing to edit */ });
-    return () => { live = false; };
-  }, [editing, origin?.folder, origin?.project, focusedRoot?.index, stagedView.locked.join("|")]);
-  const editor = { editing, origin, staged: stagedChanges, locked: stagedView.locked, stale, stage, openForm: setDatasetOpen };
+  const sidebarEdge = () => document.querySelector(".left-sidebar")?.getBoundingClientRect().right ?? 0;
+  // The window of a dataset that has no tree (a new process, a change of the Changes panel), at the click ``e``; pinned:
+  // it stays while the Changes panel and other windows are used
+  function openDataset(dataset, e) {
+    setMode("view");  // Compare has no windows
+    const same = current.current.floating.find((w) => JSON.stringify(w.target?.dataset) === JSON.stringify(dataset));
+    if (same) { setEditing(same.key, true); setFloatFocus(same.key); return; }
+    const key = newId("w");
+    setEditing(key, true);
+    const at = { x: sidebarEdge() + 16, y: e?.clientY ? Math.max(60, e.clientY - 80) : 90 };
+    setFloating((list) => [...list, { key, target: { dataset }, back: [], pinned: true, rect: null, at }]);
+    setFloatFocus(key);
+  }
+  const editor = { origin, staged: stagedChanges, locked: stagedView.locked, affected: stagedView.affected, outdated, rebuild,
+    stage, unstage, unstageAll, findStaged: (test) => stagedRef.current.find(test), applied,
+    onApplied: () => { setApplied((n) => n + 1); refreshEditor(); refreshDatabases(); },
+    isEditing: (key) => editingWindows.has(key), setEditing, showChanges, openDataset,
+    newProcess: (from) => setNewProcess({ from }) };
   // The pinned floating windows with a state of their own are kept with the workspace, as the tabs
   const persist = () => current.current.layout && saveWorkspace({ layout: current.current.layout, focus: current.current.focus, tabs: states.current,
     floating: (current.current.floating || []).filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at })) });
@@ -359,9 +360,12 @@ function App() {
       let content;
       try { content = await windowContent(target, from); } catch { return; }
       const key = newId("w");
+      if (target.edit) setEditing(key, true);
       setFloating((list) => {
         list.filter((w) => !w.pinned).forEach(forgetWindow);
-        return [...list.filter((w) => w.pinned), { key, ...content, back: [], pinned: false, rect: null, at: { x: target.x ?? 240, y: target.y ?? 140 } }];
+        return [...list.filter((w) => w.pinned), { key, ...content, back: [], pinned: false, rect: null,
+          // (opened by a key: right of the left sidebar, which Edit mode keeps in use)
+          at: { x: target.x ?? Math.max(240, sidebarEdge() + 40), y: target.y ?? 140, panel: target.panel } }];
       });
       setFloatFocus(key);
     },
@@ -379,8 +383,10 @@ function App() {
     if (!w) return;
     let content;
     try { content = await windowContent(target, w.id); } catch { return; }
+    if (target.edit) setEditing(key, true);  // else the window stays as it was, being edited or not
     setFloating((list) => list.map((x) => (x.key === key
-      ? { key, ...content, back: [...x.back, x.id ? { id: x.id } : { target: x.target }], pinned: x.pinned, rect: x.rect, at: x.at } : x)));
+      ? { key, ...content, back: [...x.back, x.id ? { id: x.id } : { target: x.target }], pinned: x.pinned, rect: x.rect,
+        at: { ...x.at, panel: target.panel } } : x)));
   }
   const backWindow = (key) => setFloating((list) => list.map((x) => {
     if (x.key !== key || !x.back.length) return x;
@@ -406,6 +412,7 @@ function App() {
     const w = current.current.floating.find((x) => x.key === key);
     if (!w?.id) return;
     w.back.forEach(forget);
+    if (!treeless(w.id)) setEditing(w.id, editingRef.current.has(key));  // docked or floating, it is edited or not
     setFloating((list) => list.filter((x) => x.key !== key));
     setFloatFocus((f) => (f === key ? null : f));
     setLayout((l) => {
@@ -492,6 +499,7 @@ function App() {
       setDrop(null);
       if (!titles[id] || !paneOfTab(current.current.layout, id)) return;
       const key = newId("w");
+      setEditing(key, editingRef.current.has(id));
       setFloating((list) => [...list, { key, id, back: [], pinned: true, rect: undockedRect(x, y), at: { x, y } }]);
       setFloatFocus(key);
       setLayout((l) => layoutAfter(removeFromPane(l, paneOfTab(l, id).id, id)));
@@ -542,7 +550,7 @@ function App() {
     resetDefaults: () => {
       setPicks((l) => { const d = defaultPicks(info); return { ...l, method: d.method, chartMethods: d.chartMethods,
         sets: { ...l.sets, [d.set]: d.rules }, set: d.set, palette: "auto", ruleColors: {}, attribution: "first_match" }; });
-      setLeftOpen(FIRST_PANELS.leftOpen); setRightOpen(FIRST_PANELS.rightOpen); setLeftWidth(null); setRightWidth(null);
+      setLeftOpen(FIRST_PANELS.leftOpen); setLeftWidth(null);
     },
     addSet: (name, copy) => setPicks((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: copy ? l.sets[l.set] : [] } }; }),
     renameSet: (name) => setPicks((l) => {
@@ -562,11 +570,14 @@ function App() {
       <h1>LCA Explorer</h1>
       ${databases && !databases.some((d) => d.key === DATABASE) && html`<button onClick=${() => setSettingsOpen(true)}
         title="Settings: the app's settings, the methods library">Settings</button>`}
-      ${editing && html`<span class="mode-badge" title="Edit mode: changes are staged, then made together in the project">Edit mode</span>`}
+      ${databases && html`<button class="new-process-button" onClick=${() => setNewProcess({})} disabled=${!origin}
+        title=${origin ? "A new process: empty, or from an existing one as its template" : "Open a database of a Brightway project to make processes in it"}>+ New process</button>`}
       ${outdated && html`<button class="primary" disabled=${rebuilding?.status === "running"} onClick=${rebuild}
         title=${`${outdated}: the database has to be built again, and its impacts are greyed out until then`}>
         ${rebuilding?.status === "running" ? "Rebuilding…" : "Rebuild required"}</button>`}
       ${rebuilding?.status === "failed" && html`<${Status} kind="failed" title=${rebuilding.error}>Rebuild failed<//>`}
+      ${!!origin && stagedChanges.length > 0 && !(leftOpen && leftTab === "changes") && html`<button class="staged-notice" onClick=${showChanges}
+        title="Not applied to the project yet: review and apply them in the Changes panel">⚠ ${stagedChanges.length} staged change${stagedChanges.length === 1 ? "" : "s"}</button>`}
       ${arriving.parts.length ? html`<${Status} kind="busy"
         title="The tree and the impacts are ready. The build is still reading the exchanges of the processes (their comments, uncertainty and pedigree): they show in the tree and the windows once read.">Reading exchanges…<//>`
         : arriving.error && html`<${Status} kind="failed" title=${arriving.error}>Exchanges not read<//>`}
@@ -575,20 +586,15 @@ function App() {
       <div class="top-right">
       ${databases && html`
         <span class="mode-switch" role="group" aria-label="Mode">
-          <button class=${`has-key ${!editing && !comparing ? "primary" : ""}`} onClick=${() => setMode("view")}
+          <button class=${`has-key ${!comparing ? "primary" : ""}`} onClick=${() => setMode("view")}
             title="View (v): explore the results of the database"><${KeyedLabel} label="View" k="v" /></button>
           <button class=${`has-key ${comparing ? "primary" : ""}`} onClick=${() => setMode("compare")}
             title="Compare (c): the processes of several tabs: contribution by group, difference, impact categories"><${KeyedLabel} label="Compare" k="c" /></button>
-          <button class=${`has-key ${editing ? "primary" : ""}`} disabled=${!origin} onClick=${() => { setMode("edit"); setRightOpen(true); }}
-            title=${origin ? "Edit (e): change processes, staged then made together and the model built again" : "Open a database of a Brightway project to edit it"}>
-            <${KeyedLabel} label="Edit" k="e" />${stagedChanges.length ? ` (${stagedChanges.length} staged)` : ""}</button>
         </span>`}
       </div>
     </header>
     ${projectsOpen &&html`<${ProjectsDialog} onClose=${() => setProjectsOpen(false)} onDatabases=${setDatabases} onLocks=${refreshEditor} />`}
-    ${datasetOpen && origin && html`<${DatasetForm} current=${origin} edit=${datasetOpen.edit} initial=${datasetOpen.initial}
-      copyFrom=${datasetOpen.copyFrom} deleted=${new Set(stagedChanges.filter((c) => c.kind === "delete").map((c) => `${c.database}/${c.code}`))}
-      staged=${stagedChanges} locked=${stagedView.locked} onStage=${stage} onClose=${() => setDatasetOpen(null)} />`}`;
+    ${newProcess && origin && html`<${NewProcessDialog} from=${newProcess.from} onClose=${() => setNewProcess(null)} />`}`;
   // Settings, drawn after the page and its dialogs (over Projects when opened from there)
   const settingsDialog = settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen}
     onClose=${() => { setSettingsOpen(false); window.dispatchEvent(new CustomEvent("library-changed")); }} />`;
@@ -603,16 +609,13 @@ function App() {
   }
   if (!info || !layout || !picks) return error ? html`<${EmptyState}>${error}<//>` : html`<${EmptyState} busy>Opening the database…<//>`;
   const allTabs = panesOf(layout).flatMap((p) => p.tabs);
-  const showStaged = !editing && !!origin && stagedChanges.length > 0;
   const focusedFloat = floating.find((w) => w.key === floatFocus) || null;
   const focusedTab = focusedFloat?.id ?? (focusedFloat ? null : activeTabOf(focus));
   // The floating windows with a state of their own are windows as the tabs are: compared, in the Rules panel, in focus
   const floatIds = floating.filter((w) => w.id).map((w) => w.id);
   const windowIds = [...allTabs, ...floatIds];
   const compareTabs = windowIds.filter((id) => states.current[id]?.root).map((id) => ({ id, state: states.current[id], title: titles[id] }));
-  // The right sidebar is Edit mode's alone (the right sidebar): in View mode a process tab's window has what it held
-  const rightVisible = rightOpen && editing;
-  const leftShown = leftWidthFor(leftWidth, rightVisible), rightShown = rightWidthFor(rightWidth, leftOpen ? leftShown : 0);
+  const leftShown = leftWidthFor(leftWidth);
   // The Tabs panel lists the flow and model tabs too (with their icon; they are not compared)
   const flowTabs = windowIds.filter(treeless).map((id) => ({ id, flow: flowOf(id), model: modelOf(id), title: titles[id] }));
   // The Rules panel is filled by process tabs (their slots groups-<id>): with a flow or model tab in focus it shows the
@@ -622,20 +625,10 @@ function App() {
   processFocus.current = processFocus.current.filter((id) => windowIds.includes(id));
   const panelTab = !panelsFollow ? focusedTab : processFocus.current[0] ?? windowIds.find((id) => !treeless(id)) ?? null;
   const followNote = panelsFollow && html`<${PanelsFollow} title=${panelTab ? titles[panelTab] ?? null : undefined} />`;
-  function startRightResize(e) {
-    e.preventDefault();
-    const start = e.clientX, width = rightShown;
-    const move = (ev) => setRightWidth(rightWidthFor(width + start - ev.clientX, leftOpen ? leftShown : 0));
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  }
   function startLeftResize(e) {
     e.preventDefault();
     const start = e.clientX, width = leftShown;
-    // Not wider than what the right sidebar leaves, at the width it has (dragging one panel does not shrink the other)
-    const move = (ev) => setLeftWidth(clampWidth(width + ev.clientX - start, PANEL_MIN.left,
-      panelRoom(true, rightVisible) - (rightVisible ? rightShown : 0)));
+    const move = (ev) => setLeftWidth(leftWidthFor(width + ev.clientX - start));
     const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -656,6 +649,9 @@ function App() {
       openTab: (found) => openTab(focus, startFrom(null, found)),
       // Use in this tab: the process of the tab of the pane in focus
       useInTab: (found) => { const tab = activeTabOf(focus); if (ROOT_SETTERS[tab] && !treeless(tab)) ROOT_SETTERS[tab](found); else openTab(focus, startFrom(tab, found)); } };
+    if (w.target?.dataset) {
+      return html`<${DatasetWindow} key=${w.key} windowKey=${w.key} target=${{ ...w.at, ...w.target }} win=${win} onClose=${float.onClose} onBack=${float.onBack} />`;
+    }
     if (!w.id) return html`<${ExchangeWindow} key=${w.key} target=${w.target} info=${info} method=${picks.method} float=${float} />`;
     const id = w.id;
     const props = { key: id, id, info, initial: initialOf(id), visible: true, onSave, onTitle, float, onOpenTab: openTabFrom };
@@ -691,14 +687,9 @@ function App() {
     <${EditorContext.Provider} value=${editor}>
     <${PicksContext.Provider} value=${picksApi}>
     <${WindowsContext.Provider} value=${windowsApi}>
-    <div class=${`app ${stale ? "stale" : ""} ${editing ? "editing" : ""} ${comparing ? "comparing" : ""} ${showStaged ? "has-staged" : ""}`}>
+    <div class=${`app ${stale ? "stale" : ""} ${comparing ? "comparing" : ""}`}>
       ${topBar(comparing ? null : html`<${ProcessSearch} root=${focusedRoot?.index === undefined ? null : focusedRoot} fields=${info.query_fields} onSelect=${pickRoot} />`)}
       ${settingsDialog}
-      ${showStaged && html`
-        <div class="staged-warning" role="status">
-          <span>⚠ ${stagedChanges.length} staged change${stagedChanges.length === 1 ? "" : "s"} not applied to the project yet.</span>
-          <button onClick=${() => { setMode("edit"); setRightOpen(true); }}>Review and apply in Edit mode</button>
-        </div>`}
       <div class="body">
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
           <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote} comparing=${comparing}
@@ -723,14 +714,6 @@ function App() {
         ${dragging && drop?.zone === "float" && html`<div class="window-dock window-undock" style=${undockStyle(undockedRect(undockPoint.x, undockPoint.y))}><span>Float here</span></div>`}
         ${comparing && html`<${ComparisonView} info=${info} compare=${compare} setCompare=${setCompare}
           tabs=${compareTabs} />`}
-        ${editing && (rightOpen
-          ? html`<div class="sidebar-resizer" onPointerDown=${startRightResize} title="Drag to resize"></div>`
-          : html`<button class="sidebar-reopen" onClick=${() => setRightOpen(true)} title="Show the right sidebar (Ctrl/⌘ + →)" aria-label="Show the right sidebar"><${SidebarIcon} /></button>`)}
-        ${editing && html`<aside class="right-sidebar" style=${{ width: `${rightShown}px`, display: rightOpen ? "" : "none" }}>
-          <${EditSidebar} origin=${origin} dataset=${dataset} stagedChanges=${stagedChanges} affected=${stagedView.affected}
-            locked=${stagedView.locked} outdated=${outdated} onForm=${setDatasetOpen} stage=${stage} unstage=${unstage} unstageAll=${unstageAll}
-            onApplied=${() => { refreshEditor(); refreshDatabases(); }} onRebuild=${rebuild} onCollapse=${() => setRightOpen(false)} />
-        </aside>`}
       </div>
       <div class="bottom">
       ${notice && html`<${Notice} place="page" message=${notice.message} action="Undo" onAction=${() => reopenClosed()} onDismiss=${() => setNotice(null)} />`}

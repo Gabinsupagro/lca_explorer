@@ -22,6 +22,15 @@ Changes on `dev`, not released yet.
   datapackage or randonneur_data, chosen in a menu when building a database, adding impact methods or importing CSV
   factors. They give factors to flows left without one; a project remembers the files of its builds, and a file changed
   or deleted marks its databases as to rebuild.
+- **Processes are edited in their windows** ([docs/user-guide.md](docs/user-guide.md), *Editing processes*). The
+  **pencil** at the top right of a process window (**e**) turns its edit mode on: its *Exchanges* and *Information*
+  panels keep their rows and take fields (amounts, comments, uncertainty, products, name, location, description,
+  documentation; replace, remove and add exchanges), and only that window changes colour. The *Edit* button of the top
+  bar, the right sidebar and the process form dialog are gone. Each change is staged as it is typed; the left
+  sidebar's *Changes* panel tracks them as a diff, with *Apply* and *Apply and rebuild*. *Delete* is in the **⋯**
+  menu of a process window.
+- **New process** is a button of the top bar: empty, or from an existing process as a **template**, also reached from
+  the **⋯** menu of a process window (*New process from this one…*). It opens in a window in edit mode.
 - **Lists have a builder, as Obsidian's Bases** ([docs/ui.md](docs/ui.md), *The builder of a list*): **Filter** (conditions
   in nested groups: all, any or none), **Sort** (several keys), **Columns** and **Default ▾**, which saves what is shown
   as the list's default (the cut-off and grouping of *By process* and *By flow* too). The app's defaults are what the

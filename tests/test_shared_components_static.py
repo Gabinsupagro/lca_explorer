@@ -14,7 +14,7 @@ def test_one_panel_bar():
     # U5: the process window, the flow window and tab, the sub-panels of Impacts, the left sidebar and Compare
     # a flow tab is the flow window docked (``FlowTab`` draws ``FlowWindow``): its bar is the window's
     assert "<${FlowWindow} docked" in body("FlowTab")
-    for name in ["ProcessWindow", "FlowWindow", "ImpactsPanels", "LeftSidebar", "ComparisonView"]:
+    for name in ["ProcessWindow", "FlowWindow", "ImpactsPanels", "LeftSidebar", "ComparisonView", "DatasetWindow"]:
         assert "<${PanelBar}" in body(name), name
     assert "FlowPanelBar" not in APP
     assert 'class="tabs' not in APP and 'class="tabs' not in body("PanelBar")
@@ -68,16 +68,13 @@ def test_one_dialog():
     assert APP.count("modal-backdrop") - APP.count('querySelector(".modal-backdrop")') == 1
     assert "modal-backdrop" in body("Modal") and "<${DialogHeader}" in body("Modal")
     assert "dialogStack[dialogStack.length - 1] !== token" in body("Modal")
-    for name in ["AttributionHelp", "DatasetForm", "ProjectsDialog", "StorageDialog", "SettingsDialog"]:
+    for name in ["AttributionHelp", "NewProcessDialog", "ProjectsDialog", "StorageDialog", "SettingsDialog"]:
         assert "<${Modal}" in body(name), name
         assert 'class="info-head"' not in body(name), name
     # the welcome page shows the Projects dialog's content: the same Modal, drawn as the page
     assert "page=${!onClose}" in body("ProjectsDialog") and "load-page" not in APP
     assert "<${ProjectsDialog} missing=" in body("App")
-    # the process form keeps its buttons in the dialog's footer, and Esc for the pickers inside
-    form = body("DatasetForm")
-    assert "footer=${footer}" in form and 'escapes=${(e) => !e.target.closest?.(".node-picker, .editing")}' in form
-    assert "addEventListener" not in form and "addEventListener" not in body("AttributionHelp")
+    assert "addEventListener" not in body("AttributionHelp")
     assert ".dialog-header" in CSS and ".dialog-footer" in CSS and ".dialog.dialog-page" in CSS
 
 

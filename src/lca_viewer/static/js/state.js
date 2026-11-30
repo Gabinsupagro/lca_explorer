@@ -9,9 +9,11 @@ export {
 };
 
 // ---------------------------------------------------------------- editing: shared pieces
-// What the windows, the tree and the right sidebar need of Edit mode: { editing, origin, staged, locked, stale,
-// stage(change), openForm(what) }. Outside edit mode only ``editing`` (false) is there.
-const EditorContext = createContext({ editing: false, staged: [], locked: [] });
+// What the windows, the panes and the left sidebar need of editing (App): { origin (the project the open database was
+// built from), staged, locked, affected, outdated, applied (counts the changes written), stage(change), unstage(id),
+// unstageAll(), findStaged(test), onApplied(), rebuild(), isEditing(window key), setEditing(window key, on),
+// showChanges(), openDataset(target, event), newProcess(template: { database, code }?) }
+const EditorContext = createContext({ staged: [], locked: [], affected: [], isEditing: () => false, setEditing: () => {} });
 // What a double-click (or Enter) on a row of a process, a flow or a model does in the tab it is in (docs/ui.md, *Row
 // clicks*): ``process(index, inTab)``, ``flow(target, inTab)`` (``target``: { flow }), ``model(method, inTab)``. ``inTab``:
 // Ctrl/⌘, in a new tab. Given by each tab (``TabTree``, ``FlowTab``, ``ModelTab``) to its lists and windows: a process

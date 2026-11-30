@@ -5,7 +5,7 @@ import { Fragment } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { fmt, fmtAmount, pct, unit } from "./format.js";
-import { dragProcess, EditorContext } from "./state.js";
+import { dragProcess } from "./state.js";
 import { rowNames } from "./names.js";
 import { COLOR_HINTS, COLOR_MODES, colorHex, colorModeOf, groupColors, paletteStamp } from "./colors.js";
 import {
@@ -48,8 +48,6 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
   const previous = { depth: 0 };  // the depth of the row before
   const span = 1 + COLUMNS.filter((c) => shown.has(c.id)).length;
   const colors = useMemo(() => groupColors(rows, view), [rows, view.groupColors, view.colorBy, paletteStamp]);
-  const ctx = useContext(EditorContext);
-  const editing = ctx.editing;
   const box = useRef(null);
   const scrolledTo = useRef(null);
   // Scroll once to a row found from elsewhere ("Go to in tree"), when it has been rendered
@@ -106,7 +104,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
                       ${hasDetails(r) && html`
                         <button class="info-btn" title="Comment and uncertainty of the exchange; the process: right-click" aria-label="Details"
                           onClick=${(e) => { e.stopPropagation(); onInfo(r, e, true); }}>i</button>`}
-                      ${labelKey(r) && !editing && html`
+                      ${labelKey(r) && html`
                         <button class="rename-btn" title="Rename in this view — the database is not changed" aria-label="Rename"
                           onClick=${(e) => { e.stopPropagation(); onStartRename(r); }}>✎</button>`}
                       ${r.kind === "group" && ungroupable(r) && html`
@@ -116,10 +114,10 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
                       ${r.regroup && html`
                         <button class="chip" title="Put back in the group by product it was ungrouped from"
                           onClick=${(e) => { e.stopPropagation(); onRegroup(r.regroup); }}>regroup</button>`}
-                      ${r.kind === "group" && r.products && !editing && html`
+                      ${r.kind === "group" && r.products && html`
                         <button class="chip merge" title="Merge into one process whose inventory is the union of the members'"
                           onClick=${(e) => { e.stopPropagation(); onMergeGroup(r); }}>merge</button>`}
-                      ${r.kind === "merged" && !editing && html`<button class="chip merge" title="Split back into the original processes"
+                      ${r.kind === "merged" && html`<button class="chip merge" title="Split back into the original processes"
                           onClick=${(e) => { e.stopPropagation(); onUnmerge(r); }}>merged ×</button>`}
                       ${r.pinned && html`
                         <button class="chip pin" title="Restored from others, shown despite the cut-off — click to move it back to others"

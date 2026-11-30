@@ -33,7 +33,7 @@ your Brightway (v2.5) project folder.
 - Load any database: ecoSpold2, SimaPro CSV, or with your ecoinvent credentials.
 - Compare processes intuitively: contributions, cascade (what makes the difference, step by step) and a
   multi indicator matrix.
-- Create and edit processes in your project.
+- Create processes (empty, or from an existing one as a template) and edit them in your project.
 
 ## Gallery
 
@@ -64,7 +64,7 @@ your Brightway (v2.5) project folder.
 </tr>
 <tr>
 <td><a href="docs/img/gallery/13-add-database.png"><img src="docs/img/gallery/13-add-database.png" alt="Add a database"></a><br><b>Add a database</b> to a project: from ecoSpold2, SimaPro CSV, ecoinvent or the Brightway repository.</td>
-<td><a href="docs/img/gallery/14-new-process.png"><img src="docs/img/gallery/14-new-process.png" alt="New process"></a><br><b>Create and edit processes</b> in your project (<i>Edit</i> mode).</td>
+<td><a href="docs/img/gallery/14-new-process.png"><img src="docs/img/gallery/14-new-process.png" alt="New process"></a><br><b>Create and edit processes</b> in your project.</td>
 </tr>
 </table>
 

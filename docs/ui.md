@@ -79,22 +79,11 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   *Move or rename* of a folder all open in place. The build form and *Add impact methods* have a *Mapping files* menu
   (`MappingMenu`), under the picker, and `LibraryCoverage` sums the library models ticked; *Methods library…* in the
   build form opens Settings over *Projects*.
-- **Process form** (opened from the right sidebar): a wide dialog to enter
-  a process as in SimaPro: target (folder, project, database or new one),
-  process and documentation, products (co-products with allocation %, their
-  sum shown), then one section per exchange kind (technosphere, nature,
-  emissions, waste to treatment, avoided products), each with a search box
-  over the project (↑↓ Enter to add) and rows with amount, unit, SD² and
-  comment. The footer says what is missing before *Stage*. A new process
-  is a draft kept in `localStorage` (per browser) until *Clear*. Decision: a dialog over the
-  explorer rather than a page of its own, so that one can look up processes
-  in the open database while entering a dataset.
-  *Start from* (same form) copies any process of the project into it
-  (`GET /api/brightway/dataset`, read from the SQLite file).
-- **Mode switch** (top bar, at the right: **View / Compare / Edit**; keys v, c, e). Decision (tried and dropped): Edit
-  mode entered from a process window (an *Edit* button on its *Exchanges* panel, amounts edited there in place) instead
-  of the top bar; the mode is the whole app's, so its switch stays with the other modes, in the top bar.
-- **Compare mode** (the middle button): the workspace and the side
+- **Process windows in Edit mode**: a process is edited in its window's *Exchanges* and *Information* panels; a new or
+  templated one is made in the *New process* dialog and edited in a window with those two panels (see **Edit mode** below).
+- **Mode switch** (top bar, at the right: **View / Compare**; keys v, c). Edit mode is not in it: it is a window's own
+  (**Edit mode**, below).
+- **Compare mode** (the second button): the workspace and the side
   panel give way to a comparison of the processes of the open tabs (the
   tabs stay mounted, so nothing is lost when going back). The tabs to
   compare are marked in the **Processes** tab of the left sidebar, with one box per tab as the methods have: **✓**
@@ -147,39 +136,48 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   a comparison is made of what is already open. Groups instead of tree rows so that
   tabs with different product systems line up (`charts.md` has the same reasoning).
   The choices are kept while the page is open, not saved.
-- **View / Edit switch** (top bar). View is the explorer. Edit opens the right
-  panel, the *edit panel* (View mode has no right sidebar: see **Panels of a process window**): the
-  focused tab's process with *Edit*, *Copy as new* and *Delete*, *+ New process*,
-  the list of staged changes (*Open*, *Remove*), and *Apply and rebuild*. Decision:
-  the results shown never change under the user's hands; edits are collected,
-  then made in one transaction and the model rebuilt once, instead of a rebuild per
-  save. The form (a dialog: its tables need the width) stages instead of writing:
-  the change goes to `POST /api/brightway/pending` with the form's state, which is
-  how a staged change is opened again. The process of the focused tab is found from the
-  activity's database and code. Switching to Edit needs a Brightway-built database.
-  *Apply* runs `lca-viewer apply`; with *and rebuild* and when the open database is
-  affected, `/api/load` with `reopen`: the old model is served until the new one is ready, then
-  the page reloads in View mode.
-- **Edit mode and the view.** `EditorContext` carries what the windows and the tree need
-  (mode, project, staged changes, locked databases, whether the impacts are stale). In Edit mode
-  `TabTree` sends `merges: []`, `substitutions: {}`, and applies no custom
-  names (they stay in the tab, for View). Pins, cut-off and groups stay but act on impacts that may
-  be stale (greyed: `.app.stale .impact`). Edit mode is plum (`.app.editing` redefines the accent,
-  bar and background variables, an EDIT MODE badge and an underlined top bar), View mode green. In
-  View mode with changes staged, the Edit button reads *Edit (n staged)* and a warning under the top
-  bar offers to review them (`.staged-warning`).
-  `Editable` is a value that turns into an input on double-click (Enter or blur stages, Escape
-  cancels); its `start` prop (a new object each time) opens it without a double-click; its `format` prop
-  (`fmtAmount` for amounts) is how the value reads when not edited, the input has it in full;
-  `quickEdit` patches the form of the dataset (its staged form if there is one) and stages
-  it again; exchanges are found by what they link to (`input`, recorded by the build, so models
-  built before need one rebuild for amounts to be editable), and an allocated process's share of
-  an exchange is scaled back to the dataset's. The list has no direct editing: **e** on the selected
-  process opens its form (`DatasetForm`), where everything is changed; the windows' values are still
-  edited by double-click. An exchange's source is replaced in the process form
-  (*replace* on its row: the exchange keeps its id, amount, comment and uncertainty; `editing._update_exchange`
-  links it to the new process or flow) and, for a product, with *use instead* in the *Alternatives*
-  panel of its window, which stages that replacement in the dataset(s) of the process(es) above it.
+- **Edit mode** is a window's own: the **pencil** of a process window's header (`editButton`, `EditButton`; **e**).
+  `App` keeps the keys of the windows being edited (`editingWindows`: a docked window's tab id, a floating one's key),
+  carried over when a window is docked or undocked, kept while a floating window follows a link, and not saved with
+  the workspace. A Brightway-built database is needed; a locked one disables the pencil. No sidebar panel, mode switch
+  entry or badge turns it on. Decision (replaced): Edit as a mode of the whole app (the top bar's switch, then the
+  left sidebar's *Edit* panel).
+  - **Only the window being edited changes colour** (`.window.process-window.editing`, its tab and its pane's frame:
+    `--edit`, plum). Its impacts grey once the staged changes affect the open database (`.window.stale`). The trees
+    are not touched: merges, names and replaced inputs stay in them.
+  - **The panels of View, with fields** (`ProcessExchanges`, `ProcessInformation`, with `edit`): the same list and
+    table, a `Field` where a value is typed, taking the room of the text so that no row moves or changes height. The
+    rows of the dataset take the places of the built database's (`editedRows`, matched by what each exchange links
+    to), sort and filter on what the project holds (typing moves nothing); added rows come last in their section,
+    removed ones stay, struck. Amounts are the dataset's own (a multi-output process: the whole dataset's, whichever
+    of its allocated processes the window shows). A row's *replace* and × float over its name; *add* is a line under
+    the list. Until the dataset is read, the panel shows the built database's. The exchange window edits an amount
+    (`Editable`, `quickEdit`). Decision (replaced): a dialog form (`DatasetForm`), then tables of fields of their own
+    (`DatasetExchanges`, `DatasetInformation`) whose layout differed from View's.
+  - **Staged by itself** (`editDraft` → `send`): each keystroke changes a *working copy* (`drafts`, in `edit.js`, so
+    that typing draws only the panels), staged 600 ms later, one request at a time. A copy that cannot be staged
+    (`problemsOf`) stays a draft, says why in its window and its row of the list, and disables *Apply*; one equal to
+    the project's dataset unstages (`diffForms` empty). Decision: no *Stage* button (git's second step): chosen by the
+    user, who applies from one list.
+  - **The changes as git shows them** (`diffForms`): each dataset as lines of text (process fields, products,
+    exchanges), compared with the form it was staged from (`base`, kept in the staged change; read again for a change
+    staged before). The text is made by the page: nothing is a text file or a git repository on disk. The left
+    sidebar's *Changes* panel (`ChangesPanel`) lists them, with *Apply*; it only tracks changes.
+    While it is hidden the top bar counts them (`.staged-notice`: a button there moves nothing of the page).
+  - **A new process** (`NewProcessDialog`: *+ New process* in the top bar, or *New process from this one…* in a
+    window's menu): a name, a location, a database and, optionally, a **template**, an existing process of the project
+    it starts as a copy of (`formOf(read, true)`: no ids, no product codes). *Create* stages it and opens its window.
+    Decision (replaced): a form in the left sidebar, which only tracks changes.
+  - **⋯ of a process window** (`datasetMenu`): *New process from this one…* and, while it is edited, *Delete* / *Undo
+    delete*. A new
+    process, and a change opened from the list (whose database may not be the one open), is a `DatasetWindow`: a
+    floating process window with *Exchanges* and *Information* only, pinned, opened in edit mode. A click in the left
+    sidebar does not close a window being edited.
+  - `EditorContext` carries what the windows, the panes and the sidebar need (project, staged changes, locked
+    databases, which windows are edited, apply and open).
+  - An exchange's source is replaced on its row (**⇄**: the exchange keeps its id, amount, comment and uncertainty;
+    `editing._update_exchange` links it to the new process or flow) and, for a product, with *use instead* in the
+    *Alternatives* panel of its window, which stages that replacement in the dataset(s) of the process(es) above it.
 - **Rebuild required**: `/api/databases` gives each Brightway-built model's `outdated` (what
   changed in the project since: `sources.changes`); the top bar shows the button when it is set.
 - **Reading exchanges…**: a database opens once its impacts are computed, while its build still reads the
@@ -188,11 +186,11 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   and asks `/api/info` again every 1.5 s; once read, the tabs ask their rows again and the Exchanges panel its
   exchanges (`exchangesStamp`). Until then the Exchanges panel and a flow's exchanges say they are being read, not
   that the model has none; *Exchanges not read* (the reason in its tooltip) when the build failed after opening.
-  Decision: the jobs that build a database (*Build and open*, *Rebuild required*, *Apply* in Edit mode) open it at
+  Decision: the jobs that build a database (*Build and open*, *Rebuild required*, *Apply* in the *Changes* panel) open it at
   `ready`, not when the job ends: the tree is there seconds earlier, the rest arrives in place.
 - **Locks**: *Lock* in *Projects* (`POST /api/brightway/lock`, kept in `data/locks.json`);
   `/api/brightway` lists `locked` per database and `/api/brightway/dataset` says whether a process is
-  locked, which disables its fields, Edit and Delete.
+  locked, which disables the pencil and Delete.
 - **Tabs and panes** (like a notes app such as Obsidian): each tab is one
   process with its own tree, method, cut-off, rules and merges. Tabs
   sit on top of their pane: **+** opens an empty tab (the search box takes
@@ -210,16 +208,11 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   the tree's rows, the process, flow, uncharacterised and rules contributions) is in each process tab's **window**
   (see **Panels of a process window**), so a split shows them for every pane at once and the panes keep the width
   the right sidebar took. It was one shared right sidebar on the right, showing the active tab of the pane clicked last,
-  as in Obsidian's sidebars. The right sidebar is now **Edit mode's**: the *edit panel*, hidden with the side-panel
-  icon in its title (a window with a filled panel on the right, as in VS Code and Obsidian), shown again with the
-  same icon, empty, on the right edge of the page (Ctrl/⌘ + →, in Edit mode only), and resized by dragging its left
-  edge. The left and the right panels are **fitted to the window** (`leftWidthFor`, `rightWidthFor`): the workspace between them
-  keeps `WORKSPACE_MIN` (360 px), the left sidebar is fitted first (leaving the right sidebar its minimum), and the side
-  panel takes at most what is left, when dragged, when the other one opens and when the window is resized; dragging
-  one does not shrink the other. A width dragged is kept and shown fitted. A window too small for both minimums
-  squeezes the workspace, and `.body` clips (`overflow-x: clip`) rather than make the page wider than the window.
-  Decision: a first version clamped each panel to the window alone, so the right sidebar dragged wide with the left
-  panel open pushed the page past the window's right edge.
+  as in Obsidian's sidebars. That right sidebar then became Edit mode's, and is gone too: what it tracked is the left sidebar's
+  *Changes* panel (**Edit mode**, above). The left sidebar is **fitted to the window** (`leftWidthFor`): the workspace keeps
+  `WORKSPACE_MIN` (360 px) and the sidebar takes at most what is left, when dragged and when the window is resized. A
+  width dragged is kept and shown fitted. A window too small squeezes the workspace, and `.body` clips (`overflow-x:
+  clip`) rather than make the page wider than the window.
   Only process tabs fill the left sidebar's *Rules* (slots `groups-<id>`, a small portal per tab): while a
   **flow or model tab** is in focus it shows those of the **process tab last in focus** (`App` keeps them, last
   first, in `processFocus`; else the first process tab open), under a muted line *Showing ‹process›, the last process
@@ -284,17 +277,16 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   defaults that were the built-in ones only (or the last tab's).
 - **First start** (nothing kept in the browser): the plain reading first, complexity when asked for. A tab is a list
   with *Amount*, *Impact* and *Share*, no cut-off, nothing grouped, the direct emissions organised by compartment, processes named by their product, no colours; the left
-  sidebar's panel is hidden (its panel bar shown), a tab's window on *Explore* (the tree, under the view options strip, with no section shown), no right sidebar
-  (Edit mode's). Widths follow the window until dragged (the left sidebar 380 px, its panel bar included; the right sidebar 42 % of it, leaving the
-  tree 720 px). Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` (`js/rows.js`) and `FIRST_PANELS`
+  sidebar's panel is hidden (its panel bar shown), a tab's window on *Explore* (the tree, under the view options strip, with no section shown). The left
+  sidebar is 380 px, its panel bar included, until dragged. Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` (`js/rows.js`) and `FIRST_PANELS`
   (`app.js`). Decision: a preference is written when the user changes it, not at the first render, so a default never
   chosen can still change in a later version; *Default settings* (save menu) restores all of it, panels included.
-- **Left sidebar: Tabs, Methods and Rules**. Its **panel bar stands vertically** at its left edge (`PanelBar`
+- **Left sidebar: Tabs, Methods, Rules and Changes**. Its **panel bar stands vertically** at its left edge (`PanelBar`
   `vertical`), as VS Code's activity bar: one icon per panel (the name and what it shows in the tooltip), ↑ ↓ between
   them; a click on an icon shows that panel beside the bar, a click on the icon of the panel shown hides the panel
   (as Ctrl/⌘ + ←), the bar staying: the sidebar is then the bar alone (`leftOpen`, kept with the panel shown,
-  `leftTab`). The panel is resizable (the resizer sets the sidebar's width, the bar included), in every mode; in Edit
-  mode Ctrl/⌘ + → hides or shows the right sidebar. Its **foot**, at the bottom (`.sidebar-foot`, as Obsidian's vault
+  `leftTab`). The panel is resizable (the resizer sets the sidebar's width, the bar included), in every mode. The *Changes*
+  panel tracks what is staged (see **Edit mode** above): its icon counts the changes. Its **foot**, at the bottom (`.sidebar-foot`, as Obsidian's vault
   switcher): the **database selector** (`DatabaseSelect`: the name of the database shown, a click opens the databases
   loaded in the server, then, after a separator, **Open new…**, the *Projects* dialog; the menu upward) and the **Settings** icon (a cog: the Settings dialog); while the panel is
   hidden, both are icons under the bar (`compact`: a database icon, its name in the tooltip). In a narrow window (under
@@ -398,8 +390,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   the code with *starts with*, since the data reads `0111:Growing of cereals …`).
   The menu is drawn on the page itself, outside the filter panel, which stays open.
   The filters are always shown under the search box while it is open (there is no
-  *Filters* button). The search of processes and flows in the **process form** of Edit mode
-  (exchanges, *Start from*) has the same filters, on the fields it can read without opening
+  *Filters* button). The search of processes and flows of **editing**
+  (adding an exchange, replacing one, a new process's template) has the same filters, on the fields it can read without opening
   the datasets: location, reference product, name and database for processes;
   compartment, subcompartment, substance, unit and database for flows
   (`/api/brightway/search?filters=` takes a predicate as in [grouping.md](grouping.md),
@@ -494,9 +486,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   themselves carry no key hints (what a sub-panel of *Impacts* shows is in a popover on its
   name). Four keys work anywhere (not while typing, in a
   window or in a dialog): **v** goes to View mode, and in View mode
-  shows the view options strip of the tab in focus (*Explore*, the strip expanded); **Ctrl/⌘ + ←** hides or shows the left sidebar and, in Edit mode, **Ctrl/⌘ + →** the right one (the right sidebar;
-  in View mode it does nothing: there is no right sidebar); **e** goes to Edit mode (a Brightway-built database;
-  once in Edit mode, **e** is the tree's, below); **c** goes to Compare mode; **s** goes to
+  shows the view options strip of the tab in focus (*Explore*, the strip expanded); **Ctrl/⌘ + ←** hides or shows the left sidebar's panel;
+  **e** turns the edit mode of the process window in focus on or off (a Brightway-built
+  database; the tree's **e** is below); **c** goes to Compare mode; **s** goes to
   the search of the top bar (as Ctrl/⌘ + K). The key of the
   exchange window is **i** (info), which was **c** before.
 
@@ -514,7 +506,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   | g | one group: ungroup it (a "group by product" becomes an exception, put back by its regroup chip or by g on one of its processes); one process: put back its ungrouped product group, else group its same-named siblings under the product name, else nothing; several rows: group them (named after the product when they all deliver one, else "group N") |
   | r | rename the selected row (display name only) |
   | Enter | make the selected process the process of the tab (a flow: open it in a flow tab); also a double-click |
-  | e | in Edit mode: open the form of the selected process (outside Edit mode: switch to it, see below) |
+  | e | open the window of the selected process in edit mode, on its exchanges (the tab's own process: its edit mode on or off) |
   | t / w | open a new tab like this one / close this tab |
   | Ctrl/⌘ + Enter | open the selected process as the process of a new tab (a flow: a flow tab); also Ctrl/⌘ + double-click |
   | Ctrl/⌘ + Z | undo the last change to the tree |
@@ -615,7 +607,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   authors and file. *Used by* has the amount per unit and its unit and, in a process of the tab's product system,
   the amount it takes in that chain, its unit and its share; its rows, like those of *Alternatives*, open with
   Space or a right-click and are used with Enter or a double-click (*Row clicks*). The actions of the window ("Use in
-  this tab", "Open in new tab", and *Edit…* in Edit mode) are in the **⋯** menu at the top right of the window, not at
+  this tab", "Open in new tab", *New process from this one…* and, in edit mode, *Delete*) are in the **⋯** menu at the top right of the window, not at
   its foot; *Pin* is an icon of its own beside it (see *Floating windows*). The explorer of the
   *Explore* panel shows the plain tree, whatever the options of the view are: no options of its own,
   no cut-off, no grouping.
@@ -648,10 +640,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   between the rows (↑ on the first goes back to the tabs), Space opens the row's window, **i** its exchange, Enter
   uses the row in the tab, Ctrl/⌘ + Enter in a new tab. In a tab, the window itself has these keys
   (`dockedKeys`: `windowKeys` on its panels, `toTabs` for the way back) and the tree leaves them to it. Nothing is
-  edited here: amounts change in Edit mode, in the exchange window or the process form. Decision: *Explore* is the
+  edited in this list but in edit mode, which types in it (see **Edit mode**). Decision: *Explore* is the
   product system, computed; *Exchanges* is the dataset, recorded: one reads what the process does, the other what was
-  entered. Decision (tried and dropped): an *Edit* button on this panel entering Edit mode, with the amounts edited
-  in place; Edit mode stays in the top bar. A model built before exchanges were stored says to build it again.
+  entered. A model built before exchanges were stored says to build it again.
   **Characterisation** (third, after *Exchanges*, in a window; in a tab's window, the first sub-panel of *Impacts*): the process's **total impacts** per unit of its product, one row
   per method — the main model (on top, "main") then the models shown together (ticked in the *Methods* panel) —
   with its total (cumulative, `G`), its direct score (`U`), their unit and the direct share; a method's right-click
@@ -1043,8 +1034,8 @@ alike. Where an earlier part of this file describes a component of its own, the 
   `model-window`) colours the line on top of its tab (`kindOfTitle`), the top border of its window, its pin while
   pinned and its frame while in focus; the flow icon (a drop) and the model mark take their kind's colour too.
   `--category` is the kind of models. Decision: every flow has the one colour of flows, whatever its type (a
-  resource or an emission is said in its subtitle and in the icon's tooltip), and the kinds keep their colour in
-  edit mode (the accent turns plum, a process stays green): the colour says what a window is, nothing else.
+  resource or an emission is said in its subtitle and in the icon's tooltip), and the kinds keep their colour but for
+  a process window being edited, which turns plum.
 - **One disclosure style** for every section that folds (`Fold`, the sections of `ListView`, the *Factors on
   flows not in the model* of a impact model window, and the fold buttons `.fold-caret` of the method families, the projects
   and the *Methods library*): the header is a bar like a button (a light fill `--btn-bg`, a border `--btn-border`,

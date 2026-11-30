@@ -6,17 +6,14 @@ import { FLOW_TYPES } from "./rows.js";
 
 export {
   Chevron, DatabaseIcon, DiskIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon,
-  PanelIcon, PinIcon, PlusIcon, RefreshIcon, ResetIcon, SettingsIcon, SidebarIcon, SlidersIcon, SourceIcon, StorageIcon, ViewIcon
+  PanelIcon, PencilIcon, PinIcon, PlusIcon, RefreshIcon, ResetIcon, SettingsIcon, SlidersIcon, SourceIcon, StorageIcon, ViewIcon
 };
 
-// The right sidebar in edit mode: the focused process (edit, copy, delete), the staged changes, and
-// "Apply", which makes them together (and builds the open database again if it is affected)
-// A window with a panel on the right, as the buttons of VS Code and Obsidian: filled while the panel is shown
-function SidebarIcon({ open, left }) {
+// The edit mode of a window (its header)
+function PencilIcon() {
   return html`
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
-      <rect x="1.65" y="2.65" width="12.7" height="10.7" rx="1.6" /><path d=${left ? "M6 2.9v10.2" : "M10 2.9v10.2"} />
-      ${open && html`<rect x=${left ? 2.3 : 10} y="3.3" width="3.7" height="9.4" fill="currentColor" stroke="none" />`}
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.8 13.2l.7-3 7.4-7.4a1.6 1.6 0 0 1 2.3 2.3l-7.4 7.4zM9.8 3.9l2.3 2.3" />
     </svg>`;
 }
 // The icon of the keyboard shortcuts in the status bar
@@ -174,6 +171,7 @@ const PANEL_ICONS = {
   rule: "M2.5 3h11l-4.3 5.2v4.6l-2.4 1.4v-6z",
   tabs: "M2.5 4.5h11v9h-11zM2.5 7h11M6.5 4.5V7",
   methods: "M2.5 12a5.5 5.5 0 0 1 11 0M8 12l2.8-3.8",
+  changes: "M8 2.5v6M5 5.5h6M5 12.5h6",
   cascade: "M2.5 13.5V4h2.5v9.5zM6.2 4h2.5v3.5H6.2zM9.9 7.5h2.5v2.5H9.9zM2.5 13.5h11",
   matrix: "M2.5 2.5h11v11h-11zM2.5 6.2h11M2.5 9.8h11M6.2 2.5v11M9.8 2.5v11",
 };
