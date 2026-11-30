@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Colours: the rule palette (`applyPalette`), `colorOf`, *Color by* modes, legends, `PALETTE`, `cssVar`.
 import { h } from "preact";
-import { FLOW_TYPES, flowTypeOf, isFlowRow } from "./rows.js";
+import { FLOW_TYPES, flowTypeOf, isFlowRow, organizeLabel } from "./rows.js";
 
 export {
-  applyPalette, COLOR_HINTS, COLOR_MODES, colorFor, colorHex, colorKeyOf, colorLegend, colorModeOf, colorOf, cssVar,
+  applyPalette, COLOR_HINTS, COLOR_MODES, colorFor, colorHex, colorKeyOf, colorLegend, colorModeLabel, colorModeOf, colorOf, cssVar,
   groupColors, PALETTE, paletteStamp, RULE_PALETTES, textOn
 };
 
@@ -57,8 +57,10 @@ function colorHex(color) {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 // Color by (one mode at a time): "group" (the rules of the Rules panel), "type" (of exchange), or a value of the row:
-// "location", "activity_type" (processes), "compartment" (elementary flows). ``view.groupColors`` false: none.
+// "location", a field the database records (activity type, a classification: processes), "compartment" (elementary
+// flows). ``view.groupColors`` false: none.
 const COLOR_MODES = { group: "Rules", type: "Type", location: "Location", activity_type: "Activity type", compartment: "Compartment" };
+const colorModeLabel = (mode) => COLOR_MODES[mode] || organizeLabel(mode);  // else a field the database records
 const COLOR_HINTS = { group: "By your rules: a group and the rows below it take its rule's colour", type: "By exchange type: technosphere, waste, emissions…",
   location: "Processes by their location", activity_type: "Processes by their activity type", compartment: "Direct emissions by compartment" };
 const colorModeOf = (view) => (view.groupColors ? view.colorBy || "group" : "none");

@@ -7,10 +7,10 @@ import { html } from "./html.js";
 import { SOURCE_URL } from "./api.js";
 import { clearDefaults, hasDefaults, loadSetting, saveSetting } from "./prefs.js";
 import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, flowTitleNames, RecipeEditor } from "./names.js";
-import { COLOR_MODES, colorFor, colorHex } from "./colors.js";
+import { COLOR_MODES, colorFor, colorHex, colorModeLabel } from "./colors.js";
 import {
   CUTOFF_MODES, DEFAULT_RULE_LABELS, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, groupingOf, ORGANIZE,
-  ORGANIZE_FLOWS, ORGANIZE_FLOWS_HINTS, ORGANIZE_HINTS, processGrouping
+  ORGANIZE_FLOWS, ORGANIZE_FLOWS_HINTS, ORGANIZE_HINTS, organizeLabel, processGrouping, recordedFields
 } from "./rows.js";
 import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
 import { SourceIcon } from "./icons.js";
@@ -208,7 +208,9 @@ function ViewSettings({ info, settings, onReset, changed }) {
     <${Setting} name="Organise by" hint="Headings in the list, nothing grouped: one choice for the rows below a process, one for the direct emissions.">
       <span class="setting-row">
         <${MenuSelect} label="Organise the processes by" value=${view.organize || "none"} onChange=${(organize) => set({ organize })}
-          options=${[none, ...Object.entries(ORGANIZE).map(([k, label]) => ({ value: k, label, title: ORGANIZE_HINTS[k] }))]} />
+          options=${[none, ...[...new Set([...Object.keys(ORGANIZE).filter((k) => k !== "activity_type" || !info
+            || info.group_by_fields.includes(k)), ...recordedFields(info?.group_by_fields)])]
+            .map((k) => ({ value: k, label: organizeLabel(k), title: ORGANIZE_HINTS[k] }))]} />
         <${MenuSelect} label="Organise the flows by" value=${view.organizeFlows || "none"} onChange=${(organizeFlows) => set({ organizeFlows })}
           options=${[{ ...none, label: "Flows: none" }, ...Object.entries(ORGANIZE_FLOWS).map(([k, label]) => ({ value: k, label: `Flows: ${label.toLowerCase()}`, title: ORGANIZE_FLOWS_HINTS[k] }))]} />
       </span>
@@ -225,7 +227,9 @@ function ViewSettings({ info, settings, onReset, changed }) {
     <//>
     <${Setting} name="Color by" hint="Rows, bars and groups coloured by their rule, their exchange type or a field (their colours: Colours).">
       <${MenuSelect} label="Color by" value=${colorMode} onChange=${(k) => set(k === "none" ? { groupColors: false } : { groupColors: true, colorBy: k })}
-        options=${[none, ...Object.entries(COLOR_MODES).map(([k, label]) => ({ value: k, label }))]} />
+        options=${[none, ...[...new Set([...Object.keys(COLOR_MODES).filter((k) => k !== "activity_type" || !info
+          || info.group_by_fields.includes(k)), ...recordedFields(info?.group_by_fields)])]
+          .map((k) => ({ value: k, label: colorModeLabel(k) }))]} />
     <//>
     <${Setting} name="Rows" hint="Hide the others rows; show a process made of only one process as that process.">
       <span class="setting-row">
@@ -255,7 +259,7 @@ function PicksButtons({ take, apply, what }) {
 // ``defaultNameFormat``)
 // A flow of the example line under the recipe (its name shown by the recipe)
 const SAMPLE_FLOW = { name: "Carbon dioxide, fossil", compartment: "air", subcompartment: "urban air close to ground" };
-function NameSettings({ picks, settings, onReset, changed }) {
+function NameSettings({ info, picks, settings, onReset, changed }) {
   const [naming, setNaming] = settings.naming;
   const [format, setFormat] = settings.modelNames;
   const recipe = { ...DEFAULT_RECIPE, ...(naming || {}) };
@@ -268,7 +272,7 @@ function NameSettings({ picks, settings, onReset, changed }) {
     <${SectionHead} title="Names" note="How processes, flows and impact models are named everywhere, in every database."
       onReset=${onReset} changed=${changed} />
     <${Setting} name="Processes and flows" hint="A main part and a part in grey, made of tokens: click a token to insert it in the field last clicked." />
-    <div class="name-display"><${RecipeEditor} recipe=${recipe} setRecipe=${changeRecipe} /></div>
+    <div class="name-display"><${RecipeEditor} recipe=${recipe} setRecipe=${changeRecipe} fields=${info?.query_fields} /></div>
     <p class="note">e.g. <span class="example-main">${sample.main}</span>${sample.qual && html` <span class="muted">${sample.qual}</span>`}</p>
     <${Setting} name="Impact models" hint="The parts of a model's name in titles, headers, files and charts, or a format of your own." />
     <div class="name-display"><${ModelNameFormat} format=${modelFormat} setFormat=${changeFormat} /></div>`;
@@ -349,12 +353,12 @@ function RuleSettings({ picks, settings, onReset, changed }) {
 // The colours of every Color by mode, the same in every tab, chart and comparison, kept with the picks of the database
 // open. One palette for all (Automatic: a hue from each rule's or value's name, and the exchange types' own colours); a
 // colour picked wins over it.
-const VALUE_PREFIXES = ["location", "activity_type", "compartment"];
+const VALUE_PREFIXES = ["location:", "activity_type:", "compartment:", "isic_division:", "cpc_section:", "classification."];
 function ColourSettings({ picks, onReset, changed }) {
   if (!picks) return html`<${SectionHead} title="Colours" note="Open a database to choose its colours." />`;
   const picked = picks.ruleColors || {};
   const keys = [...new Set(picks.rules.filter((r) => !(r.target === "flows" && r.by)).map(ruleKey))];
-  const values = Object.keys(picked).filter((k) => VALUE_PREFIXES.some((p) => k.startsWith(`${p}:`))).sort();
+  const values = Object.keys(picked).filter((k) => VALUE_PREFIXES.some((p) => k.startsWith(p))).sort();
   const swatch = (key, name, title) => html`
     <li key=${key} title=${title}>
       <input type="color" class="swatch" value=${colorHex(colorFor(key))} onInput=${(e) => picks.pickColor(key, e.target.value)}
@@ -374,10 +378,10 @@ function ColourSettings({ picks, onReset, changed }) {
     ${keys.length === 0 && html`<p class="setting-hint">The rule set in use has no rules yet.</p>`}
     <h4>Types</h4>
     <ul class="rule-colours">${Object.entries(FLOW_TYPES).map(([type, t]) => swatch(`type:${type}`, t.label, t.hint))}</ul>
-    <h4>Locations, activity types, compartments</h4>
+    <h4>Locations, compartments and other fields</h4>
     <ul class="rule-colours">${values.map((key) => {
       const [mode, ...rest] = key.split(":");
-      return swatch(key, `${rest.join(":")} (${COLOR_MODES[mode].toLowerCase()})`);
+      return swatch(key, `${rest.join(":")} (${colorModeLabel(mode).toLowerCase()})`);
     })}</ul>
     <p class="setting-hint">${values.length ? "Others follow the palette." : "From the palette; click a swatch under Color by to pick one."}</p>`;
 }

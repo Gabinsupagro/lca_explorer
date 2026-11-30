@@ -19,18 +19,22 @@ import { ListView } from "./list.js";
 import { AttributionSwitch } from "./impacts.js";
 
 export {
-  defaultRuleSet, GroupPanel, namedGroups, PaletteSwitch, presetRules, PRESETS, ruleExtras, ruleKey, SetMenu
+  currentRule, defaultRuleSet, GroupPanel, namedGroups, PaletteSwitch, presetRules, PRESETS, ruleExtras, ruleKey, SetMenu
 };
 
 // ---------------------------------------------------------------- grouping panel
 // The rule set a database starts with when it is opened with no picks yet (and *Default settings*): Settings › Rules,
 // { name, presets } (the labels of PRESETS) or { name, rules, from } (the rules of a set copied there); else *Default*
 // with the presets of DEFAULT_RULE_LABELS
+// A rule saved when the activity type was guessed from names: *Waste treatment* as it was, as it is now
+const WASTE_BEFORE = JSON.stringify({ field: "activity_type", op: "eq", value: "treatment" });
+const currentRule = (r) => (JSON.stringify(r.predicate) === WASTE_BEFORE
+  ? { ...r, predicate: PRESETS.find((q) => q.label === "Waste treatment").rule.predicate } : r);
 const presetRules = (labels) => PRESETS.filter((q) => labels.includes(q.label)).map((q) => ({ scope: "*", ...q.rule }));
 function defaultRuleSet() {
   const saved = loadSetting("rules", null);
   const name = (typeof saved?.name === "string" && saved.name.trim()) || "Default";
-  const rules = Array.isArray(saved?.rules) ? saved.rules : Array.isArray(saved?.presets) ? presetRules(saved.presets) : defaultRules();
+  const rules = Array.isArray(saved?.rules) ? saved.rules.map(currentRule) : Array.isArray(saved?.presets) ? presetRules(saved.presets) : defaultRules();
   return { name, rules };
 }
 const PRESETS = [
@@ -48,7 +52,8 @@ const PRESETS = [
     { field: "reference_product", op: "regex",
       value: "^(tractor|harvester|forestry harvester|agricultural machinery|lorry|bus|locomotive|freight wagon|tram|aircraft|barge|transoceanic|ferry|passenger car|electric bicycle|electric scooter|light commercial vehicle|industrial machine)\\b" },
   ] } } },
-  { label: "Waste treatment", rule: { name: "waste treatment", predicate: { field: "activity_type", op: "eq", value: "treatment" } } },
+  // what the process produces is a waste: it is made in a negative quantity, in any database
+  { label: "Waste treatment", rule: { name: "waste treatment", predicate: { field: "flow_type", op: "eq", value: "waste" } } },
   // Agricultural inputs (ecoinvent CPC classes: 3461-3465 fertilisers, 3466 pesticides)
   { label: "Pesticides", rule: { name: "pesticides", predicate: { any: [
     { field: "cpc", op: "regex", value: "^3466" },
@@ -67,6 +72,22 @@ const PRESETS = [
       + "|sugarcane (loading|transfer)|transport, tractor and trailer|diesel, burned in agricultural machinery"
       + "|petrol, unleaded, burned in machinery)" } } },
 ];
+
+const NO_MATCH = "This preset matches no process of this database";
+// The labels of the presets that match no process of the database open (a database may not record what they test)
+function useEmptyPresets() {
+  const [empty, setEmpty] = useState([]);
+  useEffect(() => {
+    let live = true;
+    Promise.all(PRESETS.map((p) => request("/api/search", { predicate: p.rule.predicate, limit: 0 }).then((r) => (r.total ? null : p.label))))
+      .then((found) => live && setEmpty(found.filter(Boolean)), () => {});  // no answer: no warning
+    return () => { live = false; };
+  }, []);
+  return empty;
+}
+// The preset a rule on processes is, as it was added (renamed or not): none for the others
+const presetOf = (r) => r.target !== "flows" && r.predicate
+  && PRESETS.find((p) => JSON.stringify(p.rule.predicate) === JSON.stringify(r.predicate));
 
 const RULES_TIP = "Rules bundle rows into groups, in list order: the first rule that matches takes a process. Shared by all tabs. Numbers never change.";
 const RULE_SET_TIP = "A named list of rules. The one in use is shared by all tabs.";
@@ -97,6 +118,7 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
   const [ownerQuery, setOwnerQuery] = useState(null);  // a flow rule on the emissions of some processes only: their query
   const [ownerLocked, setOwnerLocked] = useState(false);  // the rule edited has an owner query the builder cannot show: kept
   const [preview, setPreview] = useState(null);
+  const emptyPresets = useEmptyPresets();
   const predicate = useMemo(() => toPredicate(query), [query]);
   const ownerPredicate = useMemo(() => (ownerQuery ? toPredicate(ownerQuery) : null), [ownerQuery]);
   useEffect(() => {
@@ -216,7 +238,8 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
             { key: "rule", label: "Rule", sort: false, value: ({ r }) => ruleText(r), tip: ({ r }) => ruleText(r),
               cell: ({ r }) => html`${rules.length > 1 && html`<span class="grip" aria-hidden="true">⠿</span>`}${r.target === "flows" && "flows: "}${r.by
                 ? html`<b>group by ${r.by === "name" && r.target === "flows" ? "substance" : r.by}</b>` : html`<b>${r.name}</b> <small class="muted">← ${describePredicate(r.predicate)}</small>`}`,
-              chip: ({ r }) => r.scope !== "*" && html`<span class="loc-chip" title=${`Under ${r.scope}: this tab only`}>this tab</span>` },
+              chip: ({ r }) => html`${r.scope !== "*" && html`<span class="loc-chip" title=${`Under ${r.scope}: this tab only`}>this tab</span>`}${
+                emptyPresets.includes(presetOf(r)?.label) && html`<span class="loc-chip no-match" title=${NO_MATCH}>⚠ no match</span>`}` },
             { key: "actions", label: "", kind: "actions", sort: false, width: 112, value: () => "", cell: ({ r, i }) => html`
               ${!(r.target === "flows" && r.by) && colorModeOf(view) === "group" && html`
                 <input type="color" class="swatch" value=${colorHex(colorOf(ruleKey(r)))} onClick=${(e) => e.stopPropagation()}
@@ -239,7 +262,8 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
           const used = colorModeOf(view) === "group" && rules.some((r) => !r.disabled && r.target !== "flows" && ruleKey(r) === key);
           const fill = used ? colorOf(key) : null;
           return html`<button style=${used ? { background: fill, borderColor: fill, color: textOn(fill) } : null}
-            title=${used ? "In the active rules, in this colour" : undefined} onClick=${() => add(p.rule)}>${p.label}</button>`;
+            title=${emptyPresets.includes(p.label) ? NO_MATCH : used ? "In the active rules, in this colour" : undefined}
+            onClick=${() => add(p.rule)}>${emptyPresets.includes(p.label) ? "⚠ " : ""}${p.label}</button>`;
         })}</div>
       <//>
 

@@ -7,7 +7,6 @@ import { request } from "./api.js";
 import { fmt, fmtAmount, plural, unit } from "./format.js";
 import { loadSetting } from "./prefs.js";
 import { flowTitleNames, processNames } from "./names.js";
-import { fromNature } from "./rows.js";
 import { FlowIcon } from "./icons.js";
 import { ListView } from "./list.js";
 import { FloatingWindow, windowKeys } from "./windows.js";
@@ -183,7 +182,7 @@ function builtRows(index, info, exchanges) {
       amount: p.amount, unit: p.unit ?? info.unit, comment: p.comment, ex: p }] : []),
     ...exchanges.inputs.map((e, i) => ({ key: `p${i}`, section: inputSection(e), kind: "process", index: e.index, ...named(e),
       amount: e.amount, unit: e.unit, comment: e.comment, ex: e })),
-    ...exchanges.flows.map((f, i) => ({ key: `f${i}`, section: fromNature(f.categories?.[0]) ? "resource" : "emission", kind: "flow",
+    ...exchanges.flows.map((f, i) => ({ key: `f${i}`, section: f.resource ? "resource" : "emission", kind: "flow",
       index: f.index, ...namedFlow(f), amount: f.amount, unit: f.unit, comment: f.comment, ex: f })),
   ].map((r) => ({ ...r, shown: positive(r.section, r.amount ?? 0) }));
 }
@@ -276,7 +275,7 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
     }
     if (fields && replacing === r.key) {
       return html`<span class="replace-picker" onClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => { e.stopPropagation(); if (e.key === "Escape") setReplacing(null); }}>
-        <${NodePicker} folder=${ctx.origin.folder} project=${ctx.origin.project} kind=${r.kind === "flow" ? r.section : "process"}
+        <${NodePicker} folder=${ctx.origin.folder} project=${ctx.origin.project} kind=${r.kind === "flow" ? r.section : r.section === "waste" ? "waste" : "process"}
           placeholder=${`Replace ${r.typed.node.name} by…`} onPick=${(node) => { set(r, { node }); setReplacing(null); }} />
         <button class="link" onClick=${() => setReplacing(null)}>cancel</button></span>`;
     }

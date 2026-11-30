@@ -50,14 +50,14 @@ def test_same_substance_lists_the_compartments_with_the_active_factor(client):
     assert found["methods"] == [0] and found["flows"][1]["cfs"] == [1.0]
 
 
-def test_metadata_from_the_model_and_the_name(flows_model):  # noqa: F811
+def test_metadata_from_the_model(flows_model):  # noqa: F811
     flows_model.flows["cas"] = ["000124-38-9", "000124-38-9", None, None, None]
     flows_model.flows["synonyms"] = [("Carbon dioxide",), (), (), (), ()]
     flows_model.flows["location"] = [None, None, None, "RE", None]
     client = TestClient(create_app(flows_model))
     co2 = client.get("/api/flow/0").json()
     assert co2["description"] == {"cas": "000124-38-9", "synonyms": ["Carbon dioxide"]}
-    assert co2["name_parts"] == {"substance": "Carbon dioxide", "qualifiers": ["fossil"]}
+    assert co2["name"] == "Carbon dioxide, fossil" and "name_parts" not in co2  # the name as it is
     assert co2["location"] is None
     assert client.get("/api/flow/3").json()["location"] == "RE"
 

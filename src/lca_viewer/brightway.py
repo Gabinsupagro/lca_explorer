@@ -9,6 +9,7 @@ import pandas as pd
 import scipy.sparse as sp
 
 from .model import BuiltDatabase, Method
+from .query import classification_field
 
 
 # SQLite caps the parameters of one statement (999 before 3.32, 32766 after), so a lookup
@@ -72,11 +73,33 @@ def _exchanges(lca, rows: np.ndarray, activity_ids: np.ndarray) -> list[tuple]:
     return out
 
 
-def _classification(classifications, prefix: str) -> str | None:
-    for system, value in classifications or []:
-        if system.startswith(prefix):
-            return value
-    return None
+def _classifications(classifications) -> dict[str, str]:
+    """The classifications a process records, each as a field of the table: ``isic`` and ``cpc`` for the first system
+    whose name starts with ISIC or CPC (their codes have levels the app names, :mod:`lca_viewer.codes`), every other
+    one under its own name (``query.classification_field``)."""
+    out = {}
+    for entry in classifications or []:
+        if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+            continue
+        system, value = str(entry[0]), entry[1]
+        if value in (None, ""):
+            continue
+        known = next((field for prefix, field in (("ISIC", "isic"), ("CPC", "cpc"))
+                      if system.upper().startswith(prefix) and field not in out), None)
+        out.setdefault(known or classification_field(system), str(value))
+    return out
+
+
+def _product_records(records: dict, activity_ids: np.ndarray, product_ids) -> list[dict]:
+    """The record of the product of each activity: its own, or that of the separate product node it makes."""
+    from bw2data.backends import ActivityDataset as AD
+
+    if product_ids is None:
+        return [records[i] for i in activity_ids]
+    separate = sorted({int(p) for a, p in zip(activity_ids, product_ids) if int(p) != int(a) and int(p) not in records})
+    others = {ds.id: ds.data for chunk in _chunks(separate)
+              for ds in AD.select(AD.id, AD.data).where(AD.id.in_(chunk))}
+    return [records[p] if p in records else others.get(int(p), records[a]) for a, p in zip(activity_ids, product_ids)]
 
 
 def _product_rows(lca, activity_ids: np.ndarray) -> np.ndarray:
@@ -229,8 +252,11 @@ def _unlinked_flows(methods: list[tuple], flow_ids: np.ndarray) -> pd.DataFrame:
     return pd.DataFrame(out).astype({"method": "int32", "id": "int64", "cf": "float64"})
 
 
-def activity_frame(activity_ids: np.ndarray) -> tuple[pd.DataFrame, dict]:
-    """The table of the activities ``activity_ids`` (node ids, in the model's order), and their records by id."""
+def activity_frame(activity_ids: np.ndarray, product_ids: np.ndarray | None = None) -> tuple[pd.DataFrame, dict]:
+    """The table of the activities ``activity_ids`` (node ids, in the model's order), and their records by id.
+    ``product_ids``: the node of the product of each (the activity itself when it is its own product). The product's
+    name is the ``reference product`` the process records, else what its product's record says; the unit, in which the
+    amounts of the matrix are, is the product's."""
     from bw2data.backends import ActivityDataset as AD
 
     records = {
@@ -238,17 +264,22 @@ def activity_frame(activity_ids: np.ndarray) -> tuple[pd.DataFrame, dict]:
         for chunk in _chunks(activity_ids.tolist())
         for ds in AD.select(AD.id, AD.data).where(AD.id.in_(chunk))
     }
+    products = _product_records(records, activity_ids, product_ids)
+    classified = [_classifications(records[i].get("classifications")) for i in activity_ids]
+    systems = sorted({field for found in classified for field in found} - {"isic", "cpc"})
     activities = pd.DataFrame(
         {
             "id": activity_ids,
             "database": [records[i].get("database") for i in activity_ids],
             "code": [records[i].get("code") for i in activity_ids],
             "name": [records[i].get("name") for i in activity_ids],
-            "reference_product": [records[i].get("reference product") for i in activity_ids],
+            "reference_product": [records[i].get("reference product") or product.get("reference product")
+                                  or product.get("name") or records[i].get("name")
+                                  for i, product in zip(activity_ids, products)],
             "location": [records[i].get("location") for i in activity_ids],
-            "unit": [records[i].get("unit") for i in activity_ids],
-            "isic": [_classification(records[i].get("classifications"), "ISIC") for i in activity_ids],
-            "cpc": [_classification(records[i].get("classifications"), "CPC") for i in activity_ids],
+            "unit": [product.get("unit") or records[i].get("unit") for i, product in zip(activity_ids, products)],
+            "activity_type": [records[i].get("activity type") for i in activity_ids],  # as recorded: never guessed
+            **{field: [found.get(field) for found in classified] for field in ["isic", "cpc", *systems]},
             # allocated from a multi-output process (a co-product), as multifunctional's allocation makes them
             "multifunctional": [bool(records[i].get("mf_parent_key")) for i in activity_ids],
         }
@@ -271,6 +302,7 @@ def flow_frame(flow_ids: np.ndarray) -> pd.DataFrame:
             "name": [flow_records[i].get("name") for i in flow_ids],
             "categories": [tuple(flow_records[i].get("categories") or ()) for i in flow_ids],
             "unit": [flow_records[i].get("unit") for i in flow_ids],
+            "type": [flow_records[i].get("type") for i in flow_ids],  # "natural resource", "emission"…
             # the metadata of a flow (its pop-up): what the biosphere record has, if anything
             "location": [flow_records[i].get("location") for i in flow_ids],
             "cas": [flow_records[i].get("CAS number") for i in flow_ids],
@@ -316,7 +348,10 @@ def from_brightway(project: str, database: str, methods: list[tuple], log=None) 
     B = sp.csc_matrix(lca.biosphere_matrix)
 
     log(f"Reading {len(activity_ids)} activities")
-    activities, records = activity_frame(activity_ids)
+    product_node = np.empty(len(lca.dicts.product), dtype=np.int64)
+    for node_id, row in lca.dicts.product.items():
+        product_node[row] = node_id
+    activities, records = activity_frame(activity_ids, product_node[rows])
     flow_ids = np.empty(len(lca.dicts.biosphere), dtype=np.int64)
     for node_id, row in lca.dicts.biosphere.items():
         flow_ids[row] = node_id

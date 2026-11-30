@@ -10,6 +10,7 @@ from lca_viewer.server import create_app
 
 ACTIVITIES = with_derived_fields(pd.DataFrame({
     "name": ["market for a", "a production", "a production", "treatment of b", "market for c"],
+    "activity_type": ["market activity", "transforming", "transforming", None, "market activity"],
     "location": ["FR", "FR", "BR-GO", "RoW", "Europe without Switzerland"],
     "unit": ["kg", "kg", "kWh", "kg", "kg"],
     "isic": ["0111:Growing of cereals (except rice), leguminous crops and oil seeds", "0111:Growing of cereals (except rice), leguminous crops and oil seeds",
@@ -65,7 +66,7 @@ def test_other_fields_list_values_by_count():
     assert not found["named"]
     assert found["items"] == [{"value": "kg", "count": 4}, {"value": "kWh", "count": 1}]
     assert field_options(ACTIVITIES, "activity_type")["items"] == [
-        {"value": "market", "count": 2}, {"value": "production", "count": 2}, {"value": "treatment", "count": 1}]  # ties by value
+        {"value": "market activity", "count": 2}, {"value": "transforming", "count": 2}]  # ties by value, blanks left out
     assert len(field_options(ACTIVITIES, "name", limit=2)["items"]) == 2 and field_options(ACTIVITIES, "name", limit=2)["total"] == 4
 
 

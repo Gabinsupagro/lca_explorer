@@ -83,9 +83,12 @@ function joinValues(values, limit = 3) {
   const unique = [...new Set(values.filter(Boolean))];
   return unique.length <= limit ? unique.join(", ") : `${unique.slice(0, limit).join(", ")} +${unique.length - limit}`;
 }
+// The field a token stands for: one of RECIPE_TOKENS, or a classification the processes record, under its own name
+const tokenField = (key, metas) => RECIPE_TOKENS[key]
+  || (metas.some((m) => `classification.${key}` in m) ? `classification.${key}` : null);
 function applyRecipe(recipe, metas, limit = 3) {
   return recipe
-    .replace(/\{(\w+)\}/g, (token, key) => (RECIPE_TOKENS[key] ? joinValues(metas.map((m) => m[RECIPE_TOKENS[key]]), limit) : token))
+    .replace(/\{([^{}]+)\}/g, (token, key) => (tokenField(key, metas) ? joinValues(metas.map((m) => m[tokenField(key, metas)]), limit) : token))
     .replace(/\(\s*\)/g, "").replace(/\s+/g, " ").trim();
 }
 
@@ -320,7 +323,10 @@ function textWidth(text) {
 
 // The recipe of the names: its main and grey parts for processes and for flows (``kinds``), the tokens inserted in the
 // field last focused. The Names section of Settings shows it, with its Default settings.
-function RecipeEditor({ recipe, setRecipe, example, kinds = ["process", "flow"] }) {
+// ``fields``: the fields of the database open (none: no database): the tokens offered are of what it records
+function RecipeEditor({ recipe, setRecipe, example, fields, kinds = ["process", "flow"] }) {
+  const processTokens = [...Object.keys(RECIPE_TOKENS).filter((t) => !["type", "isic", "cpc"].includes(t) || !fields
+    || fields.includes(RECIPE_TOKENS[t])), ...(fields || []).filter((f) => f.startsWith("classification.")).map((f) => f.slice(15))];
   const inputs = { main: useRef(null), secondary: useRef(null), flowMain: useRef(null), flowSecondary: useRef(null) };
   const [chosen, setTarget] = useState(kinds[0] === "flow" ? "flowMain" : "main");  // field receiving inserted tokens
   const target = kinds.includes(chosen.startsWith("flow") ? "flow" : "process") ? chosen : kinds[0] === "flow" ? "flowMain" : "main";
@@ -349,7 +355,7 @@ function RecipeEditor({ recipe, setRecipe, example, kinds = ["process", "flow"] 
         ${field("flowSecondary", "Secondary (grey)")}
       </div>`}
       <div class="row tokens">Insert in ${target.startsWith("flow") ? "flow" : "process"} ${target.endsWith("ain") ? "main" : "secondary"}:
-        ${Object.keys(target.startsWith("flow") ? FLOW_RECIPE_TOKENS : RECIPE_TOKENS).map((t) => html`<button class="token" onClick=${() => insert(t)}>{${t}}</button>`)}
+        ${(target.startsWith("flow") ? Object.keys(FLOW_RECIPE_TOKENS) : processTokens).map((t) => html`<button class="token" onClick=${() => insert(t)}>{${t}}</button>`)}
       </div>
       ${example && html`<p class="note">e.g. <span class="example-main">${example.main}</span>${example.qual && html` <span class="muted">${example.qual}</span>`}${" — when items are combined, their values are listed comma-separated"}</p>`}
     </div>`;

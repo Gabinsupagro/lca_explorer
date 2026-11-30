@@ -22,7 +22,7 @@ const DATASET_SECTIONS = [
   ["technosphere", "Inputs from technosphere", "process", "Add an input: search a process"],
   ["resource", "Inputs from nature", "resource", "Add a resource: search it"],
   ["emission", "Emissions", "emission", "Add an emission: search it and its compartment"],
-  ["waste", "Waste to treatment", "process", "Add a waste: search the process treating it"],
+  ["waste", "Waste to treatment", "waste", "Add a waste: search the process treating it"],
   ["avoided", "Avoided products", "process", "Add an avoided product: search the process it replaces"],
 ];
 const DOCUMENTATION_FIELDS = [

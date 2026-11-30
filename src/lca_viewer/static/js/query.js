@@ -9,7 +9,7 @@ import { pick } from "./rows.js";
 import { BodyPortal } from "./overlays.js";
 
 export {
-  Condition, describePredicate, emptyQuery, fieldLabel, FLOW_FIELD_LABELS, newCondition, NUMBER_OPS, OPS, QueryBuilder,
+  CLASSIFICATION, Condition, describePredicate, emptyQuery, fieldLabel, FLOW_FIELD_LABELS, newCondition, NUMBER_OPS, OPS, QueryBuilder,
   toPredicate, usesExchange
 };
 
@@ -45,7 +45,10 @@ const FIELD_LABELS = {
 FIELD_LABELS.flow_type = "product / waste";
 const FLOW_FIELD_LABELS = { name: "substance", compartment: "compartment", subcompartment: "subcompartment", unit: "unit", database: "database",
   exchange_type: "exchange type", exchange_amount: "exchange amount" };
-const fieldLabel = (f, flows) => (flows ? FLOW_FIELD_LABELS[f] : FIELD_LABELS[f]) || f;
+// A classification a database records besides ISIC and CPC is a field under its own name (``query.classification_field``)
+const CLASSIFICATION = "classification.";
+const fieldLabel = (f, flows) => (flows ? FLOW_FIELD_LABELS[f] : FIELD_LABELS[f])
+  || (f.startsWith(CLASSIFICATION) ? f.slice(CLASSIFICATION.length) : f);
 let conditionIds = 0;
 
 // ``source``: where the values of the fields come from, when not the open model: ``{ options(field, text, limit) }``
@@ -167,7 +170,8 @@ function Condition({ condition, fields, flows, source, onChange, onRemove, schem
         const field = e.target.value, ops = schema.ops(field);
         onChange({ ...condition, field, op: ops.some(([op]) => op === condition.op) ? condition.op : ops[0][0] });
       }}>
-        ${fields.map((f) => html`<option value=${f}>${schema.label(f)}</option>`)}
+        ${(fields.includes(condition.field) ? fields : [...fields, condition.field])  // a saved one this database does not record
+          .map((f) => html`<option value=${f}>${schema.label(f)}</option>`)}
       </select>
       <select value=${condition.op} onChange=${(e) => onChange({ ...condition, op: e.target.value })} aria-label="Operator">
         ${schema.ops(condition.field).map(([op, label]) => html`<option value=${op}>${label}</option>`)}

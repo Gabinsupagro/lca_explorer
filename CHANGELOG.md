@@ -9,6 +9,21 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **Any Brightway database, not only ecoinvent's conventions.** *Build a database again* to read the new fields.
+  - A process with a separate product node shows its product's name and unit (it showed *None*, and *Alternatives*
+    failed).
+  - The **activity type** is the one the dataset records (ecoinvent: *market activity*, *ordinary transforming
+    activity*…), no longer guessed from names: blank, and not offered, where a database records none.
+  - Every **classification** a database records is a field (filters, grouping, *Organise by*, colours, names), not only
+    ISIC and CPC.
+  - The *Waste treatment* quick rule takes the processes whose product is a waste (waste markets included); saved
+    rules follow. A quick rule that matches no process is marked ⚠.
+  - The search ranks the processes whose product is used most, instead of names starting with *market*.
+  - *Waste to treatment* offers only processes that treat a waste; a treatment sold as a service is an input from
+    technosphere.
+  - Resources and emissions are told apart one way everywhere: by the flow's type, else its compartment.
+  - The flow window shows a flow's name as it is, without splitting it into substance and qualifiers.
+
 - **Installed with [uv](https://docs.astral.sh/uv/), no longer conda**: `lca_explorer` offers to install uv (no admin
   rights), which downloads Python and installs the packages in the folder's own `.venv`, at the versions the tests pass
   with (`uv.lock`); an update needs no setup. **If you installed with conda**, start the app as before: it sets itself

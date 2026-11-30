@@ -134,7 +134,7 @@ function ProcessInformation({ info, details: d, edit, production }) {
           ? html`<${Field} value=${single.unit} label="Unit" list="bw-units" onValue=${(value) => setProduct({ unit: value })} />` : unitWithQuantity(unitName)}</td></tr>
         <tr class=${changed(p?.name, was?.name)}><th>Activity</th><td>${fields ? typed(p.name, (value) => set({ name: value }), "Activity") : name}</td></tr>
         <tr class=${changed(p?.location, was?.location)}><th>Location</th><td>${fields ? typed(p.location, (value) => set({ location: value }), "Location") : place}</td></tr>
-        ${info.activity_type && html`<tr><th>Activity type</th><td title="Market (a mix of the suppliers of a product), production, treatment…">${info.activity_type}</td></tr>`}
+        ${info.activity_type && html`<tr><th>Activity type</th><td title="As the dataset records it">${info.activity_type}</td></tr>`}
         ${info.multifunctional && html`<tr><th>Products</th><td>Multifunctional: it has more than one product</td></tr>`}
         ${(d.start_date || d.end_date) && html`<tr><th>Time period</th><td>${d.start_date ?? "?"} – ${d.end_date ?? "?"}</td></tr>`}
         ${info.isic && html`<tr><th>ISIC</th><td>${info.isic}</td></tr>`}
@@ -479,7 +479,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
           ${info && html`<span class="loc-chip">${info.location}</span>`}
           ${staged && html` <span class="chip staged" title="A change of this process is staged: the tree and the impacts are those of the last build">changes staged</span>`}
           ${editing && locked && html` <span class="chip" title="Its database is locked">🔒 locked</span>`}`,
-        subtitle: info && (exchange ? `Exchange · ${info.reference_product} · ${unit(info.unit)}` : `${info.activity_type} · ${info.reference_product} · ${unit(info.unit)}`),
+        subtitle: info && (exchange ? `Exchange · ${info.reference_product} · ${unit(info.unit)}` : [info.activity_type, info.reference_product, unit(info.unit)].filter(Boolean).join(" · ")),
         extra: info && renamed && html`<div class="window-subtitle muted">renamed in this view · ${info.name}</div>` }}>
       ${error && html`<div class="error">${error}</div>`}
       ${(info || docked) && html`

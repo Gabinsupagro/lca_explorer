@@ -4,16 +4,16 @@
 import { count, fmtAmount, unit } from "./format.js";
 import { loadSetting } from "./prefs.js";
 import { groupColors } from "./colors.js";
-import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
+import { CLASSIFICATION, fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
 import { PRESETS } from "./rules.js";
 import { uncertaintyText } from "./exchanges.js";
 import { organizeFlows } from "./model-window.js";
 
 export {
   COLUMNS, columnText, CUTOFF_DEFAULTS, CUTOFF_MODES, cutoffReason, cutoffValue, DEFAULT_COLUMNS, DEFAULT_CUTOFF,
-  DEFAULT_RULE_LABELS, DEFAULT_START, DEFAULT_VIEW, defaultRules, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, flowRulesOf, flowTypeOf, fromNature, frontier, groupingOf,
+  DEFAULT_RULE_LABELS, DEFAULT_START, DEFAULT_VIEW, defaultRules, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, flowRulesOf, flowTypeOf, frontier, groupingOf,
   hasDetails, inOthers, isFlowRow, labelKey, movable, oneGrouping, ORGANIZE, ORGANIZE_FLOWS, ORGANIZE_FLOWS_HINTS,
-  ORGANIZE_HINTS, organizing, ownerOf, pick, processGrouping, rowAmount, sectionOf, selectedProcessTotals,
+  ORGANIZE_HINTS, organizeLabel, organizing, ownerOf, pick, processGrouping, recordedFields, rowAmount, sectionOf, selectedProcessTotals,
   shareBasisOf, shareOf, shortLabel, splitRows, TREE_OPTIONS, withLabels, withOrganize, withoutOthers
 };
 
@@ -132,15 +132,14 @@ const pick = (object, keys) => Object.fromEntries(keys.filter((k) => k in object
 const DEFAULT_RULE_LABELS = ["Transport", "Electricity", "Heat & fuels", "Infrastructure", "Waste treatment"];
 const defaultRules = () => DEFAULT_RULE_LABELS.map((label) => ({ scope: "*", ...PRESETS.find((q) => q.label === label).rule }));
 const columnText = (c, r) => (c.text ? c.text(r) : r[c.id]) || "";
-const fromNature = (compartment) => /resource/i.test(compartment || "");
 // The type of a row (a key of FLOW_TYPES); none for an others row. A group or merged row takes the type of its first member.
 function flowTypeOf(r) {
   if (r.kind === "others") return null;
   if (r.kind === "direct") return "direct";
-  if (r.kind === "flow") return fromNature(r.flow.compartment) ? "resource" : "emission";
+  if (r.kind === "flow") return r.flow.resource ? "resource" : "emission";  // natural resources are inputs, emissions outputs
   if (r.depth === 0) return "product";
   const part = r.parts?.[0];
-  if (part?.flow !== undefined) return fromNature(part.location) ? "resource" : "emission";
+  if (part?.flow !== undefined) return part.resource ? "resource" : "emission";
   if (r.kind === "process" ? r.waste : part?.waste) return "waste";
   // a negative input of a product (not a waste): an avoided product
   return (r.kind === "process" ? r.amount : part ? part.amount : r.amount) < 0 ? "avoided" : "technosphere";
@@ -151,6 +150,12 @@ function flowTypeOf(r) {
 // (and the flow type colours), in that order; the others are in the order of their largest row. The others rows come
 // last, with no heading.
 const ORGANIZE = { type: "Type", location: "Location", activity_type: "Activity type" };
+// The fields of the processes that Organise by and Color by offer besides the location: those of ``fields`` (the fields
+// of the database open: it offers only what its processes record)
+const recordedFields = (fields) => (fields || []).filter((f) => ["activity_type", "isic_division", "cpc_section"].includes(f)
+  || f.startsWith(CLASSIFICATION));
+const capitalized = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+const organizeLabel = (f) => ORGANIZE[f] || capitalized(fieldLabel(f, false));
 const ORGANIZE_HINTS = { type: "Sections by exchange type: inputs from technosphere, direct emissions, waste…", location: "Sections by location",
   activity_type: "Sections by activity type (market, production…)" };
 const ORGANIZE_FLOWS = { compartment: "Compartment", subcompartment: "Subcompartment", type: "Type" };

@@ -652,7 +652,7 @@ def _read_matrices(databases, uses_databases, path: Path, method, log) -> tuple[
     del lca, Bt
 
     log(f"Reading {n} activities")
-    activities, records = activity_frame(own_activities)
+    activities, records = activity_frame(own_activities, product_node[own_rows])
     activities.to_pickle(path / "activities.pkl")
     with open(path / "details.pkl", "wb") as f:
         pickle.dump([_details(records[i]) for i in own_activities], f)

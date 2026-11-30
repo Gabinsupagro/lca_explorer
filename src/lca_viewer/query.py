@@ -23,10 +23,12 @@ preview of a rule (:func:`without_exchange`) leaves them out.
 
 from __future__ import annotations
 
+import re
 import warnings
 
 import numpy as np
 import pandas as pd
+import scipy.sparse as sp
 
 OPERATORS = ("eq", "ne", "in", "contains", "startswith", "regex", "gt", "ge", "lt", "le")
 NUMERIC_OPERATORS = {"gt": "__gt__", "ge": "__ge__", "lt": "__lt__", "le": "__le__"}
@@ -81,33 +83,61 @@ def exchange_frame(table: pd.DataFrame, indices: list[int], exchanges: list[tupl
                         exchange_type=[t for t, _ in exchanges], exchange_amount=[float(a) for _, a in exchanges])
 
 
-def activity_type(name: str) -> str:
-    """Coarse ecoinvent activity type, derived from the activity name."""
-    if name.startswith("market group for"):
-        return "market group"
-    if name.startswith("market for"):
-        return "market"
-    if name.startswith("treatment of") or name.startswith("treatment, "):
-        return "treatment"
-    return "production"
+# A classification system a database records, other than ISIC and CPC, is a field of the processes under its own name
+CLASSIFICATION = "classification."
+
+
+def classification_field(system: str) -> str:
+    """The field of the classification ``system``: its name, without the characters a field cannot take (it is part
+    of addresses and of the keys of colours)."""
+    return CLASSIFICATION + " ".join(re.sub(r"[:/\\?#%{}]+", " ", system).split())
 
 
 def with_derived_fields(activities: pd.DataFrame) -> pd.DataFrame:
-    """Add fields useful for thematic grouping, computed from metadata."""
+    """Add fields useful for thematic grouping, computed from metadata. The fields a database may not record
+    (activity type, ISIC, CPC, other classifications) are blank where it does not: nothing is guessed."""
     df = activities.copy()
-    df["activity_type"] = df["name"].map(activity_type)
-    missing = pd.Series("", index=df.index, dtype=object)  # importers may not classify activities
-    isic = df["isic"].fillna("") if "isic" in df else missing
-    df["isic_division"] = isic.str.split(":").str[0].str[:2]
-    cpc = df["cpc"].fillna("") if "cpc" in df else missing
-    df["cpc_section"] = cpc.str.split(":").str[0].str[:1]
+    blank = pd.Series("", index=df.index, dtype=object)
+    for field in ["activity_type", "isic", "cpc", *(c for c in df.columns if str(c).startswith(CLASSIFICATION))]:
+        df[field] = df[field].fillna("").astype(str) if field in df else blank
+    df["isic_division"] = df["isic"].str.split(":").str[0].str[:2]
+    df["cpc_section"] = df["cpc"].str.split(":").str[0].str[:1]
     return df
+
+
+# Compartments of natural resources, besides those that say "resource"
+RESOURCE_COMPARTMENTS = ("raw", "raw materials", "land")
+
+
+def is_resource(kind, compartment) -> bool:
+    """Whether an elementary flow is a natural resource (an input from the biosphere), else an emission (an output to
+    it): its type says so (``natural resource``); where flows are not typed so (SimaPro's are all "emission"), its
+    compartment does."""
+    compartment = str(compartment or "").strip().lower()
+    return kind == "natural resource" or "resource" in compartment or compartment in RESOURCE_COMPARTMENTS
+
+
+def makes_waste(kind: str, data: dict) -> bool:
+    """Whether an exchange that makes a product makes it in a negative quantity, as the technosphere matrix signs it,
+    that is, whether the product is a waste: a negative production (ecoinvent's treatments), or a positive functional
+    input (SimaPro's waste treatments)."""
+    amount = data.get("amount") or 0
+    if kind == "production":
+        return amount < 0
+    return kind == "technosphere" and bool(data.get("functional")) and amount > 0
 
 
 def derived_activities(model) -> pd.DataFrame:
     """``with_derived_fields`` of the model's activities, computed once per model."""
     if getattr(model, "_derived_activities", None) is None:
         df = with_derived_fields(model.activities)
+        # databases built before the product's name was read from its record have none for processes that do not
+        # record it themselves
+        for field, instead in (("reference_product", df["name"]), ("location", ""), ("unit", "")):
+            if field in df:
+                df[field] = df[field].where(df[field].notna() & (df[field].astype(str) != ""), instead)
+        # how many other processes take its product: what the search ranks by
+        df["uses"] = np.diff(sp.csr_matrix(model.A != 0).indptr) - 1
         # waste: produced with a negative amount (treatments and markets of wastes)
         df["flow_type"] = np.where(model.diagonal < 0, "waste", "product")
         model._derived_activities = df
@@ -126,6 +156,8 @@ def derived_flows(model) -> pd.DataFrame:
         df["place"] = categories.map(lambda c: ", ".join(x for x in c if x))  # what the lists write: "air, urban air…"
         if "unit" not in df:
             df["unit"] = ""
+        kinds = df["type"] if "type" in df else [None] * len(df)  # databases built before it have no types
+        df["resource"] = np.array([is_resource(k, c) for k, c in zip(kinds, df["compartment"])], dtype=bool)
         model._derived_flows = df
     return model._derived_flows
 
@@ -152,7 +184,11 @@ def evaluate(predicate: dict, activities: pd.DataFrame) -> np.ndarray:
         mask[chosen] = True
         return mask
 
-    column = activities[predicate["field"]]
+    field = predicate["field"]
+    if field.startswith(CLASSIFICATION) and field not in activities:  # a classification this database does not record
+        column = pd.Series("", index=activities.index, dtype=object)
+    else:
+        column = activities[field]
     op, value = predicate["op"], predicate["value"]
     numeric = pd.api.types.is_numeric_dtype(column)
     if op in NUMERIC_OPERATORS or (numeric and op in ("eq", "ne")):
@@ -186,9 +222,10 @@ def search(activities: pd.DataFrame, text: str = "", predicate: dict | None = No
     """Indices of activities matching free ``text`` and ``predicate``, best first.
 
     Every word must appear in the name or reference product, or equal the
-    location. Ranking (punctuation ignored): exact name, exact product,
-    markets, name starting with the text, product starting with it, text
-    contained as a phrase, then shorter names.
+    location. Ranking (punctuation ignored): exact name, exact product, name
+    or product starting with the text, text contained as a phrase; among
+    those alike, the processes whose product most others take (``uses``),
+    then name starting with the text, product starting with it, shorter names.
     """
     mask = np.ones(len(activities), dtype=bool)
     if predicate:
@@ -209,13 +246,15 @@ def search(activities: pd.DataFrame, text: str = "", predicate: dict | None = No
         " ".join(w for w in words if not (location.iloc[found] == w).all()) or text
     ])).iat[0]
     n, p = _normalise(name.iloc[found]), _normalise(product.iloc[found])
+    uses = activities["uses"].to_numpy()[found] if "uses" in activities else np.zeros(len(found), dtype=int)
     keys = [  # lexsort: last key is the primary one
         n.to_numpy(),
         n.str.len().to_numpy(),
-        ~(n.str.contains(phrase, regex=False) | p.str.contains(phrase, regex=False)).to_numpy(),
         ~p.str.startswith(phrase).to_numpy(),
         ~n.str.startswith(phrase).to_numpy(),
-        ~n.str.startswith("market").to_numpy(),  # markets are what one usually links to
+        -uses,  # what is most used is what one usually links to
+        ~(n.str.contains(phrase, regex=False) | p.str.contains(phrase, regex=False)).to_numpy(),
+        ~(n.str.startswith(phrase) | p.str.startswith(phrase)).to_numpy(),
         ~(p == phrase).to_numpy(),
         ~(n == phrase).to_numpy(),
     ]

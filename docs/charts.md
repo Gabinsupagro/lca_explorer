@@ -53,7 +53,8 @@ match.
   activity name, then the parent, then a number), or *Custom*: two recipes,
   a **main** part (normal text, default `{product}`) and a **secondary**
   part (grey, default `{location}`), with tokens `{product} {name}
-  {location} {unit} {type} {isic} {cpc} {database}`; combined rows list
+  {location} {unit} {type} {isic} {cpc} {database}` (`{type}`, `{isic}` and `{cpc}`
+  offered where the database records them) and one per other classification it records, under its name; combined rows list
   their values comma-separated ("FR, DE, US +2"; up to 6 in the secondary
   part). Elementary flows follow the same choice: *Full* = substance with
   the compartment in grey, *Short* = substance only, *Custom* = a second
