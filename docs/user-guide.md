@@ -283,13 +283,34 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
 
 - **The same panels, with fields.** *Exchanges* and *Information* keep their rows and columns; what can be changed
   becomes a field where it is:
-  - *Exchanges*: amounts, comments, products (name, amount, unit, and co-products with their allocation percentages),
-    and the lognormal uncertainty (SD², as in SimaPro) in the *Uncertainty* column (right-click the headers to show
-    it). Point at a row for **⇄** (link it to another process or flow) and **×** (remove it: it stays in its place,
-    struck, with ↺ to put it back). The line under the list adds an exchange: choose its section, then search a
-    process or a flow of the project (all its databases).
-  - *Information*: the process's name, location, product, unit, description and documentation fields.
+  - *Exchanges*: every row is typed in place. Its name searches the project (type another process or flow and pick
+    it: the amount and the rest of the exchange stay), then its amount and comment; a product has its name, unit and,
+    for co-products, allocation percentage. **i** on a row opens all of its fields under it: the type of uncertainty
+    and its parameters (a lognormal one by its SD², as in SimaPro), the pedigree scores, the formula, the variable name
+    and the comment. The *Uncertainty*, *Pedigree* and *Formula* columns (right-click the headers to show them) show
+    them too. Point at a row for **⇄** (swap it with an alternative: another process making the same product in the
+    same unit, or the same substance in another compartment) and **×** (remove it: it stays in its place, struck, with
+    ↺ to put it back). The line under the list adds an exchange: choose its section, then search a process or a flow
+    of the project (all its databases).
+  - *Information*: product, unit, name, location, and **whatever fields the dataset records**, under their own names
+    (the app expects none of any particular database): short ones as rows, nested ones folded under their name, long
+    texts under *Description*. All are typed in place; emptying one takes it away, and *+ Field* or *+ Text* adds one
+    of any name (those the project uses are suggested). A number stays a number. The same for the other fields of the
+    reference product's exchange. Database and code say what the dataset is and stay.
+  - Units, locations and the values of fields are **suggested** from those the project already uses, units by their
+    short form (kg, kWh) and grouped by what they measure; any other text can be typed.
   - An exchange window (**i** on a row of a tree): the amount in the dataset of the process above (Enter).
+- **A database built before this version** shows, outside edit mode, only the fields it kept: build it again to see
+  all of them.
+- **Descriptions are Markdown**: headings, lists, tables, quotes, code, **bold**, *italic* and links show formatted. In
+  edit mode a click on a text turns it into its source. A line break stays one, `*` or `_` inside a word or a formula
+  stay as typed, and any HTML shows as text.
+- **Nothing is computed from a pedigree** or a **formula**: how scores add to an uncertainty is a database's own
+  convention, so the SD² (and the one before the pedigree, where the database records it), the scores and the amount
+  are each typed as recorded.
+- **A description nested by name** (texts under names, as some imports store it) shows as headings and stays so in a
+  database without a search index; Brightway's search takes one text, so in the others it is written as Markdown
+  headings.
 - **e** on the row of another process in a tree opens its window in edit mode.
 - **Staged as you type.** Nothing is written to Brightway at once: each change is *staged*, and listed in the *Changes*
   panel as git shows changes, the lines removed (−) and added (+) of each process. What cannot be staged yet (an
@@ -303,22 +324,23 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
 - **⋯** of a process window: *New process from this one…* and, while it is being edited, *Delete* (staged like any change; *Undo
   delete* takes it back, and the changes staged before on that process are gone). A process another one uses cannot be
   deleted (unless that one is staged for deletion, earlier in the list).
-- **New process** (the button of the top bar): a name, a location and a database of the project, or a new one. It
-  starts empty, or from a **template**: search any process of the project (ecoinvent included) and the new one starts
-  as a copy of it, with its products, exchanges, lognormal uncertainties and documentation; the template is not
-  changed. *New process from this one…* (the **⋯** menu of a process window) opens the same dialog with that process
-  as template. (Negative technosphere inputs of a template are read as waste to treatment when what supplies them
-  treats waste, else as avoided products.) *Waste to treatment* is an output: its search offers the processes that
-  treat a waste, those whose product is made in a negative quantity. A treatment sold as a service (a positive
-  product) is an *input from technosphere*. *Create* stages the new process and opens its window in edit mode, where it
-  is filled in. A process with co-products goes into a database with Brightway's `multifunctional` backend (such as a
-  new one made here): it is split into one allocated process per product, as for an imported SimaPro CSV, each product
-  taking its percentage of every input and emission. A staged process cannot yet be used as an input by another staged
-  one.
-- **Any process can be edited**, ecoinvent's included (lock the databases you want to keep as they are). What these
-  panels cannot show (pedigree, formulas, uncertainties other than lognormal) is left as it is: exchanges are changed
-  one by one. Edited processes keep their products' identity, so the datasets using them stay linked and their results
-  follow. A product another dataset uses cannot be removed.
+- **New process** and **New from template…** (the buttons of the *Changes* panel): a name, a location and a database of
+  the project, or a new one. The first starts empty; the second asks for a **template**, any process of the project
+  (ecoinvent included), and the new one starts as a copy of it, with its products, exchanges, uncertainties, fields; the
+  template is not changed. *New process from this one…* (the **⋯** menu of a process window) opens the same dialog with
+  that process as template. (Negative technosphere inputs of a template are read as waste to treatment when what
+  supplies them treats waste, else as avoided products.) *Waste to treatment* is an output: its search offers the
+  processes that treat a waste, those whose product is made in a negative quantity. A treatment sold as a service (a
+  positive product) is an *input from technosphere*. *Create* stages the new process and opens its window in edit mode,
+  where it is filled in. A process with co-products goes into a database with Brightway's `multifunctional` backend
+  (such as a new one made here): it is split into one allocated process per product, as for an imported SimaPro CSV,
+  each product taking its percentage of every input and emission. A staged process cannot yet be used as an input by
+  another staged one.
+- **Any process can be edited**, ecoinvent's included (lock the databases you want to keep as they are). Only what you
+  change is written: exchanges are changed one by one, and the rest stays as it was. Edited processes keep their
+  products' identity, so the datasets using them stay linked and their results follow. A product another dataset uses
+  cannot be removed. A tab finds its process by name and location: after one of them is changed and applied, choose
+  the process again.
 - **Impacts that may be wrong are greyed out**: in a window being edited once staged changes affect the open database
   (theirs, and the databases using them), and everywhere when the project changed since the database was built. The top
   bar then shows **Rebuild required**, and the same goes for the other databases listed in *Projects* (*outdated*).

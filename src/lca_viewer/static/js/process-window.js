@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The process window (glossary 1.3): its panels; `ProcessRow`; the *Information* panel; the dataset window.
+// The process window (glossary 1.3): its panels; `ProcessRow`; the dataset window (the *Information* panel is information.js's).
 import { Fragment } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { exchangesStamp, request } from "./api.js";
-import { count, fmt, fmtAmount, pct, truncate, unit, unitWithQuantity } from "./format.js";
+import { count, fmt, fmtAmount, pct, unit } from "./format.js";
 import { dragProcess, EditorContext, PicksContext, TabUseContext } from "./state.js";
 import { methodLabel, processTitle } from "./names.js";
 import { rowAmount } from "./rows.js";
@@ -13,10 +13,8 @@ import { EmptyState } from "./overlays.js";
 import { Fold, PanelBar } from "./controls.js";
 import { dblUse, listCell, ListColumnsContext, ListView, NameCell, rowHint } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
-import {
-  datasetMenu, DOCUMENTATION_FIELDS, Editable, EditState, Field, patchExchange, patchSupplier, quickEdit, useWorking
-} from "./edit.js";
-import { MenuSelect } from "./menus.js";
+import { datasetMenu, Editable, patchExchange, patchSupplier, quickEdit, useWorking } from "./edit.js";
+import { ProcessInformation } from "./information.js";
 import { ExchangeMeta, hasExchangeMeta, NO_ROWS, ProcessExchanges, suppliedTo } from "./exchanges.js";
 import { relative } from "./compare.js";
 
@@ -93,91 +91,6 @@ function ProcessRow({ item, above, depth, ancestors, panel }) {
     ${open && kids && kids.more > 0 && html`
       <tr class="more"><td colspan=${span} class="muted">+ ${kids.more} more</td></tr>`}
   <//>`;
-}
-
-// ---------------------------------------------------------------- the Information panel
-const DETAIL_SECTIONS = [
-  ["comment", "Description"], ["product_information", "Product"],
-  ["included_activities_start", "Starts with"], ["included_activities_end", "Ends with"],
-];
-
-// What a process is (``info``, its ``details``), and its description. ``edit``: its dataset as it is edited
-// (``useWorking``), in a window in edit mode: the same rows, its name, location, product, unit, description and
-// documentation typed in place; with ``edit.readOnly``, the dataset as staged, read (a dataset window). ``production``:
-// the reference product exchange of the built database.
-function ProcessInformation({ info, details: d, edit, production }) {
-  const [opened, setOpened] = useState([]);  // the documentation fields shown though empty
-  const fields = !!edit && !edit.readOnly && !edit.locked && !edit.deleted;
-  const p = edit?.form.process;
-  const single = edit?.form.products.length === 1 ? edit.form.products[0] : null;  // co-products: in Exchanges
-  const was = edit?.base?.process;
-  const changed = (now, then) => (was && (now || "") !== (then || "") ? "changed" : "");
-  const set = (values) => edit.change((form) => Object.assign(form.process, values));
-  const setProduct = (values) => edit.change((form) => Object.assign(form.products[0], values));
-  const typed = (value, onValue, label) => html`<${Field} value=${value} label=${label} onValue=${onValue} />`;
-  const product = single ? single.name : info.reference_product;
-  const unitName = single ? single.unit : info.unit;
-  const name = p ? p.name : info.name;
-  const location = p ? p.location : info.location;
-  const place = location ? `${location}${info.location_name && location === info.location ? ` · ${info.location_name}` : ""}` : "–";
-  const mainProduct = edit?.base?.products[0];
-  const documentation = edit ? DOCUMENTATION_FIELDS.filter(([k]) => p.documentation?.[k] || opened.includes(k)) : [];
-  const others = edit ? DOCUMENTATION_FIELDS.filter(([k]) => !documentation.some(([x]) => x === k)) : [];
-  const document = (k, value) => { setOpened((list) => (list.includes(k) ? list : [...list, k])); edit.change((form) => { form.process.documentation = { ...form.process.documentation, [k]: value }; }); };
-  const detail = (k, title) => html`
-    <section><h4>${title}</h4><p class="text">${String(d[k]).split("\n").filter((line) => line.trim() !== "None").join("\n").trim()}</p></section>`;
-  return html`
-    <section>
-      <table class="kv">
-        <tr class=${single ? changed(single.name, mainProduct?.name) : ""}><th>Product</th><td>${fields && single ? typed(single.name, (value) => setProduct({ name: value }), "Product") : product ?? "–"}</td></tr>
-        <tr class=${single ? changed(single.unit, mainProduct?.unit) : ""}><th>Unit</th><td title="The unit of its reference product and what it measures">${fields && single
-          ? html`<${Field} value=${single.unit} label="Unit" list="bw-units" onValue=${(value) => setProduct({ unit: value })} />` : unitWithQuantity(unitName)}</td></tr>
-        <tr class=${changed(p?.name, was?.name)}><th>Activity</th><td>${fields ? typed(p.name, (value) => set({ name: value }), "Activity") : name}</td></tr>
-        <tr class=${changed(p?.location, was?.location)}><th>Location</th><td>${fields ? typed(p.location, (value) => set({ location: value }), "Location") : place}</td></tr>
-        ${info.activity_type && html`<tr><th>Activity type</th><td title="As the dataset records it">${info.activity_type}</td></tr>`}
-        ${info.multifunctional && html`<tr><th>Products</th><td>Multifunctional: it has more than one product</td></tr>`}
-        ${(d.start_date || d.end_date) && html`<tr><th>Time period</th><td>${d.start_date ?? "?"} – ${d.end_date ?? "?"}</td></tr>`}
-        ${info.isic && html`<tr><th>ISIC</th><td>${info.isic}</td></tr>`}
-        ${info.cpc && html`<tr><th>CPC</th><td>${info.cpc}</td></tr>`}
-        ${(d.classifications || []).filter(([system]) => !(info.isic && /isic/i.test(system)) && !(info.cpc && /cpc/i.test(system)))
-          .map(([system, value]) => html`<tr><th>${system}</th><td>${value}</td></tr>`)}
-        ${d.synonyms && html`<tr><th>Synonyms</th><td>${d.synonyms.join("; ")}</td></tr>`}
-        ${d.authors && Object.entries(d.authors).map(([role, author]) => html`<tr><th>${role}</th><td>${author}</td></tr>`)}
-        <tr><th>Database</th><td>${info.database}</td></tr>
-        ${info.code && html`<tr><th>Code</th><td class="mono muted">${info.code}</td></tr>`}
-        ${d.filename && html`<tr><th>File</th><td class="muted">${d.filename}</td></tr>`}
-      </table>
-    </section>
-    ${edit && (fields || p.comment || documentation.length > 0) && html`
-      <section class="description">
-        <h4>Description</h4>
-        ${fields
-          ? html`<div class=${changed(p.comment, was?.comment)}><${Field} multiline className="text-field" value=${p.comment} label="Description"
-              placeholder="What the process covers, main assumptions" onValue=${(value) => set({ comment: value })} /></div>`
-          : p.comment && html`<p class="text">${p.comment}</p>`}
-        ${documentation.map(([k, label]) => (fields
-          ? html`<div key=${k} class=${`documentation ${changed(p.documentation?.[k], was?.documentation?.[k])}`}><span class="muted">${label}</span>
-              <${Field} multiline className="text-field" value=${p.documentation?.[k] || ""} label=${label} onValue=${(value) => document(k, value)} /></div>`
-          : html`<p key=${k} class="text">${label}: ${p.documentation[k]}</p>`))}
-        ${fields && others.length > 0 && html`<${MenuSelect} label="Add a documentation field" display="+ Documentation" value=${null}
-          options=${others.map(([value, label]) => ({ value, label }))} onChange=${(k) => setOpened((list) => [...list, k])} />`}
-      </section>`}
-    ${DETAIL_SECTIONS.filter(([k]) => d[k] && !(edit && k === "comment")).map(([k, title]) => detail(k, title))}
-    ${!edit && !DETAIL_SECTIONS.some(([k]) => d[k]) && html`
-      <p class="muted">No description: the dataset has none, or the model is not opened from its Brightway project (open it from <i>Projects</i>).</p>`}
-    ${production && (production.comment || production.properties || production["production volume"]) && html`
-      <section>
-        <h4>Reference product exchange</h4>
-        <table class="kv">
-          ${production["production volume"] !== undefined && html`
-            <tr><th>Production volume</th><td>${fmtAmount(production["production volume"])} ${unit(production.unit)} per year</td></tr>`}
-          ${production.comment && html`<tr><th>Comment</th><td>${production.comment}</td></tr>`}
-          ${Object.entries(production.properties || {}).map(([key, x]) => html`
-            <tr><th>${key}</th><td title=${x.comment || ""}>${typeof x.amount === "number" ? fmtAmount(x.amount) : x.amount} ${x.unit ?? ""}
-              ${x.comment && html`<span class="muted">· ${truncate(x.comment, 80)}</span>`}</td></tr>`)}
-        </table>
-      </section>`}
-    ${edit && !edit.readOnly && html`<${EditState} working=${edit} />`}`;
 }
 
 // The pencil of a window of a process (``windowKey``: the window it is of), as ``Window``'s ``edit``

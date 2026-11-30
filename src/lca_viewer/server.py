@@ -2651,6 +2651,15 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         except ValueError as e:
             raise HTTPException(400, str(e))
 
+    @app.get("/api/brightway/values")
+    def project_values(folder: str, project: str):
+        """The units, locations, activity types and classifications a project already uses, suggested when a
+        dataset is edited."""
+        try:
+            return sources.project_values(folder_of(folder), project)
+        except (FileNotFoundError, ValueError) as e:
+            raise HTTPException(404, str(e))
+
     # ------------------------------------------------ staged changes: made together by "apply"
 
     def staged_file(folder: str, project: str) -> Path:

@@ -720,7 +720,7 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
     return {
       key: q.name, project: q, items: shown.filter((r) => r.p === q),
       label: html`<b class="project-name">${q.name}</b>${!q.twofive && html`<span class="muted"> · Brightway 2 project: lca_viewer reads Brightway 2.5 projects only (upgrade it in Activity Browser 3 or Brightway 2.5)</span>`}
-        ${opened.length > 0 && html` <span class="loc-chip" title="Databases of this project that are open">${opened.map((d) => d.name).join(", ")} open</span>`}`,
+        ${opened.length > 0 && html` <span class="tag-chip" title="Databases of this project that are open">${opened.map((d) => d.name).join(", ")} open</span>`}`,
       count: !q.twofive ? "" : q.databases.length ? `${plural(databases, "database")}, ${count(q.methods)} impact models` : "empty",
       open: form?.project === q.name || jobAt === q.name,
       lead: (form?.project === q.name || (jobAt === q.name && jobBox)) && html`${form?.project === q.name && projectForm}${jobAt === q.name && jobBox}`,

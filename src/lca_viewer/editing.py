@@ -7,10 +7,10 @@ These use bw2data on the Brightway data folder of ``BRIGHTWAY2_DIR``: the server
 in a separate ``lca-viewer`` process (``lca-viewer project …``, ``lca-viewer dataset …``),
 as it does for imports and builds.
 
-A dataset is written as SimaPro would enter it: products (several with allocation
+A dataset is written with products (several with allocation
 percentages), avoided products, inputs from the technosphere and from nature, emissions and
-waste to treatment, each exchange with a comment and an optional lognormal uncertainty, and
-the process documentation. A dataset with co-products is a multifunctional process of
+waste to treatment, each exchange with a comment and an optional uncertainty, and whatever
+fields its database records of it: the app names none, and keeps their types. A dataset with co-products is a multifunctional process of
 Brightway's ``multifunctional`` library, allocated with its ``manual_allocation`` strategy into
 read-only single-output processes, one per product, as for an imported SimaPro CSV.
 
@@ -20,7 +20,7 @@ their codes, so the datasets using them stay linked, and a product that is used 
 removed, nor a dataset with a product used elsewhere. Each change is one SQLite transaction, and the
 database is processed again before it ends, so the matrices a model is built from are never out of step with
 the data. Any dataset can be edited, ecoinvent's included: its exchanges are changed one by one, by
-id, so that what the form cannot show (pedigree, formulas, other uncertainties) stays; an exchange can be linked
+id, and only what was changed (amount, comment, uncertainty, pedigree, formula) is written, the rest staying; an exchange can be linked
 to another process or flow (a supplier replaced) with its amount and the rest kept. Datasets that other
 databases use are then to be built again: the databases that use the edited one see their results change.
 """
@@ -32,19 +32,10 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .query import makes_waste
+from .sources import EXCHANGE_CORE, UNCERTAINTY_PARAMETERS, exchange_fields, plain, process_fields, product_fields
 
-# Process documentation, as in SimaPro's Documentation tab: field -> label
-DOCUMENTATION = {
-    "technology": "Technology",
-    "time period": "Time period",
-    "geography": "Geography",
-    "data sources": "Data sources and literature",
-    "collection method": "Collection method",
-    "data treatment": "Data treatment",
-    "allocation rules": "Allocation rules",
-    "verification": "Verification",
-    "data entry by": "Data entry by",
-}
+UNCERTAINTY_KEYS = ("uncertainty type", "loc", "scale", "shape", "minimum", "maximum", "negative", "scale without pedigree")
+
 # Exchange sections of a dataset -> (Brightway edge type, sign of the amount entered)
 SECTIONS = {
     "avoided": ("substitution", 1),
@@ -238,6 +229,138 @@ def _lognormal(amount: float, sd2) -> dict:
     return {"uncertainty type": 2, "loc": math.log(abs(amount)), "scale": 0.5 * math.log(sd2), "negative": amount < 0}
 
 
+def _numbers(fields: dict) -> dict:
+    """The uncertainty and pedigree of :func:`exchange_fields` as numbers, to compare what was typed with what is stored."""
+    uncertainty = {k: float(v) for k, v in (fields.get("uncertainty") or {}).items() if v not in (None, "")}
+    uncertainty.setdefault("type", 0.0)
+    pedigree = {k: float(v) for k, v in (fields.get("pedigree") or {}).items() if v not in (None, "")}
+    return {"uncertainty": uncertainty, "pedigree": pedigree}
+
+
+def _same(a: dict, b: dict) -> bool:
+    return a.keys() == b.keys() and all(abs(a[k] - b[k]) <= 1e-9 * max(1.0, abs(a[k])) for k in a)
+
+
+def _uncertainty(amount: float, uncertainty: dict) -> dict:
+    """What an exchange stores for the uncertainty typed (:func:`exchange_fields`): what is typed, nothing computed
+    from the pedigree (how scores add to an uncertainty is a convention of a database, not Brightway's)."""
+    kind = int(float(uncertainty.get("type") or 0))
+    if kind in (0, 1):
+        return {"uncertainty type": kind, "loc": amount}
+    if kind not in UNCERTAINTY_PARAMETERS:
+        raise ValueError(f"Unknown uncertainty type {kind}")
+    given = {k: float(v) for k, v in uncertainty.items()
+             if (k in UNCERTAINTY_PARAMETERS[kind] or (k == "loc" and kind == 3)) and v not in (None, "")}
+    if kind == 2:
+        sd2, basic = given.get("sd2"), given.get("sd2_basic")
+        if sd2 is None or not amount or not sd2 > 1 or (basic is not None and not basic >= 1):
+            raise ValueError(f"A lognormal uncertainty needs an SD² greater than 1 and an amount not zero (got {sd2} for {amount})")
+        return {"uncertainty type": 2, "loc": math.log(abs(amount)), "scale": 0.5 * math.log(sd2), "negative": amount < 0,
+                **({} if basic is None else {"scale without pedigree": 0.5 * math.log(basic)})}
+    if kind in (3, 5):  # the mean of a normal, the mode of a triangular: the amount unless said otherwise
+        given.setdefault("loc", amount)
+    missing = [k for k in UNCERTAINTY_PARAMETERS[kind] if k not in given and not (k == "loc" and kind >= 8)]
+    if missing:
+        raise ValueError(f"The uncertainty of an exchange of {amount} needs its {', '.join(missing)}")
+    if "minimum" in given and "maximum" in given and not given["minimum"] < given["maximum"]:
+        raise ValueError(f"The minimum of an uncertainty must be less than its maximum (got {given['minimum']} and {given['maximum']})")
+    return {"uncertainty type": kind, **given}
+
+
+def _exchange_changes(data: dict, amount: float, e: dict) -> tuple[dict, list]:
+    """``(what to set, what to remove)`` on an exchange holding ``data`` for the uncertainty, pedigree, formula and
+    variable of the form ``e``: nothing where they say what is stored."""
+    values, gone = {}, []
+    stored = exchange_fields(data)
+    if "uncertainty" in e or "pedigree" in e:
+        typed = {"uncertainty": e.get("uncertainty", stored["uncertainty"]), "pedigree": e.get("pedigree", stored["pedigree"])}
+        was, now = _numbers(stored), _numbers(typed)
+        if not _same(was["pedigree"], now["pedigree"]):
+            if now["pedigree"]:
+                values["pedigree"] = {k: int(v) if v.is_integer() else v for k, v in now["pedigree"].items()}
+            else:
+                gone.append("pedigree")
+        if not _same(was["uncertainty"], now["uncertainty"]):
+            new = _uncertainty(amount, typed["uncertainty"])
+            values.update(new)
+            gone += [k for k in UNCERTAINTY_KEYS if k not in new]
+    for key, name in (("formula", "formula"), ("variable", "variable name")):
+        if key in e and (e[key] or "").strip() != stored[key].strip():
+            if (e[key] or "").strip():
+                values[name] = e[key].strip()
+            else:
+                gone.append(name)
+    return values, gone
+
+
+def _typed(value, held):
+    """A value as the page sends it back, in the types of what was held: what was not typed over is kept as it is;
+    a text typed over a number is one, over true or false likewise; pairs stay tuples."""
+    if held is not None and plain(held) == value:
+        return held
+    if isinstance(value, dict):
+        old = held if isinstance(held, dict) else {}
+        return {k: _typed(v, old.get(k)) for k, v in value.items()
+                if v not in ("", None, [], {}) or (k in old and plain(old[k]) == v)}
+    if isinstance(value, list):
+        old = list(held) if isinstance(held, (list, tuple)) else []
+        pairs = all(isinstance(x, list) and len(x) == 2 for x in value) and (not old or isinstance(old[0], tuple))
+        out = [_typed(v, old[i] if i < len(old) else (old[0] if old and isinstance(old[0], (int, float)) else None))
+               for i, v in enumerate(value) if v not in ("", None) and not (pairs and v[1] in ("", None))]
+        if pairs:
+            out = [tuple(x) for x in out]
+        return tuple(out) if isinstance(held, tuple) else out
+    if isinstance(held, bool) and isinstance(value, str):
+        return {"true": True, "false": False}.get(value.strip().lower(), value)
+    if isinstance(held, (int, float)) and isinstance(value, str):
+        try:
+            number = float(value)
+        except ValueError:
+            raise ValueError(f"{value!r} is not a number (it replaces {held})") from None
+        return int(number) if isinstance(held, int) and number.is_integer() else number
+    return value
+
+
+def _field_changes(held: dict, shown: dict, typed: dict) -> dict:
+    """What the page typed over the fields ``shown`` of a node or exchange holding ``held``: ``{field: new value}``,
+    None for those taken away. Fields not typed over are not in it."""
+    changes = {}
+    for key in {*shown, *typed}:
+        if key in typed and key in shown and typed[key] == shown[key]:
+            continue
+        value = typed.get(key)
+        changes[key] = None if value in ("", None, [], {}) else _typed(value, held.get(key))
+        if changes[key] in ("", [], {}, ()):
+            changes[key] = None
+    return changes
+
+
+def _apply_fields(node, process: dict) -> None:
+    """Write the fields of the form onto a node, those that differ from what it holds."""
+    fields = process.get("fields")
+    if fields is None:  # a spec that says nothing of them (a change staged by an earlier version): they stay
+        if process.get("documentation"):
+            node._data["documentation"] = {k: v for k, v in process["documentation"].items() if v}
+        return
+    for key, value in _field_changes(node._data, process_fields(node._data), fields).items():
+        if value is None:
+            node._data.pop(key, None)
+        else:
+            node._data[key] = value
+
+
+def _product_values(data: dict, p: dict) -> dict:
+    """What a production exchange holding ``data`` takes of the other fields of its product (None: taken away)."""
+    if p.get("fields") is None:
+        return {}
+    changes = _field_changes(data, product_fields(data), p["fields"])
+    if "properties" in changes:  # the allocation percentage the app keeps among them stays
+        allocation = (data.get("properties") or {}).get("manual_allocation")
+        if allocation is not None:
+            changes["properties"] = {**(changes["properties"] or {}), "manual_allocation": allocation}
+    return changes
+
+
 def _supplier(node):
     """The node a technosphere exchange links to: a process's product node when it has a separate
     one (SimaPro imports, allocated processes), else the process itself. The product is the
@@ -252,12 +375,22 @@ def _supplier(node):
     return node
 
 
-def documentation_text(process: dict) -> str:
-    """The process comment followed by its documentation, as shown in the app's process pop-up."""
-    doc = process.get("documentation") or {}
-    parts = [process.get("comment") or ""]
-    parts += [f"{label}: {doc[key]}" for key, label in DOCUMENTATION.items() if doc.get(key)]
-    return "\n\n".join(p for p in parts if p.strip())
+def _headed(texts: dict, level: int = 2) -> str:
+    """Texts nested by name as one Markdown text, each under a heading of its name."""
+    parts = []
+    for name, value in texts.items():
+        body = _headed(value, level + 1) if isinstance(value, dict) else str(value or "")
+        if body.strip():
+            parts.append(f"{'#' * min(level, 6)} {name}\n\n{body}")
+    return "\n\n".join(parts)
+
+
+def _comment(bd, database: str, comment):
+    """The comment as a database takes it. Brightway's search of a database takes one text: nested texts go into a
+    searchable database under Markdown headings, and stay nested in the others."""
+    if isinstance(comment, dict) and bd.databases[database].get("searchable", True):
+        return _headed(comment)
+    return comment or ""
 
 
 def _atomic():
@@ -370,8 +503,11 @@ def _write_exchanges(bd, node, exchanges: list[dict]) -> None:
         if kind != "biosphere":
             other = _supplier(other)
         amount = _stored(e["section"], float(e["amount"]))
-        node.new_edge(input=other, type=kind, amount=amount, comment=e.get("comment") or "",
-                      **_lognormal(amount, e.get("sd2"))).save()
+        if "uncertainty" in e:
+            more, _ = _exchange_changes({}, amount, e)
+        else:
+            more = _lognormal(amount, e.get("sd2"))
+        node.new_edge(input=other, type=kind, amount=amount, comment=e.get("comment") or "", **more).save()
 
 
 def _sd2_of(edge):
@@ -381,13 +517,12 @@ def _sd2_of(edge):
 
 
 def _update_exchange(bd, edge, e: dict) -> None:
-    """Change an exchange to what the form says, touching nothing else: its pedigree, formulas,
-    properties and uncertainties of other kinds stay as they are. A lognormal uncertainty follows the amount.
-    The exchange can be linked to another process or flow (a supplier replaced): its amount and the rest stay."""
+    """Change an exchange to what the form says, touching nothing else: what the form says unchanged (pedigree,
+    formula, uncertainty) and what it does not hold (properties) stay as they are. A lognormal uncertainty, or the mean
+    of a normal one, follows the amount. The exchange can be linked to another process or flow (a supplier replaced):
+    its amount and the rest stay."""
     amount = _stored(e["section"], float(e["amount"]), edge)
     comment = e.get("comment") or ""
-    sd2 = float(e["sd2"]) if e.get("sd2") else None
-    before = _sd2_of(edge)
     changed = False
     if (e.get("database"), e.get("code")) != tuple(edge["input"]):
         other = bd.get_node(database=e["database"], code=e["code"])
@@ -403,17 +538,31 @@ def _update_exchange(bd, edge, e: dict) -> None:
         changed = True
         if edge.get("uncertainty type") == 2 and amount:
             edge["loc"], edge["negative"] = math.log(abs(amount)), amount < 0
+        elif edge.get("uncertainty type") == 3:
+            edge["loc"] = amount
     if comment != (edge.get("comment") or ""):
         edge["comment"] = comment
         changed = True
-    if sd2 is not None and (before is None or abs(sd2 - before) > 1e-6 * sd2):
-        for k, v in _lognormal(amount, sd2).items():
+    if "uncertainty" in e:
+        values, gone = _exchange_changes(edge._data, amount, e)
+        for k, v in values.items():
             edge[k] = v
-        changed = True
-    elif sd2 is None and before is not None:  # the lognormal uncertainty was taken away
-        for k in ("uncertainty type", "loc", "scale", "negative", "scale without pedigree", "pedigree"):
-            edge._data.pop(k, None)
-        changed = True
+        for k in gone:
+            if k in edge._data:
+                edge._data.pop(k)
+                changed = True
+        changed = changed or bool(values)
+    else:  # a form that only says an SD² (staged by an earlier version of the app)
+        sd2 = float(e["sd2"]) if e.get("sd2") else None
+        before = _sd2_of(edge)
+        if sd2 is not None and (before is None or abs(sd2 - before) > 1e-6 * sd2):
+            for k, v in _lognormal(amount, sd2).items():
+                edge[k] = v
+            changed = True
+        elif sd2 is None and before is not None:  # the lognormal uncertainty was taken away
+            for k in ("uncertainty type", "loc", "scale", "negative", "scale without pedigree", "pedigree"):
+                edge._data.pop(k, None)
+            changed = True
     if changed:
         edge.save()
 
@@ -425,10 +574,13 @@ def _new_product(db, p: dict, location: str):
     return product
 
 
-def _functional_edge(node, product, p: dict, flags: dict | None = None) -> None:
+def _functional_edge(node, product, p: dict, flags: dict | None = None, held: dict | None = None) -> None:
+    """The production exchange of a product; ``held``: the data of the one it takes the place of."""
+    held = {k: v for k, v in (held or {}).items() if k not in EXCHANGE_CORE and not k.startswith("mf_")}
+    data = {**held, **_product_values(held, p), **(flags or {})}
+    data["properties"] = {**(data.get("properties") or {}), "manual_allocation": float(p.get("allocation") or 100)}
     node.new_edge(input=product, type="production", amount=float(p["amount"]), functional=True,
-                  comment=p.get("comment") or "", properties={"manual_allocation": float(p.get("allocation") or 100)},
-                  **(flags or {})).save()
+                  comment=p.get("comment") or "", **{k: v for k, v in data.items() if v is not None}).save()
 
 
 def _finish(db, node, several: bool, process: bool = True) -> dict:
@@ -470,7 +622,7 @@ def write_dataset(project: str, spec: dict) -> dict:
     app can use (one per product).
 
     ``spec``: ``{"database", "new_database", "code", "process": {"name", "location", "comment",
-    "documentation": {field: text}}, "products": [{"code", "name", "amount", "unit", "allocation",
+    "fields": {field: value}}, "products": [{"code", "name", "amount", "unit", "allocation",
     "comment"}], "exchanges": [{"section", "database", "code", "amount", "comment", "sd2"}]}``.
 
     With ``code`` (a process of the dataset, written by this app, in ``database``), the dataset is
@@ -519,6 +671,7 @@ def _write(bd, project: str, spec: dict, created: list | None = None, processed:
             raise ValueError(f"{name} cannot hold a process with co-products (backend {db.backend!r}): "
                              f"write it into a new database, made with Brightway's multifunctional backend")
 
+    process = {**process, "comment": _comment(bd, db.name, process.get("comment"))}
     with _atomic():
         if spec.get("code"):
             return _replace(bd, db, spec["code"], process, products, exchanges, processed)
@@ -527,15 +680,18 @@ def _write(bd, project: str, spec: dict, created: list | None = None, processed:
         code = uuid4().hex
         if several:
             node = db.new_node(code=code, type="multifunctional", default_allocation="manual_allocation", **common)
+            _apply_fields(node, process)
             node.save()
             for p in products:
                 _functional_edge(node, _new_product(db, p, location), p)
         else:
             p = products[0]
             node = db.new_node(code=code, type="process", **_product_data(p), **common)
+            _apply_fields(node, process)
             node.save()
+            values = {k: v for k, v in _product_values({}, p).items() if v is not None}
             node.new_edge(input=node, type="production", amount=float(p["amount"]), functional=True,
-                          comment=p.get("comment") or "").save()
+                          comment=p.get("comment") or "", **values).save()
         _write_exchanges(bd, node, exchanges)
         return _finish(db, node, several, processed)
 
@@ -544,14 +700,12 @@ def _node_data(process: dict, location: str, created: str | None = None, existin
     """What a dataset's node holds of the process fields of the form, and when it was written
     (``existing``: it is written again, and may be one that was imported)."""
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    comment = process.get("comment") or ""  # a text, or texts nested by name
     return {
         "name": process["name"].strip(),
         "location": location,
-        "comment": documentation_text(process),
-        "documentation": {k: v for k, v in (process.get("documentation") or {}).items() if v},
-        # the comment as typed: ``comment`` has the documentation after it, as in the process pop-up
-        "lca_viewer": {"created": created or now, "comment": process.get("comment") or "",
-                       **({"modified": now} if existing else {})},
+        "comment": comment,
+        "lca_viewer": {"created": created or now, **({"modified": now} if existing else {})},
     }
 
 
@@ -569,6 +723,7 @@ def _replace(bd, db, code: str, process: dict, products: list[dict], exchanges: 
     functional = _functional_edges(node)
     self_linked = len(functional) == 1 and functional[0].input.key == key  # the process is its own product
     existing = {e.input["code"]: e for e in functional}  # code of the product -> its exchange
+    held = {c: dict(e._data) for c, e in existing.items()}
     rows = [dict(p) for p in products]
     several = len(rows) > 1
     if self_linked:
@@ -604,7 +759,7 @@ def _replace(bd, db, code: str, process: dict, products: list[dict], exchanges: 
     if converting:  # the process becomes a product, and a multi-output process takes its place
         product0 = node
         node.exchanges().delete()
-        for field in ("reference product", "production amount", "comment", "documentation", "lca_viewer"):
+        for field in ("reference product", "production amount", "comment", "lca_viewer", *process_fields(node._data)):
             node._data.pop(field, None)
         node._data.update(type="product", name=next(r for r in rows if r.get("code") == key[1])["name"].strip(),
                           location=location)
@@ -612,10 +767,12 @@ def _replace(bd, db, code: str, process: dict, products: list[dict], exchanges: 
         product0.save()
         node = db.new_node(code=uuid4().hex, type="multifunctional", default_allocation="manual_allocation",
                            **_node_data(process, location))
+        _apply_fields(node, process)
         node.save()
         others = []
     else:
         node._data.update(_node_data(process, location, previous, existing=True))
+        _apply_fields(node, process)
         if several:
             for field in ("reference product", "production amount", "unit"):
                 node._data.pop(field, None)
@@ -653,6 +810,11 @@ def _replace(bd, db, code: str, process: dict, products: list[dict], exchanges: 
         if amount != float(edge["amount"]):
             edge["amount"] = amount
         edge["comment"] = first.get("comment") or ""
+        for k, v in _product_values(edge._data, first).items():
+            if v is None:
+                edge._data.pop(k, None)
+            else:
+                edge[k] = v
         edge.save()
     else:
         if not converting:
@@ -668,7 +830,7 @@ def _replace(bd, db, code: str, process: dict, products: list[dict], exchanges: 
                 product.save()
             else:
                 product, kept_flags = _new_product(db, r, location), {}
-            _functional_edge(node, product, r, kept_flags)
+            _functional_edge(node, product, r, kept_flags, held.get(c))
     _write_exchanges(bd, node, fresh)
     return _finish(db, node, several, processed)
 

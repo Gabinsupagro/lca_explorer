@@ -11,7 +11,8 @@ Changes on `dev`, not released yet.
 
 - **Any Brightway database, not only ecoinvent's conventions.** *Build a database again* to read the new fields.
   - A process with a separate product node shows its product's name and unit (it showed *None*, and *Alternatives*
-    failed).
+    failed). The filters of the search of an exchange find it by that product, so **⇄** lists the other processes
+    making it.
   - The **activity type** is the one the dataset records (ecoinvent: *market activity*, *ordinary transforming
     activity*…), no longer guessed from names: blank, and not offered, where a database records none.
   - Every **classification** a database records is a field (filters, grouping, *Organise by*, colours, names), not only
@@ -46,13 +47,20 @@ Changes on `dev`, not released yet.
   or deleted marks its databases as to rebuild.
 - **Processes are edited in their windows** ([docs/user-guide.md](docs/user-guide.md), *Editing processes*). The
   **pencil** at the top right of a process window (**e**) turns its edit mode on: its *Exchanges* and *Information*
-  panels keep their rows and take fields (amounts, comments, uncertainty, products, name, location, description,
-  documentation; replace, remove and add exchanges), and only that window changes colour. The *Edit* button of the top
-  bar, the right sidebar and the process form dialog are gone. Each change is staged as it is typed; the left
-  sidebar's *Changes* panel tracks them as a diff, with *Apply* and *Apply and rebuild*. *Delete* is in the **⋯**
-  menu of a process window.
-- **New process** is a button of the top bar: empty, or from an existing process as a **template**, also reached from
-  the **⋯** menu of a process window (*New process from this one…*). It opens in a window in edit mode.
+  panels keep their rows and take fields, and only that window changes colour. The *Edit* button of the top bar, the
+  right sidebar and the process form dialog are gone. Each change is staged as it is typed; the left sidebar's
+  *Changes* panel tracks them as a diff, with *Apply* and *Apply and rebuild*. *Delete* is in the **⋯** menu of a
+  process window.
+- **Every field can be edited**, whatever the database: *Information* shows the fields a dataset records under their
+  own names, nested as stored (the app expects none of ecoinvent's or SimaPro's), long texts under *Description*, and
+  any can be typed, taken away or added. Exchanges: type of uncertainty and its parameters, pedigree, formula, comment.
+  Exchange rows are typed in place, their process or flow searched in their name; **⇄** swaps one with an
+  alternative. Units, locations and the values of fields are suggested from the project. Build a database again to see
+  all its fields outside edit mode.
+- **Descriptions are shown as Markdown.**
+- **New process** and **New from template…** are in the *Changes* panel; *New process from this one…* is in the **⋯**
+  menu of a process window. The new process opens in a window in edit mode.
+- **Locations and compartments** after a name are plain grey text, no longer chips.
 - **Lists have a builder, as Obsidian's Bases** ([docs/ui.md](docs/ui.md), *The builder of a list*): **Filter** (conditions
   in nested groups: all, any or none), **Sort** (several keys), **Columns** and **Default ▾**, which saves what is shown
   as the list's default (the cut-off and grouping of *By process* and *By flow* too). The app's defaults are what the

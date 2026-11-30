@@ -4,8 +4,9 @@
 
 export {
   count, download, downloadCsv, elapsed, fmt, fmtAmount, fmtAxis, fmtBytes, pct, plural, quantityLabel, truncate,
-  unit, unitWithQuantity
+  quantityOf, unit, unitWithQuantity
 };
+
 
 function fmt(x) {
   if (x === 0) return "0";
@@ -60,8 +61,14 @@ const QUANTITIES = {
   "cubic meter": "Volume", "standard cubic meter": "Volume", "cubic meter-year": "Volume × time", litre: "Volume",
   megajoule: "Energy", "kilowatt hour": "Energy", hectare: "Area", meter: "Length", "meter-year": "Length × time",
   "kilogram day": "Mass × time", hour: "Time", unit: "Items", kilometer: "Length", "ton kilometer": "Transport",
-  "metric ton*km": "Transport", "person kilometer": "Transport", "vehicle kilometer": "Transport",
+  "metric ton*km": "Transport", "person kilometer": "Transport", "vehicle kilometer": "Transport", "kilometer-year": "Length × time",
+  "guest night": "Items", eur2005: "Money",
 };
+// What a unit measures ("Mass"), by its Brightway name or its short form; "" when unknown
+function quantityOf(u) {
+  const text = String(u ?? "");
+  return QUANTITIES[text.toLowerCase()] || QUANTITIES[Object.keys(UNITS).find((k) => UNITS[k] === text)] || "";
+}
 // A unit with what it measures, for the Information panel ("kg · mass", "m2·a · land occupation"): by its Brightway name
 // (kilogram) or its short form (kg)
 function unitWithQuantity(u) {

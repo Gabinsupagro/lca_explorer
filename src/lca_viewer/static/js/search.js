@@ -112,10 +112,13 @@ const nodeLabel = (n) => (FLOW_NODE_TYPES.includes(n.type) ? (n.categories || []
 const NODE_FILTER_FIELDS = { process: ["location", "reference_product", "name", "database"], flow: ["compartment", "subcompartment", "name", "unit", "database"] };
 
 // The search of a process or a flow of the project, for the exchanges of a dataset: words and filters (always shown while
-// it is open, as in the search of the top bar), the values of the filters read from the project
-function NodePicker({ folder, project, kind, placeholder, onPick }) {
+// it is open, as in the search of the top bar), the values of the filters read from the project. ``value``: the name
+// of the one chosen, shown in the box as a field (an exchange being edited): typing over it searches, leaving it keeps it
+function NodePicker({ folder, project, kind, placeholder, onPick, value, label, className = "" }) {
   const flows = kind === "resource" || kind === "emission";  // else processes ("waste": those treating one)
+  const field = value !== undefined;
   const [text, setText] = useState("");
+  const [dirty, setDirty] = useState(false);  // typed in since it took the focus
   const [filters, setFilters] = useState(() => emptyQuery(flows ? "compartment" : "location", "eq"));
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState(null);
@@ -129,7 +132,7 @@ function NodePicker({ folder, project, kind, placeholder, onPick }) {
       + `&kind=${kind}&field=${field}&q=${encodeURIComponent(q)}&limit=${limit}`),
   }), [folder, project, kind]);
   useEffect(() => {
-    const away = (e) => box.current && !box.current.contains(e.target) && setOpen(false);
+    const away = (e) => box.current && !box.current.contains(e.target) && close();
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
   }, []);
@@ -144,17 +147,19 @@ function NodePicker({ folder, project, kind, placeholder, onPick }) {
   useEffect(() => {
     box.current?.querySelector(".search-results .active")?.scrollIntoView({ block: "nearest" });
   }, [active]);
-  const pick = (n) => { onPick(n); setText(""); setResults(null); setOpen(false); };
+  const close = () => { setOpen(false); if (field) { setDirty(false); setText(""); } };
+  const pick = (n) => { onPick(n); setText(""); setDirty(false); setResults(null); setOpen(false); };
   function onKey(e) {
-    if (e.key === "Escape") { setOpen(false); return; }
+    if (e.key === "Escape") { close(); if (field) e.target.blur(); return; }
     if (!results?.length) return;
     if (e.key === "ArrowDown") { e.preventDefault(); setActive(Math.min(active + 1, results.length - 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive(Math.max(active - 1, 0)); }
     else if (e.key === "Enter") { e.preventDefault(); pick(results[active]); }
   }
   return html`
-    <div class="node-picker" ref=${box}>
-      <input value=${text} placeholder=${placeholder} onInput=${(e) => { setText(e.target.value); setOpen(true); }} onFocus=${() => setOpen(true)}
+    <div class=${`node-picker ${className}`} ref=${box} onFocusOut=${(e) => { if (field && !box.current.contains(e.relatedTarget)) close(); }}>
+      <input value=${field && !dirty ? value : text} placeholder=${placeholder} class=${field ? "field" : undefined} aria-label=${label} title=${field ? placeholder : undefined}
+        onInput=${(e) => { setText(e.target.value); setDirty(true); setOpen(true); }} onFocus=${(e) => { if (field) e.target.select(); else setOpen(true); }}
         onKeyDown=${onKey} disabled=${!project} />
       ${open && html`
         <div class="search-panel">

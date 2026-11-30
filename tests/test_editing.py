@@ -94,7 +94,8 @@ def test_dataset_with_coproducts_is_allocated_and_builds(project):
     db = bd.Database("my datasets")
     assert db.backend == "multifunctional"
     parent = next(n for n in db if n["type"] == "multifunctional")
-    assert "Technology: Grass-based" in parent["comment"] and parent["documentation"]["time period"] == "2020-2024"
+    # the comment is what was typed; the other fields of the spec are kept under their own names
+    assert parent["comment"] == "Toy farm" and parent["documentation"]["time period"] == "2020-2024"
     elec = next(e for e in parent.technosphere() if e.input["name"] == "electricity")
     assert elec["comment"] == "milking" and elec["uncertainty type"] == 2
     assert math.isclose(elec["scale"], 0.5 * math.log(1.21))
@@ -232,7 +233,7 @@ CHEESE = 2 * 0.8 * FARM_SHARED / 10 + 0.1  # 2 kg of milk and 1 kg of electricit
 def test_a_dataset_is_read_back_as_the_form_takes_it(project, farm):
     read = sources.read_dataset(project, "toy", "my datasets", farm["milk"])  # an allocated process: the dataset is its parent's
     assert read["code"] == farm["farm"] and read["editable"] and read["multifunctional"]
-    assert read["process"]["comment"] == "Toy farm" and read["process"]["documentation"]["technology"] == "Grass-based"
+    assert read["process"]["comment"] == "Toy farm" and read["process"]["fields"]["documentation"]["technology"] == "Grass-based"
     assert [(p["name"], p["amount"], p["allocation"], p["used"]) for p in read["products"]] == [
         ("milk", 10, 80, True), ("meat", 2, 20, False)]
     sections = {(e["section"], e["node"]["name"]): e for e in read["exchanges"]}
@@ -472,6 +473,180 @@ def test_an_input_can_be_replaced_by_another_supplier(project, farm):
     # Read back, the form has the new supplier
     again = sources.read_dataset(project, "toy", "my datasets", farm["farm"])
     assert sorted(e["node"]["name"] for e in again["exchanges"] if e["section"] == "technosphere") == ["electricity", "electricity"]
+
+
+def as_full(read: dict, **changes) -> dict:
+    """The spec of the page as it is now: every field of the exchanges as it was read, with ``changes``."""
+    out = as_spec(read, **changes)
+    out["exchanges"] = [{"section": e["section"], "database": e["node"]["database"], "code": e["node"]["code"], "amount": e["amount"],
+                         "comment": e["comment"], "id": e["id"], "uncertainty": dict(e["uncertainty"]),
+                         "pedigree": e["pedigree"] and dict(e["pedigree"]), "formula": e["formula"], "variable": e["variable"]}
+                        for e in read["exchanges"]]
+    return out
+
+
+SCORES = {"reliability": 2, "completeness": 3, "temporal correlation": 5, "geographical correlation": 5,
+          "further technological correlation": 1}
+
+
+def recorded(bd):
+    """``electricity`` with fields as databases record them (none of them the app's), a pedigree on its emission and
+    properties on its product."""
+    node = bd.get_node(database="bg", code="elec")
+    node._data.update({"activity type": "ordinary transforming activity", "synonyms": ["power"], "reviewed": True,
+                       "classifications": [("my system", "3510: Power"), ("other", "17")], "year": 2010,
+                       "authors": {"data entry": {"name": "Ann", "email": "ann@example.org"}},
+                       "notes": {"starts with": "From the fuel.", "ends with": "At the plant."}})
+    node.save()
+    co2 = next(iter(node.biosphere()))
+    co2._data.update({"uncertainty type": 2, "loc": math.log(0.1), "scale without pedigree": 0.0,
+                      "scale": math.sqrt(0.0432), "pedigree": {**SCORES}, "variable name": "co2_air"})
+    co2.save()
+    own = next(iter(node.production()))
+    own._data.update({"production volume": 12.5, "properties": {"carbon content": {"amount": 0.4, "unit": "dimensionless"}}})
+    own.save()
+
+
+SD2 = round(math.exp(2 * math.sqrt(0.0432)), 6)
+
+
+def test_every_field_read_and_written_back_unchanged_stays_as_it_is_stored(project, farm):
+    import bw2data as bd
+
+    recorded(bd)
+
+    def stored():
+        node = bd.get_node(database="bg", code="elec")
+        edges = sorted((e["type"], sorted((k, v) for k, v in e._data.items() if v != "")) for e in node.exchanges())
+        # what the editor adds to any dataset it writes: its mark, an empty comment, the production amount
+        return {k: v for k, v in node._data.items() if k not in ("lca_viewer", "comment", "production amount")}, edges
+
+    before = stored()
+    read = sources.read_dataset(project, "toy", "bg", "elec")
+    exchange = read["exchanges"][0]
+    assert exchange["uncertainty"] == {"type": 2, "sd2": SD2, "sd2_basic": 1.0} and exchange["pedigree"] == SCORES
+    fields = read["process"]["fields"]
+    assert fields["synonyms"] == ["power"] and fields["authors"]["data entry"]["name"] == "Ann" and fields["year"] == 2010
+    assert fields["classifications"] == [["my system", "3510: Power"], ["other", "17"]]
+    assert read["products"][0]["fields"] == {"production volume": 12.5,
+                                             "properties": {"carbon content": {"amount": 0.4, "unit": "dimensionless"}}}
+    editing.write_dataset("toy", as_full(read))
+    assert stored() == before
+
+
+def test_any_field_can_be_edited_added_and_taken_away_keeping_its_type(project, farm):
+    import bw2data as bd
+
+    recorded(bd)
+    read = sources.read_dataset(project, "toy", "bg", "elec")
+    fields = {**read["process"]["fields"], "year": "2012", "reviewed": "false", "synonyms": ["current", "mains"],
+              "classifications": [["my system", "3511: Power"], ["other", ""]], "my own field": "anything",
+              "authors": {"data entry": {"name": "Bo", "email": "ann@example.org"}}}
+    del fields["activity type"]
+    edited = as_full(read, process={**read["process"], "fields": fields,
+                                    "comment": {"general": "**Low voltage**", "technology": "Grid"}})
+    edited["exchanges"][0]["pedigree"] = {**SCORES, "reliability": 5}
+    edited["exchanges"][0]["formula"] = "a * 2"
+    edited["products"][0]["fields"] = {"production volume": "20",
+                                       "properties": {"carbon content": {"amount": "0.5", "unit": "kg/kg", "comment": "measured"}}}
+    editing.write_dataset("toy", edited)
+
+    node = bd.get_node(database="bg", code="elec")
+    assert node["year"] == 2012 and node["reviewed"] is False and node["synonyms"] == ["current", "mains"]
+    assert node["classifications"] == [("my system", "3511: Power")] and node["my own field"] == "anything"
+    assert "activity type" not in node._data and node["authors"]["data entry"]["name"] == "Bo"
+    assert node["notes"]["starts with"] == "From the fuel."  # not typed over
+    # texts nested by name go into a searchable database under headings (Brightway's search takes one text)
+    assert node["comment"] == "## general\n\n**Low voltage**\n\n## technology\n\nGrid"
+    co2 = next(iter(node.biosphere()))
+    # a score typed is a score written: nothing is computed from the pedigree
+    assert co2["pedigree"]["reliability"] == 5 and co2["scale"] == math.sqrt(0.0432) and co2["formula"] == "a * 2"
+    own = next(iter(node.production()))
+    assert own["production volume"] == 20.0
+    assert own["properties"]["carbon content"] == {"amount": 0.5, "unit": "kg/kg", "comment": "measured"}
+
+    wrong = as_full(sources.read_dataset(project, "toy", "bg", "elec"))
+    wrong["process"] = {**wrong["process"], "fields": {**wrong["process"]["fields"], "year": "soon"}}
+    with pytest.raises(ValueError, match="'soon' is not a number"):
+        editing.write_dataset("toy", wrong)
+
+
+def test_a_nested_description_stays_nested_in_a_database_that_takes_it(project, farm):
+    import bw2data as bd
+
+    bd.databases["bg"]["searchable"] = False
+    bd.databases.flush()
+    nested = {"general": "**Low voltage**", "technology": {"grid": "Mains", "losses": "None"}}
+    read = sources.read_dataset(project, "toy", "bg", "elec")
+    editing.write_dataset("toy", as_full(read, process={**read["process"], "comment": nested}))
+    assert bd.get_node(database="bg", code="elec")["comment"] == nested
+    assert sources.read_dataset(project, "toy", "bg", "elec")["process"]["comment"] == nested
+
+
+def test_the_uncertainty_of_an_exchange_can_be_changed(project, farm):
+    import bw2data as bd
+
+    recorded(bd)
+    again = as_full(sources.read_dataset(project, "toy", "bg", "elec"))
+    again["exchanges"][0].update(uncertainty={"type": 2, "sd2": 4, "sd2_basic": 2})
+    editing.write_dataset("toy", again)
+    co2 = next(iter(bd.get_node(database="bg", code="elec").biosphere()))
+    assert co2["scale"] == pytest.approx(math.log(2)) and co2["scale without pedigree"] == pytest.approx(0.5 * math.log(2))
+    again = as_full(sources.read_dataset(project, "toy", "bg", "elec"))
+    again["exchanges"][0].update(uncertainty={"type": 5, "minimum": 0.05, "maximum": 0.2}, pedigree=None, formula="")
+    editing.write_dataset("toy", again)
+    co2 = next(iter(bd.get_node(database="bg", code="elec").biosphere()))
+    assert (co2["uncertainty type"], co2["minimum"], co2["maximum"], co2["loc"]) == (5, 0.05, 0.2, 0.1)
+    assert not {"scale", "scale without pedigree", "pedigree", "formula", "negative"} & set(co2._data)
+    wrong = as_full(sources.read_dataset(project, "toy", "bg", "elec"))
+    wrong["exchanges"][0]["uncertainty"] = {"type": 4, "minimum": 2, "maximum": 1}
+    with pytest.raises(ValueError, match="minimum"):
+        editing.write_dataset("toy", wrong)
+
+
+def test_a_copy_carries_every_field(project, farm):
+    import bw2data as bd
+
+    recorded(bd)
+    read = sources.read_dataset(project, "toy", "bg", "elec")
+    copy = as_full(read, database="copies", new_database=True, process={**read["process"], "name": "electricity (copy)"})
+    copy["code"] = None
+    copy["products"] = [{k: v for k, v in p.items() if k not in ("code", "id")} for p in copy["products"]]
+    copy["exchanges"] = [{**e, "id": None} for e in copy["exchanges"]]
+    result = editing.write_dataset("toy", copy)
+    again = sources.read_dataset(project, "toy", "copies", result["code"])
+    assert again["process"]["fields"] == read["process"]["fields"]
+    assert again["products"][0]["fields"] == read["products"][0]["fields"]
+    assert again["exchanges"][0]["pedigree"] == SCORES
+    assert again["exchanges"][0]["uncertainty"] == read["exchanges"][0]["uncertainty"]
+    node = bd.get_node(database="copies", code=result["code"])
+    assert node["classifications"] == [("my system", "3510: Power"), ("other", "17")] and node["year"] == 2010
+
+
+def test_a_build_keeps_every_field_a_dataset_records(project, farm):
+    import bw2data as bd
+
+    from lca_viewer.brightway import from_brightway
+
+    recorded(bd)
+    model = from_brightway("toy", "bg", [GWP])
+    at = model.activities.index[model.activities["code"] == "elec"][0]
+    details = model.activity_details(at)
+    assert details["year"] == 2010 and details["notes"]["ends with"] == "At the plant." and details["reviewed"] is True
+    assert "name" not in details and "lca_viewer" not in details
+    own = next(e for e in model.exchange_details(at) if e["type"] == "production")
+    assert own["production volume"] == 12.5 and "id" not in own
+
+
+def test_the_values_of_a_project_are_suggested(project, farm):
+    import bw2data as bd
+
+    recorded(bd)
+    values = sources.project_values(project, "toy")
+    assert dict(values["units"])["kilogram"] > 1
+    assert next(name for code, _, name in values["locations"] if code == "FR") == "France"
+    assert "authors" in dict(values["fields"]) and ["ordinary transforming activity", 1] in values["values"]["activity type"]
+    assert values["pairs"]["classifications"]["my system"] == [["3510: Power", 1]]
 
 
 def test_a_form_without_ids_rewrites_the_exchanges(project, farm):

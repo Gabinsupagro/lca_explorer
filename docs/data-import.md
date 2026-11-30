@@ -196,13 +196,19 @@ builds do: the server itself never imports bw2data.
   functional inputs; `editing._check_waste` refuses a treatment sold as a service,
   which is a technosphere input); avoided
   products are `substitution` exchanges; resources and emissions `biosphere`.
-  Each carries its comment, and SimaPro's lognormal SD² becomes
-  `uncertainty type` 2 with `scale = ln(SD²)/2`.
-- **Documentation**: the fields go to `documentation` (a dict) and, after the
-  comment, into `comment`, which the process window shows (the comment as
-  typed is kept in `lca_viewer["comment"]`, with the creation date: that mark
-  is also what tells the app a dataset is its own, so only those can be edited
-  or deleted).
+  Each carries its comment and its uncertainty (`editing._uncertainty`): a lognormal's SD² becomes
+  `uncertainty type` 2 with `scale = ln(SD²)/2`, the one before a pedigree, if recorded, `scale without pedigree`
+  likewise; the other types of `stats_arrays` take their parameters. Nothing is computed from the pedigree.
+- **Fields**: a dataset's node holds the comment as typed and whatever fields the spec gives it
+  (`process.fields`), under their names, none expected. The app's mark `lca_viewer` records when it was written or
+  changed (datasets written by an earlier version also kept there the comment without the documentation appended to it).
+- **Reading fields** (`sources.process_fields`, `product_fields`, `exchange_fields`): every field of the node and of
+  its production exchanges besides Brightway's own (`NODE_CORE`, `EXCHANGE_CORE`), as JSON carries it, and each
+  exchange's uncertainty, pedigree, formula and variable name. A build keeps the same in `details.pkl` (on ecoinvent
+  3.9.1, 108 MB where named fields made 79) and in the production exchange.
+- **Writing them** (`editing._field_changes`, `_typed`): only fields typed over are written; a text typed over a
+  number, a boolean or a pair keeps that type. A nested comment is written as headings into a searchable database
+  (`_comment`).
 - **Copy** (`sources.read_dataset`): the form's content of any process, read
   from the project's SQLite file. A process allocated from a multi-output one
   stands for its parent; so does a product for the dataset producing it.
@@ -229,10 +235,11 @@ builds do: the server itself never imports bw2data.
   - Checked in `tests/test_editing.py` on models built the way the app builds
     them, for the edited database and for one that uses it.
 - **Any process is editable**: the mark `lca_viewer` is no longer needed (it is kept as a record
-  of when it was written or changed). Exchanges are changed by id, so an imported process keeps what the
-  form cannot show; a form that has no ids, or whose ids went stale (a multi-output process gets new
-  exchange ids each time it is allocated again), finds them by what they link to. A lognormal
-  uncertainty follows the amount (`loc`), and is rewritten only when the SD² changes. Deleting
+  of when it was written or changed). Exchanges are changed by id, and only what the form changed is written
+  (`_exchange_changes`, `_apply_fields`, `_product_values`), so an imported process keeps the rest; a form that has
+  no ids, or whose ids went stale (a multi-output process gets new exchange ids each time it is allocated again),
+  finds them by what they link to. A lognormal uncertainty follows the amount (`loc`), as the mean of a normal one
+  does. Deleting
   and removing products still refuse what other datasets use: Brightway would delete those
   exchanges too, silently changing their results.
 - **Affected databases** (`sources.affected_databases`): the edited ones and those that use

@@ -12,7 +12,7 @@ export {
 // What the windows, the panes and the left sidebar need of editing (App): { origin (the project the open database was
 // built from), staged, locked, affected, outdated, applied (counts the changes written), stage(change), unstage(id),
 // unstageAll(), findStaged(test), onApplied(), rebuild(), isEditing(window key), setEditing(window key, on),
-// showChanges(), openDataset(target, event), newProcess(template: { database, code }?) }
+// showChanges(), openDataset(target, event), newProcess(template: { database, code }?, pickTemplate?) }
 const EditorContext = createContext({ staged: [], locked: [], affected: [], isEditing: () => false, setEditing: () => {} });
 // What a double-click (or Enter) on a row of a process, a flow or a model does in the tab it is in (docs/ui.md, *Row
 // clicks*): ``process(index, inTab)``, ``flow(target, inTab)`` (``target``: { flow }), ``model(method, inTab)``. ``inTab``:

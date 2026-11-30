@@ -6,7 +6,7 @@ import { loadSetting } from "./prefs.js";
 import { groupColors } from "./colors.js";
 import { CLASSIFICATION, fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
 import { PRESETS } from "./rules.js";
-import { uncertaintyText } from "./exchanges.js";
+import { uncertaintyText } from "./uncertainty.js";
 import { organizeFlows } from "./model-window.js";
 
 export {

@@ -10,6 +10,7 @@ import scipy.sparse as sp
 
 from .model import BuiltDatabase, Method
 from .query import classification_field
+from .sources import plain, process_fields
 
 
 # SQLite caps the parameters of one statement (999 before 3.32, 32766 after), so a lookup
@@ -22,23 +23,13 @@ def _chunks(values) -> list[list]:
     return [values[i:i + SQL_CHUNK] for i in range(0, len(values), SQL_CHUNK)]
 
 
-DETAIL_FIELDS = [
-    "comment", "product_information", "included_activities_start", "included_activities_end",
-    "start_date", "end_date", "activity type", "synonyms", "production amount", "filename",
-]
-
-
 def _details(data: dict) -> dict:
-    """Descriptive metadata shown in the activity pop-up."""
-    out = {k: data[k] for k in DETAIL_FIELDS if data.get(k) not in (None, "", [])}
-    if data.get("classifications"):
-        out["classifications"] = [list(c) for c in data["classifications"]]
-    authors = data.get("authors") or {}
-    if isinstance(authors, dict):
-        names = {role: a.get("name") for role, a in authors.items() if isinstance(a, dict) and a.get("name")}
-        if names:
-            out["authors"] = names
-    return out
+    """What describes an activity in its *Information* panel: its comment and every field its database records,
+    nested as stored (the app names none of them)."""
+    out = process_fields(data)
+    typed = (data.get("lca_viewer") or {}).get("comment")  # written by an earlier version: the comment as typed
+    comment = plain(data.get("comment")) if typed is None else typed
+    return {**({"comment": comment} if comment else {}), **out}
 
 
 # What the activity pop-up shows of an exchange (see exchange_store)

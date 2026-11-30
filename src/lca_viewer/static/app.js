@@ -218,7 +218,7 @@ function App() {
   stagedRef.current = stagedChanges;
   const showStagedView = (view) => { stagedRef.current = view.changes; setStagedView(view); };
   const [applied, setApplied] = useState(0);  // counts the changes written: the datasets are read again
-  const [newProcess, setNewProcess] = useState(null);  // the New process dialog: { from? } (its template)
+  const [newProcess, setNewProcess] = useState(null);  // the New process dialog: { from?, pickTemplate? } (its template)
   const refreshEditor = () => origin && serverRequest(`/api/brightway/staged?${bwQuery(origin)}`).then(showStagedView).catch(() => { /* none */ });
   const refreshDatabases = () => serverRequest("/api/databases").then(setDatabases).catch(() => { /* kept as it was */ });
   useEffect(() => {
@@ -264,7 +264,7 @@ function App() {
     stage, unstage, unstageAll, findStaged: (test) => stagedRef.current.find(test), applied,
     onApplied: () => { setApplied((n) => n + 1); refreshEditor(); refreshDatabases(); },
     isEditing: (key) => editingWindows.has(key), setEditing, showChanges, openDataset,
-    newProcess: (from) => setNewProcess({ from }) };
+    newProcess: (from, pickTemplate) => setNewProcess({ from, pickTemplate }) };
   // The pinned floating windows with a state of their own are kept with the workspace, as the tabs
   const persist = () => current.current.layout && saveWorkspace({ layout: current.current.layout, focus: current.current.focus, tabs: states.current,
     floating: (current.current.floating || []).filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at })) });
@@ -570,8 +570,7 @@ function App() {
       <h1>LCA Explorer</h1>
       ${databases && !databases.some((d) => d.key === DATABASE) && html`<button onClick=${() => setSettingsOpen(true)}
         title="Settings: the app's settings, the methods library">Settings</button>`}
-      ${databases && html`<button class="new-process-button" onClick=${() => setNewProcess({})} disabled=${!origin}
-        title=${origin ? "A new process: empty, or from an existing one as its template" : "Open a database of a Brightway project to make processes in it"}>+ New process</button>`}
+
       ${outdated && html`<button class="primary" disabled=${rebuilding?.status === "running"} onClick=${rebuild}
         title=${`${outdated}: the database has to be built again, and its impacts are greyed out until then`}>
         ${rebuilding?.status === "running" ? "Rebuilding…" : "Rebuild required"}</button>`}
@@ -594,7 +593,7 @@ function App() {
       </div>
     </header>
     ${projectsOpen &&html`<${ProjectsDialog} onClose=${() => setProjectsOpen(false)} onDatabases=${setDatabases} onLocks=${refreshEditor} />`}
-    ${newProcess && origin && html`<${NewProcessDialog} from=${newProcess.from} onClose=${() => setNewProcess(null)} />`}`;
+    ${newProcess && origin && html`<${NewProcessDialog} from=${newProcess.from} pickTemplate=${newProcess.pickTemplate} onClose=${() => setNewProcess(null)} />`}`;
   // Settings, drawn after the page and its dialogs (over Projects when opened from there)
   const settingsDialog = settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen}
     onClose=${() => { setSettingsOpen(false); window.dispatchEvent(new CustomEvent("library-changed")); }} />`;

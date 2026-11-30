@@ -25,7 +25,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Top bar** | The strip at the top: the title, *New process*, the search, the mode switch. |
+| **Top bar** | The strip at the top: the title, the search, the mode switch. |
 | **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set. |
 | **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods*, *Rules* and *Changes* (what is staged). Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **database selector** (the name of the database shown; a click chooses another one loaded, or **Open new…**: the *Projects* dialog) and the Settings icon; icons only while the panel is hidden. |
 | **Workspace** | The space between the sidebars. It is cut into panes by splits. |
@@ -82,7 +82,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 |---|---|
 | **Search** | The box of the top bar, with its filters below it: finds a process to show in the tab in focus (Enter) or in a new tab (Ctrl/⌘ + Enter). A **picker** is a search that adds a process or a flow to a form. A filter box (above a list) only narrows the list. |
 | **View options** | The settings of one process tab: *Display*, *Cut-off*, *Organise by*, *Group by*, *Color by*, *Rows*. They are the **view options strip** at the top of *Explore*: one line of icons, one per section, a click showing that section's choices under it. The sliders icon of the tab in the *Tabs* panel, or v, shows it. |
-| **Chip** | A small tag next to a name: a location, a path, the *merge* action of a group. The **kind mark** is the icon of a window's kind (a drop for flows, the model mark). |
+| **Chip** | A small tag next to a name: a kind, a path, the *merge* action of a group. A location or compartment is no chip: it is the grey **secondary** part of a name (see *Name display*). The **kind mark** is the icon of a window's kind (a drop for flows, the model mark). |
 | **Mode** | *View* (explore) and *Compare* (the compared tabs side by side: *Compare contributions*, *Cascade*, *Multi indicator matrix*, split *By rule*, *By tree* or *By flow*), chosen by the **mode switch** at the right of the top bar. **Edit mode** is not one of them: a process window's own, turned on by the **pencil** of its header (e). Its *Exchanges* and *Information* panels keep their rows and take fields, and it turns plum. |
 
 ### Retired front-end words
@@ -267,7 +267,8 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Coverage on a database** | Of a model on one database: the factors that find an elementary flow of its project, and the **flows used**, those the database exchanges that get a factor. |
 | **Database flows** | The panel of the methods library for an impact method on a database, all its models together: the elementary flows the database exchanges that are **captured** (at least one of the models has a factor) or **missed**. |
 | **Mapping file** | A table of elementary flows that are the same substance written two ways, in `data/mappings/`, which gives a model's factors to flows left without one. Chosen at a build, an addition, a CSV import or for coverage. Different from an *adapter file* (4.2), which renames while importing a database. |
-| **Template** | The existing process a new process starts as a copy of (*New process* dialog); it is not changed. |
+| **Alternative** | In Edit mode, what an exchange can be swapped with (⇄): another process making the same product in the same unit, or the same substance in another compartment. |
+| **Template** | The existing process a new process starts as a copy of (*New process* dialog, *New from template…* in the *Changes* panel); it is not changed. |
 | **Staged change** | An edit made in Edit mode, not yet written: one per process, staged as it is typed, shown as a **diff** (lines removed and added) in the *Changes* panel. A **draft** is a change typed but not stageable yet. **Apply** writes the staged changes in one transaction, then rebuilds. |
 | **View state** | What a tab sends with each request: its root, expanded nodes, rules, merges, cut-off, pins. The server keeps no state. A **saved view** is a view state in a file. |
 | **Settings** | The app's settings, a dialog of sections: *View options* (the **default view** a new process tab starts with), *Names* (the name display of every database), *Methods* and *Rules* (what a database opened with no picks yet starts with: its impact models and rule set), *Colours*, *Shortcuts* (the keys, read only), *About* (version, licence, source code). Kept in the browser, the same for every database. *Default settings* resets a section, or all of them. The section *Methods library* is kept by the app instead. |

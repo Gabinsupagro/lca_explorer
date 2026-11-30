@@ -187,14 +187,45 @@ def test_the_left_sidebar_only_tracks_the_changes():
     assert "apply(true)" in body("ChangesPanel") and "apply(false)" in body("ChangesPanel")
 
 
-def test_a_new_process_is_made_from_the_top_bar_empty_or_from_a_template():
+def test_a_new_process_is_made_from_the_changes_panel_empty_or_from_a_template():
     app = body("App")
-    assert ">+ New process</button>" in app and "<${NewProcessDialog} from=${newProcess.from}" in app
+    assert "new-process-button" not in app and "<${NewProcessDialog} from=${newProcess.from} pickTemplate=${newProcess.pickTemplate}" in app
+    panel = body("ChangesPanel")
+    assert "ctx.newProcess()}" in panel and "ctx.newProcess(undefined, true)" in panel and "New from template" in panel
     dialog = body("NewProcessDialog")
     assert "<${Modal}" in dialog and "<${NodePicker}" in dialog and "formOf(read, true)" in dialog  # the template: a copy
-    assert "ctx.openDataset({ id })" in dialog  # then filled in, in its window
+    assert "<${LocationField}" in dialog and "ctx.openDataset({ id })" in dialog  # then filled in, in its window
     assert "ctx.newProcess(target)" in body("datasetMenu")
-    assert "NewProcess" not in body("ChangesPanel")  # the panel only tracks changes
+
+
+def test_an_exchange_being_edited_is_typed_in_its_row():
+    panel = body("ProcessExchanges")
+    assert "<${NodePicker}" in panel and "value=${r.name}" in panel  # its process or flow, searched in its name
+    assert "<${Alternatives}" in panel and "Swap with an alternative" in panel  # the button only swaps
+    assert "<${ExchangeEditor}" in panel and "<${UnitField}" in panel
+    editor = body("ExchangeEditor")
+    for field in ("Uncertainty type", "Pedigree", "Formula", "Variable name", "Comment on the exchange"):
+        assert field in editor
+    swap = body("Alternatives")
+    assert 'process ? "reference_product" : "name"' in swap and "unit(n.unit) === unit(node.unit)" in swap
+
+
+def test_information_shows_whatever_fields_a_database_records():
+    panel = body("ProcessInformation")
+    for part in ("<${UnitField}", "<${LocationField}", "<${FieldRows}", "<${TextTree}", "<${AddField}", "values?.fields"):
+        assert part in panel, part
+    # no field of one database is named by the app
+    for name in ("included_activities", "product_information", "ISIC", "authors", "synonyms", "start_date", "documentation"):
+        assert name not in panel + body("Row") + body("TextTree"), name
+    assert "ecoinvent" not in panel
+    assert "<${MarkdownField}" in body("TextTree") and "<${Markdown} text=" in body("TextTree")  # descriptions: Markdown
+    assert "innerHTML" not in body("blocks") + body("inline") + body("Markdown")  # only elements made by the page
+    assert "quantityOf(name)" in body("unitChoices")  # units by what they measure
+
+
+def test_the_secondary_field_of_a_name_is_grey_text():
+    rule = next(line for line in CSS.splitlines() if line.startswith(".loc-chip {"))
+    assert "var(--muted)" in rule and "border" not in rule
 
 
 def test_processes_are_edited_in_the_panels_of_view_mode():
