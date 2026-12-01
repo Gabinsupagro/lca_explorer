@@ -154,7 +154,7 @@ function DatasetWindow({ target, windowKey, win, onClose, onBack }) {
 // the tab's tree adds: { characterisation: the multi indicator chart and table under the totals, contribution(node,
 // label): the Impacts panel, its first sub-panel *Multi indicator* the window's own (``node``), contributionTab: the
 // sub-panel shown }; ``onDown``: ↓ on the panel bar while *Explore* is shown (into the tree); ``explore``: a count that
-// shows *Explore* each time it changes (the tab's view options strip asked for: key v, the Tabs panel).
+// shows *Explore* each time it changes (the tab's view options strip asked for: key v).
 function ProcessWindow({ target, windowKey, win, model, method, methodInfo, rootImpact, rowsById = NO_ROWS, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, tree, onDown, treePanels, onDock, explore }) {
   // ``tree``: the window of a process with its tree (a tab, or a floating window of the workspace): the same panels
   // floating or docked; without it, an exchange (``target.exchange``)

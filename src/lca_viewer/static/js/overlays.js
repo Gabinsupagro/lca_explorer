@@ -80,7 +80,7 @@ function Notice({ message, action, onAction, onDismiss, place = "page", timeout 
       <button class="notice-close" onClick=${onDismiss} aria-label="Dismiss" title="Dismiss">×</button>
     </div>`;
 }
-// A status of the top bar: something under way (``kind`` "busy": an animated mark) or that failed ("failed"); the
+// A status of the status bar: something under way (``kind`` "busy": an animated mark) or that failed ("failed"); the
 // details in its tooltip
 function Status({ kind = "busy", title, children }) {
   return html`<span class=${`status ${kind}`} role="status" title=${title}>${kind === "busy" && html`<span class="spinner" aria-hidden="true"></span>`}${children}</span>`;

@@ -39,8 +39,11 @@ function ColumnMenu({ at, columns, onChange, onClose, onReset, options = COLUMNS
 }
 
 const GROUP_LOCKED = "Grouped by a rule (Rules panel): the group stays while the rule is active. Disable or remove the rule to ungroup.";
+const COMPACT_WIDTHS = { amount: 96, impact: 72, share: 96 };  // the columns of a compact tree, in px
 
-function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, onRevert, view, focus, renaming, onStartRename, onRename, onColumns }) {
+// ``compact``: in the sidebar (the Process explorer): narrower columns, so that the tree fits it. ``hint``: what the
+// gestures of a row do, where they are not those of a tab (``rowHint``)
+function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, onRevert, view, focus, renaming, onStartRename, onRename, onColumns, compact = false, hint }) {
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const [columnMenu, setColumnMenu] = useState(null);  // where the columns menu is open: { x, y }
   const shown = new Set(view.columns);
@@ -56,14 +59,16 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
     const el = focus && focus !== scrolledTo.current && box.current?.querySelector(`[data-id="${CSS.escape(focus)}"]`);
     if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); scrolledTo.current = focus; }
   }, [focus, rows]);
-  if (!rows.length) return html`<${EmptyState}>Choose a process to start.<//>`;
+  if (!rows.length) return html`<${EmptyState}>Choose a process to start: search it (Ctrl/⌘ + K).<//>`;
+  const widthOf = (c) => (compact && COMPACT_WIDTHS[c.id]) || c.width;
+  const columnsWidth = COLUMNS.filter((c) => shown.has(c.id)).reduce((sum, c) => sum + widthOf(c), 0);
   return html`
     <div class="tree" ref=${box}>
-      <table style=${{ minWidth: `${Math.max(460, 300 + COLUMNS.filter((c) => shown.has(c.id)).reduce((sum, c) => sum + c.width, 0))}px` }}>
-        <colgroup><col />${COLUMNS.filter((c) => shown.has(c.id)).map((c) => html`<col key=${c.id} style=${{ width: `${c.width}px` }} />`)}</colgroup>
+      <table style=${{ minWidth: `${compact ? 150 + columnsWidth : Math.max(460, 300 + columnsWidth)}px` }}>
+        <colgroup><col />${COLUMNS.filter((c) => shown.has(c.id)).map((c) => html`<col key=${c.id} style=${{ width: `${widthOf(c)}px` }} />`)}</colgroup>
         <thead title="Right-click to choose the columns" onContextMenu=${(e) => { e.preventDefault(); setColumnMenu({ x: e.clientX, y: e.clientY }); }}><tr><th>Product</th>
           ${shown.has("amount") && html`<th class="num">Amount</th>`}${shown.has("impact") && html`<th class="num">Impact</th>`}
-          ${shown.has("share") && html`<th title="Switched with the cut-off basis (total | parent)">Share of ${shareBasis === "parent" ? "parent" : "total"}</th>`}
+          ${shown.has("share") && html`<th title=${`Share of ${shareBasis === "parent" ? "parent" : "total"} (switched with the cut-off basis, total | parent)`}>${compact ? "Share" : `Share of ${shareBasis === "parent" ? "parent" : "total"}`}</th>`}
           ${extra.map((c) => html`<th key=${c.id} title=${c.hint}>${c.label}</th>`)}</tr></thead>
         <tbody>
           ${rows.map((r) => {
@@ -95,7 +100,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
                       <span class="mf-badge" title="Co-product: allocated from a multi-output process (its inputs and emissions are a share of the dataset's)">M</span>`}
                     ${renaming === r.id
                       ? html`<${RenameInput} value=${rowNames(r, byId, view).main} renamed=${!!r.custom} onDone=${(name) => onRename(r, name)} />`
-                      : html`<span class="label" title=${`${r.custom ? `${r.custom} — renamed from ${r.label}` : r.label}${r.kind === "process" || r.kind === "flow" ? `\n${rowHint(true, !!onUse)}` : ""}`}>
+                      : html`<span class="label" title=${`${r.custom ? `${r.custom} — renamed from ${r.label}` : r.label}${r.kind === "process" || r.kind === "flow" ? `\n${hint || rowHint(true, !!onUse)}` : ""}`}>
                           ${(() => {
                             const n = rowNames(r, byId, view);
                             return html`${n.main}${n.qual && html` <span class="loc">${n.qual}</span>`}`;
@@ -398,7 +403,7 @@ function viewSettings(view, display, cutoffText) {
 // section where something is chosen). A click on an icon shows that section's choices under the line, one section at
 // a time; a click again or Esc hides them. ``display``, ``setDisplay``; ``cutoff``: the controls of the cut-off, ``cutoffText``
 // its value ("1 %"); ``actions``: Reset and Save ▾, at the end of the line; ``bar``: the props of ``ViewBar`` (the other
-// sections); ``strip``: a ref to the strip (the tab focuses it: key v, the sliders icon of the Tabs panel)
+// sections); ``strip``: a ref to the strip (its tree focuses it: key v)
 function ViewStrip({ display, setDisplay, cutoff, cutoffText, actions, bar, strip }) {
   const [open, setOpen] = useState(null);
   const settings = viewSettings(bar.view, display, cutoffText);

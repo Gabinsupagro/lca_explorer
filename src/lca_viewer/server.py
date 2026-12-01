@@ -28,7 +28,7 @@ from .analysis import compare_methods, direct_emitters, unlinked_flows
 from .codes import location_name
 from .model import BuiltDatabase
 from .query import (CLASSIFICATION, EXCHANGE_FIELDS, EXCHANGE_TYPES, FLOW_EXCHANGE_TYPES, derived_activities, derived_flows, evaluate,
-                    field_options, search, suggest_values, without_exchange)
+                    field_options, search, search_flows, suggest_values, without_exchange)
 from .tree import Tree
 from .view import View, below_cutoff
 
@@ -125,7 +125,7 @@ class SearchRequest(BaseModel):
     predicate: dict | None = None
     limit: int = 50
     target: str | None = None
-    """"flows": the predicate matches elementary flows (``text`` is ignored)."""
+    """"flows": ``text`` and the predicate match elementary flows (``query.search_flows``)."""
 
 
 class GlobalRequest(BaseModel):
@@ -339,6 +339,21 @@ def _layout(model: BuiltDatabase) -> str:
     return digest.hexdigest()[:16]
 
 
+def _flow_databases(model: BuiltDatabase) -> np.ndarray | None:
+    """The database of each elementary flow of a model opened from a project cache (its biosphere databases), read from
+    the Brightway project; None when the project cannot be read (moved, removed)."""
+    from . import project_cache, sources
+
+    info = project_cache.read_project(model.project_cache["cache"])
+    if not info or "id" not in model.flows:
+        return None
+    try:
+        found = sources.flow_databases(info["brightway"], info["project"])
+    except (OSError, ValueError, KeyError, sqlite3.Error):
+        return None
+    return np.array([found.get(int(i), "") for i in model.flows["id"]], dtype=object)
+
+
 def create_app(model: BuiltDatabase, title: str = "", default_root: str | None = None) -> FastAPI:
     """``default_root`` is ``"activity name|location"``."""
     app = FastAPI(title="lca_viewer")
@@ -352,6 +367,15 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         model.G
     activities = derived_activities(model)
     flows = derived_flows(model)
+    if "database" not in flows and getattr(model, "project_cache", None):
+        databases = _flow_databases(model)  # not in the project cache: read from the project
+        if databases is not None:
+            flows["database"] = databases
+    # The fields the filters of the flow search can use: ``database`` where it is known
+    flow_fields = [*FLOW_FIELDS, *(["database"] if "database" in flows and (flows["database"] != "").any() else [])]
+    # How many processes exchange each flow: what the flow search ranks by
+    exchanged = model.B.tocoo()
+    flow_uses = np.bincount(exchanged.row[exchanged.data != 0], minlength=len(flows))
     root = _find(activities, *default_root.split("|", 1)) if default_root else None
     default_method = _default_method(model)
     layouts = {}  # by number of methods: methods added to the model change it
@@ -409,6 +433,13 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         return {"index": int(i), **{f: (None if v is None or pd.isna(v) else str(v)) for f, v in values.items()},
                 "multifunctional": bool(r.get("multifunctional", False))}
 
+    def flow_result(i: int) -> dict:
+        """A flow as a result of the search: what its name display, its tooltip, its row and its tab use."""
+        f = flows.iloc[i]
+        return {"index": int(i), "name": f["name"], "location": f["place"], "compartment": f["compartment"],
+                "subcompartment": f["subcompartment"], "unit": f["unit"], "database": f.get("database") or None,
+                "resource": bool(f["resource"]), "uses": int(flow_uses[i])}
+
     def describe(i: int) -> dict:
         r = activities.iloc[i]
         return {"index": int(i), "name": r["name"], "reference_product": r["reference_product"],
@@ -423,7 +454,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             "methods": [{"name": list(m.name), "unit": m.unit} for m in model.methods],
             "query_fields": query_fields,
             "group_by_fields": group_by_fields,
-            "flow_query_fields": FLOW_FIELDS,
+            "flow_query_fields": flow_fields,
             "rule_query_fields": [*query_fields, *EXCHANGE_FIELDS],
             "rule_flow_query_fields": RULE_FLOW_FIELDS,
             "default_root": describe(root) if root is not None else None,
@@ -440,10 +471,8 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         predicate = without_exchange(req.predicate)  # a rule's preview: what may match, whatever the exchange
         try:
             if req.target == "flows":
-                found = np.flatnonzero(evaluate(predicate, flows)) if predicate else np.arange(len(flows))
-                return {"total": int(len(found)), "results": [
-                    {"index": int(i), "name": flows["name"].iat[i], "location": flows["place"].iat[i]}
-                    for i in found[: req.limit]]}
+                found = search_flows(flows, req.text, predicate, flow_uses)
+                return {"total": int(len(found)), "results": [flow_result(i) for i in found[: req.limit]]}
             found = search(activities, req.text, predicate)
         except (KeyError, ValueError) as e:
             raise HTTPException(400, f"Invalid filter: {e}")
@@ -455,7 +484,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         if field in EXCHANGE_FIELDS:
             return [t for t in (FLOW_EXCHANGE_TYPES if target == "flows" else EXCHANGE_TYPES)
                     if field == "exchange_type" and q.lower() in t]
-        if field not in (FLOW_FIELDS if target == "flows" else [*QUERY_FIELDS, *classifications]):
+        if field not in (flow_fields if target == "flows" else [*QUERY_FIELDS, *classifications]):
             raise HTTPException(404, f"Unknown field {field}")
         return suggest_values(flows if target == "flows" else activities, field, q, limit)
 
@@ -467,7 +496,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             types = (FLOW_EXCHANGE_TYPES if target == "flows" else EXCHANGE_TYPES) if field == "exchange_type" else ()
             items = [{"value": t, "count": ""} for t in types if q.lower() in t]
             return {"items": items, "named": False, "total": len(items)}
-        if field not in (FLOW_FIELDS if target == "flows" else [*QUERY_FIELDS, *classifications]):
+        if field not in (flow_fields if target == "flows" else [*QUERY_FIELDS, *classifications]):
             raise HTTPException(404, f"Unknown field {field}")
         return field_options(flows if target == "flows" else activities, field, q, limit)
 
@@ -1808,6 +1837,11 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
         threading.Thread(target=go, daemon=True).start()
         return public(job)
+
+    @app.get("/api/version")
+    def version_of_the_app():
+        """The version of the app, for the page with no database open (an open one says it in ``/api/info``)."""
+        return {"version": APP_VERSION}
 
     @app.get("/api/loaded")
     def loaded_models():

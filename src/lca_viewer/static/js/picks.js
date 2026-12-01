@@ -1,28 +1,29 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The picks of the left sidebar (impact models, rule set, names) and the *Methods* panel: `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `modelCycle`, `MethodMenu`, `ModelNameFormat`, `AddMethods`, the reference model.
-import { useEffect, useMemo, useState } from "preact/hooks";
+// The picks of the left sidebar (impact models, rule set, names) and the *Methods* panel: `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `modelCycle`, `MethodMenu`, the name display (`NameDisplay`, `ModelNameFormat`), `AddMethods`, the reference model.
+import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { PROJECT, serverRequest, STORAGE_KEY } from "./api.js";
 import { count, plural, truncate } from "./format.js";
 import { loadOption, loadPreference, loadSetting, saveOption, savePreference, saveSetting } from "./prefs.js";
 import {
-  DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, METHOD_TOKENS, methodLabel, methodPath, nameFormat,
-  namingOf, sameRecipe
+  DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, flowTitleNames, METHOD_TOKENS, methodLabel, methodPath, nameFormat,
+  namingOf, RecipeEditor, sameRecipe
 } from "./names.js";
 import { RULE_PALETTES } from "./colors.js";
 import { DEFAULT_VIEW, defaultStart, defaultView, oneGrouping, withOrganize } from "./rows.js";
 import { currentRule, defaultRuleSet } from "./rules.js";
 import { EmptyState, Popover } from "./overlays.js";
 import { MenuButton } from "./menus.js";
-import { Fold } from "./controls.js";
 import { ListView, pointOf } from "./list.js";
 import { MappingMenu } from "./mapping-files.js";
-import { SETTINGS } from "./state.js";
+import { PicksContext, SETTINGS } from "./state.js";
+import { findModels, MODEL_SEARCH, modelQuery, modelSource, PanelSearch } from "./search.js";
+import { toPredicate } from "./query.js";
 
 export {
   defaultNameFormat, defaultNaming, defaultPicks, familyOf, ImpactModelList, initPicks, LibraryCoverage, methodKey, MethodMenu,
-  methodNamed, methodSummary, modelCycle, ModelNameFormat, preferredStart, preferredView, RECIPE_PREFERENCES, ReferenceMenu, sameJson,
+  methodNamed, methodSummary, modelCycle, ModelNameFormat, NameDisplay, preferredStart, preferredView, RECIPE_PREFERENCES, ReferenceMenu, sameJson,
   savePicks, saveViewPreferences, useReferenceMethod
 };
 
@@ -36,11 +37,13 @@ const methodKey = (name) => name.join("\u001f");
 // rows are the impact models, with a mark column: the cycle in the Methods panel (``modelCycle``: ✓ shown together, ★
 // the main model), the tick where models are chosen for a build, a copy or an addition. ``rows``: [{ key, model: { name,
 // unit, library?, matched?, factors? } }]; ``foldedAtFirst(method)``: the sections folded at first (all of them by
-// default); ``onOpen`` / ``onUse`` / ``hint``: the row gestures (``ListView``). To choose models: ``methods`` ([{ name,
+// default); ``onOpen`` / ``onUse`` / ``hint``: the row gestures (``ListView``). ``filter``, ``unfolded``, ``empty``,
+// ``columnsKey``: for an owner with a search of its own (the Methods panel): no filter box, every section open while it
+// searches, its words for an empty list and its own columns. To choose models: ``methods`` ([{ name,
 // unit, … }]) and ``chosen`` / ``setChosen`` (a Set of ``methodKey``) in place of ``rows`` and ``mark``: a tick, which a
 // double-click (Enter) on a row steps too.
 function ImpactModelList({ rows: given, mark: cycle, methods, chosen, setChosen, foldedAtFirst = () => true, onOpen, onUse: use, hint: tip,
-  rowClass, className = "" }) {
+  rowClass, className = "", filter, unfolded = false, empty = "No impact model.", columnsKey }) {
   const picking = !!setChosen;
   const rows = useMemo(() => given || methods.map((model) => ({ key: methodKey(model.name), model })), [given, methods]);
   const mark = picking ? tickMark(chosen, setChosen) : cycle;
@@ -50,13 +53,13 @@ function ImpactModelList({ rows: given, mark: cycle, methods, chosen, setChosen,
   const sections = (shown) => {
     const by = new Map(order.map((family) => [family, []]));
     shown.forEach((r) => by.get(familyKey(r.model)).push(r));
-    return [...by].filter(([, items]) => items.length).map(([family, items]) => ({ key: family, label: family, items }));
+    return [...by].filter(([, items]) => items.length).map(([family, items]) => ({ key: family, label: family, items, open: unfolded }));
   };
   const name = (m) => { const p = methodParts(m); return html`${p.main}${p.qual && html` <span class="muted">${p.qual}</span>`}`; };
   const lossy = (m) => m.library && m.matched < m.factors;
-  return html`<${ListView} columnsKey="impactModelColumns" className=${`model-list ${className}`} noun="model" rows=${rows} rowKey=${(r) => r.key} filter=${rows.length > 8}
-    filterLabel="Filter the models" mark=${mark} sections=${sections} foldedAtFirst=${foldedAtFirst} onOpen=${onOpen} onUse=${onUse}
-    hint=${hint} rowClass=${rowClass} nameWidth=${120} empty="No impact model."
+  return html`<${ListView} columnsKey=${columnsKey || "impactModelColumns"} className=${`model-list ${className}`} noun="model" rows=${rows} rowKey=${(r) => r.key}
+    filter=${filter ?? rows.length > 8} filterLabel="Filter the models" mark=${mark} sections=${sections} foldedAtFirst=${foldedAtFirst}
+    onOpen=${onOpen} onUse=${onUse} hint=${hint} rowClass=${rowClass} nameWidth=${120} empty=${empty}
     match=${(r) => `${r.model.name.join(" ")} ${r.model.unit || ""}`}
     columns=${[
       { key: "name", label: "Impact model", value: (r) => r.model.name.join(" | "), cell: (r) => name(r.model),
@@ -130,7 +133,7 @@ function ReferenceMenu({ info, value, onChange, choices, exclude }) {
 // ---------------------------------------------------------------- picks: impact methods and group rules
 // The impact methods and the group rules are chosen once for the workspace and shared by all tabs (the Methods and
 // Rules panel on the left). The options of the view (display, cut-off, colours, columns…) belong to each tab
-// (the view options window, from the tab's row in the Tabs panel or key v). Methods: the *active* method (tree, charts, totals) and the ones *shown together* (the several
+// (the view options strip, key v). Methods: the *active* method (tree, charts, totals) and the ones *shown together* (the several
 // methods chart, the heat map). Rules: named sets, one of them active; rules scoped to a row of one tree stay in
 // their tab. Kept per project in ``localStorage``, by method name (positions change when a model is rebuilt).
 const PICKS_KEY = `${STORAGE_KEY}.lens`;  // the key of the browser storage keeps its first name
@@ -145,7 +148,7 @@ const preferredView = (restored) => (fromLastTab(restored) ? oneGrouping(withOrg
 }, { splitByType: loadPreference("splitByType", "0") === "1", ...(loadPreference("organize", "") ? { organize: true } : {}) })) : defaultView());
 // Its display and cut-off; the last tab's display, if so (its cut-off is not kept)
 const preferredStart = (restored) => (fromLastTab(restored) ? { ...defaultStart(), display: loadPreference("display", defaultStart().display) } : defaultStart());
-// The names are not a preference of the tabs any more (Settings › Names): ``naming`` and the recipe
+// The names are not a preference of the tabs any more (they are the name display, an app setting): ``naming`` and the recipe
 // preferences are only read once, to start the picks (namingOf)
 function saveViewPreferences({ view, display, orientation }) {
   for (const key of Object.keys(DEFAULT_VIEW)) if (key !== "naming") saveOption(key, view[key] ?? DEFAULT_VIEW[key]);
@@ -156,7 +159,7 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const methodNamed = (info, name) => info.methods.findIndex((m) => m.name.join("|") === (name || []).join("|"));
 const familyOf = (info, k) => info.methods.flatMap((m, i) => (familyKey(m) === familyKey(info.methods[k]) ? [i] : []));
 
-// The defaults of the picks (Settings › Names, Methods, Rules): what a database opened with no picks yet starts with,
+// The defaults of the picks (the name display; Settings › Methods, Rules): what a database opened with no picks yet starts with,
 // and *Default settings*. The impact models are kept by name ({ main, shown }), for every database: those this one has;
 // none, its default model and the models of its impact method.
 const defaultNameFormat = () => ({ ...DEFAULT_NAME_FORMAT, ...loadSetting("modelNames", {}) });
@@ -164,7 +167,7 @@ function defaultNaming() {
   const saved = loadSetting("naming", null);
   return saved && typeof saved === "object" ? { recipe: { ...DEFAULT_RECIPE, ...saved } } : null;
 }
-// Names are the app's settings (Settings › Names), the same for every database. A database saved before kept its own:
+// Names are the app's settings (the name display), the same for every database. A database saved before kept its own:
 // the first one opened since gives them to the settings, once
 function migrateNames(stored) {
   if (loadPreference("namesMigrated", "")) return;
@@ -223,7 +226,7 @@ function initPicks(info, seed) {
   return {
     method, chartMethods: chart ? chart.filter((k) => k >= 0) : familyOf(info, method), sets, set: stored?.set in sets ? stored.set : Object.keys(sets)[0],
     attribution: stored?.attribution === "direct" ? "direct" : "first_match",  // of the impacts to the rules: the Rules contribution and Compare
-    nameFormat: defaultNameFormat(),  // the names are the app's settings (Settings › Names)
+    nameFormat: defaultNameFormat(),  // the names are the app's settings (the name display)
     naming: defaultNaming() || { recipe: { ...DEFAULT_RECIPE } },
     palettes: stored?.palettes && typeof stored.palettes === "object" ? stored.palettes : {},  // the user's own: name -> colours
     palette: stored?.palette in RULE_PALETTES || stored?.palette in (stored?.palettes || {}) ? stored.palette : "auto",
@@ -280,27 +283,70 @@ function modelCycle({ main, setMain, selected, setSelected }) {
   return { mark, makeMain };
 }
 
-// The Methods panel of the left sidebar: the impact models (the cycle: ✓ shown together, ★ the main
-// model; a right-click or Space opens the impact model window, ``onModel(i, x, y)``; a double-click or Enter makes it the
-// main model), *Add impact methods*. ``note``: what a change here applies to.
-function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, note, adder, onModel }) {
-  const rows = useMemo(() => info.methods.map((model, i) => ({ key: i, model })), [info]);
-  const { mark, makeMain } = modelCycle({ main: method, setMain: setMethod, selected: chartMethods, setSelected: setChartMethods });
+// The Methods panel of the left sidebar: a search of the impact models (words and filters, as the other panels'), then
+// their list (the cycle: ✓ shown together, ★ the main model). A click selects a model; a right-click (Space) opens its
+// floating window, ``onModel(i, x, y)``; a double-click (Enter) opens it in a new tab, ``onModelTab(i)``. *Names*: their
+// name display; *Add impact methods*. ``note``: what a change here applies to.
+function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, note, adder, onModel, onModelTab }) {
+  const [text, setText] = useState("");
+  const [filters, setFilters] = useState(modelQuery);
+  const predicate = useMemo(() => toPredicate(filters), [filters]);
+  const source = useMemo(() => modelSource(info.methods), [info]);
+  const searching = Boolean(text.trim() || predicate);
+  const rows = useMemo(() => findModels(info.methods, text, predicate).map((i) => ({ key: i, model: info.methods[i] })), [info, text, predicate]);
+  const { mark } = modelCycle({ main: method, setMain: setMethod, selected: chartMethods, setSelected: setChartMethods });
+  const open = onModel && ((r, e) => { const [x, y] = pointOf(e); onModel(r.key, x, y); });
   return html`
     <div class="sidebar-menu">
       ${note && html`<p class="note">${note}</p>`}
-      <${Fold} id="impactmodels" className="impact-models" title="Impact models" open=${true}
-        actions=${html`<${Popover} text="Click a model's box in turn (or x): ✓ shown together, in the multi indicator charts and the matrix; ★ the main model, for the single indicator, the tree and the charts (the one before stays ticked); again to untick it (the first other ticked model becomes the main one). A double-click (or Enter) makes a model the main one; a right-click (or Space) opens its impact model window. The box of an impact method ticks or unticks all its models." label="Legend of the impact models" />`}>
-        <${ImpactModelList} rows=${rows} mark=${mark} rowClass=${(r) => (r.key === method ? "current" : "")}
-          foldedAtFirst=${(family) => family !== familyKey(info.methods[method])} onUse=${(r) => makeMain(r.key)}
-          onOpen=${onModel ? (r, e) => { const [x, y] = pointOf(e); onModel(r.key, x, y); } : null}
-          hint=${`${onModel ? "Right-click or Space: its impact model window · " : ""}Double-click or Enter: make it the main model`} />
-        ${adder && html`<${AddMethods} info=${info} ...${adder} />`}
-      <//>
+      <${PanelSearch} text=${text} setText=${setText} label="Search impact models" placeholder="Search impact models: name, unit…"
+        title="Words of an impact model's name or unit. Enter opens the first one in a new tab"
+        onKeyDown=${(e) => { if (e.key === "Enter" && searching && rows[0]) onModelTab?.(rows[0].key); else if (e.key === "Escape") setText(""); }}
+        query=${filters} setQuery=${setFilters} empty=${modelQuery} fields=${MODEL_SEARCH.fields} schema=${MODEL_SEARCH.schema} source=${source}
+        names=${html`<${NameDisplay} kind="model" info=${info} />`}
+        extra=${html`<${Popover} text="Click a model's box in turn (or x): ✓ shown together, in the multi indicator charts and the matrix; ★ the main model, for the single indicator, the tree and the charts (the one before stays ticked); again to untick it (the first other ticked model becomes the main one). A double-click (or Enter) opens a model in a new tab; a right-click (or Space) opens its floating window. The box of an impact method ticks or unticks all its models." label="Legend of the impact models" />`} />
+      <${ImpactModelList} rows=${rows} mark=${mark} rowClass=${(r) => (r.key === method ? "current" : "")} filter=${false} unfolded=${searching}
+        columnsKey="modelPanelColumns" empty=${searching ? "No impact model matches." : "No impact model."}
+        foldedAtFirst=${(family) => family !== familyKey(info.methods[method])} onUse=${onModelTab && ((r) => onModelTab(r.key))} onOpen=${open}
+        hint="Right-click or Space: its floating window · Double-click or Enter: open it in a new tab · Its box: shown together ✓, the main model ★" />
+      ${adder && html`<${AddMethods} info=${info} ...${adder} />`}
     </div>`;
 }
 
-// The name format of the impact models (Settings › Names): parts to show, or a
+// ---------------------------------------------------------------- the name display
+// A flow of the example line under the recipe of the flows (its name shown by the recipe)
+const SAMPLE_FLOW = { name: "Carbon dioxide, fossil", compartment: "air", subcompartment: "urban air close to ground" };
+// The **name display** of one kind, ``kind``: "process", "flow" or "model" (docs/glossary.md): how it is named
+// everywhere. An app setting, the same for every database (kept in the browser: ``defaultNaming``, ``defaultNameFormat``),
+// which the project open follows at once. In the panel of the left sidebar that lists the kind (*Names* by its search):
+// the recipe of the processes (Process explorer) or of the flows (Biosphere), the name format of the models (Methods)
+function NameDisplay({ kind, info }) {
+  const picks = useContext(PicksContext);
+  if (kind === "model") {
+    const format = { ...DEFAULT_NAME_FORMAT, ...picks.nameFormat };
+    const change = (next) => { saveSetting("modelNames", sameJson(next, DEFAULT_NAME_FORMAT) ? null : next); picks.setNameFormat(next); };
+    return html`
+      <${ModelNameFormat} format=${format} setFormat=${change} />
+      <button disabled=${sameJson(format, DEFAULT_NAME_FORMAT)} onClick=${() => change({ ...DEFAULT_NAME_FORMAT })}
+        title="The names of the impact models as at a first start">Default names</button>`;
+  }
+  // the parts of the recipe of this kind: those of the flows start with "flow"
+  const parts = Object.keys(DEFAULT_RECIPE).filter((k) => k.startsWith("flow") === (kind === "flow"));
+  const recipe = { ...DEFAULT_RECIPE, ...(picks.naming?.recipe || {}) };
+  const change = (next) => {
+    const merged = { ...recipe, ...next };
+    saveSetting("naming", Object.keys(DEFAULT_RECIPE).every((k) => merged[k] === DEFAULT_RECIPE[k]) ? null : merged);
+    picks.setNaming({ recipe: merged });
+  };
+  const sample = kind === "flow" && flowTitleNames(SAMPLE_FLOW, { recipe });
+  return html`
+    <${RecipeEditor} recipe=${recipe} setRecipe=${change} fields=${info?.query_fields} kinds=${[kind]} />
+    ${sample && html`<p class="note">e.g. <span class="example-main">${sample.main}</span>${sample.qual && html` <span class="muted">${sample.qual}</span>`}</p>`}
+    <button disabled=${parts.every((k) => recipe[k] === DEFAULT_RECIPE[k])} onClick=${() => change(Object.fromEntries(parts.map((k) => [k, DEFAULT_RECIPE[k]])))}
+      title="These names as at a first start">Default names</button>`;
+}
+
+// The name format of the impact models (their name display): parts to show, or a
 // format of tokens. ``sources``: the *Source* part is offered (a method of an ecoinvent release, or of the library)
 function ModelNameFormat({ format, setFormat, sources = true }) {
   return html`

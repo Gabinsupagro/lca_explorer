@@ -1,19 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Search and pickers (glossary 1.6): `ProcessSearch`, `NodePicker`.
+// Search and pickers (glossary 1.6): the search of the page (`GlobalSearch`), the head of a panel's search (`PanelSearch`), the search of one process in a box (`ProcessSearch`), `NodePicker`, the answers of `/api/search` (`useFound`), the search of impact models (`findModels`).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { request, serverRequest } from "./api.js";
-import { unit } from "./format.js";
-import { flowTitleNames, processNames } from "./names.js";
-import { pick } from "./rows.js";
-import { emptyQuery, newCondition, QueryBuilder, toPredicate } from "./query.js";
+import { count, unit } from "./format.js";
+import { familyKey, flowTitleNames, methodLabel, methodPath, methodTitle, processNames } from "./names.js";
+import { emptyQuery, newCondition, OPS, QueryBuilder, toPredicate } from "./query.js";
+import { FlowIcon, ModelIcon, SearchIcon } from "./icons.js";
 
 export {
-  nodeLabel, NodePicker, ProcessSearch
+  findModels, FoundName, flowQuery, flowTip, GlobalSearch, MODEL_SEARCH, modelQuery, modelSource, nodeLabel, NodePicker,
+  PanelSearch, processQuery, ProcessSearch, processTip, useFound
 };
 
-// ---------------------------------------------------------------- process search
+// ---------------------------------------------------------------- results
 function Highlight({ text, words }) {
   if (!words.length || !text) return text;
   const pattern = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "ig");
@@ -24,95 +25,312 @@ function Highlight({ text, words }) {
 const tipLines = (lines) => lines.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join("\n");
 const processTip = (p) => tipLines([["Product", p.reference_product], ["Process", p.name], ["Unit", p.unit && unit(p.unit)],
   ["Activity type", p.activity_type], ["Location", p.location], ["Database", p.database]]);
-const flowTip = (f) => tipLines([["Flow", f.name], ["Compartment", (f.categories || []).join(", ")], ["Unit", f.unit && unit(f.unit)],
+// A flow of the search of the page has its compartment as ``location``, one of the search of a project ``categories``
+const flowTip = (f) => tipLines([["Flow", f.name], ["Compartment", f.categories ? f.categories.join(", ") : f.location], ["Unit", f.unit && unit(f.unit)],
   ["Database", f.database]]);
 // A result of a search, named as the Name display says: the main part of its name, its secondary part on a second line
 const ResultName = ({ names, words = [] }) => html`<div><b><${Highlight} text=${names.main} words=${words} /></b></div>
   ${names.qual && html`<small><${Highlight} text=${names.qual} words=${words} /></small>`}`;
+const wordsOf = (text) => text.toLowerCase().split(/\s+/).filter(Boolean);
 
-// The box of the top bar is the value of the first filter, which starts as "activity name contains …": what is typed
-// there fills it in (and the other way round); the other filters narrow the search
-const searchQuery = () => emptyQuery("name", "contains");
-function ProcessSearch({ root, onSelect, fields }) {
-  const [filters, setFilters] = useState(searchQuery);
-  const first = filters.conditions[0];
-  const text = first ? first.value : "";
-  const setText = (value) => setFilters((q) => (q.conditions.length
-    ? { ...q, conditions: q.conditions.map((c, i) => (i === 0 ? { ...c, value } : c)) }
-    : { ...q, conditions: [newCondition("name", "contains", value)] }));
+// The answer of ``/api/search`` to ``asked`` (null: nothing is asked), asked once it has stopped changing for a moment:
+// { found: { total, results } (the last answer, while the next one is on its way: ``stale``), error, stale }
+function useFound(asked) {
+  const key = asked ? JSON.stringify(asked) : null;
+  const [answer, setAnswer] = useState({ key: null, found: null, error: null });
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    const timer = setTimeout(() => request("/api/search", JSON.parse(key))
+      .then((found) => live && setAnswer({ key, found, error: null }))
+      .catch((e) => live && setAnswer({ key, found: null, error: e.message })), 200);
+    return () => { live = false; clearTimeout(timer); };
+  }, [key]);
+  return key ? { found: answer.found, error: answer.error, stale: answer.key !== key } : { found: null, error: null, stale: false };
+}
+
+// A result as a row of a panel's list: the main part of its name over its secondary part
+const FoundName = ({ names }) => html`<span class="found-main">${names.main}</span><span class="found-qual muted">${names.qual}</span>`;
+
+// The filters of a search of processes, of elementary flows and of impact models, as they start: one condition, empty
+const processQuery = () => emptyQuery("location", "eq");
+const flowQuery = () => emptyQuery("compartment", "eq");
+const modelQuery = () => emptyQuery("method", "eq");
+const inUse = (filters) => filters.conditions.filter((c) => c.value.trim()).length;
+
+// ---------------------------------------------------------------- the search of impact models
+// The impact models are all in ``info``: they are searched here, not by the server. What their conditions test
+const MODEL_FIELDS = { method: "impact method", name: "model name", indicator: "indicator", unit: "unit" };
+const modelValues = (m) => ({ method: familyKey(m), name: m.name.join(" | "), indicator: methodPath(m).indicator, unit: m.unit || "" });
+// The fields of the conditions (``QueryBuilder``'s ``fields`` and ``schema``, as ``databaseSchema`` for the database's)
+const MODEL_SEARCH = {
+  fields: Object.keys(MODEL_FIELDS),
+  schema: { label: (f) => MODEL_FIELDS[f] || f, ops: () => OPS, number: () => false, short: (f) => f === "unit", classes: () => false,
+    help: () => true, next: () => newCondition("method", "eq") },
+};
+// The values of a field among the models, with how many have each: the (?) and the suggestions of a condition
+const modelSource = (methods) => ({
+  options: (field, text, limit) => {
+    const counts = new Map(), t = text.trim().toLowerCase();
+    for (const m of methods) {
+      const value = modelValues(m)[field];
+      if (value && (!t || value.toLowerCase().includes(t))) counts.set(value, (counts.get(value) || 0) + 1);
+    }
+    const items = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value, n]) => ({ value, count: n }));
+    return Promise.resolve({ items: items.slice(0, limit), total: items.length, named: false });
+  },
+});
+// Whether a model's values pass a predicate, its texts compared without case (as ``query.py`` reads the text operators)
+function modelMatches(p, values) {
+  if (p.all) return p.all.every((q) => modelMatches(q, values));
+  if (p.any) return p.any.some((q) => modelMatches(q, values));
+  const text = String(values[p.field] ?? "").toLowerCase(), wanted = String(p.value).toLowerCase();
+  if (p.op === "eq") return text === wanted;
+  if (p.op === "ne") return text !== wanted;
+  if (p.op === "in") return p.value.some((v) => String(v).toLowerCase() === text);
+  if (p.op === "startswith") return text.startsWith(wanted);
+  if (p.op === "regex") { try { return new RegExp(p.value, "i").test(text); } catch { return false; } }
+  return text.includes(wanted);
+}
+// The indices of the impact models of ``methods`` with every word of ``text`` in their name or unit, that pass
+// ``predicate`` (null: all), in their order
+function findModels(methods, text, predicate) {
+  const words = wordsOf(text);
+  return methods.map((m, i) => i).filter((i) => {
+    const m = methods[i];
+    const name = `${m.name.join(" ")} ${methodTitle(m)} ${m.unit}`.toLowerCase();
+    return words.every((w) => name.includes(w)) && (!predicate || modelMatches(predicate, modelValues(m)));
+  });
+}
+
+// ---------------------------------------------------------------- the head of a panel's search
+// The top of a panel of the left sidebar that searches (Process explorer, Biosphere, Methods): the box of the words, then
+// the filters, one condition shown from the start. ``query`` / ``setQuery`` (``empty()``: the filters as they start),
+// ``fields``, ``flows``, ``schema``, ``source``: as ``QueryBuilder``'s. ``names``: the **name display** of what the panel
+// lists, shown under the box by *Names*; ``extra``: after it
+function PanelSearch({ text, setText, label, placeholder, title, onKeyDown, onFocus, query, setQuery, empty, fields, flows, schema, source, names, extra }) {
+  const [naming, setNaming] = useState(false);
+  return html`
+    <div class="panel-search">
+      <div class="panel-search-line">
+        <input type="search" value=${text} placeholder=${placeholder} title=${title} aria-label=${label} onFocus=${onFocus}
+          onInput=${(e) => setText(e.target.value)} onKeyDown=${onKeyDown} />
+        ${names && html`<button class=${`names-toggle ${naming ? "on" : ""}`} aria-expanded=${naming} onClick=${() => setNaming((on) => !on)}
+          title="Name display: how they are named everywhere, in every database">Names</button>`}
+        ${extra}
+      </div>
+      ${naming && html`<div class="panel-search-names name-display">${names}</div>`}
+      <${QueryBuilder} query=${query} setQuery=${setQuery} fields=${fields} flows=${flows} schema=${schema} source=${source} />
+      ${inUse(query) > 0 && html`<button class="panel-search-clear" onClick=${() => setQuery(empty())}>Clear filters</button>`}
+    </div>`;
+}
+
+// ---------------------------------------------------------------- the search of one process, in a box
+// A box that finds a process among those of the project, by words (name, product, location) and filters, its results in a
+// panel under it, to give to ``onSelect(process)``. ``root``: the one chosen, shown in the empty box; ``prompt``,
+// ``hint``: the box's placeholder and tooltip; ``fields``: those of the filters
+function ProcessSearch({ root, onSelect, fields, prompt, hint }) {
+  const [text, setText] = useState("");
+  const [filters, setFilters] = useState(processQuery);
   const [open, setOpen] = useState(false);
-  const [found, setFound] = useState({ total: 0, results: [] });
   const [active, setActive] = useState(0);
-  const [error, setError] = useState(null);
   const box = useRef(null);
   const predicate = useMemo(() => toPredicate(filters), [filters]);
-  const activeFilters = filters.conditions.filter((c) => c.value.trim()).length;
-  const searching = Boolean(predicate);
-
+  const searching = Boolean(text.trim() || predicate);
+  const { found, error, stale } = useFound(open && searching ? { text: text.trim(), predicate, limit: 100 } : null);
+  const results = found?.results || [];
+  useEffect(() => setActive(0), [found]);
   useEffect(() => {
-    const close = (e) => box.current && !box.current.contains(e.target) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    const away = (e) => box.current && !box.current.contains(e.target) && setOpen(false);
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
   }, []);
-  useEffect(() => {
-    if (!open || !searching) { setFound({ total: 0, results: [] }); return; }
-    const timer = setTimeout(() => {
-      request("/api/search", { text: "", predicate, limit: 100 })
-        .then((f) => { setFound(f); setActive(0); setError(null); })
-        .catch((e) => setError(e.message));
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [predicate, open]);
-
-  // ``inTab`` (Ctrl/⌘ with Enter or the click): the process opens in a new tab, this one stays as it is
-  function choose(r, inTab) {
-    onSelect(r, inTab);
-    setText("");
-    setOpen(false);
-    // The keys of the tab (Ctrl+Z) are not for a field
-    box.current?.querySelector("input")?.blur();
-  }
-  function onKeyDown(e) {
-    if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, found.results.length - 1)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-    else if (e.key === "Enter" && found.results[active]) choose(found.results[active], e.ctrlKey || e.metaKey);
-    else if (e.key === "Escape") setOpen(false);
-  }
   useEffect(() => {
     box.current?.querySelector(".search-results .active")?.scrollIntoView({ block: "nearest" });
   }, [active]);
-
+  const leave = () => {
+    setOpen(false);
+    box.current?.querySelector("input")?.blur();  // the keys of the tree (Ctrl+Z) are not for a field
+  };
+  function choose(r) {
+    onSelect(r);
+    setText("");
+    leave();
+  }
+  function onKeyDown(e) {
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+    else if (e.key === "Enter" && !stale && results[active]) choose(results[active]);
+    else if (e.key === "Escape") setOpen(false);
+  }
   const current = root ? `${root.name} | ${root.location}${root.reference_product ? ` — ${root.reference_product}` : ""}` : "";
-  const words = first && ["name", "reference_product"].includes(first.field) && first.op !== "regex" ? text.toLowerCase().split(/\s+/).filter(Boolean) : [];
+  const words = wordsOf(text);
   return html`
-    <div class="fu" ref=${box}>
-      <div class="fu-input">
-        <input placeholder=${current || "Search a process: name, product, location…"} value=${text}
-               title=${`${current ? `${current} — ` : ""}Search a process (s or Ctrl/⌘ + K); Enter shows it in the tab, Ctrl/⌘ + Enter opens it in a new tab`}
-               onInput=${(e) => { setText(e.target.value); setOpen(true); }} onFocus=${() => setOpen(true)}
-               onKeyDown=${onKeyDown} aria-label="Process" />
-      </div>
+    <div class="fu process-search" ref=${box}>
+      <input class="process-search-input" type="search" placeholder=${current || prompt || "Search a process: name, product, location…"} value=${text}
+        title=${hint || "Search a process (name, product, location)"}
+        onInput=${(e) => { setText(e.target.value); setOpen(true); }} onFocus=${() => setOpen(true)} onClick=${() => setOpen(true)}
+        onKeyDown=${onKeyDown} aria-label="Process" />
       ${open && html`
         <div class="search-panel">
           <div class="search-filters">
             <${QueryBuilder} query=${filters} setQuery=${setFilters} fields=${fields} />
-            ${activeFilters > 0 && html`<button onClick=${() => setFilters(searchQuery())}>Clear filters</button>`}
+            ${inUse(filters) > 0 && html`<button onClick=${() => setFilters(processQuery())}>Clear filters</button>`}
           </div>
           ${error && html`<div class="error">${error}</div>`}
-          ${searching
-            ? html`
-              <div class="search-meta">${found.total} match${found.total === 1 ? "" : "es"}${found.total > found.results.length ? `, first ${found.results.length} shown` : ""} · ↑↓ Enter</div>
-              <div class="search-results" role="listbox">
-                ${found.results.map((r, i) => html`
-                  <div role="option" aria-selected=${i === active} class=${i === active ? "active" : ""} title=${processTip(r)}
-                       onMouseEnter=${() => setActive(i)} onMouseDown=${(e) => { e.preventDefault(); choose(r, e.ctrlKey || e.metaKey); }}>
-                    <${ResultName} names=${processNames(r)} words=${words} />
-                  </div>`)}
-              </div>`
-            : html`<div class="search-meta">Type part of an activity name: it fills the first filter above (change its field or add filters: location, product, database…).</div>`}
+          <div class="search-meta">${!searching ? "Type words of a name, a product or a location, or use the filters."
+            : !found ? "…" : `${count(found.total)} match${found.total === 1 ? "" : "es"}${found.total > results.length ? `, first ${results.length} shown` : ""} · ↑↓ Enter`}</div>
+          ${searching && html`
+            <div class="search-results" role="listbox">
+              ${results.map((r, i) => html`
+                <div key=${r.index} role="option" aria-selected=${i === active} class=${i === active ? "active" : ""} title=${processTip(r)}
+                     onMouseEnter=${() => setActive(i)} onMouseDown=${(e) => e.preventDefault()} onClick=${() => choose(r)}>
+                  <${ResultName} names=${processNames(r)} words=${words} />
+                </div>`)}
+            </div>`}
         </div>`}
     </div>`;
 }
+
+// ---------------------------------------------------------------- the search of the page
+// The kinds it finds: [key, label]
+const KINDS = [["all", "All"], ["process", "Processes"], ["flow", "Elementary flows"], ["model", "Impact models"]];
+const FEW = { process: 8, flow: 6, model: 6 };  // results of each kind when all are listed
+const MANY = 100;  // results when one kind is listed
+
+// The **search** of the page (Ctrl/⌘ + K, s, the search icon of the left sidebar): a box over the page that finds
+// processes, elementary flows and impact models by words, all kinds together or one, with the filters of its fields. Enter or a click opens the result in a new tab (``onOpen(kind, item)``; ``item``: a result of
+// ``/api/search``, for a model its index), a right-click in a floating window (``onWindow(kind, item, e)``). ``open``:
+// 0 closed, else it counts the times it was asked for (its box then takes the keys again). What was typed, the kind and
+// the filters are kept from one time to the next.
+function GlobalSearch({ open, info, onClose, onOpen, onWindow }) {
+  const [text, setText] = useState("");
+  const [kind, setKind] = useState("all");
+  const [processFilters, setProcessFilters] = useState(processQuery);
+  const [flowFilters, setFlowFilters] = useState(flowQuery);
+  const [modelFilters, setModelFilters] = useState(modelQuery);
+  const [active, setActive] = useState(0);
+  const box = useRef(null);
+  const input = useRef(null);
+  const before = useRef(null);  // what had the focus, given back when the search is dismissed
+  const processPredicate = useMemo(() => toPredicate(processFilters), [processFilters]);
+  const flowPredicate = useMemo(() => toPredicate(flowFilters), [flowFilters]);
+  const modelPredicate = useMemo(() => toPredicate(modelFilters), [modelFilters]);
+  const source = useMemo(() => modelSource(info?.methods || []), [info]);
+  const words = wordsOf(text);
+  const all = kind === "all";
+  // All kinds: results once words are typed; one kind: its filters alone search too, and the flows (the most used first)
+  // and the impact models are listed before anything is typed
+  const asked = { process: open && (all ? words.length : kind === "process" && (words.length || processPredicate)),
+    flow: open && (all ? words.length : kind === "flow"), model: open && (all ? words.length : kind === "model") };
+  const processes = useFound(asked.process ? { text: text.trim(), predicate: processPredicate, limit: all ? FEW.process : MANY } : null);
+  const flows = useFound(asked.flow ? { target: "flows", text: text.trim(), predicate: flowPredicate, limit: all ? FEW.flow : MANY } : null);
+  const models = useMemo(() => (asked.model ? findModels(info.methods, text, all ? null : modelPredicate) : []),
+    [!!asked.model, text, all, modelPredicate, info]);
+  const groups = [
+    asked.process && processes.found && { kind: "process", label: "Processes", total: processes.found.total, items: processes.found.results,
+      filtered: inUse(processFilters) },
+    asked.flow && flows.found && { kind: "flow", label: "Elementary flows", total: flows.found.total, items: flows.found.results,
+      filtered: inUse(flowFilters) },
+    asked.model && { kind: "model", label: "Impact models", total: models.length, items: models.slice(0, all ? FEW.model : MANY), filtered: 0 },
+  ].filter(Boolean);
+  const rows = groups.flatMap((g) => g.items.map((item) => ({ kind: g.kind, item })));
+  const stale = (asked.process && processes.stale) || (asked.flow && flows.stale);
+  const error = processes.error || flows.error;
+  useEffect(() => setActive(0), [text, kind, processPredicate, flowPredicate, modelPredicate]);
+  useEffect(() => {
+    box.current?.querySelector(".search-results .active")?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+  useEffect(() => {
+    if (!open) return;
+    if (!box.current.contains(document.activeElement)) before.current = document.activeElement;
+    input.current.focus({ preventScroll: true });
+    input.current.select();
+  }, [open]);
+  if (!open) return null;
+
+  const dismiss = () => {
+    onClose();
+    const back = before.current;
+    setTimeout(() => back?.isConnected && back.focus?.({ preventScroll: true }), 0);
+  };
+  const use = (row) => { document.activeElement?.blur(); onClose(); onOpen(row.kind, row.item); };
+  const float = (row, e) => { e.preventDefault(); onClose(); onWindow(row.kind, row.item, e); };
+  // The keys pressed in the search are its own: none reaches the trees or the page's keys
+  const keys = (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); dismiss(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); input.current.focus(); input.current.select(); }
+  };
+  const inputKeys = (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, rows.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+    else if (e.key === "Enter") { e.preventDefault(); if (!stale && rows[active]) use(rows[active]); }
+  };
+  const result = ({ kind, item }, i) => {
+    const names = kind === "process" ? processNames(item) : kind === "flow" ? flowTitleNames(item)
+      : { main: methodLabel(info.methods[item]), qual: "" };
+    const tip = kind === "process" ? processTip(item) : kind === "flow" ? flowTip(item)
+      : `${info.methods[item].name.join(" | ")} [${info.methods[item].unit}]`;
+    return html`
+      <div key=${`${kind}:${kind === "model" ? item : item.index}`} role="option" aria-selected=${i === active} title=${tip}
+        class=${`search-result ${kind}-result ${i === active ? "active" : ""}`} onMouseMove=${() => i !== active && setActive(i)}
+        onMouseDown=${(e) => e.preventDefault()} onClick=${() => use({ kind, item })} onContextMenu=${(e) => float({ kind, item }, e)}>
+        <span class="result-mark">${kind === "flow" ? html`<${FlowIcon} resource=${item.resource} />`
+          : kind === "model" ? html`<span class="model-mark"><${ModelIcon} /></span>` : html`<span class="process-mark"></span>`}</span>
+        <span class="result-name"><${ResultName} names=${names} words=${words} /></span>
+        <span class="result-unit muted">${kind === "model" ? info.methods[item].unit : item.unit ? unit(item.unit) : ""}</span>
+      </div>`;
+  };
+  let at = 0;
+  const filters = kind === "process" ? { query: processFilters, set: setProcessFilters, empty: processQuery, fields: info.query_fields }
+    : kind === "flow" ? { query: flowFilters, set: setFlowFilters, empty: flowQuery, fields: info.flow_query_fields, flows: true }
+      : kind === "model" ? { query: modelFilters, set: setModelFilters, empty: modelQuery, ...MODEL_SEARCH, source } : null;
+  const nothing = !all && !asked[kind] ? "Type words of a name, a product or a location, or use the filters."
+    : all && !words.length ? "Type to search processes, elementary flows and impact models. Choose a kind to filter it by its fields."
+    : !rows.length && !stale ? "Nothing found." : null;
+  return html`
+    <div class="search-backdrop" onMouseDown=${(e) => { if (e.target === e.currentTarget) { e.preventDefault(); if (e.button === 0) dismiss(); } }}
+      onContextMenu=${(e) => { if (e.target === e.currentTarget) { e.preventDefault(); dismiss(); } }}>
+      <div class="search-box" role="dialog" aria-label="Search" ref=${box} onKeyDown=${keys}>
+        <div class="search-line">
+          <${SearchIcon} size=${16} />
+          <input ref=${input} type="search" placeholder="Search processes, elementary flows, impact models…" value=${text}
+            onInput=${(e) => setText(e.target.value)} onKeyDown=${inputKeys} aria-label="Search" />
+          <button onClick=${dismiss} aria-label="Close" title="Close (Esc)">×</button>
+        </div>
+        <div class="search-kinds segmented" role="group" aria-label="Kind">
+          ${KINDS.map(([key, label]) => html`<button key=${key} class=${kind === key ? "primary" : ""} aria-pressed=${kind === key}
+            onClick=${() => { setKind(key); input.current.focus(); }}>${label}</button>`)}
+        </div>
+        ${filters && html`
+          <div key=${kind} class="search-filters">
+            <${QueryBuilder} query=${filters.query} setQuery=${filters.set} fields=${filters.fields} flows=${filters.flows}
+              schema=${filters.schema} source=${filters.source} />
+            ${inUse(filters.query) > 0 && html`<button onClick=${() => filters.set(filters.empty())}>Clear filters</button>`}
+          </div>`}
+        ${error && html`<div class="error">${error}</div>`}
+        ${nothing && html`<div class="search-meta">${nothing}</div>`}
+        <div class="search-results" role="listbox">
+          ${groups.filter((g) => g.total > 0).map((g) => {
+            const start = at;
+            at += g.items.length;
+            return html`
+              <div key=${`head:${g.kind}`} class="search-group" role="presentation">
+                <span>${g.label} · ${count(g.total)}${g.filtered ? " (filtered)" : ""}</span>
+                ${g.total > g.items.length && (all
+                  ? html`<button class="link" onClick=${() => { setKind(g.kind); input.current.focus(); }}>Show more</button>`
+                  : html`<span class="muted">first ${g.items.length} shown</span>`)}
+              </div>
+              ${g.items.map((item, i) => result({ kind: g.kind, item }, start + i))}`;
+          })}
+        </div>
+        <div class="search-keys muted">↑↓ move · Enter or click: new tab · Right-click: floating window · Esc: close</div>
+      </div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- the picker
 // A flow's compartment, a process's location (processes imported from SimaPro have categories too)
 const FLOW_NODE_TYPES = ["emission", "natural resource", "economic", "inventory indicator", "social"];
 const nodeLabel = (n) => (FLOW_NODE_TYPES.includes(n.type) ? (n.categories || []).join(", ") : n.location);
@@ -122,7 +340,7 @@ const nodeLabel = (n) => (FLOW_NODE_TYPES.includes(n.type) ? (n.categories || []
 const NODE_FILTER_FIELDS = { process: ["location", "reference_product", "name", "database"], flow: ["compartment", "subcompartment", "name", "unit", "database"] };
 
 // The search of a process or a flow of the project, for the exchanges of a dataset: words and filters (always shown while
-// it is open, as in the search of the top bar), the values of the filters read from the project. ``value``: the name
+// it is open, as in the search of a process), the values of the filters read from the project. ``value``: the name
 // of the one chosen, shown in the box as a field as wide as it (the name of an exchange being edited): typing over it
 // searches, leaving it keeps it. ``autoFocus``: it takes the focus, open; ``onClose()``: it was left, or one was picked;
 // ``startingFilters``: the filters it opens with (its results at once)

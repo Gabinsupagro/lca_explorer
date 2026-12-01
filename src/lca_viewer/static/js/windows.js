@@ -32,8 +32,8 @@ function focusLabel(info, title) {
   return `${title.flow !== undefined ? "Flow" : "Process"} · ${main}${qual ? ` (${qual})` : ""}`;
 }
 
-// The focused window in the status bar: plain text, what the tab in focus shows (its window opens from its row of the
-// Tabs panel). A field of the bar: its kind as the field's label (Process, Flow, Model), then its name
+// The focused window in the status bar: plain text, what the tab in focus shows. A field of the bar: its kind as the
+// field's label (Process, Flow, Model), then its name
 function FocusField({ info, title }) {
   const label = focusLabel(info, title);
   if (!label) return null;
@@ -181,8 +181,7 @@ function FloatingWindow({ target, win, label, className = "", head, compare, edi
     top: Math.max(12, Math.min(target.y + 8, window.innerHeight - 320)), width: w, height: null,
   };
   const left = Math.max(80 - rect.width, Math.min(rect.left, window.innerWidth - 80));
-  const under = document.querySelector(".top-bar")?.offsetHeight ?? 0;  // its header never goes under the top bar
-  const top = Math.max(under, Math.min(rect.top, window.innerHeight - 40));
+  const top = Math.max(0, Math.min(rect.top, window.innerHeight - 40));  // its header stays on the page
 
   // mode: "move" (by the header) or the edges being dragged ("e", "nw", …)
   function begin(e, mode) {
