@@ -327,13 +327,15 @@ from the storage menu.
 
 **What it shows:**
 - One node per database, with:
-  - its number of processes, or of flows for a biosphere database (drawn smaller and greyed);
-  - its state: built, outdated (rebuild required), open, locked (lock icon);
+  - its number of processes, or of flows for a biosphere database (a diamond);
+  - for a database with processes, the state of its project (built and opened whole): not built, built, outdated
+    (rebuild required), open; and whether it is locked;
   - its cache size.
 - One arrow from each database to each database it uses, with its number of exchanges when known.
 - Databases built together (a loop) drawn inside one box, labelled *built together*.
-- Layout in layers: the databases used by others at the bottom (biosphere, then ecoinvent), foreground databases
-  above. This is the order segments are built in.
+- Layout in layers: the biosphere databases (diamonds) alone in the bottom row, the technosphere databases (circles)
+  above them, those used by others lower (ecoinvent, then foreground databases). This is the order segments are built
+  in. An arrow that passes a row bows aside, so that it does not run through the databases between its ends.
 - Clicking a node selects that database in the list (open, build). Hovering a node highlights what it uses and
   what uses it.
 

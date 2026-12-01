@@ -29,7 +29,7 @@ const PicksContext = createContext(null);
 // The tree that takes keyboard navigation: the one clicked last (several can be visible in pane)
 let keyboardOwner = null;
 const setKeyboardOwner = (id) => { keyboardOwner = id; };
-const TAB_API = {};  // tab id -> { view, setView } of the tab: the comparison's group rules take their colours from a view
+const TAB_API = {};  // tab id -> { view, setView } of the tab (set by ``TabTree``; no module reads it for now)
 const WINDOW_OPENERS = {};  // tab id -> the function that opens the window of the object of the tab (a process, a flow) at (x, y): the Tabs panel
 const MODEL_WINDOW_OPENERS = {};  // tab id (process, flow or model tab) -> the function that opens the impact model window of a method (the Methods panel)
 const ROOT_SETTERS = {};  // tab id -> the function that makes a process the process of the tab (the search in the top bar)

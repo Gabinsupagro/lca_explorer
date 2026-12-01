@@ -19,6 +19,7 @@ import { EmptyState, Popover } from "./overlays.js";
 import { ContextMenu, MenuButton } from "./menus.js";
 import { RenameInput } from "./controls.js";
 import { dblUse, rowHint } from "./list.js";
+import { ToolWindow } from "./windows.js";
 
 export {
   Breadcrumb, ColumnMenu, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, ViewStrip

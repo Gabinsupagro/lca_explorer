@@ -5,13 +5,13 @@ import { useContext, useRef } from "preact/hooks";
 import { html } from "./html.js";
 import { STORAGE_KEY } from "./api.js";
 import { EditorContext, processDrag, takeProcessDrag } from "./state.js";
-import { flowTitleNames, processNames } from "./names.js";
+import { flowTitleNames, processLabel, processNames } from "./names.js";
 import { pick } from "./rows.js";
-import { FlowIcon, ModelIcon } from "./icons.js";
+import { CompareIcon, FlowIcon, ModelIcon } from "./icons.js";
 import { showUndock } from "./windows.js";
 
 export {
-  insertTab, LayoutView, loadWorkspace, mapPanes, newId, paneOfTab, panesOf, PaneView, processTitleOf,
+  compareTitle, insertTab, LayoutView, loadWorkspace, mapPanes, newId, paneOfTab, panesOf, PaneView, processTitleOf,
   removeFromPane, resizeSplit, saveWorkspace, tabTitleNames
 };
 
@@ -87,15 +87,20 @@ const paneOfTab = (layout, tabId) => panesOf(layout).find((p) => p.tabs.includes
 const processTitleOf = (root) => ({ ...pick(root, ["reference_product", "unit", "activity_type", "isic", "cpc", "database",
   ...Object.keys(root).filter((k) => k.startsWith("classification."))]),
   name: root.name, location: root.location, index: root.index });
-// A tab's title as the Name display has it: { main, qual } (process or flow tabs), the model tabs by their name
+// The title of a compare tab, named after a process (``root``; none: no process of it is open)
+const compareTitle = (root) => ({ compare: true, name: "Compare", process: root ? processTitleOf(root) : null });
+// A tab's title as the Name display has it: { main, qual } (process or flow tabs), the model tabs by their name, a
+// compare tab with its process in grey
 function tabTitleNames(title) {
   if (!title) return { main: "New tab", qual: "" };
+  if (title.compare) return { main: title.name, qual: title.process ? processLabel(title.process) : "" };
   if (title.model !== undefined) return { main: title.name, qual: "" };
   if (title.flow !== undefined) return flowTitleNames({ name: title.name, place: title.location });
   return processNames(title);
 }
-// The kind of the object of a tab, from its title: its colour (--kind-process, --kind-flow, --kind-model of style.css)
-const kindOfTitle = (title) => (title?.model !== undefined ? "model" : title?.flow !== undefined ? "flow" : "process");
+// The kind of the object of a tab, from its title: its colour (--kind-process, --kind-flow, --kind-model, --kind-compare
+// of style.css)
+const kindOfTitle = (title) => (title?.compare ? "compare" : title?.model !== undefined ? "model" : title?.flow !== undefined ? "flow" : "process");
 // A tab dragged (``dragging``) docks on a tab bar (there, before the tab under the pointer) or on a quarter at a pane's
 // edge (a new pane on that side); anywhere else in the pane, or at an edge of its own pane when it is that pane's only
 // tab (it would land back where it is), it is undocked: a floating window there (zone "float", ``actions.float``). An
@@ -136,7 +141,7 @@ function PaneView({ pane, focused, multiple, titles, dragging, drop, setDrop, ac
         ${pane.tabs.map((id) => html`
           <div key=${id} role="tab" aria-selected=${id === pane.active} draggable="true"
                class="pane-tab ${id === pane.active ? "active" : ""} ${isEditing(id) ? "editing" : ""} kind-${kindOfTitle(titles[id])} ${drop?.pane === pane.id && drop.before === id ? "drop-before" : ""}"
-               title=${titles[id]?.model !== undefined ? `Impact model: ${titles[id].name}` : titles[id] ? `${titles[id].reference_product ? `${titles[id].reference_product} | ` : ""}${titles[id].name} (${titles[id].location})` : "New tab: choose a process"}
+               title=${titles[id]?.compare ? `Compare window${titles[id].process ? `: ${titles[id].process.name} (${titles[id].process.location}) and the other open processes` : ""}` : titles[id]?.model !== undefined ? `Impact model: ${titles[id].name}` : titles[id] ? `${titles[id].reference_product ? `${titles[id].reference_product} | ` : ""}${titles[id].name} (${titles[id].location})` : "New tab: choose a process"}
                onClick=${() => actions.select(pane.id, id)}
                onAuxClick=${(e) => e.button === 1 && actions.close(id)}
                onDragStart=${(e) => { e.dataTransfer.setData("text/plain", id); e.dataTransfer.effectAllowed = "move"; actions.drag(id); }}
@@ -144,6 +149,7 @@ function PaneView({ pane, focused, multiple, titles, dragging, drop, setDrop, ac
                onDragOver=${over("center", id)}>
             ${titles[id]?.flow !== undefined && html`<${FlowIcon} resource=${titles[id].resource} />`}
             ${titles[id]?.model !== undefined && html`<span class="model-mark"><${ModelIcon} /></span>`}
+            ${titles[id]?.compare && html`<span class="compare-mark"><${CompareIcon} /></span>`}
             <span class="pane-tab-title">${title(id)}</span>
             ${tabTitleNames(titles[id]).qual && html`<span class="loc">${tabTitleNames(titles[id]).qual}</span>`}
             <button class="close" aria-label="Close tab" title="Close (w, or middle-click)"

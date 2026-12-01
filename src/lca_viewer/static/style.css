@@ -23,6 +23,7 @@
   --kind-flow-soft: #e0eef6;
   --kind-model: #a06a12;
   --kind-model-soft: #f6ecd9;
+  --kind-compare: #4f5bb3;
   /* Edit mode (its process windows) and the lines of a diff */
   --edit: #9c3a7c;
   --edit-soft: #f4dfeb;
@@ -58,6 +59,7 @@
     --kind-flow-soft: #1d2d38;
     --kind-model: #e0b060;
     --kind-model-soft: #3a3020;
+    --kind-compare: #9fa8f0;
     --edit: #e59ac8;
     --edit-soft: #3a2232;
     --edit-bar: #c970a6;
@@ -73,7 +75,7 @@
   --accent: #7cc3aa; --accent-soft: #24352f; --bar: #5fa58c; --bar-negative: #d98a5a;
   --group: #a597e0; --merged: #7fb0e6; --selected: #3a3424; --hover: #272826; --guide: #52534d;
   --kind-process: #7cc3aa; --kind-process-soft: #24352f; --kind-flow: #6ab6e2; --kind-flow-soft: #1d2d38;
-  --kind-model: #e0b060; --kind-model-soft: #3a3020; --btn-bg: #262725; --btn-hover: #2f302d; --btn-border: #40413d;
+  --kind-model: #e0b060; --kind-model-soft: #3a3020; --kind-compare: #9fa8f0; --btn-bg: #262725; --btn-hover: #2f302d; --btn-border: #40413d;
   --edit: #e59ac8; --edit-soft: #3a2232; --edit-bar: #c970a6; --diff-add: #1f3524; --diff-del: #40231f;
 }
 
@@ -130,6 +132,9 @@ select.method { max-width: 300px; }
 
 
 /* Workspace: panes of tabs (split left/right or top/bottom) and the left sidebar */
+/* The top bar and the results of its search are above the floating windows (which rise as they are clicked), under the
+   menus and the dialogs */
+.top-bar { position: relative; z-index: 35000; }
 .top-bar { padding: 6px 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 560px) minmax(0, 1fr); gap: 12px; align-items: center; }
 .top-bar .spacer { flex: 1; }
 .top-left, .top-right { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; min-width: 0; }
@@ -987,20 +992,15 @@ tr.form-row > td { padding: 0 0 4px; }
 .node-picker input { width: 100%; }
 .node-picker .search-panel { width: 100%; min-width: min(420px, 90vw); }
 .dataset-warnings { margin: 2px 0 6px; padding-left: 18px; color: var(--muted); font-size: 12px; }
-.mode-switch { display: inline-flex; gap: 0; }
-.mode-switch button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.mode-switch button:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
-.mode-switch button:not(:first-child):not(:last-child) { border-radius: 0; margin-left: -1px; }
-/* Comparison mode: the tabs to compare on the left, the panels on the right */
-.app.comparing .top-bar { border-bottom: 3px solid var(--accent); }
-.compare { flex: 1; display: flex; min-width: 0; min-height: 0; }
-.compare > .empty { flex: 1; }
-.compare-info { flex: none; padding: 8px 16px 4px; border-bottom: 1px solid var(--border); font-size: 12px; max-height: 34vh; overflow: auto; }
-.compare-info .note { margin: 0 0 6px; color: var(--muted); }
+/* The compare window (js/compare.js): *Compare with* above its panel bar, then the panel chosen */
+.floating-window.compare-window { height: min(700px, calc(100vh - 80px)); }
+.window.compare-window > .info-body { flex: 1; min-height: 0; max-height: none; overflow: auto; }
+.window.compare-window > .info-body.compare-with { flex: none; max-height: 34%; padding-bottom: 0; border-bottom: 1px solid var(--border); }
+.window.compare-window > .info-body > .row { margin-bottom: 8px; }
+.compare-list table.plist tr.compare-row.off td.name { color: var(--muted); }
+.compare-info { font-size: 12px; margin-bottom: 4px; }
 .compare-info .warning { color: var(--bar-negative); margin: 0 0 6px; }
 .compare-common { margin-bottom: 6px; }
-.compare-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--panel); }
-.compare-main .panel > .row { margin-bottom: 8px; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; flex: none; }
 table.compare-table { margin-top: 12px; }
 /* Numbers right-aligned in their own columns, the totals in the same ones */
@@ -1204,8 +1204,6 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .tree .type-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; z-index: 1; }
 
 /* A button whose label has a shortcut: the letter is underlined while the pointer is on it */
-.has-key .key-hint { text-decoration: none; }
-.has-key:hover .key-hint, .has-key:focus-visible .key-hint { text-decoration: underline; }
 
 /* Projects: a folded project shows a line */
 
@@ -1216,11 +1214,9 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .tabs-list table.plist tr.list-section.focused td { color: var(--accent); }
 .tabs-list table.plist tr.list-section.drop-here td { background: var(--accent-soft); }
 .tabs-list table.plist tr.tab-row.shown td.name { font-weight: 600; }
-.tabs-list table.plist tr.tab-row.off td.name { color: var(--muted); }
 .tabs-list table.plist tr.tab-row.drop-before td { box-shadow: inset 0 2px 0 var(--accent); }
 .tabs-list table.plist tr.tab-row[draggable="true"] { cursor: grab; }
 .tabs-list .name-text { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-.tabs-list .dot { margin-right: 2px; }
 .tabs-list .close-tab, .tabs-list .view-options-btn { border: none; background: none; padding: 0 4px; color: var(--muted); line-height: 1; display: inline-flex; align-items: center; }
 .tabs-list .close-tab { font-size: 15px; }
 .tabs-list .close-tab:hover { color: var(--bar-negative); }
@@ -1361,6 +1357,8 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .flow-title a { color: var(--accent); }
 /* Impact models: the amber of models (the list icon on its tab and row) */
 .model-mark { display: inline-flex; align-items: center; color: var(--kind-model); flex: none; }
+.compare-mark, .kind-mark.compare { display: inline-flex; align-items: center; color: var(--kind-compare); flex: none; }
+.window-name .kind-mark.compare { margin-right: 6px; vertical-align: -2px; }
 .flow-title .flow-compartment { color: var(--muted); font-weight: normal; }
 
 /* Storage dialog and databases graph */
@@ -1384,6 +1382,7 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .kind-process, .process-window { --kind: var(--kind-process); }
 .kind-flow, .flow-window { --kind: var(--kind-flow); }
 .kind-model, .model-window { --kind: var(--kind-model); }
+.kind-compare, .compare-window { --kind: var(--kind-compare); }
 .tool-window { --kind: var(--muted); }
 .floating-window { border-top: 3px solid var(--kind); }
 /* The window in focus (it takes the keyboard when it opens or is clicked): framed in its kind's colour */
@@ -1440,7 +1439,18 @@ section.fold.model-unlinked { margin-top: 10px; }
 .window.process-window.editing, .pane.editing, .pane-tab.editing { --kind: var(--edit); }
 .window.process-window.editing { --accent: var(--edit); --accent-soft: var(--edit-soft); --bar: var(--edit-bar); }
 .window.process-window.editing > .window-header, .pane-tab.editing { background: var(--edit-soft); }
-.window-header-icons button.edit-btn { display: inline-flex; align-items: center; color: var(--muted); }
+.window-header-icons button.edit-btn, .window-header-icons button.compare-btn, .window-header-icons button.dock-btn { display: inline-flex; align-items: center; color: var(--muted); }
+.window-header-icons button.compare-btn:hover, .window-header-icons button.dock-btn:hover { color: var(--text); }
 .window-header-icons button.edit-btn.active { color: var(--edit); border-color: var(--edit); background: var(--panel); }
 .info-body table.exchange-editor td textarea.field.text-field { height: auto; min-height: 40px; line-height: 1.45; }
 .info-body .recorded table.kv th { white-space: nowrap; padding-right: 12px; }  /* a field name in full */
+
+/* Impacts lists (*By process*, *By flow*): a group or merged row (its chevron, its actions, its name being typed) and the
+   rows of a group unfolded */
+.contribution-list .combined-actions { flex: none; display: inline-flex; align-items: center; }
+.contribution-list .combined-actions button.link { padding: 0 3px; }
+.contribution-list table.plist .toggle .chevron { margin: 0 4px 2px 2px; }
+.contribution-list table.plist .toggle .chevron.open { margin-bottom: 4px; }
+.contribution-list .name-text:has(> input.rename) { flex: 1; display: flex; gap: 4px; }
+.contribution-list .name-text input.rename { flex: 1; min-width: 0; height: 20px; padding: 0 4px; font: inherit; }
+.contribution-list table.plist tr.member .name-text { color: var(--muted); }

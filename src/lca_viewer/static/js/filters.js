@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The builder of the lists, as the Bases of Obsidian: groups of conditions (all, any or none of them), the sort keys, and the defaults
-// the user saves (`useDefault`, `DefaultsMenu`). Pure: `emptyGroup`, `groupTest`, `countConditions`, `storedGroup`, `restoredGroup`, `newSortKey`, `storedSort`, `restoredSort`.
+// the user saves (`useDefault`, `DefaultsMenu`). Pure: `emptyGroup`, `groupTest`, `countConditions`, `describeGroup`, `storedGroup`, `restoredGroup`, `newSortKey`, `storedSort`, `restoredSort`.
 import { useState } from "preact/hooks";
 import { html } from "./html.js";
 import { loadSetting, saveSetting } from "./prefs.js";
@@ -9,8 +9,8 @@ import { MenuButton } from "./menus.js";
 import { Condition, newCondition } from "./query.js";
 
 export {
-  bothDefaults, countConditions, DefaultsMenu, emptyGroup, FilterGroup, groupTest, newSortKey, restoredGroup, restoredSort, SortEditor, storedGroup,
-  storedSort, useDefault
+  bothDefaults, countConditions, DefaultsMenu, describeGroup, emptyGroup, FilterGroup, groupTest, newSortKey, restoredGroup, restoredSort, SortEditor,
+  storedGroup, storedSort, useDefault
 };
 
 // ---------------------------------------------------------------- groups and sorts
@@ -32,6 +32,16 @@ function groupTest(group, leaf) {
 }
 // The conditions of a group with a value, in its groups too (the count of a filter button)
 const countConditions = (group) => group.items.reduce((n, it) => n + (isGroup(it) ? countConditions(it) : it.value?.trim() ? 1 : 0), 0);
+// A group in words, joined as its tests are: ``leaf(condition)`` is the words of a condition, null when it is no test.
+// ``inside``: within other words, so in brackets when it holds several
+function describeGroup(group, leaf, inside = false) {
+  const words = group.items.map((it) => (isGroup(it) ? describeGroup(it, leaf, true) : leaf(it))).filter(Boolean);
+  if (!words.length) return "";
+  const joined = words.join(group.combinator === "all" ? " and " : " or ");
+  const bracketed = words.length > 1 ? `(${joined})` : joined;
+  if (group.combinator === "none") return `not ${bracketed}`;
+  return inside ? bracketed : joined;
+}
 // A group as the browser keeps it: no ids
 const storedGroup = (group) => ({
   combinator: group.combinator,

@@ -10,7 +10,7 @@ your Brightway (v2.5) project folder.
 - **Explore** process trees as a list, a tree or a Sankey diagram.
 - **Understand** contributions by grouping or merging processes into "abstract" processes: you define *rules* on
   processes and elementary flows, and the contributions follow your own model structure.
-- **Compare** processes (the *Compare* mode).
+- **Compare** processes (a compare window, beside their trees).
 - **Manage** Brightway projects and databases.
 
 ## Features
