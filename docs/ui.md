@@ -524,6 +524,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   a step as before. There is **one cut-off step**: a new cut-off updates it where it is, for every state after it, so
   the rows pinned or moved to others since are reset (their steps go); the notice's *Undo* still restores them and the
   cut-off before. A cut-off back to the one the tree started with leaves no step, unless it had reset pins or moved rows.
+  *Default settings* and a saved view that change the cut-off update that step too, without resetting pins or moved rows
+  (theirs apply), and add a step only for what else they change.
   Decision: the breadcrumb says what the tree is made of, not each hesitation on the way.
   A group or merge (button, g, m) no longer takes a name typed before: its row opens in rename mode with a name
   proposed (the product's, or *group N*); the name validated (Enter, or Esc for the one proposed) ends the same step,

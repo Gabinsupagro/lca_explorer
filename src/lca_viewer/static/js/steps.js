@@ -5,7 +5,7 @@ import { fmt, plural } from "./format.js";
 import { CUTOFF_MODES } from "./rows.js";
 import { sameJson } from "./picks.js";
 
-export { describeEdit, updateCutoffStep, withoutGroup, withoutMerge, withoutName, withoutProductChange };
+export { addStep, describeEdit, updateCutoffStep, withoutGroup, withoutMerge, withoutName, withoutProductChange };
 
 // A step is { key, edits, expanded, change, made }: ``edits`` the state of the tree before it (``key``: the same as one
 // text), ``change`` its name (``describeEdit``), ``made`` what its change made, for the change that undoes it:
@@ -122,17 +122,22 @@ const cutoffChange = (cutoff, basis) => {
   return { label: `Cut-off ${cutoff} ${mode.unit || ""}`.trim(), detail: `Cut-off: ${cutoff} ${mode.unit || ""} ${mode.label || ""}`.trim(), cutoff: true };
 };
 // One cut-off step at most: a new cut-off updates it where it is, for every state after it, and so resets the rows
-// pinned or moved to others since (as any new cut-off does). null: no cut-off step yet
-function updateCutoffStep(steps, now, cutoff, cutoffBasis) {
+// pinned or moved to others since, as any new cut-off does (``reset``). null: no cut-off step yet
+function updateCutoffStep(steps, now, cutoff, cutoffBasis, reset = { pinned: [], others: [] }) {
   const k = steps.findIndex((s) => s.change?.cutoff);
   if (k < 0) return null;
-  const set = (e) => ({ ...e, cutoff, cutoffBasis, pinned: [], others: [] });
-  const named = steps.map((s, i) => {
-    if (i === k) return { ...s, change: cutoffChange(cutoff, cutoffBasis) };
-    // a later step that changed the cut-off with other things (default settings, a saved view) is named by those
-    return i > k && s.change?.cutoff ? { ...s, change: describeEdit(set(s.edits), set((steps[i + 1] || now).edits)) } : s;
-  });
-  return rewriteSteps(named, now, k, set);
+  const named = steps.map((s, i) => (i === k ? { ...s, change: cutoffChange(cutoff, cutoffBasis) } : s));
+  return rewriteSteps(named, now, k, (e) => ({ ...e, cutoff, cutoffBasis, ...reset }));
+}
+// ``steps`` with ``step`` (the state before a change, with its name) added, ``edits`` the state after it. A change of the
+// cut-off among other things (default settings, a saved view) while there is a cut-off step: that step takes the new
+// cut-off, its pins and moved rows left as they are, and what is added is the rest of the change, if there is any
+function addStep(steps, step, edits, names) {
+  const updated = step.change?.cutoff && updateCutoffStep(steps, step, edits.cutoff, edits.cutoffBasis, {});
+  if (!updated) return [...steps, step];
+  const before = updated.now;
+  if (sameJson(before.edits, edits)) return updated.steps;
+  return [...updated.steps, { ...before, change: describeEdit(before.edits, edits, names), made: step.made }];
 }
 
 // The name of a step of the tree (the breadcrumb): what changed from ``a`` to ``b`` (the states of ``edits``), as

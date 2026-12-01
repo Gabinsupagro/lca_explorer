@@ -15,7 +15,7 @@ from page_source import APP, body  # noqa: E402,F401
 
 def test_each_step_is_named_by_describe_edit():
     tab = body("TabTree")
-    assert "describeEdit(before.edits, edits, namesBefore.current)" in tab
+    assert "describeEdit(before.edits, edits, names)" in tab and "const names = namesBefore.current;" in tab
     names = body("describeEdit")
     for label in ("Merge (", "Unmerge", "\"Group\" : \"Rule\"", "Ungroup: ", "Others: ", "Pin: ", "Unpin: ", "cutoffChange(",
                   "Group by product ", "Replaced input", "Rename: "):
@@ -77,6 +77,7 @@ def test_the_tab_cancels_the_step_that_a_change_undoes():
         assert undone in tab, undone
     assert "setRules=${editRules}" in tab  # removing a group of the tree in the Rules panel ungroups it
     assert "if (!back?.()) undoLast();" in tab  # the notice of a cut-off updated in place restores what it reset
+    assert "setUndoSteps((steps) => addStep(steps.slice(-99), step, edits, names));" in tab  # every step added
 
 
 # ---------------------------------------------------------------- the steps, run
@@ -118,6 +119,13 @@ const rename = (t, key, name) => t.make({ labels: { ...t.now.edits.labels, [key]
 const cut = (t, cutoff) => {
   const done = updateCutoffStep(t.steps, t.now, cutoff, "parent");
   if (!t.take(done)) t.make({ cutoff, pinned: [], others: [] }, null);
+  return t;
+};
+// a change recorded as the tab records any it does not make through a rewrite (default settings, a saved view)
+const load = (t, change) => {
+  const edits = { ...t.now.edits, ...change };
+  t.steps = addStep(t.steps, { ...t.now, change: describeEdit(t.now.edits, edits) }, edits);
+  t.now = state(edits);
   return t;
 };
 const out = {};
@@ -281,3 +289,36 @@ out.reset = v.crumbs();
     assert got["one"]["cuts"] == [[0, [], []], [0, [], ["0/1"]], [2, [], []], [2, [], []]]
     assert got["back"] == [None]
     assert got["reset"] == ["Pin: 1 row", "Cut-off 0 %"]
+
+
+@needs_node
+def test_default_settings_and_saved_views_update_the_cut_off_step():
+    got = run_steps("""
+const t = tab();
+cut(t, 5);
+t.make({ pinned: ["0/2"] }, null);
+// the cut-off and a view option (default settings): no second cut-off step, the pins stay
+load(t, { cutoff: 2, view: { groupByRules: false, groupProducts: false } });
+out.view = { crumbs: t.crumbs(), states: t.states().map((e) => [e.cutoff, e.pinned.length, e.view.groupByRules]), keys: t.keysMatch() };
+// the cut-off alone: the step is updated, nothing added
+load(t, { cutoff: 3, cutoffBasis: "top" });
+out.alone = { crumbs: t.crumbs(), cuts: t.states().map((e) => `${e.cutoff} ${e.cutoffBasis}`) };
+// a saved view with rows moved: its other changes are a step, named by them
+load(t, { cutoff: 4, cutoffBasis: "parent", others: ["0/7"] });
+out.rows = { crumbs: t.crumbs(), cuts: t.states().map((e) => e.cutoff), others: t.now.edits.others };
+// back to the cut-off the tree started with: the cut-off step has nothing left to undo
+load(t, { cutoff: 0, others: [] });
+out.back = { crumbs: t.crumbs(), cuts: t.states().map((e) => e.cutoff) };
+// no cut-off step yet: the change is the step, and the one the next cut-off updates
+const u = load(tab(), { cutoff: 1 });
+cut(load(u, { cutoff: 2 }), 3);
+out.first = u.crumbs();
+""")
+    assert got["view"]["crumbs"] == ["Cut-off 2 %", "Pin: 1 row", None] and got["view"]["keys"] is True
+    assert got["view"]["states"] == [[0, 0, True], [2, 0, True], [2, 1, True], [2, 1, False]]
+    assert got["alone"] == {"crumbs": ["Cut-off 3 rows", "Pin: 1 row", None],
+                            "cuts": ["0 parent", "3 top", "3 top", "3 top"]}
+    assert got["rows"] == {"crumbs": ["Cut-off 4 %", "Pin: 1 row", None, "Others: 1 row"], "cuts": [0, 4, 4, 4, 4],
+                           "others": ["0/7"]}
+    assert not [c for c in got["back"]["crumbs"] if c and c.startswith("Cut-off")] and set(got["back"]["cuts"]) == {0}
+    assert got["first"] == ["Cut-off 3 %"]

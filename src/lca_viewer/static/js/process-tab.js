@@ -24,7 +24,9 @@ import { Notice, PagePortal, Portal } from "./overlays.js";
 import { NumberInput } from "./controls.js";
 import { useWindowStack } from "./windows.js";
 import { methodNamed, preferredStart, preferredView, sameJson, saveViewPreferences } from "./picks.js";
-import { describeEdit, updateCutoffStep, withoutGroup, withoutMerge, withoutName, withoutProductChange } from "./steps.js";
+import {
+  addStep, describeEdit, updateCutoffStep, withoutGroup, withoutMerge, withoutName, withoutProductChange
+} from "./steps.js";
 import { GroupPanel, ruleExtras } from "./rules.js";
 import { GraphDisplay } from "./graph.js";
 import { Breadcrumb, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewStrip } from "./tree.js";
@@ -327,9 +329,9 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     undoBase.current = { key: editKey, edits, expanded: [...expanded] };
     if (amendStep.current && before && before.key !== editKey) amendStep.current = false;
     else if (before && before.key !== editKey && before.edits.root) {
-      const step = { ...before, change: nextLabel.current || describeEdit(before.edits, edits, namesBefore.current),
-        made: nextMade.current };
-      setUndoSteps((steps) => [...steps.slice(-99), step]);
+      const names = namesBefore.current;
+      const step = { ...before, change: nextLabel.current || describeEdit(before.edits, edits, names), made: nextMade.current };
+      setUndoSteps((steps) => addStep(steps.slice(-99), step, edits, names));
       setRedoSteps([]);
     }
     nextLabel.current = null;
