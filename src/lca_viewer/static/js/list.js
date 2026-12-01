@@ -414,7 +414,7 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
     } else if (e.key === "ArrowLeft") {
       used();
       if (open) fold(section);
-      else if (section.parent) go(table.current?.querySelector(`tr.list-section[data-section="${section.parent}"]`));
+      else if (section.parent) go(table.current?.querySelector(`tr.list-section[data-section="${CSS.escape(section.parent)}"]`));
     }
     else if (e.key === " " || e.key === "Enter") { used(); fold(section); }
     else if (e.key === "x" && mark?.setAll) {

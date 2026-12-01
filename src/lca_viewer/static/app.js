@@ -397,7 +397,7 @@ function App() {
       setFloatFocus(key);
     },
   };
-  // An impact model chosen in the Projects dialog (*Impact methods…*) of the project shown: its window, the dialog
+  // An impact model chosen in the Projects dialog (*Impact methods*) of the project shown: its window, the dialog
   // closed (false: the model is not in this build)
   const openModelByName = (name) => {
     const category = info ? methodNamed(info, name) : -1;

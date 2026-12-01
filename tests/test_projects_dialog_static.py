@@ -1,5 +1,5 @@
-"""The *Projects* dialog: technosphere databases apart from biosphere databases and impact methods, *Refresh* on the
-folder's line, the filter box shown and hidden."""
+"""The *Projects* dialog: a project's processes, flows and impact methods in subsections, *Refresh* on the folder's
+line, the filter box shown and hidden."""
 
 import json
 import shutil
@@ -52,32 +52,53 @@ console.log(JSON.stringify(out));
     assert run_node(script) == [None, ["toy", "gwp"], None]
 
 
-def test_the_list_shows_technosphere_databases_and_every_project():
+def test_a_project_lists_its_resources_by_type_in_subsections():
     dialog = body("ProjectsDialog")
-    assert "ranked.flatMap((q) => technosphereOf(q)" in dialog
-    # a project with biosphere databases only has no row: it is listed all the same
-    assert "!technosphereOf(section.project).length" in dialog
-    # its header says what it holds, folded or not
-    assert "<${ProjectContents} project=${q} />" in dialog and 'count: "",' in dialog
+    assert 'technosphereOf(q).map((d) => ({ p: q, d, part: "processes" }))' in dialog
+    assert 'biosphereOf(q).map((d) => ({ p: q, d, part: "flows" }))' in dialog
+    assert "return [projectSection(q), ...partSections(q, mine, filtering)];" in dialog
+    # nested under their project, the impact models under their impact method
+    assert "parent: q.name, depth: 1" in dialog and 'parent: partKey(q.name, "methods"), depth: 2' in dialog
+    label = body("PartLabel")
+    for words in ('"Processes", "database"', '"Flows", "biosphere database"', '"Impact methods", "impact model"'):
+        assert words in label, words
+    # in place of the entries of the project's menu
+    for gone in ('label: "Biosphere databases…"', 'label: "Impact methods…"', "<${BiosphereView}", "<${MethodsView}"):
+        assert gone not in APP, gone
+    assert ".project-view" not in CSS
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_processes_show_at_first_the_other_subsections_folded():
+    script = between("const partKey = ", "\n\n") + """
+console.log(JSON.stringify([["p", "processes"], ["p", "flows"], ["p", "methods"], ["p", "methods", "EF v3.1"]]
+  .map((k) => foldedPart(partKey(...k)))));
+"""
+    assert run_node(script) == [False, True, True, True]
+
+
+def test_a_project_with_no_row_is_listed_all_the_same():
+    dialog = body("ProjectsDialog")
+    # unfiltered, every project is a section; filtered, those with a row kept or named by the words
+    assert "if (filtering && !mine.length && !named && !forced(q)) return [];" in dialog
+    assert "count: q.twofive ? html`<${ProjectContents} project=${q} />`" in dialog
     contents = body("ProjectContents")
     for words in ('"database"', '"biosphere database"', '"impact model"'):
         assert words in contents, words
 
 
-def test_biosphere_databases_and_impact_methods_are_in_the_project_menu():
+def test_the_subsections_add_and_manage_their_resources():
     dialog = body("ProjectsDialog")
-    assert 'label: "Biosphere databases…"' in dialog and 'label: "Impact methods…"' in dialog
-    assert "<${BiosphereView}" in dialog and "<${MethodsView}" in dialog
-    biosphere = body("BiosphereView")
-    # the actions their rows had: lock, rename and remove; and adding one
-    assert "lockButton(p, d)" in biosphere and "items=${options(p, d)}" in biosphere
-    assert "Add biosphere and impact methods…" in biosphere
-    assert 'source: "repository"' in dialog
-    methods = body("MethodsView")
-    assert "<${ImpactModelList} rows=${rows}" in methods and "/api/brightway/project-methods" in methods
-    assert "needs its project open" in methods and "onOpen(wanted)" in methods
-    for kind in ("biosphere", "methods"):
-        assert f'kind="{kind}"' in APP and f".project-view.{kind}" in CSS
+    # the databases keep their lock and options; Processes adds a database, Flows and Impact methods those of the repository
+    assert "lockButton(r.p, r.d)" in dialog and "items=${dbOptions(r.p, r.d)}" in dialog
+    assert 'addButton("Add database…", { kind: "add", project: q.name })' in dialog
+    assert 'addButton("Add biosphere and impact methods…", { kind: "add", project: q.name, source: "repository" })' in dialog
+    # the impact models are read when Impact methods is unfolded
+    assert 'isFolded(partKey(q.name, "methods"))' in dialog and "/api/brightway/project-methods" in dialog
+    # a model's window: at once in the project shown, else the notice under its row says what opens it
+    assert "onOpen=${(r) => r.model && activate(r)}" in dialog and "<${ModelNotice}" in dialog
+    notice = body("ModelNotice")
+    assert "needs its project open" in notice and "onOpen(missing ? null : model)" in notice
 
 
 def test_an_impact_model_window_opens_from_the_dialog():
