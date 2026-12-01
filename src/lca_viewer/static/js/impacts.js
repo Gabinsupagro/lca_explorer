@@ -570,7 +570,7 @@ function CoverageList({ groups, reference, info, query, setQuery, tools, onFlowI
       { key: "amount", label: "Amount", kind: "num", format: fmtAmount, title: "Amount in the inventory of the process, its product system included", value: (it) => it.amount },
       { key: "unit", label: "Unit", kind: "unit", width: 60, value: (it) => unit(it.unit) },
       { key: "emitters", label: "Processes", kind: "num", format: String, width: 76, title: emittersHead, value: (it) => it.emitters },
-      { key: "methods", label: "Models", kind: "num", format: String, width: 66, title: "Impact models of the database with a factor on it", value: (it) => it.methods },
+      { key: "methods", label: "Models", kind: "num", format: String, width: 66, title: "Impact models of the project with a factor on it", value: (it) => it.methods },
       ...(reference != null ? [{ key: "reference", label: "Reference", kind: "num", title: `Factor in ${methodLabel(info.methods[reference])}, ${refUnit} per unit of the flow`,
         value: (it) => it.reference_cf || null, tip: (it) => (it.reference_cf ? `${it.reference_cf} ${refUnit}/${unit(it.unit)}` : "No factor in the reference") }] : []),
     ]} />`;

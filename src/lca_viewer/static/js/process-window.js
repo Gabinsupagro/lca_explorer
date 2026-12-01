@@ -97,7 +97,7 @@ function ProcessRow({ item, above, depth, ancestors, panel }) {
 function editButton(ctx, windowKey, { ready = true, locked = false } = {}) {
   if (!windowKey) return null;
   const on = ctx.isEditing(windowKey) && !!ctx.origin;
-  const blocked = !ctx.origin ? "Open a database of a Brightway project to edit it" : !on && locked ? "Its database is locked: unlock it in Projects" : null;
+  const blocked = !ctx.origin ? "Open a Brightway project to edit it" : !on && locked ? "Its database is locked: unlock it in Projects" : null;
   return { on, disabled: !ready || !!blocked, toggle: () => ctx.setEditing(windowKey, !on),
     title: blocked || (on ? "Editing (e): what you type is staged. Click to stop" : "Edit (e): change its exchanges and information") };
 }
@@ -225,7 +225,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   const staged = !!info && ctx.staged.some((c) => c.kind !== "create" && c.database === dataset.database && c.code === dataset.code);
   const locked = !!info && (ctx.locked.includes(info.database) || !!working?.locked);
   const button = editButton(ctx, windowKey, { ready: !!info, locked });
-  const stale = editing && ctx.affected.includes(ctx.origin?.database);  // the changes staged affect these results
+  const stale = editing && !!info && ctx.affected.includes(info.database);  // the changes staged affect these results
   const inDataset = (meta) => ({ locked: ctx.locked.includes(meta.database), change: (patch) => quickEdit(ctx, meta.database, meta.code, patch) });
   const row = target.row;
   const renamed = target.context ? target.context.renamed : target.direct ? rowsById.get(row?.parent)?.custom : row?.custom;  // a name given to its row (✎)
@@ -397,7 +397,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
                   <tr><th>Input</th><td>${editing && !inDataset(meta).locked && e.input
                     ? html`<${Editable} value=${Math.abs(e.amount)} label=${`Amount in the dataset of ${meta.name}`}
                         onCommit=${(t) => inDataset(meta).change(patchExchange(e.input, e.amount, t))} />`
-                    : html`<span title=${editing && !e.input ? "Build this database again once, to edit amounts here" : undefined}>${fmtAmount(Math.abs(e.amount))}</span>`} ${unit(e.unit)} in the dataset of ${meta.name}
+                    : html`<span title=${editing && !e.input ? "Build the project again once, to edit amounts here" : undefined}>${fmtAmount(Math.abs(e.amount))}</span>`} ${unit(e.unit)} in the dataset of ${meta.name}
                     <span class="loc-chip">${meta.location}</span>${e.type !== "technosphere" ? html` <span class="muted">(${e.type})</span>` : ""}</td></tr>`))}
               </table>
               ${link?.map(({ meta, inputs }) => inputs.filter(hasExchangeMeta).map((e) => html`
@@ -419,7 +419,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
           ${shown === "users" && users && info && html`
             <section>
               <${ListView} key=${`users-${target.index}`} columnsKey="usedByColumns" noun="process" rows=${users.users} rowKey=${(u) => u.index} columns=${usersPanel.columns}
-                empty=${users.waste ? "No process in the database generates this waste." : "No process in the database uses this product."}
+                empty=${users.waste ? "No process in the project generates this waste." : "No process in the project uses this product."}
                 renderRow=${(u) => html`<${ProcessRow} key=${u.index} item=${u} above=${base} depth=${0} ancestors=${[target.index]} panel=${usersPanel} />`}
                 more=${users.count > users.users.length && html`<button class="link" onClick=${() => setAllUsers(true)}>Show all ${users.count}</button>`} />
             </section>`}

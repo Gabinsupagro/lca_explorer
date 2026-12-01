@@ -15,7 +15,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | Module | Holds (glossary words) | Main exports |
 |---|---|---|
 | `js/html.js` | The `html` template tag | `html` |
-| `js/api.js` | The server: the database shown, requests and their cache, the exchanges stamp, the page's lifetime pings, `SOURCE_URL` | `request`, `useRequest`, `useGet`, `serverRequest`, `clearAnswers`, `DATABASE`, `STORAGE_KEY`, `goTo`, `openDatabase`, `activityOf` |
+| `js/api.js` | The server: the project open, requests and their cache, the exchanges stamp, the page's lifetime pings, `SOURCE_URL` | `request`, `useRequest`, `useGet`, `serverRequest`, `clearAnswers`, `PROJECT`, `STORAGE_KEY`, `goTo`, `openProject`, `activityOf` |
 | `js/format.js` | Numbers, units, quantities, CSV and downloads | `fmt`, `fmtAmount`, `pct`, `unit`, `count`, `plural`, `downloadCsv` |
 | `js/prefs.js` | Preferences kept in the browser; the app settings (*Settings*) | `loadPreference`, `savePreference`, `loadOption`, `saveOption`, `loadSetting`, `saveSetting` |
 | `js/state.js` | **Shared state** (see below): contexts, the tabs' registries, the keyboard owner, the dragged process | `EditorContext`, `TabUseContext`, `WindowsContext`, `PicksContext`, `TAB_API`, `WINDOW_OPENERS`, … |
@@ -33,7 +33,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/search.js` | Search and the picker | `ProcessSearch`, `NodePicker` |
 | `js/picks.js` | The picks (impact models, rule set, names) and the *Methods* panel | `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `MethodMenu`, `ModelNameFormat`, `methodKey`, `useReferenceMethod` |
 | `js/rules.js` | The *Rules* panel: presets, rules, rule sets, palette switch; the default rule set | `GroupPanel`, `PRESETS`, `PaletteSwitch`, `namedGroups`, `defaultRuleSet` |
-| `js/projects.js` | The *Projects* dialog and database selector: projects, imports, builds | `ProjectsDialog`, `DatabaseSelect` |
+| `js/projects.js` | The *Projects* dialog and project selector: projects, imports, builds | `ProjectsDialog`, `ProjectSelector` |
 | `js/database-graph.js` | The database graph of a project | `DatabaseGraph` |
 | `js/storage.js` | The *Storage* dialog | `StorageDialog` |
 | `js/folder-tree.js` | The folder tree of impact models (by the parts of their names), in a list | `FolderTree`, `folderTree` |

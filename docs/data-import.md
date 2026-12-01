@@ -18,23 +18,23 @@ Every database goes through the same steps: into a Brightway project
 
 ## Loading from the app
 
-`lca-viewer serve` starts with no database (unless given `--model`); *Load
-database* lists what can be loaded (`/api/sources`, `/api/brightway`) and
-loads it in the background (`/api/load`, followed with `/api/jobs/<id>`). A build's job gets the database's `key`
-and `ready: true` while it still runs, once the database is open (its impacts computed); it ends when the build has
+`lca-viewer serve` starts with nothing open (unless given `--model`); *Projects*
+lists what can be opened (`/api/sources`, `/api/brightway`) and opens a whole
+project in the background (`/api/load`, followed with `/api/jobs/<id>`). A build's job gets the project's `key`
+and `ready: true` while it still runs, once the project is open (its impacts computed); it ends when the build has
 read the exchanges.
 Each loaded model is mounted at `/db/<key>/` with the API of `create_app`;
 `/api/unload` removes it.
 
-- **Built databases**: the databases built in the project caches
+- **Built projects**: those of the project caches
   (`data/cache/project-<hash>/project.json`, see [project-cache.md](project-cache.md)), and the models made from
   files in the catalog `data/models.json` (`sources.catalog` / `sources.register`). Entries of `models.json` built
   from Brightway before the project cache (one model per database) are obsolete: listed in the storage dialog,
-  never opened. A database is out of date (`project_cache.status`) when one of the databases its segments hold was
+  never opened. A project is out of date (`project_cache.status`) when a database was added or removed, or one its segments hold was
   written since (their `modified` time in `databases.json`), or the impact methods were (`methods.json` has no
   dates: the stamp hashes it with the time and size of each method's `processed/<abbreviation>.zip`). The dialog
-  says what changed and offers a rebuild; *Open old build* opens the build as it is. A database that is open is
-  not rebuilt unless the page asks to reopen it: the build writes new segment folders, the open database keeps
+  says what changed and offers a rebuild; *Open the old build* opens the build as it is (when it holds every database). A project that is open is
+  not rebuilt unless the page asks to reopen it: the build writes new segment folders, the open project keeps
   reading the old ones until it is closed, then they are deleted. Saved tabs record the layout of their model (a
   hash of the activities, flows and methods in order, `/api/info`'s `layout`): restored on a rebuilt model whose
   positions moved, the process and methods are found again by name, and the expanded rows, pins, merges and

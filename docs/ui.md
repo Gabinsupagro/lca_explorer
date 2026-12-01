@@ -23,23 +23,23 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 
 ## Layout
 
-- **Projects** (it was *Load database*): the app starts with no database and shows this dialog as its start page;
-  once a database is open, it is the last line, **Open new…**, of the database selector (2026-11-29: it was a button
-  of the top bar). One list: the projects of the Brightway data folder (`BRIGHTWAY2_DIR`, else
-  Brightway's default folder; *Other folder…* types another), each with its databases and their process count.
-  Decision: a Brightway **project** holds databases, the elementary flows and the impact methods, and is what one
-  imports into and manages; a **database** is one dataset of a project (ecoinvent, BAFU…), the unit the app
-  opens. The dialog used to list loaded databases, built models and projects apart, each with its own buttons;
-  a database now has one state and two buttons. **Open** (*Shown* for the one on screen; *Build and open* the
-  first time and *Rebuild and open* when the project changed since the build, about 15 s for
-  ecoinvent before it opens, kept in `data/cache`), and **Options ▾**: *Close (free its memory)* for one that is open,
-  *Open the old build* when a rebuild is due, *Rebuild and open* when none is (for what a newer version of the
-  app records, as the method factors on flows outside the model), *Lock* / *Unlock*, *Rename…*, *Add database…* and *Remove…*. A project
-  has *Options ▾* too: *Add database…* and *Delete project…*. The projects are listed with the last one opened first
-  (a project with an open database on top) and their databases folded, a click on a project's arrow
-  shows them; both are remembered. Models that no listed database explains (built from
-  files, or from a database renamed since) are under *Other models*. A load runs on the server: the dialog shows
-  its steps (*Details* for the build's output) and opens the database when it is
+- **Projects** (it was *Load database*): the app starts with nothing open and shows this dialog as its start page;
+  once a project is open, it is the last line, **Browse projects…**, of the project selector (2026-11-29: it was a
+  button of the top bar). One list: the projects of the Brightway data folder (`BRIGHTWAY2_DIR`, else Brightway's
+  default folder; *Other folder…* types another), each with its databases and their process count. Decision
+  (2026-12-01): the app builds and opens a **project**, all its databases with processes together in one built
+  database, so that the search, the trees and the rules cover them all; before, a database was the unit opened, and one
+  searched only it and those it used. A project has one button: **Open** (*Shown* for the one on screen, *Switch to*
+  for another one open; *Build and open* the first time and *Rebuild and open* when the project changed since the
+  build), and **⋯**: *Add database…*, *Close (free its memory)*, *Open the old build* when a rebuild is due (and the
+  build holds every database), *Read again and open* when none is (every database read again, for what a newer version
+  of the app records, as the method factors on flows outside the model), *Rename…*, *Copy…*, *Databases graph…*,
+  *Delete project…*. A database has its lock and **⋯**: *Rename…*, *Remove…* (the project closed first). A
+  double-click (Enter) on a database does what its project's button does. The projects are listed with the open ones on
+  top, then the last one opened, their databases folded; a click on a project's arrow shows them; both are remembered.
+  Models that no listed project explains (built from files, or from a project of another folder) are under *Other
+  models*. A load runs on the server: the dialog shows
+  its steps (*Details* for the build's output) and opens the project when it is
   ready; it can be closed meanwhile and finds the load again when reopened.
   Decision: one database per page (`/db/<key>/`), switched with the picker
   next to the title, rather than databases mixed in one workspace: tabs,
@@ -212,7 +212,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     amount, comment and uncertainty; `editing._update_exchange` links it to the new process or flow). Decision
     (replaced, with the *Alternatives* panel of edit mode): *use instead* there, which staged that replacement in the
     dataset(s) of the process(es) above.
-- **Rebuild required**: `/api/databases` gives each Brightway-built model's `outdated` (what
+- **Rebuild required**: `/api/loaded` gives each Brightway-built project's `outdated` (what
   changed in the project since: `sources.changes`); the top bar shows the button when it is set.
 - **Reading exchanges…**: a database opens once its impacts are computed, while its build still reads the
   exchanges' comments, uncertainty and pedigree (`/api/info`'s `pending`; see
@@ -220,8 +220,12 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   and asks `/api/info` again every 1.5 s; once read, the tabs ask their rows again and the Exchanges panel its
   exchanges (`exchangesStamp`). Until then the Exchanges panel and a flow's exchanges say they are being read, not
   that the model has none; *Exchanges not read* (the reason in its tooltip) when the build failed after opening.
-  Decision: the jobs that build a database (*Build and open*, *Rebuild required*, *Apply* in the *Changes* panel) open it at
+  Decision: the jobs that build a project (*Build and open*, *Rebuild required*, *Apply* in the *Changes* panel) open it at
   `ready`, not when the job ends: the tree is there seconds earlier, the rest arrives in place.
+- **Search results** (2026-12-01; the pickers' too): a process is named by the name display, its main part on the
+  first line and its secondary part in grey on a second one, nothing else. Its tooltip (`processTip`) says what tells
+  two results apart, now that a search covers every database of the project: *Product*, *Process*, *Unit*, *Activity
+  type*, *Location*, *Database*, those not recorded left out; a flow's, *Flow*, *Compartment*, *Unit*, *Database*.
 - **Locks**: *Lock* in *Projects* (`POST /api/brightway/lock`, kept in `data/locks.json`);
   `/api/brightway` lists `locked` per database and `/api/brightway/dataset` says whether a process is
   locked, which disables the pencil and Delete.
@@ -322,13 +326,15 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   (as Ctrl/⌘ + ←), the bar staying: the sidebar is then the bar alone (`leftOpen`, kept with the panel shown,
   `leftTab`). The panel is resizable (the resizer sets the sidebar's width, the bar included), in every mode. The *Changes*
   panel tracks what is staged (see **Edit mode** above): its icon counts the changes. Its **foot**, at the bottom (`.sidebar-foot`, as Obsidian's vault
-  switcher): the **database selector** (`DatabaseSelect`: the name of the database shown, a click opens the databases
-  loaded in the server, then, after a separator, **Open new…**, the *Projects* dialog; the menu upward) and the **Settings** icon (a cog: the Settings dialog); while the panel is
-  hidden, both are icons under the bar (`compact`: a database icon, its name in the tooltip). In a narrow window (under
+  switcher): the **project selector** (`ProjectSelector`: the name of the project open, a click lists every project of
+  its Brightway data folder, *not built* or *outdated* said beside it, those that cannot be opened greyed with the
+  reason, then what else is open; one open is switched to, another is opened, or its build asked for, in *Projects*;
+  then, after a separator, **Browse projects…**, that dialog; the menu upward) and the **Settings** icon (a cog: the Settings dialog); while the panel is
+  hidden, both are icons under the bar (`compact`: a project icon, its name in the tooltip). In a narrow window (under
   900 px) the sidebar is above the workspace, its bar along its top and its foot on one line. Decision (2026-11-29):
   the panels were a horizontal panel bar at the top of the sidebar, with a hide button, and a button at the edge of the
   page reopened the hidden sidebar (`.sidebar-reopen.left`); the database selector was in the top bar and the Settings
-  icon (a palette) in the status bar. Now the panels are always one click away, and the database and the settings, which
+  icon (a palette) in the status bar. (2026-12-01: it chose a database loaded, with *Open new…* last.) Now the panels are always one click away, and the project and the settings, which
   are the whole app's, sit together at the bottom left, where Obsidian puts the vault and its settings. *Tabs* lists the tabs open: one box for Compare mode, clicked in turn as a
   method's box (`CompareMark`, the same `.method-mark`): **✓** compared, then **★** the baseline (the one before stays
   ✓), then unticked (if it was the baseline, the first other compared tab becomes the baseline; the baseline alone

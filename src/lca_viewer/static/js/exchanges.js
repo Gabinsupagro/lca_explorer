@@ -90,7 +90,7 @@ function FlowExchangeWindow({ target, win, method, methods, onClose, onOpen, onF
               <span class="muted">${exchanges[0] ? "as recorded in the dataset" : "per operation of the process (matrix)"}</span></td></tr></table>
             ${exchanges.length === 0 ? html`<p class="text muted">${flow.exchanges_available
               ? "No comment or uncertainty recorded for this exchange."
-              : flow.exchanges_pending ? "Reading the exchanges of the database (comments, uncertainty)… open it again in a moment."
+              : flow.exchanges_pending ? "Reading the exchanges of the project (comments, uncertainty)… open it again in a moment."
               : "This model has no exchange metadata — rebuild it to see comments and uncertainty."}</p>`
               : exchanges.map((e) => (hasExchangeMeta(e) ? html`<${ExchangeMeta} e=${e} />` : html`<p class="text muted">No comment or uncertainty recorded for this exchange.</p>`))}
           </section>`)}
@@ -307,7 +307,7 @@ function ProcessExchanges({ index, info, exchanges, edit, windowKey, onOpen, onE
   const layout = loadSetting("exchangeSections", "nested");
   const sections = (shown) => exchangeSections(shown, layout);
   if (!edit && !exchanges.available) return html`<p class="muted">${exchanges.pending
-    ? "Reading the exchanges of the database (comments, uncertainty)… they show here in a moment."
+    ? "Reading the exchanges of the project (comments, uncertainty)… they show here in a moment."
     : "This model has no exchanges recorded: build it again to see them."}</p>`;
   // ---- what a row being edited shows in its cells
   const set = (r, values) => edit.change((form) => Object.assign(r.product ? form.products[r.productIndex] : form.exchanges[r.exchangeIndex], values));

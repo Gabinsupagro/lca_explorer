@@ -445,7 +445,8 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             found = search(activities, req.text, predicate)
         except (KeyError, ValueError) as e:
             raise HTTPException(400, f"Invalid filter: {e}")
-        return {"total": int(len(found)), "results": [describe(i) for i in found[: req.limit]]}
+        # every field of a process: what the name display and the tooltip of a result use
+        return {"total": int(len(found)), "results": [meta(i) for i in found[: req.limit]]}
 
     @app.get("/api/values/{field}")
     def values(field: str, q: str = "", limit: int = 100, target: str | None = None):
@@ -1218,13 +1219,17 @@ class LoadRequest(BaseModel):
     path: str | None = None
     """A model listed in ``data/catalog.json``."""
     brightway: str | None = None
-    """Or a Brightway data folder, with ``project`` and ``database``: built first if it never was."""
+    """Or a Brightway data folder, with ``project``: all its databases, built first if they never were."""
     project: str | None = None
     database: str | None = None
+    """With ``open`` false: only this database and those it uses are built (Rebuild, in the storage dialog)."""
     rebuild: bool = False
-    """Build it again (after its project changed); refused while it is open, unless ``reopen``."""
+    """Build it again (after the project changed: what changed is read again); refused while it is open, unless
+    ``reopen``."""
+    reread: bool = False
+    """With ``rebuild``: read from Brightway even what did not change (``database``'s segment, else every one)."""
     reopen: bool = False
-    """With ``rebuild`` of a database that is open: it keeps being served until the new build is
+    """With ``rebuild`` of a project that is open: it keeps being served until the new build is
     ready, then it is replaced by it (the page is reloaded for it)."""
     open: bool = True
     """False: built only (Rebuild, in the storage dialog)."""
@@ -1236,7 +1241,7 @@ class LoadRequest(BaseModel):
 
 class AddMethodsRequest(BaseModel):
     key: str
-    """A database that is open, built from Brightway."""
+    """A project that is open, built from Brightway."""
     methods: list[list[str]]
     mappings: list[str] | None = None
     """The mapping files (ids) for the library methods added; None: those of the project's builds."""
@@ -1380,10 +1385,9 @@ class StagedRequest(BaseModel):
 class ApplyRequest(BaseModel):
     folder: str
     project: str
-    database: str | None = None
-    """The database whose model is built again and opened once the changes are made."""
     rebuild: bool = True
-    """False: only make the changes. The models of the databases they affect then have to be built again."""
+    """Build the project again and open it once the changes are made. False: only make the changes; the project then
+    has to be built again to show them."""
 
 
 class LockRequest(BaseModel):
@@ -1458,66 +1462,63 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     def entries() -> list[dict]:
         """What can be opened: the models of ``catalog.json`` made from files (those of Brightway databases, from before
-        the project cache, are obsolete: listed in Storage only), and the databases built in the project caches."""
+        the project cache, are obsolete: listed in Storage only), and the projects built in the project caches."""
         out = [m for m in sources.catalog(data) if not (m.get("source") or {}).get("brightway")]
         for cache in sorted((data / "cache").glob("project-*")):
             info = project_cache.read_project(cache)
-            if info:
-                folder = str(Path(info["brightway"]).resolve())
-                for r in info["segments"]:
-                    out += [bw_entry(folder, info["project"], d) for d in r["databases"]]
+            if info and info["segments"]:
+                out.append(bw_entry(str(Path(info["brightway"]).resolve()), info["project"]))
         return out
 
     def cache_of(folder: str, project: str) -> Path:
         return sources.project_cache_dir(data, folder, project).resolve()
 
-    def bw_entry(folder: str, project: str, database: str) -> dict:
-        """A database of a project cache, as the catalog lists models; ``path``: its name in the cache (not a folder)."""
+    def bw_entry(folder: str, project: str) -> dict:
+        """A project's cache, as the catalog lists models; ``path``: its name (not a folder)."""
         cache = cache_of(folder, project)
-        return {"path": str(sources.cached_database(cache, project, database)), "title": f"{database} ({project})",
-                "default_root": None, "cache": str(cache), "database": database,
-                "source": {"brightway": folder, "project": project, "database": database}}
+        return {"path": str(sources.cached_project(cache, project)), "title": project, "default_root": None,
+                "cache": str(cache), "source": {"brightway": folder, "project": project}}
 
     def is_built(entry: dict) -> bool:
         if "cache" in entry:
-            return project_cache.status(entry["cache"], entry["database"])["built"]
+            return project_cache.status(entry["cache"])["built"]
         return (Path(entry["path"]) / "A.npz").exists()
 
     def listing() -> list[dict]:
-        """The loaded databases; ``brightway``: the data folder, project and database a model was built from."""
+        """What is open; ``brightway``: the data folder and project a model was built from."""
         found = {Path(c["path"]).resolve(): c for c in entries()}
         out = []
-        for m in loaded.values():
+        for m in list(loaded.values()):  # a copy: a job can open a project meanwhile
             entry = found.get(m["path"])
             origin = entry and built_from(entry)
             out.append({"key": m["key"], "title": m["title"], "activities": m["activities"],
-                        "brightway": origin and dict(zip(("folder", "project", "database"), origin)),
+                        "brightway": origin and dict(zip(("folder", "project"), origin)),
                         "outdated": origin and outdated(entry, *origin, model=m["model"])})
         return out
 
-    def outdated(entry: dict, folder: str, project: str, database: str, p: dict | None = None,
+    def outdated(entry: dict, folder: str, project: str, p: dict | None = None,
                  model: BuiltDatabase | None = None) -> str | None:
-        """What changed in the project since a Brightway database was built (a rebuild is required), or None.
-        ``p``: the project, as :func:`sources.brightway_projects` lists it (read when not given); ``model``: the
-        database open, which may have been put together from segments built again since."""
+        """What changed in a project since it was built (a rebuild is required), or None. ``p``: the project, as
+        :func:`sources.brightway_projects` lists it (read when not given); ``model``: the project open, which may have
+        been put together from segments built again since."""
         try:
             p = p or next(p for p in projects_in(folder) if p["name"] == project)
         except (StopIteration, FileNotFoundError, ValueError):
             return None
-        state = project_cache.status(entry["cache"], database, p)
+        state = project_cache.status(entry["cache"], None, p)
         if not state["built"]:
-            return "no longer built"
+            return state["outdated"] or "no longer built"
         origin = getattr(model, "project_cache", None)
         if state["outdated"] is None and origin:
             info = project_cache.read_project(entry["cache"])
-            now = {r["id"]: [r["version"], r.get("basis")] for r in project_cache.closure(info, database)}
+            now = {r["id"]: [r["version"], r.get("basis")] for r in project_cache.selected(info)}
             if now != origin["segments"]:
                 return "built again since it was opened"
         return state["outdated"] or library.stale(project_cache.read_project(entry["cache"]))
 
     def in_use(cache) -> set[str]:
         """The segment folders of a project cache that open databases read."""
-        return {f for m in loaded.values() if (getattr(m["model"], "project_cache", None) or {}).get("cache") == str(cache)
+        return {f for m in list(loaded.values()) if (getattr(m["model"], "project_cache", None) or {}).get("cache") == str(cache)
                 for f in m["model"].project_cache["folders"]}
 
     def clean(cache) -> None:
@@ -1529,13 +1530,12 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     def loaded_key(path) -> str | None:
         path = Path(path).resolve()
-        return next((k for k, m in loaded.items() if m["path"] == path), None)
+        return next((k for k, m in list(loaded.items()) if m["path"] == path), None)
 
     def mount(path, title: str, default_root: str | None, entry: dict | None = None) -> str:
-        """Load, factorise and serve a model (``entry``: a database of a project cache); returns its key."""
+        """Load, factorise and serve a model (``entry``: a project cache); returns its key."""
         path = Path(path).resolve()
-        model = (project_cache.load(entry["cache"], entry["database"]) if entry and "cache" in entry
-                 else BuiltDatabase.load(path))
+        model = project_cache.load(entry["cache"]) if entry and "cache" in entry else BuiltDatabase.load(path)
         sub = create_app(model, title=title, default_root=default_root)  # factorises
         with lock:
             key = loaded_key(path)
@@ -1553,14 +1553,15 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         mount(m["path"], m.get("title") or Path(m["path"]).name, m.get("default_root"))
 
     def built_from(entry: dict) -> tuple | None:
-        """(Brightway folder, project, database) a catalog model was built from."""
+        """(Brightway folder, project) a catalog model was built from."""
         source = entry.get("source") or {}
         if not source.get("brightway"):
             return None
-        return (str(Path(source["brightway"]).resolve()), source.get("project"), source.get("database"))
+        return (str(Path(source["brightway"]).resolve()), source.get("project"))
 
-    def find_database(folder: str, project: str, database: str) -> tuple[dict, dict]:
-        """(project, database) as listed by :func:`sources.brightway_projects`, if a model can be built from it."""
+    def find_project(folder: str, project: str, database: str | None = None) -> dict:
+        """The project as listed by :func:`sources.brightway_projects`, if a model can be built from it (from
+        ``database``, when given)."""
         try:
             projects = projects_in(folder)
         except FileNotFoundError as e:
@@ -1572,15 +1573,18 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             raise ValueError(f"Project {project!r} was made with Brightway 2, and lca_viewer reads Brightway 2.5 "
                              f"projects. Upgrade it with Brightway 2.5 (projects.migrate_project_25()) or "
                              f"Activity Browser 3, or import its databases again into a 2.5 project.")
-        d = next((d for d in p["databases"] if d["name"] == database), None)
-        if d is None:
-            raise ValueError(f"No database {database!r} in project {project!r}")
-        if not d["processes"]:
-            raise ValueError(f"{database} has no processes (it is a biosphere database): load the database that uses it")
+        if database is not None:
+            d = next((d for d in p["databases"] if d["name"] == database), None)
+            if d is None:
+                raise ValueError(f"No database {database!r} in project {project!r}")
+            if not d["processes"]:
+                raise ValueError(f"{database} has no processes (it is a biosphere database)")
+        elif not any(d["processes"] for d in p["databases"]):
+            raise ValueError(f"Project {project!r} has no database with processes: add one first")
         if not p["methods"]:
             raise ValueError(f"Project {project!r} has no impact methods: install some first "
                              f"(e.g. with bw2io's bw2setup or ecoinvent_interface)")
-        return p, d
+        return p
 
     def cli(job: dict, folder: str, args: list[str], message=None, env: dict | None = None) -> list[str]:
         """Run ``lca-viewer <args>`` on the Brightway data folder ``folder`` in a separate process
@@ -1612,23 +1616,25 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         with lock:
             return build_locks.setdefault(str(cache), threading.Lock())
 
-    def build(job: dict, folder: str, project: str, database: str, rebuild: bool, reopen: bool = False,
-              methods: list[list[str]] | None = None, on_ready=None, mapping_ids: list[str] | None = None) -> dict:
-        """The entry of a Brightway database, built (in a separate process) in its project cache if it is not yet,
-        or its results are to be solved again, or again with ``rebuild`` (the page asks for it when the project
-        changed since): the segments it needs that are missing or changed are read, the others kept. A database
-        that is open is not rebuilt, unless ``reopen``: it keeps being served while the build is made (from other
-        folders), then it is closed (the caller opens it again). ``methods``: the impact methods of the project
-        cache; None: those it has, else all of the project's. ``mapping_ids``: the mapping files that help the
-        library's methods find their flows; None: those each had. ``on_ready(entry)``: called once the database can be
-        opened (its results solved), while the build goes on reading the exchanges; a database open being rebuilt
-        is closed then (with ``reopen``), not at the end. A database built whose exchanges are not read (a build
-        stopped before) and up to date is built again for them alone, even when open."""
+    def build(job: dict, folder: str, project: str, rebuild: bool, reopen: bool = False,
+              methods: list[list[str]] | None = None, on_ready=None, mapping_ids: list[str] | None = None,
+              database: str | None = None, reread: bool = False) -> dict:
+        """The entry of a Brightway project, built (in a separate process) in its cache if it is not yet, or its
+        results are to be solved again, or again with ``rebuild`` (the page asks for it when the project changed
+        since): the segments missing or changed are read, the others kept (``reread``: read too). ``database``: only
+        that database and those it uses. A project that is open is not rebuilt, unless ``reopen``: it keeps being
+        served while the build is made (from other folders), then it is closed (the caller opens it again).
+        ``methods``: the impact methods of the project cache; None: those it has, else all of the project's.
+        ``mapping_ids``: the mapping files that help the library's methods find their flows; None: those each had.
+        ``on_ready(entry)``: called once it can be opened (its results solved), while the build goes on reading the
+        exchanges; a project open being rebuilt is closed then (with ``reopen``), not at the end. A project built whose
+        exchanges are not read (a build stopped before) and up to date is built again for them alone, even when
+        open."""
         import importlib.util
 
         folder = str(Path(folder).expanduser().resolve())
-        p, _ = find_database(folder, project, database)
-        entry = bw_entry(folder, project, database)
+        p = find_project(folder, project, database)
+        entry = bw_entry(folder, project)
         cache = Path(entry["cache"])
         state = project_cache.status(cache, database, p)
         current = (state["built"] and not rebuild and not state["solve"]
@@ -1638,19 +1644,22 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         if current and (state["exchanges"] or state["outdated"]):
             return entry
         if loaded_key(entry["path"]) and not reopen and not current:
-            raise ValueError(f"{database} is open: close it first (Close, in the list of loaded databases), then rebuild it")
+            raise ValueError(f"{project} is open: close it first (Close, in the options of the project), then rebuild it")
         if importlib.util.find_spec("bw2data") is None:
             raise ValueError("Brightway is not installed in the Python environment running lca_viewer: "
                              "run lca_explorer setup, then restart the app")
-        building = (f"Building {database} (the databases it uses once for the project: about 15 s for ecoinvent "
-                    f"before it opens)" if not state["built"]
-                    else f"Reading the exchanges of {database}" if current else f"Building {database} again")
+        label = database or project
+        building = (f"Building {label} (each database once: about 15 s for ecoinvent before it opens)"
+                    if not state["built"]
+                    else f"Reading the exchanges of {label}" if current else f"Building {label} again")
         job["message"] = building
         if methods is None:
             methods = project_cache.method_names(cache) or None  # the project's methods, as chosen before
         chosen = cache.with_name(cache.name + ".methods.json")
-        args = ["build", "--project", project, "--database", database, "--cache", str(cache)]
-        if rebuild:
+        args = ["build", "--project", project, "--cache", str(cache)]
+        if database is not None:
+            args += ["--database", database]
+        if reread:
             args.append("--rebuild")
         with build_lock(cache):
             if methods is not None:
@@ -1718,7 +1727,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         return names
 
     def open_entry(job: dict, entry: dict) -> str:
-        """The key of a built database, opened if it is not yet."""
+        """The key of a built model, opened if it is not yet."""
         key = loaded_key(entry["path"])
         if key is None:
             if not is_built(entry):
@@ -1736,7 +1745,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             early: dict = {}
 
             def ready(entry: dict) -> None:
-                """The results are solved: the database is opened (the job gets its ``key`` and ``ready``, and the
+                """The results are solved: the project is opened (the job gets its ``key`` and ``ready``, and the
                 page opens it) while the build reads the exchanges, which the model gets when the build ends."""
                 if not req.open:
                     return
@@ -1750,8 +1759,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                                                         f"processes (comments, uncertainty)")
 
             try:
-                entry = build(job, req.brightway, req.project, req.database, req.rebuild, req.reopen, req.methods,
-                              on_ready=ready, mapping_ids=req.mappings)
+                entry = build(job, req.brightway, req.project, req.rebuild, req.reopen, req.methods, on_ready=ready,
+                              mapping_ids=req.mappings, database=None if req.open else req.database, reread=req.reread)
             except Exception as e:
                 if early:  # open without its exchanges: the page says why
                     early["model"].exchanges_pending, early["model"].exchanges_error = False, str(e)
@@ -1796,8 +1805,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         threading.Thread(target=go, daemon=True).start()
         return public(job)
 
-    @app.get("/api/databases")
-    def databases():
+    @app.get("/api/loaded")
+    def loaded_models():
         return listing()
 
     @app.get("/api/sources")
@@ -1818,7 +1827,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     @app.get("/api/brightway")
     def brightway(folder: str, refresh: bool = False):
-        """Projects and databases of a Brightway data folder, with the model built from each, if any.
+        """Projects and databases of a Brightway data folder, with the model built from each project, if any.
         They are read once, then kept until a job changes them; ``refresh``: read them again (changes
         made outside the app, in Activity Browser…), the nodes counted again only where written since."""
         key = str(Path(folder).expanduser().resolve())
@@ -1835,15 +1844,15 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         for m in entries():
             origin = built_from(m)
             if origin and origin[0] == folder and "cache" in m and is_built(m):
-                built[origin[1:]] = m
+                built[origin[1]] = m
         for p in projects:
             for d in p["databases"]:
                 d["locked"] = d["name"] in locked_read(folder, p["name"])
-                b = built.get((p["name"], d["name"]))
-                # outdated: what changed in the project since the build (None: nothing)
-                key = b and loaded_key(b["path"])
-                d["model"] = b and {"key": key, "outdated": outdated(b, folder, p["name"], d["name"], p,
-                                                                     key and loaded[key]["model"])}
+            b = built.get(p["name"])
+            # outdated: what changed in the project since the build (None: nothing); built: every database is in it
+            key = b and loaded_key(b["path"])
+            p["model"] = b and {"key": key, "built": project_cache.status(b["cache"], None, p)["built"],
+                                "outdated": outdated(b, folder, p["name"], p, key and loaded[key]["model"])}
         return {"folder": folder, "projects": projects}
 
     links_file = data / "cache" / "links.json"
@@ -2025,12 +2034,12 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     @app.post("/api/load")
     def load(req: LoadRequest):
-        """Load a database in the background; follow it with ``/api/jobs/<id>``."""
-        if not req.path and not (req.brightway and req.project and req.database):
-            raise HTTPException(400, "Give a model path, or a Brightway folder, project and database")
+        """Load a project in the background; follow it with ``/api/jobs/<id>``."""
+        if not req.path and not (req.brightway and req.project):
+            raise HTTPException(400, "Give a model path, or a Brightway folder and project")
         target = ("load", req.path and str(Path(req.path).resolve()),
                   req.brightway and str(Path(req.brightway).expanduser().resolve()), req.project, req.database)
-        return start(req.database or Path(req.path).name, target, run, req)
+        return start(req.project or Path(req.path).name, target, run, req)
 
     @app.get("/api/brightway/methods")
     def brightway_methods(folder: str, project: str, database: str | None = None,
@@ -2084,8 +2093,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         origin = getattr(model, "project_cache", None)
         entry = origin and next((e for e in entries() if Path(e["path"]).resolve() == m["path"]), None)
         if not entry:
-            raise ValueError("This database was not built from a Brightway project: its impact methods cannot be added to")
-        folder, project, database = built_from(entry)
+            raise ValueError("This model was not built from a Brightway project: its impact methods cannot be added to")
+        folder, project = built_from(entry)
         have = {tuple(x.name) for x in model.methods}
         names = [n for n in names if tuple(n) not in have]
         if not names:
@@ -2093,7 +2102,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         cache = Path(entry["cache"])
         chosen = cache.with_name(cache.name + ".add-methods.json")
         job["message"] = f"Reading {len(names)} impact methods from {project}"
-        args = ["add-methods", "--project", project, "--database", database, "--cache", str(cache)]
+        args = ["add-methods", "--project", project, "--cache", str(cache)]
         with build_lock(cache):
             names = [n for n in methods_library.build_entries(library, names, folder, project)[0] if tuple(n) not in have]
             if not names:
@@ -2116,7 +2125,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     @app.post("/api/methods/add")
     def add_methods(req: AddMethodsRequest):
-        """Add impact methods to a database that is open (built from Brightway): their factors are read
+        """Add impact methods to a project that is open (built from Brightway): their factors are read
         from its project, then only their impacts are computed. Follow it with ``/api/jobs/<id>``."""
         if req.key not in loaded:
             raise HTTPException(404, f"{req.key} is not loaded")
@@ -2155,6 +2164,9 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             return sources.project_names(folder)
         except FileNotFoundError:
             return []
+
+    def is_open(folder: str, project: str) -> bool:
+        return any(built_from(m) == (folder, project) and loaded_key(m["path"]) for m in entries())
 
     def project_in(folder: str, name: str) -> None:
         if name not in project_names(folder):
@@ -2212,12 +2224,12 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     @app.post("/api/brightway/projects/rename")
     def rename_project(req: RenameProjectRequest):
-        """Rename a project, unless a model built from one of its databases is open."""
+        """Rename a project, unless it is open."""
         folder = folder_of(req.folder)
         project_in(folder, req.project)
         new_name = new_project_name(folder, req.new_name, "Give the project a new name")
-        if any((built_from(m) or ())[:2] == (folder, req.project) and loaded_key(m["path"]) for m in entries()):
-            raise HTTPException(400, f"A database of {req.project} is open: close it first")
+        if is_open(folder, req.project):
+            raise HTTPException(400, f"{req.project} is open: close it first")
 
         def work(job):
             cli(job, folder, ["project", "rename", req.project, "--to", new_name], ours)
@@ -2240,7 +2252,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     @app.post("/api/brightway/databases/delete")
     def delete_database(req: DeleteDatabaseRequest):
-        """Delete a database from a project, unless a database linking to it, or its open model, needs it."""
+        """Delete a database from a project, unless a database linking to it needs it, or the project is open."""
         folder = folder_of(req.folder)
         try:
             p = next((p for p in projects_in(folder) if p["name"] == req.project), None)
@@ -2256,8 +2268,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         if users:
             raise HTTPException(400, f"{req.database} is used by {', '.join(users)}: remove "
                                      f"{'it' if len(users) == 1 else 'them'} first")
-        if any(built_from(m) == (folder, req.project, req.database) and loaded_key(m["path"]) for m in entries()):
-            raise HTTPException(400, f"{req.database} is open: close it first (Close, in the list of loaded databases)")
+        if is_open(folder, req.project):
+            raise HTTPException(400, f"{req.project} is open: close it first (Close, in the options of the project)")
 
         def work(job):
             cli(job, folder, ["database", "delete", req.database, "--project", req.project], ours)
@@ -2279,7 +2291,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     @app.post("/api/brightway/databases/rename")
     def rename_database(req: RenameDatabaseRequest):
-        """Rename a database of a project, unless a database links to it, it is locked, or its model is open."""
+        """Rename a database of a project, unless a database links to it, it is locked, or the project is open."""
         folder = folder_of(req.folder)
         new_name = req.new_name.strip()
         p = twofive_project(folder, req.project)
@@ -2296,8 +2308,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                                      f"{'it links' if len(users) == 1 else 'they link'} to it")
         if req.database in locked_read(folder, req.project):
             raise HTTPException(400, f"{req.database} is locked: unlock it first")
-        if any(built_from(m) == (folder, req.project, req.database) and loaded_key(m["path"]) for m in entries()):
-            raise HTTPException(400, f"{req.database} is open: close it first")
+        if is_open(folder, req.project):
+            raise HTTPException(400, f"{req.project} is open: close it first")
 
         def work(job):
             cli(job, folder, ["database", "rename", req.database, "--project", req.project, "--to", new_name], ours)
@@ -2788,7 +2800,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     @app.post("/api/brightway/apply")
     def apply_staged(req: ApplyRequest):
         """Make the staged changes of a project in one transaction (``lca-viewer apply``), then build
-        the model of ``database`` again and open it."""
+        the project again and open it (unless ``rebuild`` is false)."""
         import json
         import tempfile
 
@@ -2811,14 +2823,13 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             done = {"applied": len(changes), "message": f"{len(changes)} change{'s' if len(changes) > 1 else ''} made"}
             affected = staged_view(folder, req.project, changes)["affected"]
             done["affected"] = affected
-            if req.database and req.database in affected and not req.rebuild:
-                done["message"] += f"; {req.database} has to be built again to show them"
-            if req.database and req.database in affected and req.rebuild:
+            if affected and not req.rebuild:
+                done["message"] += f"; {req.project} has to be built again to show them"
+            if affected and req.rebuild:
                 try:
-                    done.update(run(job, LoadRequest(brightway=folder, project=req.project, database=req.database,
-                                                     rebuild=True, reopen=True)))
+                    done.update(run(job, LoadRequest(brightway=folder, project=req.project, rebuild=True, reopen=True)))
                 except ValueError as e:
-                    raise ValueError(f"The changes were made, but building {req.database} failed: {e}") from None
+                    raise ValueError(f"The changes were made, but building {req.project} failed: {e}") from None
             return done
 
         return start(f"{req.project}", ("apply", folder, req.project), work)
