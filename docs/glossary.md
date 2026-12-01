@@ -198,6 +198,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Rule contribution** | Rules applied to the whole product system: what each group weighs anywhere in it (*By rule* in *Impacts* and in Compare). Called *global grouping* in `grouping.md`. |
 | **Attribution** | How a rule contribution splits the score between nested groups: **first match** (the whole product system below the first match) or **own emissions**. |
 | **Merge** | Combines sibling processes into one process whose inventory is the union of theirs. |
+| **Group**, **Merge** (a contribution list) | In *By process* and *By flow*: the rows a filter matches shown as one **group row** (it unfolds to them) or **merged row** (it does not), their impact summed. Of that list only: the tree and the rules do not change. |
 | **Organise by** | Headings over the siblings, without grouping them. |
 | **Substitution** | A product of the tree replaced by another, in the tab only. |
 | **Alternatives**, **Used by** / **Treats**, **Emitted by** / **Taken by** | Other processes of the same product; the processes that use the product (or whose waste it treats); the processes that emit the flow (or take the resource). |

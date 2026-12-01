@@ -73,6 +73,10 @@ Changes on `dev`, not released yet.
   in nested groups: all, any or none), **Sort** (several keys), **Columns** and **Default ▾**, which saves what is shown
   as the list's default (the cut-off and grouping of *By process* and *By flow* too). The app's defaults are what the
   lists showed before. It replaces the *+ condition* button.
+- **Group and Merge in *By process* and *By flow*** (*Impacts*): **Group** and **Merge**, beside **Filter**, make one
+  row of the listed rows matching the filter, named after it, with their impact and share summed. A group row unfolds to
+  its rows; a merged row shows what it is made of when chosen. This list only: the tree and the rules stay as they are,
+  and nothing is saved. `/api/flows/of-process` also takes several processes (`activities`).
 - **Exchanges in nested sections**: *Technosphere* (products, inputs, waste, avoided products); *Elementary* (inputs;
   outputs). Settings › *View options* brings back the sections of the process form.
 - **Impacts read table first, chart below**, each in a section that folds. Elementary flows are named by the name

@@ -70,6 +70,16 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   groups that match all, any or none of them; **Sort** orders by one column, then others; **Columns** (or a
   right-click on the headers) chooses the columns. **Default ▾** › *Save as default* keeps the filter and sort (in *By
   process* and *By flow*, the cut-off and grouping too) for the next time; *Restore the app's default* removes it.
+- **Group and Merge** (*By process* and *By flow*): filter the list (the box, or **Filter**), then **Group** or
+  **Merge** makes one row of the rows matching, named after the filter, with their impact and share summed (and their
+  amount, when they have one unit). A **group** row unfolds to its rows (click it, or → and ←), which work as any row.
+  A **merged** row does not unfold: click it for what it is made of (the flows of its processes, or the processes
+  emitting its flows). **✎** renames the row, **Ungroup** or **Unmerge** takes it apart (also on a right-click or
+  Space). You can make several; a row is in one at most. Only the rows listed are taken, not those in *others*: raise
+  the cut-off first to take more. The chart and the CSV file show the same rows (in the CSV file, the rows of an
+  unfolded group are marked *in group*: do not add them to their group's row). The tree and the rules do not change.
+  The rows stay while the window shows that process with that impact model (in *By flow*, that *Group by*, which
+  returns to its default when you leave the sub-panel); they are not saved.
 - **Tabs**: drag a tab to another tab bar, or to a pane's edge to split; dropped inside its pane it floats.
 - *By flow* splits the score by elementary flow (substance, or
   substance and compartment) over the whole product system; click one to list
