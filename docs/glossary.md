@@ -71,7 +71,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | **Dialog** | A window that blocks the page until it is closed (Esc, ×, a click beside it): *Projects*, *New process*, *Storage*, *Settings*, the attribution help. |
 | **Menu** | A list of actions that opens from a button (▾, ⋯) or a right-click. |
 | **Popover** | A small box anchored to a control that explains it or lists its values: the **(i)**, the values of a search field. A **tooltip** is the browser's own hint on hover. |
-| **Step** | One change of a tab's tree (a merge, a group or rule, rows moved to others or pinned, a cut-off, a replaced input, a rename, group by product, a reset), named by what it did. Ctrl/⌘+Z undoes the last step (and the other changes of the tab: impact model, view options); a step undone stays **ahead** until the next change. |
+| **Step** | One change of a tab's tree (a merge, a group or rule, rows moved to others or pinned, a cut-off, a replaced input, a rename, group by product, a reset), named by what it did. Ctrl/⌘+Z undoes the last step (and the other changes of the tab: impact model, view options); a step undone stays **ahead** until the next change. A change that undoes a step (ungroup, unmerge, original name, regroup) **cancels** it; there is one cut-off step, updated by a new cut-off. |
 | **Breadcrumb** | The strip of the steps at the foot of *Explore*: the process the tree started from, then its steps. Click one to go back (or forward) to the tree right after it; hover for what it changed; the oldest fold into *… (n)*. |
 | **Notice** | A message with an action (*Undo*) that goes away by itself: at the bottom of the page (a tab or a pane closed), or above the tree (a cut-off change, *Reset view*). |
 
@@ -190,7 +190,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 
 | Term | What it is |
 |---|---|
-| **Cut-off** | The share under which siblings go into the others row, % of the total or of the parent. A display setting. |
+| **Cut-off** | The share under which siblings go into the others row, % of the total or of the parent. A display setting; at 0, there is none. |
 | **Others** | The row of the siblings not shown on their own: below the cut-off, or **moved** there by hand. **Pin** shows a row below the cut-off. One concept: the code's *rest* is the others row (R2). |
 | **Rule** | A group rule: a **named group** (a name and a condition) or a **group by** (a field). A **process rule** or a **flow rule**; it can test the link (an **exchange group**), and be disabled. |
 | **Rule set** | A named list of rules, shared by every tab. The *Rules* panel edits the current one. |

@@ -1063,6 +1063,8 @@ def test_the_members_of_a_row_are_one_tool_window():
     members = body("MembersWindow")
     assert '<${ToolWindow} target=${target} win=${win} label="Members" className="members-window"' in members
     assert 'row.kind === "others" ? othersMembers(' in members
+    tree = (STATIC / "js" / "tree.js").read_text(encoding="utf-8")
+    assert 'import { ToolWindow } from "./windows.js";' in tree  # without it the window does not open
     windows = body("TabTree").split("function renderWindow(p)")[1].split("\n  }\n")[0]
     assert windows.count("<${MembersWindow} ...${common}") == 2 and "win: stack.win(p)" in windows
     assert ".tool-window { --kind: var(--muted); }" in CSS

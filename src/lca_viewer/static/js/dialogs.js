@@ -198,7 +198,7 @@ function ViewSettings({ info, settings, onReset, changed }) {
     <${Setting} name="Display" hint="How the tree shows: a list, boxes and arrows, or bands as wide as their impact.">
       <${Choices} label="Display" value=${view.display} onChange=${(display) => set({ display })} options=${DISPLAYS} />
     <//>
-    <${Setting} name="Cut-off" hint="The smallest rows go to others; 0 shows every row with an impact.">
+    <${Setting} name="Cut-off" hint="The smallest rows go to others, with those without impact; 0 shows every row.">
       <span class="setting-row">
         <${NumberInput} value=${view.cutoff} min=${0} step="any" onValue=${(cutoff) => set({ cutoff: Math.max(0, cutoff) })} aria-label="Cut-off" class="cutoff-input" />
         <${MenuSelect} label="Cut-off by" value=${view.cutoffBasis} onChange=${(cutoffBasis) => set({ cutoffBasis })}

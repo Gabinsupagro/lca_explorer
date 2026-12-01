@@ -455,11 +455,10 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   rule, which only its rule can undo, shows the "ungroup" chip greyed and unusable, its
   tooltip saying that the rule keeps the group), has a "merge" chip — or select it and click Merge — to turn it into a
   merged process), **Merge** (combine their inventories into one
-  process, "merged ×" chip to undo — see [grouping.md](grouping.md)). The status bar under the tree sums the selected processes,
-  merged processes and groups of processes (a group or merged row counts its
-  member processes): amounts per unit (units are not added together) and
-  impact; a row inside another selected row is not counted again, its impact
-  is in that one's.
+  process, "merged ×" chip to undo — see [grouping.md](grouping.md)). The totals line at the foot of *Explore* sums the
+  selected processes, merged processes and groups of processes, *Selected (4): impact · amounts* (a group or merged row
+  counts its member processes): the impact, then the amounts per unit (units are not added together); a row inside
+  another selected row is not counted again, its impact is in that one's.
   Every row has a **×** (on hover: at the right end of the name in the list,
   after the other row actions; at the box corner in the tree view) that moves
   it to its parent's **others** row; with several rows selected, the × of one of
@@ -505,7 +504,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   details the same way, with the same back navigation.
   **Reset view** goes back to the plain tree: collapsed, no pins or moved
   rows, no groups (every grouping rule, quick groups included, and *Group by
-  product*), no merges and no custom names. Changing the cut-off clears pins and moved rows.
+  product*), no merges and no custom names. Changing the cut-off clears pins and moved rows; a cut-off of 0 bundles no
+  row in *others* (only the rows moved there by hand are in it).
   Both show a notice saying what they removed; Ctrl/⌘+Z brings it back.
   **Breadcrumb** (2026-11-29): each change of the tree is a **step**, named by what it did (*Merge (2)*, *Group: …*,
   *Others: 3 rows*, *Cut-off 1 %*, *Reset*…), in a strip at the foot of *Explore*, beside the export. A click goes back
@@ -513,6 +513,20 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   Ctrl/⌘+Z also undoes the changes that are not of the tree (impact model, view options): they are no crumb. Decision:
   the strip at the foot, not above the tree, so the tree does not move as steps are added; the steps are the undo
   states named (stage 1), not yet operations that can be removed one by one.
+  **A change that undoes a step cancels it** (2026-12-01) instead of adding one: *ungroup* (the row's chip, g, the
+  members window, or removing the tab's group in the *Rules* panel) cancels *Group*; *unmerge* cancels *Merge* (with
+  the merges it had replaced, since it splits into the original processes, and the groups those removed are back); the
+  original name (↺, an empty name) cancels the *Rename* steps of that row; *regroup* cancels *Ungroup product*, and the
+  reverse. The step need not be the last one: the later steps stay, as if the cancelled one had never been made
+  (`js/steps.js`), a step that only acted on what it made (a rename of that group, a row moved inside that merge) goes
+  with it, and no click on a step nor Ctrl/⌘+Z brings it back. When no step made what is undone (a group of the rule set,
+  one made before the first step or by a saved view, a merge named in place and given its original name), the change is
+  a step as before. There is **one cut-off step**: a new cut-off updates it where it is, for every state after it, so
+  the rows pinned or moved to others since are reset (their steps go); the notice's *Undo* still restores them and the
+  cut-off before. A cut-off back to the one the tree started with leaves no step, unless it had reset pins or moved rows.
+  *Default settings* and a saved view that change the cut-off update that step too, without resetting pins or moved rows
+  (theirs apply), and add a step only for what else they change.
+  Decision: the breadcrumb says what the tree is made of, not each hesitation on the way.
   A group or merge (button, g, m) no longer takes a name typed before: its row opens in rename mode with a name
   proposed (the product's, or *group N*); the name validated (Enter, or Esc for the one proposed) ends the same step,
   *Group: name* or *Merge: name*, not a step *Rename* after it. A group's name is its rule's (the *Rules* panel and

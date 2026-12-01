@@ -61,7 +61,7 @@ def test_direct_rows_expand_into_flows_that_sum_to_them(flows_model):
     direct = next(r for r in rows if r.id == "0/1/-1")
     assert direct.expandable and direct.expanded
     flows = [r for r in rows if r.parent == direct.id]
-    assert {r.kind for r in flows} == {"flow", "others"}
+    assert {r.kind for r in flows} == {"flow"}  # no cut-off: no others row, the water without impact shown too
     # nitrate has no factor in any method: left out
     assert all("Nitrate" not in r.label for r in flows)
     assert np.allclose(sum(r.impacts for r in flows), direct.impacts)  # every method
@@ -72,14 +72,28 @@ def test_direct_rows_expand_into_flows_that_sum_to_them(flows_model):
     assert n2o.sources == [(1, pytest.approx(0.6))]
 
 
-def test_flows_without_impact_for_the_method_go_to_others(flows_model):
-    view = _flow_view(flows_model)
+def test_flows_without_impact_for_the_method_go_to_others_with_a_cutoff(flows_model):
+    view = _flow_view(flows_model, cutoff=1e-9)
     rest = next(r for r in view.rows() if r.id == "0/1/-1/rest")
     assert [m.label for m in rest.members] == ["Water | water, surface water"]
     assert rest.label == "others (1 flow)"
     view.method = 1  # water use: water is the only flow with impact
     shown = [r for r in view.rows() if r.parent == "0/1/-1"]
     assert [r.label.split(" | ")[0] for r in shown] == ["Water", "others (3 flows)"]
+
+
+@pytest.mark.parametrize("basis", ["parent", "total", "cumulative", "top"])
+def test_without_a_cutoff_flows_without_impact_are_rows_like_the_others(flows_model, basis):
+    view = _flow_view(flows_model, cutoff=0, cutoff_basis=basis)
+    shown = [r for r in view.rows() if r.parent == "0/1/-1"]
+    assert [r.kind for r in shown] == ["flow"] * 4 and shown[-1].label.startswith("Water") and not shown[-1].pinned
+    view.pinned = {shown[-1].id}  # nothing to be an exception to
+    assert not next(r for r in view.rows() if r.id == shown[-1].id).pinned
+    view.others = {shown[0].id}  # moved by hand: alone in "others", the water stays
+    rows = view.rows()
+    rest = next(r for r in rows if r.id == "0/1/-1/rest")
+    assert [m.id for m in rest.members] == [shown[0].id] and any(r.id == shown[-1].id for r in rows)
+    assert np.allclose(sum(r.impacts for r in view.frontier()), view.tree.root.impacts)
 
 
 def test_flow_rows_follow_cutoff_pins_and_moves(flows_model):

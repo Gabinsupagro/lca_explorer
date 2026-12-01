@@ -29,6 +29,14 @@ ROOT_SCOPE = "*"
 CUTOFF_BASES = ("top", "total", "parent", "cumulative")
 
 
+def cutoff_on(basis: str, cutoff: float | None) -> bool:
+    """Whether there is a cut-off at all: a share above 0, or at least one row for "top". Off, no row is bundled in
+    "others" for what it weighs, not even one without impact."""
+    if cutoff is None or not math.isfinite(cutoff) or cutoff <= 0:
+        return False
+    return basis != "top" or round(cutoff) >= 1
+
+
 def below_cutoff(magnitudes: list[float], basis: str, cutoff: float, total: float) -> list[bool]:
     """Which rows (``magnitudes``: their |impact|, largest first) go to "others", for every list of the app.
 
@@ -36,12 +44,13 @@ def below_cutoff(magnitudes: list[float], basis: str, cutoff: float, total: floa
     most ``cutoff`` (a fraction) of ``total``; ``parent``: the same, of all the rows together; ``cumulative``: the rows
     after the largest ones that together reach ``cutoff`` of all the rows."""
     below = [False] * len(magnitudes)
-    cutoff = cutoff if cutoff is not None and math.isfinite(cutoff) and cutoff > 0 else 0.0  # never under 0
-    if basis == "top":
-        keep = round(cutoff)
-        return [i >= keep for i in range(len(magnitudes))] if keep >= 1 else below
     if basis not in CUTOFF_BASES:
         raise ValueError(f"Unknown cut-off basis {basis!r}")
+    if not cutoff_on(basis, cutoff):  # off, 0 and below included
+        return below
+    if basis == "top":
+        keep = round(cutoff)
+        return [i >= keep for i in range(len(magnitudes))]
     budget = cutoff * (total if basis == "total" else sum(magnitudes))
     if budget <= 0:
         return below
@@ -150,7 +159,8 @@ class View:
     """Rules that only colour (see :meth:`matching_rule`), not group."""
     cutoff: float = 0.0
     """Under each parent, the smallest children that together weigh at most ``cutoff`` of
-    the reference (see ``cutoff_basis``), for ``method``, are bundled in "others"."""
+    the reference (see ``cutoff_basis``), for ``method``, are bundled in "others", with the
+    children without impact for ``method``. 0: no cut-off, only the rows moved there are in "others"."""
     cutoff_basis: str = "parent"
     """How ``cutoff`` is read: "parent" (a share of the siblings' |impact| sum), "total" (a
     share of the root score), "cumulative" (the largest siblings are kept until they reach
@@ -444,9 +454,10 @@ class View:
     def _apply_cutoff(self, rows: list[Row], parent: Row) -> list[Row]:
         """Sort siblings and bundle into "others" those below the cut-off or moved there."""
         rows.sort(key=lambda r: -abs(r.impacts[self.method]))
-        # Rows without impact for this method (processes or flows; they are kept for the other methods) are noise here:
-        # always in others, like moved rows, whatever the cut-off (even 0)
-        zero = [bool(r.impacts[self.method] == 0) for r in rows]
+        # With a cut-off, rows without impact for this method (processes or flows; they are kept for the other methods) are
+        # noise here: in others, even alone, like moved rows. Without one, they are rows like the others
+        cut = cutoff_on(self.cutoff_basis, self.cutoff)
+        zero = [cut and bool(r.impacts[self.method] == 0) for r in rows]
         kept, hidden, forced = [], [], False
         for r, b, z in zip(rows, self._bottom_contributors(rows), zero):
             r.moved = r.id in self.others

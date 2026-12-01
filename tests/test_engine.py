@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from lca_viewer.model import BuiltDatabase, Method
 from lca_viewer.tree import Tree, DIRECT
+from lca_viewer.view import View, below_cutoff, cutoff_on
 
 
 class TestLinearChainGComputation:
@@ -482,3 +483,49 @@ class TestEdgeCases:
         supply_large = m.supply(0, 1e6)
 
         np.testing.assert_allclose(supply_large, 1e6 * supply_small, rtol=1e-8)
+
+
+class TestCutoffOff:
+    """A cut-off of 0 (in every basis) bundles no row in "others"; above 0, the rows without impact go there."""
+
+    @staticmethod
+    def _model():
+        # a mix (0) of three inputs: 1 emits, 2 and 3 emit nothing for the method
+        A = sp.csc_matrix(np.array([[1.0, 0, 0, 0], [-1.0, 1, 0, 0], [-1.0, 0, 1, 0], [-1.0, 0, 0, 1]]))
+        B = sp.csc_matrix(np.array([[0.0, 2.0, 0.0, 0.0], [0.0, 0.0, 1.0, 1.0]]))
+        activities = pd.DataFrame({
+            "name": ["mix", "a", "b", "c"], "reference_product": ["mix", "a", "b", "c"], "location": ["GLO"] * 4,
+            "unit": ["kg"] * 4, "isic": [None] * 4, "cpc": [None] * 4,
+        })
+        flows = pd.DataFrame({"name": ["CO2", "water"], "categories": [("air",), ("water",)], "unit": ["kg", "kg"]})
+        return BuiltDatabase(A, B, activities, flows, [Method(("gwp",), "kg", np.array([1.0, 0.0]))])
+
+    def _children(self, **kwargs):
+        view = View(Tree(self._model(), 0), expanded={"0"}, **kwargs)
+        return view, [r for r in view.rows() if r.depth == 1]
+
+    @pytest.mark.parametrize("basis, cutoff", [("parent", 0), ("total", 0), ("cumulative", 0), ("top", 0),
+                                               ("top", 0.4), ("parent", -1), ("total", float("nan"))])
+    def test_off_shows_every_row(self, basis, cutoff):
+        view, rows = self._children(cutoff=cutoff, cutoff_basis=basis)
+        assert not cutoff_on(basis, cutoff)
+        assert [r.kind for r in rows] == ["process"] * 3
+        assert not any(r.pinned or r.moved for r in rows)
+
+    @pytest.mark.parametrize("basis, cutoff", [("parent", 0.01), ("total", 0.01), ("cumulative", 0.5), ("top", 1)])
+    def test_on_bundles_the_rows_without_impact(self, basis, cutoff):
+        view, rows = self._children(cutoff=cutoff, cutoff_basis=basis)
+        assert cutoff_on(basis, cutoff)
+        assert [r.kind for r in rows] == ["process", "others"]
+        assert {m.node.product for m in rows[1].members} == {2, 3}
+
+    def test_off_keeps_only_the_moved_rows_in_others(self):
+        view, rows = self._children()
+        view.others = {rows[0].id}
+        shown = [r for r in view.rows() if r.depth == 1]
+        assert [r.kind for r in shown] == ["process", "process", "others"]
+        assert [m.id for m in shown[-1].members] == [rows[0].id]
+
+    @pytest.mark.parametrize("basis", ["parent", "total", "cumulative", "top"])
+    def test_the_lists_cut_nothing_at_0_either(self, basis):
+        assert below_cutoff([2.0, 0.0, 0.0], basis, 0, 2.0) == [False] * 3
