@@ -33,7 +33,8 @@ const ResultName = ({ names, words = [] }) => html`<div><b><${Highlight} text=${
 // The box of the top bar is the value of the first filter, which starts as "activity name contains …": what is typed
 // there fills it in (and the other way round); the other filters narrow the search
 const searchQuery = () => emptyQuery("name", "contains");
-function ProcessSearch({ root, onSelect, fields }) {
+// ``prompt``, ``hint``: the box's placeholder and tooltip, where the search does something else (a comparison list)
+function ProcessSearch({ root, onSelect, fields, prompt, hint }) {
   const [filters, setFilters] = useState(searchQuery);
   const first = filters.conditions[0];
   const text = first ? first.value : "";
@@ -87,8 +88,8 @@ function ProcessSearch({ root, onSelect, fields }) {
   return html`
     <div class="fu" ref=${box}>
       <div class="fu-input">
-        <input placeholder=${current || "Search a process: name, product, location…"} value=${text}
-               title=${`${current ? `${current} — ` : ""}Search a process (s or Ctrl/⌘ + K); Enter shows it in the tab, Ctrl/⌘ + Enter opens it in a new tab`}
+        <input placeholder=${current || prompt || "Search a process: name, product, location…"} value=${text}
+               title=${hint || `${current ? `${current} — ` : ""}Search a process (s or Ctrl/⌘ + K); Enter shows it in the tab, Ctrl/⌘ + Enter opens it in a new tab`}
                onInput=${(e) => { setText(e.target.value); setOpen(true); }} onFocus=${() => setOpen(true)}
                onKeyDown=${onKeyDown} aria-label="Process" />
       </div>

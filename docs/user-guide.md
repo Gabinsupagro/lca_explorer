@@ -19,12 +19,16 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   row). Drag a tab onto the edge of a pane to compare side by side or one above the other, or use the split buttons
   at the right of the tab bar. A process window has its panels: *Explore* (the tree), *Exchanges*, *Impacts*,
   *Used by*, *Alternatives*, *Information*. The **dock icon** of a floating window's header makes it a tab.
-- **Compare** processes: the **compare icon** beside the pencil of a process window (or **c**) opens a compare window,
-  floating, which docks like any other. *Compare with*, at its top, lists the process windows open: click a process's
-  box in turn, ✓ compared, ★ the baseline, then unticked (at first all are compared with the one you started from).
-  Under it, *Compare contributions* (one bar per process, split by rule, flow, the tree you see, or each input),
-  *Cascade* (what makes the difference with the baseline, step by step) and *Multi indicator matrix* (every process in
-  every impact model shown together). The impact models and rules are those of the left sidebar.
+- **Compare** processes: the **scales icon** under the panels of the left sidebar opens an empty compare window; the
+  one beside the pencil of a process window (or **c**) opens it with the open processes, that one as the baseline.
+  Each compare window has its own **comparison list**, which closing process windows does not change. Add to it from
+  *Open windows ▾*, from the search beside it, or from the **alternatives** (⇄) of a process of the list; × takes one
+  out. Click a process's box in turn: ✓ compared, ★ the baseline, then unticked. A process added from a window follows
+  it while it is open; one added by the search or from alternatives has the default view. Under the list, *Compare
+  contributions* (one bar per process, split by rule, flow, the tree, or each input), *Cascade* (what makes the
+  difference with the baseline, step by step) and *Multi indicator matrix* (every process in every impact model shown
+  together). The impact models and rules are those of the left sidebar. The window floats, docks like any other, and is
+  kept with the workspace.
 - **Search** a process at the top of the page (what you type fills a first filter, *activity name contains*;
   add filters for the location, product or classification under the box; the **(i)** of a
   filter lists its values and what codes stand for); ↑/↓ and Enter to choose.

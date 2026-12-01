@@ -47,7 +47,7 @@ function PanelsFollow({ title }) {
 // ``onSettings``: opens the Settings dialog.
 const SIDEBAR_PANELS = [["processes", "Tabs", "tabs"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"], ["changes", "Changes", "changes"]];
 function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, focusedTab, follow, processTabs, flowTabs = [], paneApi, floatApi,
-  adder, onModel, loaded, onSettings, onProjects }) {
+  adder, onModel, loaded, onSettings, onProjects, onCompare }) {
   const methods = picks.method < info.methods.length;
   const editor = useContext(EditorContext);
   const choose = (id) => { if (id === tab && open) setOpen(false); else { setTab(id); setOpen(true); } };
@@ -55,7 +55,9 @@ function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, foc
     <div class="sidebar-main">
       <${PanelBar} vertical shown=${open} className="sidebar-bar" label="Panels of the left sidebar" current=${tab} setCurrent=${choose}
         panels=${SIDEBAR_PANELS.map(([id, label, icon]) => ({ id, label, icon, count: id === "changes" && editor.staged?.length ? editor.staged.length : null,
-          tip: `${PANEL_TIPS[id]} ${id === tab && open ? "Click: hide the panel" : "Click: show it"} (Ctrl/⌘ + ← hides or shows it).` }))} />
+          tip: `${PANEL_TIPS[id]} ${id === tab && open ? "Click: hide the panel" : "Click: show it"} (Ctrl/⌘ + ← hides or shows it).` }))}
+        tools=${html`<button class="sidebar-compare" onClick=${onCompare} aria-label="New comparison"
+          title="New comparison: a compare window with an empty comparison list"><${CompareIcon} /></button>`} />
       <div class="sidebar-panels" style=${{ display: open ? "" : "none" }}>
         <div class="panel" style=${{ display: tab === "processes" ? "" : "none" }}>
           <${TabsPanel} tabs=${processTabs} flowTabs=${flowTabs} paneApi=${paneApi} floatApi=${floatApi} />
@@ -166,7 +168,7 @@ function TabsPanel({ tabs, flowTabs = [], paneApi, floatApi = { windows: [], cur
     : r.kind === "exchange" || r.kind === "dataset" ? html`<span class="muted">${nameOf(r)}</span>`
     : labels[r.t.id]);
   const tip = (r) => (r.kind === "flow" ? `Flow: ${r.t.flow.name} (${r.t.flow.place})` : r.kind === "model" ? `Impact model: ${nameOf(r)}`
-    : r.kind === "compare" ? `Compare window${r.t.title?.process ? `: ${r.t.title.process.name} (${r.t.title.process.location}) and the other open processes` : ""}`
+    : r.kind === "compare" ? `Compare window${r.t.title?.process ? `, baseline: ${r.t.title.process.name} (${r.t.title.process.location})` : ""}`
     : r.kind === "exchange" || r.kind === "dataset" ? nameOf(r) : fullLabels[r.t.id]) + (r.float ? ", floating" : "");
   const current = paneApi.panes.find((q) => q.id === paneApi.current) || lastPane;
   const focusedFloat = floatApi.windows.find((w) => w.key === floatApi.current);

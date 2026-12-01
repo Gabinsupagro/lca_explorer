@@ -87,7 +87,7 @@ const paneOfTab = (layout, tabId) => panesOf(layout).find((p) => p.tabs.includes
 const processTitleOf = (root) => ({ ...pick(root, ["reference_product", "unit", "activity_type", "isic", "cpc", "database",
   ...Object.keys(root).filter((k) => k.startsWith("classification."))]),
   name: root.name, location: root.location, index: root.index });
-// The title of a compare tab, named after a process (``root``; none: no process of it is open)
+// The title of a compare tab, named after its baseline (``root``; none: nothing is compared yet)
 const compareTitle = (root) => ({ compare: true, name: "Compare", process: root ? processTitleOf(root) : null });
 // A tab's title as the Name display has it: { main, qual } (process or flow tabs), the model tabs by their name, a
 // compare tab with its process in grey
@@ -141,7 +141,7 @@ function PaneView({ pane, focused, multiple, titles, dragging, drop, setDrop, ac
         ${pane.tabs.map((id) => html`
           <div key=${id} role="tab" aria-selected=${id === pane.active} draggable="true"
                class="pane-tab ${id === pane.active ? "active" : ""} ${isEditing(id) ? "editing" : ""} kind-${kindOfTitle(titles[id])} ${drop?.pane === pane.id && drop.before === id ? "drop-before" : ""}"
-               title=${titles[id]?.compare ? `Compare window${titles[id].process ? `: ${titles[id].process.name} (${titles[id].process.location}) and the other open processes` : ""}` : titles[id]?.model !== undefined ? `Impact model: ${titles[id].name}` : titles[id] ? `${titles[id].reference_product ? `${titles[id].reference_product} | ` : ""}${titles[id].name} (${titles[id].location})` : "New tab: choose a process"}
+               title=${titles[id]?.compare ? `Compare window${titles[id].process ? `, baseline: ${titles[id].process.name} (${titles[id].process.location})` : ""}` : titles[id]?.model !== undefined ? `Impact model: ${titles[id].name}` : titles[id] ? `${titles[id].reference_product ? `${titles[id].reference_product} | ` : ""}${titles[id].name} (${titles[id].location})` : "New tab: choose a process"}
                onClick=${() => actions.select(pane.id, id)}
                onAuxClick=${(e) => e.button === 1 && actions.close(id)}
                onDragStart=${(e) => { e.dataTransfer.setData("text/plain", id); e.dataTransfer.effectAllowed = "move"; actions.drag(id); }}

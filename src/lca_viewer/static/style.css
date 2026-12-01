@@ -992,12 +992,29 @@ tr.form-row > td { padding: 0 0 4px; }
 .node-picker input { width: 100%; }
 .node-picker .search-panel { width: 100%; min-width: min(420px, 90vw); }
 .dataset-warnings { margin: 2px 0 6px; padding-left: 18px; color: var(--muted); font-size: 12px; }
-/* The compare window (js/compare.js): *Compare with* above its panel bar, then the panel chosen */
+/* The compare window (js/compare.js): what adds processes, the comparison list, its panel bar, then the panel chosen */
 .floating-window.compare-window { height: min(700px, calc(100vh - 80px)); }
 .window.compare-window > .info-body { flex: 1; min-height: 0; max-height: none; overflow: auto; }
 .window.compare-window > .info-body.compare-with { flex: none; max-height: 34%; padding-bottom: 0; border-bottom: 1px solid var(--border); }
 .window.compare-window > .info-body > .row { margin-bottom: 8px; }
 .compare-list table.plist tr.compare-row.off td.name { color: var(--muted); }
+.compare-add { display: flex; gap: 8px; align-items: center; flex: none; padding: 8px 14px 0; }
+.compare-add .fu { position: relative; flex: 1; min-width: 0; }
+.compare-add .search-panel { width: 100%; z-index: 200; }
+.compare-add .search-results { max-height: min(300px, 36vh); }
+/* The alternatives of an entry, above the list, which then keeps less room so that the panels still show */
+.window.compare-window > .info-body.compare-alternatives { flex: none; max-height: 30%; border-bottom: 1px solid var(--border); }
+.window.compare-window > .info-body.compare-alternatives ~ .info-body.compare-with { max-height: 22%; }
+.compare-alternatives-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-list button.row-alternatives, .compare-window button.remove-entry { display: inline-flex; align-items: center; border: none; background: none; padding: 0 4px; color: var(--muted); line-height: 1; vertical-align: middle; }
+.compare-window button.remove-entry { font-size: 15px; }
+.compare-list button.row-alternatives:hover, .compare-list button.row-alternatives.active { color: var(--accent); }
+.compare-window button.remove-entry:hover { color: var(--bar-negative); }
+.empty .panel-icon { display: inline-block; vertical-align: -3px; }
+/* New comparison: an action under the panels in the left sidebar's panel bar */
+.panel-bar.vertical .sidebar-compare { display: flex; justify-content: center; margin-top: 6px; padding: 9px 0; border: none; border-top: 1px solid var(--border); border-radius: 0; background: none; color: var(--muted); }
+.panel-bar.vertical .sidebar-compare:hover { color: var(--kind-compare); }
+.panel-bar.vertical .sidebar-compare svg { width: 18px; height: 18px; }
 .compare-info { font-size: 12px; margin-bottom: 4px; }
 .compare-info .warning { color: var(--bar-negative); margin: 0 0 6px; }
 .compare-common { margin-bottom: 6px; }
@@ -1432,6 +1449,7 @@ section.fold.model-unlinked { margin-top: 10px; }
   .panel-bar.vertical .panel-bar-list { flex-direction: row; }
   .panel-bar.vertical .panel-bar-list button { padding: 7px 10px; border-left: none; border-bottom: 2px solid transparent; }
   .panel-bar.vertical .panel-bar-list button.active { border-bottom-color: var(--accent); }
+  .panel-bar.vertical .sidebar-compare { margin: 0 0 0 6px; padding: 7px 10px; border-top: none; border-left: 1px solid var(--border); }
   .left-sidebar.hidden { height: auto; flex-direction: row; border-right: none; }
   .left-sidebar.hidden .sidebar-main { flex: 1; }
   .left-sidebar.hidden .panel-bar.vertical { border-bottom: none; }

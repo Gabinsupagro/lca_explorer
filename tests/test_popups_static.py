@@ -732,11 +732,11 @@ def test_app_js_parses(tmp_path):
 
 
 def test_compare_with_marks_compare_and_baseline_in_one_box():
-    # *Compare with* of a compare window is a list whose processes have the cycle mark, as the impact models:
+    # The comparison list of a compare window is a list whose processes have the cycle mark, as the impact models:
     # ✓ compared, ★ the baseline; the box of its header ticks them all. The Tabs panel has no mark
-    panel = body("CompareWith")
-    assert "<${ListView}" in panel and 'kind: "cycle"' in panel and "compareStep(tabs, compare, t.id)" in panel
-    assert "compareAll(tabs, compare, list.map((t) => t.id), on)" in panel
+    panel = body("ComparisonList")
+    assert "<${ListView}" in panel and 'kind: "cycle"' in panel and "compareStep(usable, compare, e.id)" in panel
+    assert "compareAll(usable, compare, list.map((e) => e.id), on)" in panel
     assert 'type="radio"' not in panel and 'type="checkbox"' not in panel
     assert "function CompareMark(" not in APP and "method-mark" not in APP
     tabs = body("TabsPanel")
@@ -981,7 +981,7 @@ console.log(JSON.stringify(out));
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_compare_with_ticks_all_its_processes_and_keeps_a_baseline():
+def test_the_comparison_list_ticks_all_its_processes_and_keeps_a_baseline():
     import json
 
     script = body("compareSelection") + body("compareStep") + body("compareAll") + """

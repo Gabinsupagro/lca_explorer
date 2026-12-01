@@ -313,7 +313,7 @@ function App() {
   const flowOf = (id) => states.current[id]?.flow || starts.current[id]?.state?.flow || starts.current[id]?.flow || null;
   // A model tab (the impact model window): its state, or how it starts, has ``model`` ({ method, compare, organize })
   const modelOf = (id) => states.current[id]?.model || starts.current[id]?.state?.model || starts.current[id]?.model || null;
-  // A compare tab (the compare window): its state, or how it starts, has ``compare`` ({ from, chosen, baseline, … })
+  // A compare tab (the compare window): its state, or how it starts, has ``compare`` ({ from, entries, chosen, … })
   const compareOf = (id) => states.current[id]?.compare || starts.current[id]?.state?.compare || starts.current[id]?.compare || null;
   // Tabs with no tree, whose settings a new process tab does not take
   const treeless = (id) => !!(flowOf(id) || modelOf(id) || compareOf(id));
@@ -352,7 +352,8 @@ function App() {
   const forget = (content) => { if (content?.id) { delete states.current[content.id]; delete starts.current[content.id]; } };
   const forgetWindow = (w) => { forget(w); w.back.forEach(forget); };
   // The compare window of process window ``from`` (its tab id): the one opened from it, shown and brought to the front,
-  // else a new floating one, where it is the baseline. False when ``from`` is no process window
+  // else a new floating one, whose comparison list starts with the open process windows, ``from`` the baseline. False
+  // when ``from`` is no process window
   function openCompare(from) {
     if (!states.current[from]?.root) return false;
     const { layout: shown, floating: windows } = current.current;
@@ -370,11 +371,17 @@ function App() {
       setFloatFocus(null);
       return true;
     }
-    const id = newId("t"), key = newId("w");
-    starts.current[id] = { compare: { from, baseline: from } };
-    setFloating((list) => [...list, { key, id, back: [], rect: null, at: { x: Math.max(240, sidebarEdge() + 40), y: 110 } }]);
-    setFloatFocus(key);
+    floatCompare({ from, baseline: from });
     return true;
+  }
+  // A new floating compare window with the state ``compare`` ({ entries: [] }: an empty comparison list), each a little
+  // off the floating compare windows already open
+  function floatCompare(compare) {
+    const id = newId("t"), key = newId("w");
+    const off = 24 * current.current.floating.filter((w) => w.id && compareOf(w.id)).length;
+    starts.current[id] = { compare };
+    setFloating((list) => [...list, { key, id, back: [], rect: null, at: { x: Math.max(240, sidebarEdge() + 40) + off, y: 110 + off } }]);
+    setFloatFocus(key);
   }
   // The process window in focus (a floating one, else the active tab of the pane in focus): its id
   function focusedWindow() {
@@ -699,6 +706,7 @@ function App() {
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
           <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote}
             loaded=${loaded} onSettings=${() => setSettingsOpen(true)} onProjects=${(use) => setProjectsOpen(use ? { use } : true)}
+            onCompare=${() => floatCompare({ entries: [] })}
             processTabs=${processTabs} flowTabs=${flowTabs}
             adder=${origin && PROJECT ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null}
             onModel=${(category, x, y) => MODEL_WINDOW_OPENERS[focusedTab]?.(category, x, y)}

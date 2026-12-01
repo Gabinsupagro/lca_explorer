@@ -81,23 +81,41 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   build form opens Settings over *Projects*.
 - **Process windows in Edit mode**: a process is edited in its window's *Exchanges* and *Information* panels; a new or
   templated one is made in the *New process* dialog and edited in a window with those two panels (see **Edit mode** below).
-- **Compare window** (the **compare icon**, a pair of scales, beside the pencil in the header of a process window,
-  docked or floating, with its tree; **c** for the process window in focus): a floating **compare window**
-  (`CompareWindow`, `js/compare.js`) with the processes of the open process windows side by side. A second ask for the
-  same window shows the compare window already opened from it, to the front (`openCompare`: `compare.from`). It is a
-  window like a flow's or a model's: it docks (the dock icon, dragged to a tab bar or a pane's edge, Ctrl/⌘+Enter),
-  undocks, is kept with the workspace (`CompareTab`, its state `{ compare: { from, chosen, baseline, panel, … } }`),
-  has the focus frame in its own colour (`--kind-compare`, indigo), is named in the focus field (*Compare · ‹process›*)
+- **Compare window** (`CompareWindow`, `js/compare.js`): processes side by side, from its own **comparison list**.
+  Two ways in. The **new comparison** icon, a pair of scales under the panels of the left sidebar's panel bar (an
+  action, not a panel), opens a floating window with an empty list (`floatCompare`). The **compare icon** beside the
+  pencil in the header of a process window (docked or floating, with its tree; **c** for the process window in focus)
+  opens one whose list starts with the open process windows, that one the baseline; asked again for the same window, it
+  shows the one already opened from it, to the front (`openCompare`: `compare.from`). It is a window like a flow's or a
+  model's: it docks (the dock icon, dragged to a tab bar or a pane's edge, Ctrl/⌘+Enter), undocks, is kept with the
+  workspace (`CompareTab`, its state `{ compare: { from, entries, chosen, baseline, panel, … } }`), has the focus frame
+  in its own colour (`--kind-compare`, indigo), is named after its baseline in the focus field (*Compare · ‹process›*)
   and listed in the *Tabs* panel. It has no tree and is not compared itself (`treeless`); the *Rules* panel shows the
-  process tab last in focus, the *Methods* panel opens impact model windows from it, and the search opens a process in
-  a new tab. Each compare window keeps its own selection, panel and options. A hidden compare tab computes and draws
-  nothing; the charts follow the width of the window.
-  - **Compare with**, a section above the panel bar: the process windows open (tabs first, then floating ones) with the
-    cycle mark: **✓** compared, **★** (orange) the **baseline**, the others being read against it; the box of the
-    header ticks them all. At first all are compared (also those opened later) against the process the window was
-    opened from. Processes are named by what tells them apart (the place when they share the product, which the
-    column's header then names). The impact methods and the group rules are those of the workspace (see **Methods and
-    Rules** below).
+  process tab last in focus, the *Methods* panel opens impact model windows from it, and the search of the top bar opens
+  a process in a new tab. Several can be open, each with its own list, selection, panel and options. A hidden compare
+  tab computes and draws nothing; the charts follow the width of the window.
+  - **Adding processes**, under the header: *Open windows ▾*, the process windows not in the list (and all of them), and
+    a search of all processes (the search of the top bar, `ProcessSearch`; Enter adds; a process the list has already
+    at that amount is ticked, not added twice).
+  - **Comparison list**, a section above the panel bar. Each row has the cycle mark: **✓** compared, **★** (orange) the
+    **baseline**, the others being read against it; the box of the header ticks them all; entries added are compared.
+    Its icons: **alternatives**, which lists above the section the other processes of its product in its unit (as the
+    *Alternatives* panel: lowest impact first, with the difference), a tick adding one to the list or taking it out,
+    at the amount of the entry; and **×**, which takes it out. A right-click (Space) opens the process's window.
+    Processes are named by what tells them apart (the place when they share the product, which the column's header then
+    names; the process name or the database when they would still read the same). Under two entries compared, the
+    panels say how to add or tick them.
+  - **What an entry keeps** (`entryState`): the process (its names and key), its amount, and what *Explore* compares of
+    its tree: the options, cut-off, expanded rows, own rules, pins, moved rows, merges, substitutions and names. The
+    rules of the workspace apply to every entry. An entry from a process window follows it while it is open (marked
+    *open window*): another process in that window replaces the entry's. Once the window is closed the entry keeps what
+    it showed last (and follows it again if the close is undone). An entry added by a search or from alternatives has
+    the view a new process tab starts with. After the database is built again, each entry is found again by its key,
+    else by name, location and product (`locateEntry`); where positions may have moved, its tree is back to the first
+    level, as a tab's. One that is not there any more stays in the list, marked *not in this database*, and is not
+    compared. A compare window saved in the former format (`{ from, chosen, baseline }`, ids of windows) opens with the
+    entries of the process windows open (`comparisonOf`).
+  - The impact methods and the group rules are those of the workspace (see **Methods and Rules** below).
   - Three panels, each with CSV export. The first two split the bars the same way, chosen with the switch
     *Breakdown* (shared by both):
     - *By rule*: the named rules of the workspace's rule set (process rules as groups, flow rules as flow groups, as in
@@ -106,12 +124,12 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
       left: the same rule set as in the tabs, so a change there is seen in them and the other way round. A compared
       process counts by its process and amount; its cut-off, expansion, merges and substitutions do not enter
       (`POST /api/compare` works on the matrices, each entry split exactly into the groups and *other*; the window warns
-      when a process has substitutions, or when the units differ).
-    - *Explore*: the tree each process window displays (`/api/rows` from its own view: expansion, groups, merges,
-      restored rows, substitutions, cut-off, at the comparison's method): its expanded rows are split, the others are
-      bars. Bars are lined up by process (wherever it is in the tree; its direct emissions, flows and others row go
-      with it); the process of each window is the same bar whatever process it is. A process expanded in one and
-      collapsed in another shows as its inputs on one side and as one bar on the other, so shape the trees alike.
+      when an entry has substitutions, or when the units differ).
+    - *Explore*: the tree of each entry (`/api/rows` from its state: expansion, groups, merges, restored rows,
+      substitutions, cut-off, at the comparison's method): its expanded rows are split, the others are bars. Bars are
+      lined up by process (wherever it is in the tree; its direct emissions, flows and others row go with it); the
+      process of each entry is the same bar whatever process it is. A process expanded in one and collapsed in another
+      shows as its inputs on one side and as one bar on the other, so shape the trees alike.
     - *By flow*: the elementary flows of the whole inventory (`basis: "flows"`), one per substance, the largest *n* over
       all processes and *other* for the rest. *Each content*: own emissions and each input of the first tier.
     A row a process does not have shows as – in the table.
@@ -126,13 +144,13 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     together; the family of the first method to begin with); the main model is the one of *Compare contributions* and
     *Cascade*. Each cell is the change against the baseline (the colour stops at ±100 %; values in the tooltip),
     optionally with the largest difference first.
-  Decision (2026-12-01, by the user): a window, opened from the process it is read against, and its selection in the
-  window. It was a **mode** of the whole page (*View / Compare*, a switch at the right of the top bar), which hid the
-  workspace, with the compared tabs marked in the *Tabs* panel; the page has no modes now, a comparison sits beside the
-  trees it compares, and several can be open. A window of its own, not a panel of a process window: a process window
-  shows one process, and a comparison needs several. Its entries are windows, not a new kind of object, so that a
-  comparison is made of what is already open. Groups instead of tree rows so that processes with different product
-  systems line up (`charts.md` has the same reasoning).
+  Decision (2026-12-01, by the user): a window with a list of its own. It was a **mode** of the whole page (*View /
+  Compare*, a switch at the right of the top bar), which hid the workspace, with the compared tabs marked in the *Tabs*
+  panel; then a window whose *Compare with* chose among the open process windows, so that closing one changed the
+  comparison and a process could not be compared without a window. Now the list is the comparison's own and the windows
+  are one of its three sources. A window of its own, not a panel of a process window: a process window shows one
+  process, and a comparison needs several. Groups instead of tree rows so that processes with different product systems
+  line up (`charts.md` has the same reasoning).
 - **Edit mode** is a window's own: the **pencil** of a process window's header (`editButton`, `EditButton`; **e**).
   `App` keeps the keys of the windows being edited (`editingWindows`: a docked window's tab id, a floating one's key),
   carried over when a window is docked or undocked, kept while a floating window follows a link, and not saved with
