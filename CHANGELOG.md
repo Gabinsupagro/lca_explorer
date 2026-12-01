@@ -25,11 +25,13 @@ Changes on `dev`, not released yet.
   before.
 - The totals of the selected rows, at the foot of *Explore*, are shorter: *Selected (4): impact · amounts*.
 - **Fixed**: the members window of an *others*, group or merged row did not open.
-- **Compare is a window**, no longer a mode of the page: the **compare icon** beside the pencil of a process window
-  (key **c**) opens a compare window, floating or docked in a tab, kept with the workspace. *Compare with*, at its top,
-  chooses the processes (✓ compared, ★ the baseline) among the open process windows, floating ones too; its panels are
-  *Compare contributions*, *Cascade* and *Multi indicator matrix*. Several can be open, each with its own selection. The
-  *View / Compare* switch of the top bar is gone, as are the compare marks of the *Tabs* panel.
+- **Compare is a window**, no longer a mode of the page, floating or docked in a tab, kept with the workspace: a new,
+  empty one from the **scales icon** of the left sidebar, or from the **compare icon** beside the pencil of a process
+  window (key **c**), which starts it with the open processes. Each has its own **comparison list** (✓ compared, ★ the
+  baseline), added to from the open process windows, a search of all processes, or the **alternatives** of a process of
+  the list; **closing a process window does not change it**. Its panels are *Compare contributions*, *Cascade* and
+  *Multi indicator matrix*. Several can be open. The *View / Compare* switch of the top bar is gone, as are the compare
+  marks of the *Tabs* panel.
 - **Dock icon**: a floating process, flow, impact model or compare window docks into a tab with an icon of its header,
   which replaces *Open in new tab* in the ⋯ menu (Ctrl/⌘ + Enter on a row still opens in a new tab).
 - *Used by* and *Alternatives* name processes as the *Name display* says (rows, filter, sort).

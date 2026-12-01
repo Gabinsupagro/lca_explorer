@@ -16,7 +16,8 @@ function PencilIcon() {
       <path d="M2.8 13.2l.7-3 7.4-7.4a1.6 1.6 0 0 1 2.3 2.3l-7.4 7.4zM9.8 3.9l2.3 2.3" />
     </svg>`;
 }
-// The compare window (the header of a process window, its tab, its row of the Tabs panel): a pair of scales
+// The compare window (the header of a process window, the left sidebar's new comparison, its tab, its row of the Tabs
+// panel): a pair of scales
 function CompareIcon() {
   return html`
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
