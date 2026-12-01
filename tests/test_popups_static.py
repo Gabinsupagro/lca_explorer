@@ -73,7 +73,6 @@ def test_a_tab_dropped_where_it_would_not_dock_floats():
     assert "setFloatFocus(key);" in float and "delete states.current" not in float  # its state stays
     # a window that opens rises above the others and takes the keys; one restored with the workspace does not
     assert "if (win.restored || !box.current) return;" in body("FloatingWindow") and "restored: true" in app
-    assert "layoutAfter(mapPanes(l, (q) => (q.id === paneId ? null : q)))" in app  # closePane shares the helper
     # over a floating window too, with the hint
     assert "...${undockOver}" in app and "actions.float(dragging, e.clientX, e.clientY)" in app
     assert '<div class="window-dock window-undock"' in app and "<span>Float here</span>" in app
@@ -117,7 +116,7 @@ def test_the_app_tells_model_tabs_apart():
     assert "root?.model?.method !== undefined ? { model: root.model }" in app  # startFrom
     assert "s?.model ? modelTitle(i, s.model.method)" in app  # the titles of a saved workspace
     assert "snap.state?.model" in app  # the open history
-    assert "treeless(focusedTab)" in app  # the search of the top bar opens a process in a new tab
+    assert "starts.current[id] = startFrom(from ?? tab, root);" in app  # a result of the search, in a tab
     # titles of model tabs: { name, model } (the status bar shows "Model · ‹title›")
     assert "name: info.methods[method] ? methodTitle(info.methods[method]) : \"Model\", model: method" in APP
     # model tabs are not compared: only the windows with a process (``root``), tabs or floating
@@ -133,19 +132,17 @@ def test_right_click_on_a_tree_flow_row_opens_its_popup_not_a_menu():
     assert "flowMenu" not in body("TabTree")
 
 
-def test_view_options_open_from_each_process_of_the_processes_panel():
-    # The view options are a strip at the top of Explore; each process row of the Tabs panel shows that of its tab
-    assert "VIEW_OPTIONS_OPENERS[t.id]" in body("TabsPanel")
-    assert "VIEW_OPTIONS_OPENERS[id] =" in body("TabTree")
+def test_view_options_are_a_strip_at_the_top_of_explore():
+    # The view options are a strip at the top of Explore, shown by key v: no icon of a list of tabs any more
+    assert "VIEW_OPTIONS_OPENERS" not in APP and "SlidersIcon" not in APP
     tab = body("TabTree")
     assert "<${ViewStrip}" in tab and "ViewOptionsWindow" not in APP
     assert tab.index("${viewStrip}") < tab.index('<section class="tree-section"')  # above the tree, in Explore
     assert "collapseStrip" not in tab and "stripCollapsed" not in tab  # always shown: no thin line any more
     assert "Hide the view options" not in body("ViewStrip") and "view-strip-toggle" not in body("ViewStrip")
     assert "explore=${exploreStamp}" in tab and 'setTab("explore")' in body("ProcessWindow")
-    assert "VIEW_OPTIONS_OPENERS" not in body("FlowTab")  # flow tabs have no view options
     assert "header=${viewOptions}" not in body("TabTree")
-    # key v: the view options of the tab in focus
+    # key v: the view options of the tab in focus, or of the Process explorer while its tree has the keys
     assert 'new CustomEvent("lca:custom-view", { detail: { id } })' in body("App")
 
 
@@ -179,8 +176,8 @@ def test_the_left_sidebar_only_tracks_the_changes():
     app = body("App")
     assert '["changes", "Changes", "changes"]' in APP and "<${ChangesPanel} />" in body("LeftSidebar")
     assert "right-sidebar" not in APP and "EditSidebar" not in APP and "mode-badge" not in APP
-    # changes not shown are said in the top bar, which moves nothing of the page
-    assert 'class="staged-notice"' in app and "staged-warning" not in APP + CSS
+    # changes not shown are said in the status bar, which moves nothing of the page
+    assert 'class="status-notice staged-notice"' in app and "staged-warning" not in APP + CSS
     assert "diffForms(base, form)" in body("Change")
     assert "apply(true)" in body("ChangesPanel") and "apply(false)" in body("ChangesPanel")
 
@@ -300,7 +297,7 @@ def test_the_filter_of_a_list_is_its_box_and_a_builder_of_conditions():
     # a filter made by the server (the coverage lists) still gets the words of the box, and the box tells the server
     assert "if (setQuery && value !== text) setQuery(value);" in plist
     assert "if (query !== undefined && query !== text) setTextState(query);" in plist
-    # the builder's groups and the search's conditions: the search's components take the fields of a list; the top bar's keeps the database's
+    # the builder's groups and the search's conditions: the search's components take the fields of a list; the search of a process keeps the database's
     for name in ("Condition", "QueryBuilder", "FieldHelp"):
         assert "schema = databaseSchema(flows)" in body(name), name
     assert "schema.next()" in body("FilterGroup") and "schema.ops(" in body("Condition")
@@ -640,11 +637,11 @@ def test_each_tab_says_what_a_double_click_does_there():
 
 
 def test_a_right_click_on_a_method_opens_its_model_card():
-    # the impact models are a list: right-click or Space opens the impact model window, double-click or Enter makes
-    # the model the main one; no list icon of its own
+    # the impact models are a list: right-click or Space opens the impact model window, double-click or Enter opens the
+    # model in a new tab (the mark box chooses the main one); no list icon of its own
     menu = body("MethodMenu")
-    assert "onOpen=${onModel ? (r, e) => { const [x, y] = pointOf(e); onModel(r.key, x, y); } : null}" in menu
-    assert "onUse=${(r) => makeMain(r.key)}" in menu
+    assert "const open = onModel && ((r, e) => { const [x, y] = pointOf(e); onModel(r.key, x, y); });" in menu and "onOpen=${open}" in menu
+    assert "onUse=${onModelTab && ((r) => onModelTab(r.key))}" in menu and "makeMain" not in menu
     assert "model-open" not in APP and "function MethodTree(" not in APP and "function MethodPicker(" not in APP
 
 
@@ -733,23 +730,20 @@ def test_app_js_parses(tmp_path):
 
 def test_compare_with_marks_compare_and_baseline_in_one_box():
     # The comparison list of a compare window is a list whose processes have the cycle mark, as the impact models:
-    # ✓ compared, ★ the baseline; the box of its header ticks them all. The Tabs panel has no mark
+    # ✓ compared, ★ the baseline; the box of its header ticks them all
     panel = body("ComparisonList")
     assert "<${ListView}" in panel and 'kind: "cycle"' in panel and "compareStep(usable, compare, e.id)" in panel
     assert "compareAll(usable, compare, list.map((e) => e.id), on)" in panel
     assert 'type="radio"' not in panel and 'type="checkbox"' not in panel
     assert "function CompareMark(" not in APP and "method-mark" not in APP
-    tabs = body("TabsPanel")
-    assert "<${ListView}" in tabs and "mark=" not in tabs and "compareStep" not in tabs and "compareSelection" not in tabs
 
 
 def test_name_display_is_a_setting_of_the_lens_not_of_the_tabs():
-    # the names are the app's settings (Settings › Names): the picks are fed from them, and saved with none of them
+    # the names are the app's settings (the name display): the picks are fed from them, and saved with none of them
     assert "migrateNames(stored)" in body("initPicks")
-    assert "naming: defaultNaming() || { recipe: { ...DEFAULT_RECIPE } }" in body("initPicks")  # else the default of Settings › Names
+    assert "naming: defaultNaming() || { recipe: { ...DEFAULT_RECIPE } }" in body("initPicks")  # else the app's setting
     assert "nameFormat: defaultNameFormat()" in body("initPicks")
     assert "naming" not in body("savePicks") and "nameFormat" not in body("savePicks")
-    assert "NameDisplay" not in body("TabsPanel") and "function NameDisplay(" not in APP
     assert 'aria-label="Names"' not in body("ViewBar") and "RecipeEditor" not in body("ViewBar")
     # the readers of a tab's view get the names of the picks
     assert "viewNaming(picks?.naming" in body("TabTree")
@@ -789,16 +783,22 @@ console.log(JSON.stringify(out));
     ]
 
 
-def test_name_display_is_a_recipe_builder_in_settings():
-    # No preset buttons any more: the recipe of processes and of flows, always; the names are set in Settings › Names,
-    # and the database open follows at once
-    display = body("NameSettings")
-    assert "<${RecipeEditor}" in display and "kinds=" not in display
+def test_the_name_display_of_each_kind_is_in_its_panel():
+    # No preset buttons any more: a recipe of processes and one of flows, a format of the impact models, each in the panel
+    # that lists the kind (*Names* by its search), not in Settings; the project open follows at once
+    display = body("NameDisplay")
+    assert "<${RecipeEditor}" in display and "kinds=${[kind]}" in display and "<${ModelNameFormat}" in display
     assert "segmented" not in display and "PROCESS_NAMINGS" not in display and "FLOW_NAMINGS" not in display
-    assert "picks?.setNaming({ recipe: merged })" in display and "picks?.setNameFormat(next)" in display
+    assert "picks.setNaming({ recipe: merged })" in display and "picks.setNameFormat(next)" in display
+    assert 'saveSetting("naming"' in display and 'saveSetting("modelNames"' in display
     assert "example-main" in display and "flowTitleNames(SAMPLE_FLOW, { recipe })" in display
-    assert "PicksButtons" not in display  # no *Take from this database* / *Apply to this database* any more
-    assert 'key === "names" && picks' in body("SettingsDialog") and "setNameFormat({ ...DEFAULT_NAME_FORMAT })" in body("SettingsDialog")
+    for panel, kind in (("ProcessExplorer", "process"), ("BiospherePanel", "flow"), ("MethodMenu", "model")):
+        assert f'names=${{html`<${{NameDisplay}} kind="{kind}"' in body(panel), panel
+    assert "function NameSettings(" not in APP
+    # *Default settings (all)* clears them too
+    dialog = body("SettingsDialog")
+    assert 'const kept = [...SECTIONS.map(([key]) => key), "names"];' in dialog
+    assert 'key === "names" && picks' in dialog and "setNameFormat({ ...DEFAULT_NAME_FORMAT })" in dialog
     assert "Default</button>" not in body("RecipeEditor")
 
 
@@ -1033,8 +1033,9 @@ console.log(JSON.stringify(shape(folderTree(names.map((name) => ({ name })), (m)
 
 
 def test_the_lists_built_apart_are_lists():
-    # U3: the coverage lists, the contributions, the Tabs panel, the rules, the projects, the storage, the library
-    for name in ("CoverageList", "ContributionList", "TabsPanel", "GroupPanel", "ProjectsDialog", "StorageDialog",
+    # U3: the coverage lists, the contributions, the flows of the Biosphere panel, the rules, the projects, the storage,
+    # the library
+    for name in ("CoverageList", "ContributionList", "BiospherePanel", "GroupPanel", "ProjectsDialog", "StorageDialog",
                  "FolderTree", "MappingFiles", "CurateNames", "MethodEditor"):
         assert "<${ListView}" in body(name) or "${list({" in body(name), name
     for gone in ("function CoverageTable(", "function FlowSearch(", "function MethodSelect(", '<ul class="rules">',
@@ -1125,7 +1126,7 @@ def test_window_names_follow_the_glossary():
     for gone in ["POPUP_OPENERS", "CATEGORY_OPENERS", "POPUP_MIN", "optionsPop", "card=${", "card?.", "treeSlot", "windowPanels",
                  "dockAt(x, y, popup)", '"Activity information"', '"Exchange information"', "PANEL_MIN.side"]:
         assert gone not in APP, gone
-    assert "WINDOW_OPENERS[t.id]" in body("TabsPanel") and "MODEL_WINDOW_OPENERS[focusedTab]" in body("App")
+    assert "MODEL_WINDOW_OPENERS[focusedTab]" in body("App")
 
 
 def test_floating_windows_belong_to_the_workspace_not_to_a_tab():
@@ -1158,20 +1159,12 @@ def test_a_floating_process_window_is_the_window_of_a_tab():
 def test_a_floating_window_takes_the_focus_when_pressed():
     assert "win.onFocus?.();" in body("FloatingWindow")
     app = body("App")
-    assert "onFocus: () => setFloatFocus(w.key)" in app
+    assert "onFocus: () => { setFloatFocus(w.key); leaveExplorer(w.id ?? null); }" in app
     assert "const focusedTab = focusedFloat?.id ?? (focusedFloat ? null : activeTabOf(focus));" in app
     # a press in a pane gives the focus back to its tab
-    assert "focus: (paneId) => { setFloatFocus(null); if (paneId !== focus) setFocus(paneId); }," in app
+    assert "focus: (paneId) => { setFloatFocus(null); leaveExplorer(activeTabOf(paneId)); if (paneId !== focus) setFocus(paneId); }," in app
     # the tree of a floating window takes its keys in its window
     assert "|| (!own && e.target.closest?.(\".floating-window\"))) return;" in body("TabTree")
-
-
-def test_the_tabs_panel_lists_the_floating_windows():
-    panel = body("TabsPanel")
-    assert '...floatApi.windows.map((w) => {' in panel
-    assert 'key: "floating", label: html`<span title="The floating windows, above the panes">Floating</span>`' in panel
-    assert "if (r.float) floatApi.close(r.float.key); else paneApi.close(r.t.id);" in panel
-    assert "floatApi=${{ windows: floating.map((w) =>" in body("App")
 
 
 def test_floating_windows_are_kept_with_the_workspace():

@@ -114,10 +114,10 @@ function flowNames(flow, naming, recipe) {
 
 // ---------------------------------------------------------------- name display of processes and flows
 // How processes and flows are named everywhere (the tree, the Sankey, the charts, the windows, the tab titles, the
-// Tabs panel and the compare windows): the *Name display* (Settings › Names), one setting of the app, the same for every
+// compare windows): the *Name display* (*Names* in the panels of the left sidebar), one setting of the app, the same for every
 // database, kept in the picks: ``{ recipe }``, a main part and a secondary part in grey for the processes (``main``,
 // ``secondary``, with the tokens of RECIPE_TOKENS) and for the flows (``flowMain``, ``flowSecondary``, with those of
-// FLOW_RECIPE_TOKENS). Its Default settings (Settings › Names) set DEFAULT_RECIPE.
+// FLOW_RECIPE_TOKENS). Its *Default names* set DEFAULT_RECIPE.
 const DEFAULT_NAMING = { recipe: { ...DEFAULT_RECIPE } };
 // The formats it had before, as buttons: kept by name in a picks saved then ({ process, flow, recipe }), read as recipes
 const PROCESS_NAMINGS = { product: { main: "{product}", secondary: "{location}" }, activity: { main: "{name}", secondary: "{location}" } };
@@ -161,7 +161,7 @@ function processNames(meta, n = nameDisplay) {
   const recipe = namingRecipe(n);
   return { main: applyRecipe(recipe.main, [meta]) || meta.name || "", qual: applyRecipe(recipe.secondary, [meta], 6) };
 }
-// The title of a process window (its window, its tab, its row of the Tabs panel)
+// The title of a process window (its window, its tab)
 const processTitle = (info) => processNames(info).main;
 // A process of a list or a chart (the Impacts panel's), named by the name display: in one line, the grey part in
 // brackets (a chart's axis), or as a cell, the grey part after it (``chip``: its class)

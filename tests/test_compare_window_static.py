@@ -34,7 +34,7 @@ def test_there_is_no_compare_mode_any_more():
     app = body("App")
     for gone in ["mode-switch", "comparing", "setMode", "setCompare", 'loadPreference("mode"', "<${ComparisonView}"]:
         assert gone not in app, gone
-    assert '<div class="top-right"></div>' in app
+    assert "top-bar" not in APP and "top-bar" not in CSS
     assert ".mode-switch" not in CSS and ".app.comparing" not in CSS
     assert "KeyedLabel" not in APP and "key-hint" not in CSS
     # a window does not take the keys away from the trees
@@ -64,7 +64,6 @@ def test_a_compare_window_is_a_window_floating_or_docked_with_no_tree():
     # its frame, tab and focus field take its colour and name
     assert ".kind-compare, .compare-window { --kind: var(--kind-compare); }" in CSS
     assert 'title?.compare ? "compare"' in module("workspace.js") and "if (title.compare)" in body("focusLabel")
-    assert '"compare" : "process"' in body("TabsPanel")  # listed in the Tabs panel, with its icon
 
 
 def test_a_hidden_compare_tab_computes_nothing():

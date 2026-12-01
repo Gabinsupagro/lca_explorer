@@ -907,7 +907,7 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks, o
       key: q.name, project: q, items: shown.filter((r) => r.p === q),
       label: html`<b class="project-name">${q.name}</b>${!q.twofive && html`<span class="muted"> · Brightway 2 project: lca_viewer reads Brightway 2.5 projects only (upgrade it in Activity Browser 3 or Brightway 2.5)</span>`}
         ${q.model?.key && html` <span class="tag-chip" title="The project is open">open</span>`}
-        ${q.model?.outdated && html` <span class="chip outdated" title=${`${q.model.outdated}${q.model.key ? ": rebuild it from the top bar, or close it" : ""}`}>outdated</span>`}
+        ${q.model?.outdated && html` <span class="chip outdated" title=${`${q.model.outdated}${q.model.key ? ": rebuild it from the status bar, or close it" : ""}`}>outdated</span>`}
         ${q.twofive && html` <${ProjectContents} project=${q} />`}`,
       count: "",  // the header says what the project holds, folded or not
       open: form?.project === q.name || jobAt === q.name,

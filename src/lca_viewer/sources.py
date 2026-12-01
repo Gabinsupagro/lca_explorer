@@ -407,6 +407,14 @@ def _flows(path: Path) -> list[dict]:
     return flows
 
 
+def flow_databases(base, project: str) -> dict[int, str]:
+    """The database of every elementary flow of a project, by node id."""
+    path = project_dir(base, project) / "lci" / "databases.db"
+    with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
+        return dict(con.execute(f"SELECT id, database FROM activitydataset "
+                                f"WHERE type IN ({','.join('?' * len(FLOW_TYPES))})", sorted(FLOW_TYPES)).fetchall())
+
+
 def flow_record(base, project: str, node_id: int) -> dict:
     """The record of one elementary flow of a project by its node id (CAS number, synonyms, formula, location,
     comment: what the biosphere database has), {} when there is none."""

@@ -22,10 +22,11 @@ def test_the_arrows_are_drawn_apart_with_their_heads():
     assert "data: [...nodes, ...anchors]" in graph and "right: 200" not in graph
 
 
-def test_the_top_bar_and_its_search_are_above_the_floating_windows():
+def test_the_search_is_above_the_floating_windows():
     css = (STATIC / "style.css").read_text(encoding="utf-8")
-    assert ".top-bar { position: relative; z-index: 35000; }" in css
-    assert 'document.querySelector(".top-bar")?.offsetHeight' in body("FloatingWindow")
+    assert ".search-backdrop { position: fixed; inset: 0; z-index: 38000;" in css
+    # with no top bar, a window's header stays on the page
+    assert "const top = Math.max(0, Math.min(rect.top, window.innerHeight - 40));" in body("FloatingWindow")
 
 
 def test_the_databases_take_the_state_of_their_project():

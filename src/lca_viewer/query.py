@@ -162,6 +162,58 @@ def derived_flows(model) -> pd.DataFrame:
     return model._derived_flows
 
 
+def search_flows(flows: pd.DataFrame, text: str = "", predicate: dict | None = None,
+                 uses: np.ndarray | None = None) -> np.ndarray:
+    """Positions of the elementary flows (:func:`derived_flows`) matching free ``text`` and ``predicate``, best first.
+
+    Every word must appear in the name, the compartment or a synonym, or be the CAS number or the formula. Ranking
+    (punctuation ignored): the exact name, then the flows found by their name and compartment (before those a synonym or
+    a code finds), the name starting with the text, containing it as a phrase; among those alike, the flows most
+    processes exchange (``uses``), then shorter names. Without words: the most exchanged first.
+    """
+    mask = np.ones(len(flows), dtype=bool)
+    if predicate:
+        mask &= evaluate(predicate, flows)
+    found = np.flatnonzero(mask)
+    uses = np.zeros(len(flows), dtype=int) if uses is None else np.asarray(uses)
+    name = flows["name"].iloc[found].fillna("").astype(str).str.lower()
+    place = flows["place"].iloc[found].astype(str).str.lower()
+    words = text.lower().split()
+    if not words:
+        return found[np.lexsort([place.to_numpy(), name.to_numpy(), -uses[found]])]
+    shown = name + " " + place
+    synonyms = pd.Series("", index=name.index, dtype=object)
+    if "synonyms" in flows:
+        synonyms = flows["synonyms"].iloc[found].map(
+            lambda s: " ".join(map(str, s)).lower() if isinstance(s, (tuple, list)) else "")
+    # a CAS number is typed with or without its leading zeros
+    codes = [flows[c].iloc[found].fillna("").astype(str).str.lower().str.lstrip("0")
+             for c in ("cas", "formula") if c in flows]
+    visible = np.ones(len(found), dtype=bool)  # every word in the name or compartment
+    matching = np.ones(len(found), dtype=bool)
+    for word in words:
+        here = shown.str.contains(word, regex=False).to_numpy(dtype=bool)
+        elsewhere = synonyms.astype(str).str.contains(word, regex=False).to_numpy(dtype=bool)
+        for code in codes:
+            elsewhere = elsewhere | (code == word.lstrip("0")).to_numpy(dtype=bool)
+        visible &= here
+        matching &= here | elsewhere
+    found, name, place, visible = found[matching], name[matching], place[matching], visible[matching]
+    phrase = _normalise(pd.Series([text])).iat[0]
+    n = _normalise(name)
+    keys = [  # lexsort: last key is the primary one
+        place.to_numpy(),
+        n.to_numpy(),
+        n.str.len().to_numpy(),
+        -uses[found],
+        ~n.str.contains(phrase, regex=False).to_numpy(dtype=bool),
+        ~n.str.startswith(phrase).to_numpy(dtype=bool),
+        ~visible,
+        ~(n == phrase).to_numpy(dtype=bool),
+    ]
+    return found[np.lexsort(keys)]
+
+
 def evaluate(predicate: dict, activities: pd.DataFrame) -> np.ndarray:
     """Boolean mask over activities (= products) matching ``predicate``."""
     if "all" in predicate:

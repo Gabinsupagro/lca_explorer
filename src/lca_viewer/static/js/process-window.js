@@ -156,7 +156,7 @@ function DatasetWindow({ target, windowKey, win, onClose, onBack }) {
 // the tab's tree adds: { characterisation: the multi indicator chart and table under the totals, contribution(node,
 // label): the Impacts panel, its first sub-panel *Multi indicator* the window's own (``node``), contributionTab: the
 // sub-panel shown }; ``onDown``: ↓ on the panel bar while *Explore* is shown (into the tree); ``explore``: a count that
-// shows *Explore* each time it changes (the tab's view options strip asked for: key v, the Tabs panel).
+// shows *Explore* each time it changes (the tab's view options strip asked for: key v).
 function ProcessWindow({ target, windowKey, win, model, method, methodInfo, rootImpact, rowsById = NO_ROWS, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, tree, onDown, treePanels, onDock, explore }) {
   // ``tree``: the window of a process with its tree (a tab, or a floating window of the workspace): the same panels
   // floating or docked; without it, an exchange (``target.exchange``)
@@ -371,7 +371,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
         chips: html`${info && html`<span class="loc-chip">${info.location}</span>`}
           ${staged && html`<span class="chip staged" title="A change of this process is staged: the tree and the impacts are those of the last build">changes staged</span>`}
           ${editing && locked && html`<span class="chip" title="Its database is locked">🔒 locked</span>`}`,
-        // the header line (Settings › Names); of an exchange window, what its exchange is of
+        // the header line (the name display, *Names*); of an exchange window, what its exchange is of
         subtitle: info && (exchange ? `Exchange · ${info.reference_product} · ${unit(info.unit)}` : processHeaderLine(info, production)),
         extra: info && renamed && html`<div class="window-subtitle muted clamped" title=${info.name}>renamed in this view · ${info.name}</div>` }}>
       ${error && html`<div class="error">${error}</div>`}

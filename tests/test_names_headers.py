@@ -66,7 +66,7 @@ def test_processes_have_a_kind_icon():
 def test_the_header_lines_are_set_in_names():
     editor = body("RecipeEditor")
     assert 'field("header", "Header line")' in editor and 'field("flowHeader", "Header line")' in editor
-    settings = body("NameSettings")
+    settings = body("NameDisplay")
     assert "/api/header-fields${from}" in settings and "recorded=${recorded}" in settings
     # Default settings resets the whole recipe, the header lines included
     assert "picks.setNaming({ recipe: { ...DEFAULT_RECIPE } })" in body("SettingsDialog")

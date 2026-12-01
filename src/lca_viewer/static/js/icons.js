@@ -5,16 +5,16 @@ import { html } from "./html.js";
 import { FLOW_TYPES } from "./rows.js";
 
 export {
-  BiosphereIcon, Chevron, CompareIcon, DiskIcon, DockIcon, DownloadIcon, EyeIcon, FilterIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon,
-  PaletteIcon, ProjectIcon, PanelIcon, PencilIcon, PlusIcon, ProcessIcon, RefreshIcon, ResetIcon, SettingsIcon, SlidersIcon, SourceIcon, StorageIcon,
-  ViewIcon
+  BiosphereIcon, Chevron, CompareIcon, DiskIcon, DockIcon, DownloadIcon, ExplorerIcon, EyeIcon, FilterIcon, FlowIcon, GearIcon, KeyboardIcon,
+  LockIcon, ModelIcon, PaletteIcon, ProjectIcon, PanelIcon, PencilIcon, PlusIcon, ProcessIcon, RefreshIcon, ResetIcon, SearchIcon, SettingsIcon,
+  SourceIcon, StorageIcon, ViewIcon
 };
 
 // A biosphere database (*Projects*): a leaf, in the colour of flows
 function BiosphereIcon() {
   return html`
     <svg class="biosphere-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M13.5 2.5C7 2.5 3.5 5.5 3.5 9.5c0 2 1.3 3.3 3.2 3.3 4.3 0 6.8-3.9 6.8-10.3zM2.5 14c1.4-3.6 3.9-6.1 7-7.8" />
+      <path d="M13.5 2.5C7.4 2.5 3.4 5.2 3.4 9.4c0 2.1 1.5 3.7 3.7 3.7 4.2 0 6.4-4 6.4-10.6zM2.5 14c1.6-3.6 4-5.8 6.8-7.2" />
     </svg>`;
 }
 // The filter box of a list, shown or hidden (*Projects*): a funnel
@@ -32,8 +32,7 @@ function PencilIcon() {
       <path d="M2.8 13.2l.7-3 7.4-7.4a1.6 1.6 0 0 1 2.3 2.3l-7.4 7.4zM9.8 3.9l2.3 2.3" />
     </svg>`;
 }
-// The compare window (the header of a process window, the left sidebar's new comparison, its tab, its row of the Tabs
-// panel): a pair of scales
+// The compare window (the header of a process window, the left sidebar's new comparison, its tab): a pair of scales
 function CompareIcon() {
   return html`
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
@@ -206,7 +205,9 @@ const PANEL_ICONS = {
   flow: DROP,
   uncharacterised: `${DROP}M2.5 13.5l11-11`,
   rule: "M2.5 3h11l-4.3 5.2v4.6l-2.4 1.4v-6z",
-  tabs: "M2.5 4.5h11v9h-11zM2.5 7h11M6.5 4.5V7",
+  // a hierarchy under a magnifier (the Process explorer), a leaf (the biosphere)
+  explorer: `M2.5 2.5h4v3h-4zM4.5 5.5v7h2.5M4.5 8.5H6${CIRCLE(10.4, 9.4, 2.8)}M12.4 11.4l1.9 1.9`,
+  biosphere: "M13.5 2.5C7.4 2.5 3.4 5.2 3.4 9.4c0 2.1 1.5 3.7 3.7 3.7 4.2 0 6.4-4 6.4-10.6zM2.5 14c1.6-3.6 4-5.8 6.8-7.2",
   methods: "M2.5 12a5.5 5.5 0 0 1 11 0M8 12l2.8-3.8",
   changes: "M8 2.5v6M5 5.5h6M5 12.5h6",
   cascade: "M2.5 13.5V4h2.5v9.5zM6.2 4h2.5v3.5H6.2zM9.9 7.5h2.5v2.5H9.9zM2.5 13.5h11",
@@ -216,13 +217,18 @@ function PanelIcon({ name }) {
   return html`<svg class="panel-icon" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor"
     stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d=${PANEL_ICONS[name] || PANEL_ICONS.information} /></svg>`;
 }
-// The icon of the view options (sliders), on each process of the Tabs panel
-function SlidersIcon() {
+// The search of the page (the top of the left sidebar's column of icons)
+function SearchIcon({ size = 18 }) {
   return html`
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
-      <path d="M2.5 4H4M7 4h6.5M2.5 8H9M12 8h1.5M2.5 12h3M8.5 12h5" />
-      <circle cx="5.5" cy="4" r="1.5" /><circle cx="10.5" cy="8" r="1.5" /><circle cx="7" cy="12" r="1.5" />
+    <svg width=${size} height=${size} viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+      <circle cx="6.8" cy="6.8" r="4.3" /><path d="M10 10l3.8 3.8" />
     </svg>`;
+}
+// The Process explorer (its panel of the left sidebar, whose icon it is in the panel bar)
+function ExplorerIcon({ size = 18 }) {
+  return html`
+    <svg width=${size} height=${size} viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3"
+      stroke-linecap="round" stroke-linejoin="round"><path d=${PANEL_ICONS.explorer} /></svg>`;
 }
 // The icons of the view options strip: one per section (``display``'s is that of the display shown: list, graph, sankey)
 const VIEW_ICONS = {
