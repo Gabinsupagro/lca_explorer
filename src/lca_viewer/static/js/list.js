@@ -57,7 +57,8 @@ const rowHint = (open, use) => [open && "Right-click or Space: its window", use 
 //   row (drop targets, a title); ``pinned?(row)``: rows kept on top whatever the order and filter (the current process
 //   of *Alternatives*), ``match?(row)``: the text the filter box searches (by default the text columns), ``query`` /
 //   ``setQuery``: the filter box's text, when its owner needs it too (a filter made by the server). ``filter``: show the
-//   filter box and its toolbar (default: more than 8 rows; ``false``: none), ``filterLabel``: its placeholder; ``empty``: the text of an empty list;
+//   filter box and its toolbar (default: more than 8 rows; ``false``: none), ``filterOff``: the box and toolbar hidden
+//   by the user (*Projects*): what they hold filters nothing until shown again; ``filterLabel``: its placeholder; ``empty``: the text of an empty list;
 //   ``limit``: rows drawn before *Show all*; ``more``: a line under the list (e.g. *Show all n*: rows the server did not
 //   send); ``foot``: rows of a table foot (a total), or ``foot(columns)`` of the columns shown. ``renderRow?(row)``: a row
 //   of its own (``ProcessRow``: rows that expand, drawn with the columns shown: ``ListColumnsContext``); ``below?(row, selected)``: rows drawn under a row (what the row selected is made of, a form); ``tools``: beside the filter
@@ -253,7 +254,7 @@ const toggled = (set, k) => { const next = new Set(set); next.has(k) ? next.dele
 function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, match, query, setQuery, filter, filterLabel = "Filter…",
   empty = "Nothing to list.", limit = null, more, foot, sections, noun = "row", renderRow, below, onOpen, onInfo, hasInfo = () => true,
   onUse, tools, drag, initial, className = "", columnsKey, ownerDefaults, mark, selected, onSelect, selectable = true,
-  isFolded, onFold, foldedAtFirst, nameWidth = 180, hint: rowTip, onSide, infoButton = true, rowIndent = 0, combine, nested }) {
+  isFolded, onFold, foldedAtFirst, nameWidth = 180, hint: rowTip, onSide, infoButton = true, rowIndent = 0, combine, nested, filterOff }) {
   // The conditions and the sort keys: the default in force (what the user saved for this list, else the built-in one: the
   // sort ``initial``, no condition), kept as they are changed
   const defaults = useDefault(columnsKey ? `list.${columnsKey}` : null,
@@ -290,7 +291,7 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
   const byKey = new Map(fields.map((c) => [c.key, c]));
   const textTest = listTest({ field: ANY_TEXT, op: "contains", value: text }, null, textOf);
   const conditionTest = groupTest(conditions, (c) => listTest(c, byKey.get(c.field), textOf));
-  const tests = [textTest, conditionTest].filter(Boolean);
+  const tests = filterOff ? [] : [textTest, conditionTest].filter(Boolean);  // a filter out of sight filters nothing
   const passes = (r) => tests.every((t) => t(r));
   const filtering = tests.length > 0;
   const filterStamp = JSON.stringify([text.trim().toLowerCase(), storedGroup(conditions)]);
@@ -494,7 +495,8 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
   // The toolbar shows with the box (more than 8 rows, or as the list says), and when there is something to see or to undo:
   // conditions in use, a saved default, a cut-off of the owner's changed
   const menu = bothDefaults(defaults, ownerDefaults);
-  const showFilter = (filter ?? rows.length > 8) || (filter !== false && (conditionCount > 0 || menu.custom || !!ownerDefaults?.changed));
+  const showFilter = !filterOff
+    && ((filter ?? rows.length > 8) || (filter !== false && (conditionCount > 0 || menu.custom || !!ownerDefaults?.changed)));
   const clear = () => { setText(""); setConditions(emptyGroup()); setPanel((p) => (p === "filter" ? null : p)); };
   // In the filter box: ↓ goes to the first row; Enter does not send the form the list is in; Esc empties it
   const filterKeys = (e) => {

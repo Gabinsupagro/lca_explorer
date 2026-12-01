@@ -15,6 +15,13 @@ Changes on `dev`, not released yet.
 - **Processes have an icon** on their tabs and window headers, as flows and impact models do.
 - **Fixed**: a very long process or flow name could push the × of its tab, the **+** or the icons of a window out of
   reach. Names are now cut short (whole in the tooltip), and a tab bar with many tabs scrolls.
+- ***Projects* tells the technosphere from the biosphere and the impact methods.** The list shows the databases with
+  processes only; each project's header counts them, its biosphere databases and its impact models (a project with a
+  biosphere database alone is listed too). In the project's ⋯ menu, **Biosphere databases…** (their flows, lock,
+  rename, remove, and adding the repository's biosphere and impact methods) and **Impact methods…** (the project's
+  impact models by impact method; each opens its impact model window, the project opened first if need be).
+- *Projects*: *Refresh* is on the line of the Brightway data folder; the list's **filter box** is hidden until the
+  funnel beside *Projects* shows it, and filters nothing while hidden.
 - **Write the query of a rule by hand** (*Manual*, beside *Conditions*): `and`, `or`, `not` and brackets. Rules with
   nested queries, such as the *Infrastructure* quick rule, open there and can be edited: they could only be renamed.
 - The **search** of the top bar and its results are **above the floating windows**, however often those were clicked;

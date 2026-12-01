@@ -130,6 +130,20 @@ sidebar) lists:
   changed or removed, or the impact methods) is offered as *Rebuild and open*: only what changed is read again. The app
   does not watch the projects: an open project stays as it was built until it is rebuilt.
 
+Under each project are its **technosphere databases** (those with processes). Its header counts them, then its
+**biosphere databases** (elementary flows) and its **impact models**, both reached from the project's ⋯ menu:
+
+- **Biosphere databases…**: each with its number of flows, its lock and ⋯ (*Rename…*, *Remove…*), and *Add biosphere
+  and impact methods…* from the Brightway repository.
+- **Impact methods…**: the project's impact models by impact method, with a filter box. Right-click or double-click a
+  model to open its impact model window. If the project is not the one shown, the view says so and offers to open,
+  switch to or build it, and then shows the window. A model the project was not built with is added in the *Methods*
+  panel of the open project (*Add impact methods…*). Methods cannot be edited or deleted there.
+
+The funnel beside the *Projects* heading shows or hides a box that filters the list by project and database name
+(hidden, it filters nothing). The circle arrow on the *Folder* line reads the projects again, after changes made
+outside the app.
+
 Several projects can be open at once: switch with the project selector (each keeps its own tabs); it also lists the
 projects not open yet, which it opens, or builds first. **Close** (in the ⋯ menu of a project) the ones you no longer
 need, to free their memory.
@@ -383,10 +397,10 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
   (theirs, and the databases using them), and everywhere when the project changed since it was built. The top
   bar then shows **Rebuild required**, and *Projects* marks the project *outdated*.
   The tree and the impacts are those of the last build.
-- **Lock a database** (*Projects*, in the *Options* of each database): nothing in it can be edited, deleted or added
-  to, whichever database is open when one of its processes is reached. The lock is kept by the server
-  (`data/locks.json`) and enforced when changes are staged and again when they are applied. Copying from a locked
-  database is fine.
+- **Lock a database** (*Projects*, the padlock of its row; a biosphere database's is in *Biosphere databases…*):
+  nothing in it can be edited, deleted or added to, whichever database is open when one of its processes is reached.
+  The lock is kept by the server (`data/locks.json`) and enforced when changes are staged and again when they are
+  applied. Copying from a locked database is fine.
 
 ## Adding Agribalyse (or another SimaPro CSV database)
 

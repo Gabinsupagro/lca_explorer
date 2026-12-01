@@ -26,17 +26,32 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 - **Projects** (it was *Load database*): the app starts with nothing open and shows this dialog as its start page;
   once a project is open, it is the last line, **Browse projects…**, of the project selector (2026-11-29: it was a
   button of the top bar). One list: the projects of the Brightway data folder (`BRIGHTWAY2_DIR`, else Brightway's
-  default folder; *Other folder…* types another), each with its databases and their process count. Decision
+  default folder; *Other folder…* types another; *Refresh* ends the folder's line, 2026-12-01: it reads that
+  folder again), each with its technosphere databases and their process count. Decision
   (2026-12-01): the app builds and opens a **project**, all its databases with processes together in one built
   database, so that the search, the trees and the rules cover them all; before, a database was the unit opened, and one
   searched only it and those it used. A project has one button: **Open** (*Shown* for the one on screen, *Switch to*
   for another one open; *Build and open* the first time and *Rebuild and open* when the project changed since the
   build), and **⋯**: *Add database…*, *Close (free its memory)*, *Open the old build* when a rebuild is due (and the
   build holds every database), *Read again and open* when none is (every database read again, for what a newer version
-  of the app records, as the method factors on flows outside the model), *Rename…*, *Copy…*, *Databases graph…*,
-  *Delete project…*. A database has its lock and **⋯**: *Rename…*, *Remove…* (the project closed first). A
-  double-click (Enter) on a database does what its project's button does. The projects are listed with the open ones on
-  top, then the last one opened, their databases folded; a click on a project's arrow shows them; both are remembered.
+  of the app records, as the method factors on flows outside the model), *Biosphere databases…*, *Impact methods…*,
+  *Rename…*, *Copy…*, *Databases graph…*, *Delete project…*. A database has its lock and **⋯**: *Rename…*, *Remove…*
+  (the project closed first). A double-click (Enter) on a database does what its project's button does. The projects
+  are listed with the open ones on top, then the last one opened, their databases folded; a click on a project's arrow
+  shows them; both are remembered. The list's filter box and its toolbar are hidden until the funnel beside the
+  *Projects* heading shows them (remembered); hidden, they filter nothing.
+- **Biosphere databases and impact methods of a project** (2026-12-01, a first version): they are not technosphere
+  databases, so they are no rows of the list. The project's header counts the three apart (databases, biosphere
+  databases, impact models; a project with a biosphere database alone is listed), and its ⋯ menu opens, under the
+  header as its forms do, a view framed in the colour of what it shows. *Biosphere databases…* (`BiosphereView`, a
+  leaf, the colour of flows): those with elementary flows and no processes (an empty database stays in the list), their
+  flow counts, lock and ⋯ (*Rename…*, *Remove…*, whose forms come back to the view), and *Add biosphere and impact
+  methods…* (the *Brightway repository* form of *Add database*). *Impact methods…* (`MethodsView`, the model mark, the
+  colour of models): the project's impact models by impact method (`ImpactModelList`,
+  `GET /api/brightway/project-methods`); a right-click, Space, double-click or Enter opens the impact model window,
+  closing the dialog. The window needs the project shown: else the view says so and offers to open, switch to or build
+  it, then shows the window there (a build has the model ticked). A model the build does not hold is said so, to be
+  added in the *Methods* panel. Impact methods are not edited or deleted there.
   Models that no listed project explains (built from files, or from a project of another folder) are under *Other
   models*. A load runs on the server: the dialog shows
   its steps (*Details* for the build's output) and opens the project when it is
@@ -45,7 +60,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   next to the title, rather than databases mixed in one workspace: tabs,
   saved views and node ids are per model. An address of a database that is
   not loaded (after a restart) shows the start page with a note.
-  Next to *+ New project* (and *Refresh*), an icon (a database cylinder) opens **Storage**: what the project
+  Next to *+ New project* and the funnel, an icon (a database cylinder) opens **Storage**: what the project
   caches and Brightway projects take on disk, and what can be deleted. Decision: it was a button of the top bar;
   disk use is a matter of projects, so it sits with them, and the top bar keeps the search.
   The dialog also changes projects: *+ New project* (empty, or

@@ -5,9 +5,25 @@ import { html } from "./html.js";
 import { FLOW_TYPES } from "./rows.js";
 
 export {
-  Chevron, CompareIcon, DiskIcon, DockIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon, ProjectIcon,
-  PanelIcon, PencilIcon, PlusIcon, ProcessIcon, RefreshIcon, ResetIcon, SettingsIcon, SlidersIcon, SourceIcon, StorageIcon, ViewIcon
+  BiosphereIcon, Chevron, CompareIcon, DiskIcon, DockIcon, DownloadIcon, EyeIcon, FilterIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon,
+  PaletteIcon, ProjectIcon, PanelIcon, PencilIcon, PlusIcon, ProcessIcon, RefreshIcon, ResetIcon, SettingsIcon, SlidersIcon, SourceIcon, StorageIcon,
+  ViewIcon
 };
+
+// A biosphere database (*Projects*): a leaf, in the colour of flows
+function BiosphereIcon() {
+  return html`
+    <svg class="biosphere-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13.5 2.5C7 2.5 3.5 5.5 3.5 9.5c0 2 1.3 3.3 3.2 3.3 4.3 0 6.8-3.9 6.8-10.3zM2.5 14c1.4-3.6 3.9-6.1 7-7.8" />
+    </svg>`;
+}
+// The filter box of a list, shown or hidden (*Projects*): a funnel
+function FilterIcon() {
+  return html`
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 3h11l-4.3 5.2v4.6l-2.4 1.4v-6z" />
+    </svg>`;
+}
 
 // The edit mode of a window (its header)
 function PencilIcon() {
