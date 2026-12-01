@@ -376,7 +376,19 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   `{name}`, `{location}`, `{unit}`, `{type}`, `{isic}`, `{cpc}`, `{database}`, for **flows** the same with
   `{substance}`, `{compartment}`, `{subcompartment}`; a token is inserted in the field last focused. An example line
   (a sample flow); the section's *Default settings* (`DEFAULT_RECIPE`: `{product}` + `{location}`,
-  `{substance}` + `{compartment}, {subcompartment}`) resets it. Decision: the builder alone, no
+  `{substance}` + `{compartment}, {subcompartment}`) resets it.
+  **Header line** (2026-12-01): a third part of the builder for processes and for flows (`header`, `flowHeader`, in the
+  same recipe, so a name display saved before has the default ones), the line under the name of their windows
+  (`processHeaderLine`, `flowHeaderLine`; by default `{type} · {product} · {unit}` and `Flow · {kind} · {unit}`, what
+  the headers showed). Its tokens are every field the database records, listed by `/api/header-fields`: of a process
+  the fields of its row of the table, of its dataset (`details` of `/api/activity/{index}`) and of its reference
+  product exchange; of a flow those of the model and, read from its Brightway project, the other fields of its record
+  (`fields` of `/api/flow/{index}`). The recipe is split at ·: a part whose tokens are all empty is dropped with its
+  words, an empty token leaves no brackets or separator, and a field a process does not record is empty (no `{token}`
+  left as typed, since fields differ from one dataset to the next). An exchange window and a dataset window keep their
+  own line. Decision: a recipe, as the names, rather than an ordered list of fields: one editor, and words and units
+  can be written around the fields. Decision: the other fields of a flow are read from the project when asked for, not
+  kept in the build: the databases built before have them too. Decision: the builder alone, no
   preset buttons (*Product / Activity / Custom*, *Full / Substance / Custom*): the presets were recipes the builder
   writes in a few clicks, and two rows of buttons above it made one setting look like three; Default gives back the
   decided names. A lens saved with the buttons (`{ process, flow, recipe }`) takes their recipe (`namingOf`:
@@ -1075,6 +1087,14 @@ alike. Where an earlier part of this file describes a component of its own, the 
   or over a floating window) it is undocked: the same window, with its state, floats there, in focus; a
   *Float here* box shows where it goes. An empty tab moves rather than floats; a pane left empty closes. Decision: the
   split buttons of the tab bar left (splitting is a tab dragged to a pane's edge).
+- **Long names** (2026-12-01): a name never pushes a control out of reach. On a tab the title is cut first, then the
+  grey part (a short location stays whole); the focused tab wraps its title on three lines at most and leaves room for
+  the **+**; the icon and × keep their size. A tab bar with more tabs than it holds scrolls (wheel, thin scroll bar),
+  the **+** staying at its right and the active tab brought into view. In a pane under 160 px the tabs shrink and drop
+  their grey part. In a window header the name and the header line are cut after three lines (`.clamped`), whole in
+  their tooltips, the location and other chips outside what is cut; in a header too narrow for both, the icons go
+  below the name. Decision: the focused tab no longer shows a name of any length in full: an unbounded one pushed its ×
+  and the **+** off the pane.
 - **Multi indicator** (2026-11-29): the totals of the impact models shown, each named with its unit per unit of the
   product (`[kg CO2-Eq / kWh]`), no Direct, Unit or share columns, no text above the list. The sub-panels of *Impacts*:
   *Multi indicator*, *By process*, *By flow*, *By rule*, *Uncharacterised* (last: what the score leaves out). The
@@ -1105,7 +1125,8 @@ alike. Where an earlier part of this file describes a component of its own, the 
   processes and products green, flows blue, methods and models (impact categories, impact model window) amber. A window's kind
   (`--kind`, set by `.kind-process` / `.kind-flow` / `.kind-model` and the window classes `flow-window`,
   `model-window`) colours the line on top of its tab (`kindOfTitle`), the top border of its window and its frame
-  while in focus; the flow icon (a drop) and the model mark take their kind's colour too.
+  while in focus; the process icon (a works, plum while its window is edited), the flow icon (a drop) and the model mark
+  take their kind's colour too, on tabs and window headers.
   `--category` is the kind of models. Decision: every flow has the one colour of flows, whatever its type (a
   resource or an emission is said in its subtitle and in the icon's tooltip), and the kinds keep their colour but for
   a process window being edited, which turns plum.
@@ -1120,7 +1141,7 @@ alike. Where an earlier part of this file describes a component of its own, the 
 - **The focused window** is framed in its kind's colour: the active tab of the window in focus (`window-focus` of
   `PaneView`: its tab outlined and the window under it framed), or the window that has the focus (`:focus-within`; a
   window takes the focus when it opens or is clicked), in which case the window's frame goes. The active tab of the
-  window in focus shows its title in full (it wraps rather than ending in an ellipsis; the other tabs shrink first).
+  window in focus wraps its title on up to three lines rather than ending in an ellipsis (the other tabs shrink first).
   Decision: the frame is the kind's colour rather than the accent, so that it also says what the focused window is.
 - **Status bar fields**: the focused window, the method and the rules are grey, each with its label (*Process* /
   *Flow* / *Model*, *Method*, *Rules*) and set apart by a divider (`status-field`, `status-label`).

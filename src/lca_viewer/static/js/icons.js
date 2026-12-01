@@ -6,7 +6,7 @@ import { FLOW_TYPES } from "./rows.js";
 
 export {
   Chevron, CompareIcon, DiskIcon, DockIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon, ProjectIcon,
-  PanelIcon, PencilIcon, PlusIcon, RefreshIcon, ResetIcon, SettingsIcon, SlidersIcon, SourceIcon, StorageIcon, ViewIcon
+  PanelIcon, PencilIcon, PlusIcon, ProcessIcon, RefreshIcon, ResetIcon, SettingsIcon, SlidersIcon, SourceIcon, StorageIcon, ViewIcon
 };
 
 // The edit mode of a window (its header)
@@ -121,6 +121,16 @@ function GearIcon() {
       <circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" />
     </svg>`;
 }
+// ---------------------------------------------------------------- processes
+// The icon of a process (a works: a unit process), in the colour of processes (--kind-process; --edit while it is
+// edited): its tab and the header of its window, as the drop of flows and the mark of impact models
+function ProcessIcon({ size = 12 }) {
+  return html`<svg class="process-icon" width=${size} height=${size} viewBox="0 0 12 12" aria-label="Process" role="img">
+    <title>Process</title>
+    <path d="M1 11V4.5l3.3 2.2V4.5l3.3 2.2V1h2.8L11 11z" fill="currentColor" />
+  </svg>`;
+}
+
 // ---------------------------------------------------------------- flows
 // Words (see docs/ui.md): a **flow** is the elementary flow itself, a node of the biosphere (no quantity: its factors,
 // who emits it); an **exchange** is a flow in one dataset (an amount per unit of the process, comment, uncertainty);

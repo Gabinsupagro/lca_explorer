@@ -435,6 +435,42 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             "version": APP_VERSION,  # of the app (Settings › About)
         }
 
+    recorded_fields: dict[tuple, dict] = {}  # (folder, project, exchanges read) -> the answer of /api/header-fields
+
+    @app.get("/api/header-fields")
+    def header_fields(folder: str | None = None, project: str | None = None):
+        """The names of every field the database records of its processes and of its elementary flows: what the header
+        lines of their windows can show (*Settings* › *Names*). Processes: the fields of the table, of their datasets
+        (their details) and of their reference product exchanges. Flows: those of the model, and, from the Brightway
+        project it was built from (``folder``, ``project``), the other fields of their records."""
+        key = (folder, project, model.exchanges_pending)
+        if key in recorded_fields:
+            return recorded_fields[key]
+        kept = ["name", "reference_product", "location", "unit", "database", "code",
+                *(f for f in recorded if (activities[f] != "").any() and f not in ("isic_division", "cpc_section"))]
+        # "activity type" and "classifications" of the details are the fields activity_type, isic, cpc and the others;
+        # "input" is what the app keeps of an exchange to find it again in the project
+        others = (model.detail_fields() | model.production_fields()) - set(kept) - {"activity type", "classifications", "input"}
+        processes = [*kept, *(["location_name"] if "location" in activities else []), *sorted(others, key=str.lower)]
+        columns = [("type", "type"), ("location", "location"), ("cas", "cas"), ("formula", "formula"),
+                   ("synonyms", "synonyms"), ("comment", "comment"), ("id", "id")]
+        of_flows = ["name", "compartment", "subcompartment", "unit",
+                    *(name for name, column in columns if column in flows and flows[column].map(
+                        lambda v: bool(v) if isinstance(v, (tuple, list)) else not pd.isna(v) and str(v) != "").any())]
+        if folder and project and "id" in flows:
+            from . import sources
+
+            try:
+                base = str(Path(folder.strip().strip("'\"")).expanduser().resolve())
+                found = sources.flow_field_names(base, project, flows["id"].dropna())
+            except (OSError, ValueError, sqlite3.Error):
+                found = set()  # the project is not there: the fields of the model alone
+            # a model built before the flows' metadata were kept has them in the records only
+            of_flows += ["location", "cas", "formula", "synonyms", "comment"] if "cas" not in flows else []
+            of_flows += sorted(found, key=str.lower)
+        recorded_fields[key] = {"process": processes, "flow": list(dict.fromkeys(of_flows))}
+        return recorded_fields[key]
+
     @app.post("/api/search")
     def search_activities(req: SearchRequest):
         predicate = without_exchange(req.predicate)  # a rule's preview: what may match, whatever the exchange
@@ -680,12 +716,14 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
                        for e in model.exchange_details(j) if e.get("type") == "biosphere" and e.get("row") == index]
             exchanges.append({"activity": meta(j), "exchanges": records, "amount": float(B[index, j])})
         description = flow_description(index, folder, project)
+        kind = f.get("type") if "type" in flows else None
         siblings = np.flatnonzero((flows["name"].to_numpy() == f["name"]) & (flows["unit"].to_numpy() == f["unit"]))
         return {
             "index": index, "name": f["name"], "compartment": f["compartment"], "subcompartment": f["subcompartment"],
             "place": f["place"], "unit": f["unit"], "id": None if "id" not in flows or pd.isna(f["id"]) else str(f["id"]),
             "resource": is_resource(index), "method": k, "cf": float(model.methods[k].cfs[index]), "factors": factors,
-            "location": description.pop("location", None), "description": description,
+            "location": description.pop("location", None), "fields": description.pop("fields", {}), "description": description,
+            "type": None if kind is None or pd.isna(kind) else str(kind),  # as its database records it
             "emitters": int(B[index].nnz), "same_substance": int(len(siblings) - 1),
             "exchanges_available": model.has_exchanges, "exchanges_pending": model.exchanges_pending,
             "exchanges": exchanges,
@@ -711,7 +749,8 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
 
     def flow_description(index: int, folder: str | None, project: str | None) -> dict:
         """CAS number, formula, synonyms, location and comment of a flow: from the model (built with them), else from
-        the record of the Brightway project it was built from (``folder``, ``project``: models built before)."""
+        the record of the Brightway project it was built from (``folder``, ``project``: models built before). With
+        that record, ``fields``: its other fields (``sources.flow_fields``)."""
         f = flows.iloc[index]
         record = {}
         if folder and project and "id" in flows and not pd.isna(f["id"]):
@@ -734,6 +773,10 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
                 v = None
             if v is not None:
                 out[field] = v if isinstance(v, list) else str(v)
+        if record:
+            from . import sources
+
+            out["fields"] = sources.flow_fields(record)
         return out
 
     def flow_meta(index: int) -> dict:

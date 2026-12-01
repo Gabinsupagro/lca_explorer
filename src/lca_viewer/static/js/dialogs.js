@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The *Settings* dialog: the app's settings by section (view options, names, methods, methods library, rules, colours,
 // shortcuts, about), `SHORTCUTS`.
-import { useMemo, useRef, useState } from "preact/hooks";
+import { useContext, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
-import { SOURCE_URL } from "./api.js";
+import { SOURCE_URL, useGet } from "./api.js";
 import { clearDefaults, hasDefaults, loadSetting, saveSetting } from "./prefs.js";
-import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, flowTitleNames, RecipeEditor } from "./names.js";
+import {
+  DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, flowHeaderLine, flowTitleNames, processHeaderLine, RecipeEditor
+} from "./names.js";
+import { EditorContext } from "./state.js";
 import { COLOR_MODES, colorFor, colorHex, colorModeLabel } from "./colors.js";
 import {
   CUTOFF_MODES, DEFAULT_RULE_LABELS, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, groupingOf, ORGANIZE,
@@ -259,7 +262,10 @@ function PicksButtons({ take, apply, what }) {
 // The names of processes and flows, and the name format of the impact models, for every database (picks.js ``defaultNaming``,
 // ``defaultNameFormat``)
 // A flow of the example line under the recipe (its name shown by the recipe)
-const SAMPLE_FLOW = { name: "Carbon dioxide, fossil", compartment: "air", subcompartment: "urban air close to ground" };
+const SAMPLE_FLOW = { name: "Carbon dioxide, fossil", compartment: "air", subcompartment: "urban air close to ground", unit: "kilogram" };
+// A process of the example of the header lines
+const SAMPLE_PROCESS = { name: "market for electricity, high voltage", reference_product: "electricity, high voltage", location: "CH",
+  unit: "kilowatt hour", activity_type: "market activity" };
 function NameSettings({ info, picks, settings, onReset, changed }) {
   const [naming, setNaming] = settings.naming;
   const [format, setFormat] = settings.modelNames;
@@ -269,12 +275,19 @@ function NameSettings({ info, picks, settings, onReset, changed }) {
   const changeRecipe = (next) => { const merged = { ...recipe, ...next }; setNaming(merged); picks?.setNaming({ recipe: merged }); };
   const changeFormat = (next) => { setFormat(next); picks?.setNameFormat(next); };
   const sample = flowTitleNames(SAMPLE_FLOW, { recipe });
+  // Every field the database open records (those of its flows read from its project too, if it has one): the tokens of
+  // the header lines
+  const origin = useContext(EditorContext)?.origin;
+  const from = origin ? `?folder=${encodeURIComponent(origin.folder)}&project=${encodeURIComponent(origin.project)}` : "";
+  const recorded = useGet(`/api/header-fields${from}`, !!info).data;
   return html`
     <${SectionHead} title="Names" note="How processes, flows and impact models are named everywhere, in every database."
       onReset=${onReset} changed=${changed} />
-    <${Setting} name="Processes and flows" hint="A main part and a part in grey, made of tokens: click a token to insert it in the field last clicked." />
-    <div class="name-display"><${RecipeEditor} recipe=${recipe} setRecipe=${changeRecipe} fields=${info?.query_fields} /></div>
+    <${Setting} name="Processes and flows" hint="A main part, a part in grey and the header line under the name in their windows, made of tokens: click a token to insert it in the field last clicked. In a header line, parts are separated by ·; a part left empty is not shown." />
+    <div class="name-display"><${RecipeEditor} recipe=${recipe} setRecipe=${changeRecipe} fields=${info?.query_fields} recorded=${recorded} /></div>
     <p class="note">e.g. <span class="example-main">${sample.main}</span>${sample.qual && html` <span class="muted">${sample.qual}</span>`}</p>
+    <p class="note">e.g. header lines: of a process <span class="example-main">${processHeaderLine(SAMPLE_PROCESS, null, { recipe }) || "(none)"}</span>,
+      of a flow <span class="example-main">${flowHeaderLine({ ...SAMPLE_FLOW, resource: false }, { recipe }) || "(none)"}</span></p>
     <${Setting} name="Impact models" hint="The parts of a model's name in titles, headers, files and charts, or a format of your own." />
     <div class="name-display"><${ModelNameFormat} format=${modelFormat} setFormat=${changeFormat} /></div>`;
 }

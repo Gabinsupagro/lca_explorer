@@ -49,6 +49,8 @@ G_SOURCES = ("A.npz", "B.npz", "methods.pkl")
 
 # Exchange cache (SQLite): see exchange_store
 from .exchange_store import EXCHANGE_COLUMNS, PEDIGREE  # noqa: E402,F401  (named here by the server and tests)
+from .exchange_store import EXCHANGE_FIELDS as _EXCHANGE_FIELDS  # noqa: E402
+from .exchange_store import production_fields as _production_fields  # noqa: E402
 from .exchange_store import read as _read_exchanges  # noqa: E402
 from .exchange_store import write as _write_exchanges  # noqa: E402
 
@@ -343,6 +345,22 @@ class BuiltDatabase:
                     out.append({**e, "row": int(rows[at])})
             return out
         return [] if self._exchanges_path is None else _read_exchanges(self._exchanges_path, index)
+
+    def production_fields(self) -> set[str]:
+        """The names of the other fields its production exchanges record (``exchange_store.production_fields``;
+        none while they are being read)."""
+        if self.exchanges is not None:
+            return {k for _, kind, _, d in self.exchanges if kind == "production" for k in d if k not in _EXCHANGE_FIELDS}
+        if self._exchange_parts:
+            return set().union(*(_production_fields(path) for path in {path for _, _, path in self._exchange_parts}))
+        return set() if self._exchanges_path is None else _production_fields(self._exchanges_path)
+
+    def detail_fields(self) -> set[str]:
+        """The names of the fields the details of its activities record."""
+        if not self.size:
+            return set()
+        self.activity_details(0)  # reads them
+        return {k for d in self.details or [] for k in d}
 
     def activity_details(self, index: int) -> dict:
         """Descriptive metadata of one activity ({} when the model has none)."""

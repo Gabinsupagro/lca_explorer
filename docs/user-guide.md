@@ -19,6 +19,8 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   row). Drag a tab onto the edge of a pane to compare side by side or one above the other, or use the split buttons
   at the right of the tab bar. A process window has its panels: *Explore* (the tree), *Exchanges*, *Impacts*,
   *Used by*, *Alternatives*, *Information*. The **dock icon** of a floating window's header makes it a tab.
+  A long name is cut short on its tab and at the top of its window (point at it to read it whole); a pane with more
+  tabs than it holds scrolls them (the mouse wheel over the tab bar).
 - **Compare** processes: the **compare icon** beside the pencil of a process window (or **c**) opens a compare window,
   floating, which docks like any other. *Compare with*, at its top, lists the process windows open: click a process's
   box in turn, ✓ compared, ★ the baseline, then unticked (at first all are compared with the one you started from).
@@ -66,6 +68,11 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; by default it names a process by
   its reference product, the location in grey, and a flow by its substance, the compartments in grey) is one setting
   for every database, tab, window and chart.
+- **Header line**: also in *Settings › Names*, what the line under the name shows at the top of process and flow
+  windows. By default the activity type, reference product and unit of a process, and *Flow*, resource or emission, and
+  unit of a flow. Every field the database records has a token (classifications, comment, production volume, CAS number,
+  synonyms…), offered while the *Header line* field is the one last clicked. Separate the parts with ·: a part whose
+  fields are empty is not shown, with its words (`CAS {CAS number}`).
 - **Save ▾**: download the view as a file; the arrow menu loads a saved view
   back (or copies it as JSON).
 - The export (↓) at the foot of *Explore* saves the rows visible in the tree as CSV, or

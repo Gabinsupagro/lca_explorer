@@ -36,13 +36,14 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | Term | What it is |
 |---|---|
 | **Window** | What shows one object: a process, a flow, an impact model, an exchange. A window is **floating** (over the panes: moved by its header, resized by its edges, closed) or **docked** (in a pane). A floating window is the workspace's, not a tab's: it stays when another tab is shown, and a floating process window has the same tree and panels as a tab. The **dock icon** of its header, or dragging it onto a tab bar or a pane's edge, docks it with its state. |
-| **Tab** | A docked window, by its handle in the pane's tab bar: dragged to reorder, to another tab bar, or to a pane's edge (a new pane there); dropped anywhere else it **floats** (undocked: the same window, where it is dropped). × closes it. |
+| **Tab** | A docked window, by its handle in the pane's tab bar (its **kind mark**, its name, ×; a long name is cut short, whole in the tooltip; a tab bar with more tabs than it holds scrolls): dragged to reorder, to another tab bar, or to a pane's edge (a new pane there); dropped anywhere else it **floats** (undocked: the same window, where it is dropped). × closes it. |
 | **Object window** | A window of one object: **process window**, **flow window**, **impact model window** (short: *model window*), **exchange window**, **compare window**. The kind gives its colour (green, blue, amber; compare: indigo). |
 | **Compare window** | The processes of the open process windows side by side, opened by the **compare icon** beside the pencil of a process window (key c). It behaves as an object window (floats, docks, is kept with the workspace and listed in the *Tabs* panel), has no tree and is not compared itself. *Compare with*, above its **panel bar**, chooses the processes (**cycle** mark: ✓ compared, ★ **baseline**); its panels are *Compare contributions*, *Cascade* and *Multi indicator matrix*, split *By rule*, *By flow*, *Explore* or *Each content*. |
 | **Tool window** | A floating window that shows a part of a row, not an object: **members** (of an others, group or merged row). It belongs to the tree it acts on, does not dock, and is not listed in the *Tabs* panel. The view options are no tool window any more: they are the **view options strip**. |
 | **Focused window** | The window the keys act on: the floating window pressed last, else the active tab of the pane used last. It is framed in its kind's colour, named in the focus field, and the *Rules* panel and the search act on it. |
 | **Window history** | The objects opened one from another in the same floating window (process → flow → model …): a link inside a floating window replaces it in place, ← goes back. A link inside a tab opens a floating window. |
-| **Window header** | A window's title lines: its kind mark, its name, its subtitle, and its icons (←, compare, the pencil, ⋯ when it has entries, the **dock icon** of a floating window that can dock, ×). |
+| **Window header** | A window's title lines: its kind mark, its name, its **header line**, and its icons (←, compare, the pencil, ⋯ when it has entries, the **dock icon** of a floating window that can dock, ×). A long name or header line is cut after three lines (whole in its tooltip). |
+| **Header line** | The line under the name in a window header. Of a process window and a flow window, it is a part of the **name display** (*Settings* › *Names*): any fields the database records, separated by ·, those left empty not shown; by default the activity type, reference product and unit of a process, and *Flow*, resource or emission, and unit of a flow. |
 
 ### 1.3 Inside a window or a sidebar
 
@@ -82,7 +83,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 |---|---|
 | **Search** | The box of the top bar, with its filters below it: finds a process, in every database of the project, to show in the tab in focus (Enter) or in a new tab (Ctrl/⌘ + Enter). A result is the process's name (*Name display*: main, then secondary on a second line), its tooltip the product, process, unit, activity type, location and database. A **picker** is a search that adds a process or a flow to a form. A filter box (above a list) only narrows the list. |
 | **View options** | The settings of one process tab: *Display*, *Cut-off*, *Organise by*, *Group by*, *Color by*, *Rows*. They are the **view options strip** at the top of *Explore*: one line of icons, one per section, a click showing that section's choices under it. The sliders icon of the tab in the *Tabs* panel, or v, shows it. |
-| **Chip** | A small tag next to a name: a kind, a path, the *merge* action of a group. A location or compartment is no chip: it is the grey **secondary** part of a name (see *Name display*). The **kind mark** is the icon of a window's kind (a drop for flows, the model mark). |
+| **Chip** | A small tag next to a name: a kind, a path, the *merge* action of a group. A location or compartment is no chip: it is the grey **secondary** part of a name (see *Name display*). The **kind mark** is the icon of a window's kind (a works for processes, a drop for flows, the model mark, the scales of a compare window). |
 | **Edit mode** | A process window's own, turned on by the **pencil** of its header (e). Its *Exchanges* and *Information* panels keep their rows and take fields, and it turns plum. It is the only mode: the page has none. |
 
 ### Retired front-end words
@@ -173,7 +174,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Unlinked flows** | The flows an impact model has a factor for but that no process of the database exchanges: their factors are dropped without a word. | Different from an *unlinked exchange* (4.2). |
 | **Uncharacterised flows** | The flows of an inventory that the impact model has no factor for. | |
 | **Library model** | An impact model of the methods library (4.4). | |
-| **Name display** | Which parts of the name are shown, for impact models, processes and flows, everywhere, in every database. Set in *Settings* › *Names* only. | |
+| **Name display** | Which parts of the name are shown, for impact models, processes and flows, everywhere, in every database; for processes and flows, a **main** part, a **secondary** (grey) part and the **header line** of their windows. Set in *Settings* › *Names* only. | |
 
 ### 3.3 Results
 

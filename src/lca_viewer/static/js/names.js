@@ -11,8 +11,9 @@ import { RECIPE_PREFERENCES } from "./picks.js";
 
 export {
   applyNaming, baseRowNames, chartItems, DEFAULT_NAME_FORMAT, DEFAULT_NAMING, DEFAULT_RECIPE, familyKey, fitLabel,
-  flowTitleNames, LABEL_WIDTH, legendOf, METHOD_TOKENS, methodLabel, methodPath, methodRow, methodTitle, nameFormat,
-  nameItems, nameStamp, namingOf, namingRecipe, processCell, processLabel, processNames, processTitle, productNameOf,
+  flowHeaderLine, flowTitleNames, LABEL_WIDTH, legendOf, METHOD_TOKENS, methodLabel, methodPath, methodRow, methodTitle,
+  nameFormat, nameItems, nameStamp, namingOf, namingRecipe, processCell, processHeaderLine, processLabel, processNames,
+  processTitle, productNameOf,
   productOf, RecipeEditor, richSafe, rowNames, sameRecipe, secondaryName, textWidth, viewNaming
 };
 
@@ -76,8 +77,11 @@ const RECIPE_TOKENS = {
 // Elementary flows have their own tokens and recipe
 const FLOW_RECIPE_TOKENS = { substance: "name", compartment: "compartment", subcompartment: "subcompartment" };
 // Names: a main part (normal text) and a secondary part (grey), for processes and for elementary flows. The default:
-// a process by its reference product, its location in grey; a flow by its substance, its compartments in grey
-const DEFAULT_RECIPE = { main: "{product}", secondary: "{location}", flowMain: "{substance}", flowSecondary: "{compartment}, {subcompartment}" };
+// a process by its reference product, its location in grey; a flow by its substance, its compartments in grey. And the
+// **header line** of their windows, under the name (``header``, ``flowHeader``: see ``headerLine``)
+const DEFAULT_RECIPE = { main: "{product}", secondary: "{location}", flowMain: "{substance}", flowSecondary: "{compartment}, {subcompartment}",
+  header: "{type} · {product} · {unit}", flowHeader: "Flow · {kind} · {unit}" };
+const NAME_PARTS = ["main", "secondary", "flowMain", "flowSecondary"];  // those that make a name (not the header line)
 
 function joinValues(values, limit = 3) {
   const unique = [...new Set(values.filter(Boolean))];
@@ -131,7 +135,8 @@ function applyNaming(picks) {
 function namingRecipe(n = nameDisplay) {
   return { ...DEFAULT_RECIPE, ...(n?.recipe || {}), ...(PROCESS_NAMINGS[n?.process] || {}), ...(FLOW_NAMINGS[n?.flow] || {}) };
 }
-const sameRecipe = (a, b) => Object.keys(DEFAULT_RECIPE).every((k) => (a[k] || "") === (b[k] || ""));
+// Whether two recipes name alike (the header line, of the windows only, does not count)
+const sameRecipe = (a, b) => NAME_PARTS.every((k) => (a[k] || "") === (b[k] || ""));
 // ``view.naming`` and ``view.recipe`` as the readers of a view know them (the tree, the Sankey, the chart, the members
 // windows): the full names of before for the recipe of activity names with full flows, else the recipe
 const viewNaming = (n = nameDisplay) => {
@@ -171,6 +176,77 @@ function flowTitleNames(f, n = nameDisplay) {
   const [compartment, ...sub] = String((split ? f.place ?? f.compartment : f.compartment) || "").split(", ");
   const flow = { name: f.name, compartment: split ? compartment : f.compartment, subcompartment: split ? sub.join(", ") : f.subcompartment };
   return flowNames(flow, "custom", namingRecipe(n));
+}
+
+// ---------------------------------------------------------------- the header line of a window
+// Under the name of a process or a flow window, a recipe of parts separated by ·, with a token for any field the database
+// records. A part whose tokens are all empty is left out (with its words), as is the separator an empty token leaves.
+// Process tokens: those of the names (``RECIPE_TOKENS``), the classifications, and any other field of the process, of its
+// dataset (``details``) or of its reference product exchange, by its name. Flow tokens: ``FLOW_HEADER_TOKENS``, then any
+// other field of its record, by its name
+const HEADER_TOKENS = { ...RECIPE_TOKENS, "location name": "location_name" };
+const FLOW_HEADER_TOKENS = { ...FLOW_RECIPE_TOKENS, kind: "kind", unit: "unit", location: "location", type: "type",
+  "CAS number": "cas", formula: "formula", synonyms: "synonyms", comment: "comment", id: "id" };
+// A value of a field as one line of text, whatever it is, nested as stored
+function headerText(v) {
+  if (v === null || v === undefined || v === "") return "";
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(6)));
+  if (Array.isArray(v)) {
+    const pair = (x) => Array.isArray(x) && x.length === 2 && typeof x[0] === "string";  // as a classification
+    return v.map((x) => (pair(x) ? [x[0], headerText(x[1])].filter(Boolean).join(": ") : headerText(x))).filter(Boolean).join(", ");
+  }
+  if (typeof v === "object") {
+    return Object.entries(v).map(([k, x]) => [k, headerText(x)]).filter(([, t]) => t).map(([k, t]) => `${k}: ${t}`).join(", ");
+  }
+  return String(v).replace(/\s+/g, " ").trim();
+}
+// What an empty token leaves in a part: empty brackets, doubled and dangling separators
+const tidyPart = (text) => text.replace(/\(\s*\)|\[\s*\]/g, "").replace(/([|,;/-])(\s*\1)+/g, "$1").replace(/\s+/g, " ")
+  .replace(/^[\s|,;:/-]+|[\s|,;:/-]+$/g, "");
+function headerLine(recipe, value) {
+  return recipe.split("·").map((part) => {
+    let tokens = 0, empty = 0;
+    const text = part.replace(/\{([^{}]+)\}/g, (token, key) => {
+      const found = headerText(value(key));
+      tokens += 1;
+      if (!found) empty += 1;
+      return found;
+    });
+    if (tokens && empty === tokens) return "";
+    return (empty ? tidyPart(text) : text).trim();
+  }).filter(Boolean).join(" · ");
+}
+// A field ``key`` of an object (its own: a token such as {constructor} finds nothing)
+const fieldOf = (object, key) => (object && Object.prototype.hasOwnProperty.call(object, key) ? object[key] : undefined);
+const filled = (v) => v !== undefined && v !== null && v !== "";
+// The header line of a process (``info``: as ``/api/activity`` gives it, with its ``details``; ``production``: its
+// reference product exchange, once read)
+function processHeaderLine(info, production, n = nameDisplay) {
+  return headerLine(namingRecipe(n).header, (key) => {
+    const field = fieldOf(HEADER_TOKENS, key) || (fieldOf(info, `classification.${key}`) !== undefined ? `classification.${key}` : key);
+    const found = [fieldOf(info, field), fieldOf(info.details, field), fieldOf(production, field)].find(filled);
+    return field === "unit" ? unit(found) : found;
+  });
+}
+// The header line of a flow (``info``: as ``/api/flow`` gives it, ``fields``: the others of its record)
+function flowHeaderLine(info, n = nameDisplay) {
+  const record = { ...info, ...info.description, kind: info.resource ? "resource" : "emission" };
+  return headerLine(namingRecipe(n).flowHeader, (key) => {
+    const field = fieldOf(FLOW_HEADER_TOKENS, key) || key;
+    const found = [fieldOf(record, field), fieldOf(info.fields, field)].find(filled);
+    return field === "unit" ? unit(found) : found;
+  });
+}
+// The tokens a header line offers (``recorded``: the names of the fields the database records, ``/api/header-fields``;
+// none: no database open). A field with a token of its own goes by it
+const TOKEN_NAMES = { process: { reference_product: "product", activity_type: "type", location_name: "location name" },
+  flow: { name: "substance", cas: "CAS number" } };
+const HEADER_BASE = { process: ["type", "product", "unit", "name", "location", "database"],
+  flow: ["substance", "compartment", "subcompartment", "kind", "unit"] };
+function headerTokens(kind, recorded) {
+  const found = (recorded || []).map((f) => fieldOf(TOKEN_NAMES[kind], f) || f.replace(/^classification\./, ""));
+  return [...new Set([...HEADER_BASE[kind], ...found])].filter((t) => !/[{}·]/.test(t));
 }
 
 function chartItems(rows, byId) {
@@ -324,15 +400,21 @@ function textWidth(text) {
   return measureContext.measureText(text).width;
 }
 
-// The recipe of the names: its main and grey parts for processes and for flows (``kinds``), the tokens inserted in the
-// field last focused. The Names section of Settings shows it, with its Default settings.
-// ``fields``: the fields of the database open (none: no database): the tokens offered are of what it records
-function RecipeEditor({ recipe, setRecipe, example, fields, kinds = ["process", "flow"] }) {
+// The recipe of the names: its main part, grey part and header line for processes and for flows (``kinds``), the tokens
+// inserted in the field last focused. The Names section of Settings shows it, with its Default settings.
+// ``fields``: the fields of the database open (none: no database): the tokens offered are of what it records.
+// ``recorded``: every field it records ({ process, flow }, ``/api/header-fields``), the tokens of the header lines
+function RecipeEditor({ recipe, setRecipe, example, fields, recorded, kinds = ["process", "flow"] }) {
   const processTokens = [...Object.keys(RECIPE_TOKENS).filter((t) => !["type", "isic", "cpc"].includes(t) || !fields
     || fields.includes(RECIPE_TOKENS[t])), ...(fields || []).filter((f) => f.startsWith("classification.")).map((f) => f.slice(15))];
-  const inputs = { main: useRef(null), secondary: useRef(null), flowMain: useRef(null), flowSecondary: useRef(null) };
+  const inputs = { main: useRef(null), secondary: useRef(null), header: useRef(null), flowMain: useRef(null),
+    flowSecondary: useRef(null), flowHeader: useRef(null) };
   const [chosen, setTarget] = useState(kinds[0] === "flow" ? "flowMain" : "main");  // field receiving inserted tokens
   const target = kinds.includes(chosen.startsWith("flow") ? "flow" : "process") ? chosen : kinds[0] === "flow" ? "flowMain" : "main";
+  const kind = target.startsWith("flow") ? "flow" : "process";
+  const part = /header$/i.test(target) ? "header line" : /main$/i.test(target) ? "main" : "secondary";
+  const offered = part === "header line" ? headerTokens(kind, recorded?.[kind])
+    : kind === "flow" ? Object.keys(FLOW_RECIPE_TOKENS) : processTokens;
   function insert(token) {
     const el = inputs[target].current;
     const text = recipe[target] ?? DEFAULT_RECIPE[target];
@@ -351,14 +433,16 @@ function RecipeEditor({ recipe, setRecipe, example, fields, kinds = ["process", 
         <span class="recipe-kind">Processes</span>
         ${field("main", "Main")}
         ${field("secondary", "Secondary (grey)")}
+        ${field("header", "Header line")}
       </div>`}
       ${kinds.includes("flow") && html`<div class="row">
         <span class="recipe-kind">Flows</span>
         ${field("flowMain", "Main")}
         ${field("flowSecondary", "Secondary (grey)")}
+        ${field("flowHeader", "Header line")}
       </div>`}
-      <div class="row tokens">Insert in ${target.startsWith("flow") ? "flow" : "process"} ${target.endsWith("ain") ? "main" : "secondary"}:
-        ${(target.startsWith("flow") ? Object.keys(FLOW_RECIPE_TOKENS) : processTokens).map((t) => html`<button class="token" onClick=${() => insert(t)}>{${t}}</button>`)}
+      <div class="row tokens">Insert in ${kind} ${part}:
+        ${offered.map((t) => html`<button class="token" onClick=${() => insert(t)}>{${t}}</button>`)}
       </div>
       ${example && html`<p class="note">e.g. <span class="example-main">${example.main}</span>${example.qual && html` <span class="muted">${example.qual}</span>`}${" — when items are combined, their values are listed comma-separated"}</p>`}
     </div>`;

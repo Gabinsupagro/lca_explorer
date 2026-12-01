@@ -9,6 +9,12 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **Header line of process and flow windows** (*Settings › Names*): choose what the line under the name shows, from any
+  field the database records (classifications, comment, production volume, CAS number, synonyms…); empty ones are left
+  out. By default it reads as before.
+- **Processes have an icon** on their tabs and window headers, as flows and impact models do.
+- **Fixed**: a very long process or flow name could push the × of its tab, the **+** or the icons of a window out of
+  reach. Names are now cut short (whole in the tooltip), and a tab bar with many tabs scrolls.
 - **Write the query of a rule by hand** (*Manual*, beside *Conditions*): `and`, `or`, `not` and brackets. Rules with
   nested queries, such as the *Infrastructure* quick rule, open there and can be edited: they could only be renamed.
 - The **search** of the top bar and its results are **above the floating windows**, however often those were clicked;
