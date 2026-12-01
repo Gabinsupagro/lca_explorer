@@ -9,6 +9,8 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **Write the query of a rule by hand** (*Manual*, beside *Conditions*): `and`, `or`, `not` and brackets. Rules with
+  nested queries, such as the *Infrastructure* quick rule, open there and can be edited: they could only be renamed.
 - **Any Brightway database, not only ecoinvent's conventions.** *Build a database again* to read the new fields.
   - A process with a separate product node shows its product's name and unit (it showed *None*, and *Alternatives*
     failed). The filters of the search of an exchange find it by that product, so **⇄** lists the other processes

@@ -424,6 +424,53 @@ console.log(JSON.stringify({
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_query_of_a_rule_as_text_reads_back_as_it_was():
+    def part(start, end):
+        source = APP[APP.index(start):]
+        return source[:source.index(end)]
+
+    script = "\n".join([
+        'const CLASSIFICATION = "classification.";',
+        "let conditionIds = 0;",
+        part("const OPS = ", "const FIELD_LABELS = "),
+        part("const newCondition = ", "function toPredicate("),
+        part("function toPredicate(", "\n}\n") + "\n}",
+        part("const SYMBOLS = ", "// ---------------------------------------------------------------- shared query builder"),
+        part("const PRESETS = [", "const NO_MATCH = "),
+        part("function queryOf(", "const MANUAL_EXAMPLE = "),
+    ]) + r"""
+const fields = ["name", "reference_product", "location", "unit", "cpc", "cpc_section", "flow_type", "exchange_amount"];
+const same = (p) => JSON.stringify(parseQuery(writeQuery(p), fields).predicate) === JSON.stringify(p);
+const a = { field: "unit", op: "eq", value: "kg" }, b = { field: "location", op: "in", value: ["FR", "a, \"b\""] };
+const c = { field: "classification.CPA 2.1", op: "regex", value: "^(x|y)\\b\\" }, n = { field: "exchange_amount", op: "lt", value: -0.5 };
+const read = (t) => parseQuery(t, fields);
+console.log(JSON.stringify({
+  presets: PRESETS.filter((q) => !same(q.rule.predicate)).map((q) => q.label),
+  round: [a, b, c, n, { not: a }, { not: { any: [a, b] } }, { any: [n, { all: [c, { not: { all: [a, b] } }] }] },
+    { all: [a, { all: [a, b] }] }].map(same),
+  precedence: read('unit = kg or unit eq "g" AND location != FR').predicate,
+  single: writeQuery({ all: [{ any: [{ any: [a, a] }] }, a] }, " "),
+  empty: read("  \n "),
+  errors: ['unit eq "kg', "colour eq red", "unit under kg", "unit eq", "(unit eq kg", "unit eq kg unit eq g", "location in FR",
+    "exchange_amount < much", "unit lt 3"].map((t) => !!read(t).error && read(t).predicate === undefined),
+  builder: PRESETS.filter((q) => !draftOf(q.rule.predicate).query).map((q) => q.label),
+  comma: draftOf(b).text !== undefined,
+  rows: [{ products: [1] }, { any: [a, { flows: [2] }] }, { all: [] }].map(draftOf),
+}));
+"""
+    import json
+
+    got = json.loads(run_node(script))
+    assert got["presets"] == [] and got["round"] == [True] * 8
+    assert got["precedence"] == {"any": [{"field": "unit", "op": "eq", "value": "kg"}, {"all": [
+        {"field": "unit", "op": "eq", "value": "g"}, {"field": "location", "op": "ne", "value": "FR"}]}]}
+    assert got["single"] == '(unit eq "kg" or unit eq "kg") and unit eq "kg"'
+    assert got["empty"] == {"predicate": None} and got["errors"] == [True] * 9
+    # only the nested quick rule opens as text; so does a list value the builder would split; selected rows open in neither
+    assert got["builder"] == ["Infrastructure"] and got["comma"] is True and got["rows"] == [None] * 3
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_a_saved_group_is_kept_without_ids_and_restored_with_new_ones():
     script = list_block() + filters_block() + """
 const saved = { combinator: "any", items: [

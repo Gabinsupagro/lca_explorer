@@ -22,7 +22,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/names.js` | Name display: impact models, processes, flows; recipes; chart labels | `methodLabel`, `methodTitle`, `processNames`, `processTitle`, `flowTitleNames`, `nameItems`, `RecipeEditor`, `applyNaming` |
 | `js/colors.js` | Colours: the rule palette, *Color by*, legends | `colorOf`, `colorFor`, `groupColors`, `PALETTE`, `cssVar`, `applyPalette` |
 | `js/rows.js` | Rows of the tree as data: columns, default view, cut-off, sections, *Organise by*, grouping, others, frontier | `COLUMNS`, `DEFAULT_VIEW`, `defaultView`, `defaultStart`, `cutoffValue`, `splitRows`, `frontier`, `groupingOf` |
-| `js/query.js` | Conditions on fields (search filters, rules, list filters) | `QueryBuilder`, `newCondition`, `toPredicate`, `describePredicate`, `OPS` |
+| `js/query.js` | Conditions on fields (search filters, rules, list filters) | `QueryBuilder`, `newCondition`, `toPredicate`, `describePredicate`, `parseQuery`, `writeQuery`, `OPS` |
 | `js/icons.js` | Icons and panel icons | `*Icon`, `Chevron`, `PanelIcon` |
 | `js/overlays.js` | Overlays and feedback: portals, popover, tips, notice, status, empty state, dialog (`Modal`) | `Popover`, `useTip`, `Notice`, `Status`, `EmptyState`, `Modal`, `Portal`, `PagePortal` |
 | `js/menus.js` | Menus and the export menu | `MenuButton`, `ContextMenu`, `useContextMenu`, `MenuSelect`, `ExportMenu` |

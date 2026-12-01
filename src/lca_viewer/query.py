@@ -210,6 +210,10 @@ def evaluate(predicate: dict, activities: pd.DataFrame) -> np.ndarray:
         elif op == "startswith":
             result = text.str.lower().str.startswith(str(value).lower())
         elif op == "regex":
+            try:
+                re.compile(value)
+            except (re.error, TypeError) as e:
+                raise ValueError(f"{field}: {value!r} is not a regular expression ({e})") from e
             with warnings.catch_warnings():
                 warnings.filterwarnings("ignore", "This pattern is interpreted as a regular expression")
                 result = text.str.contains(value, case=False, regex=True)
