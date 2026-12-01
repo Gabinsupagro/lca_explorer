@@ -157,7 +157,8 @@ function FloatingWindow({ target, win, label, className = "", head, edit, width 
     top: Math.max(12, Math.min(target.y + 8, window.innerHeight - 320)), width: w, height: null,
   };
   const left = Math.max(80 - rect.width, Math.min(rect.left, window.innerWidth - 80));
-  const top = Math.max(0, Math.min(rect.top, window.innerHeight - 40));
+  const under = document.querySelector(".top-bar")?.offsetHeight ?? 0;  // its header never goes under the top bar
+  const top = Math.max(under, Math.min(rect.top, window.innerHeight - 40));
 
   // mode: "move" (by the header) or the edges being dragged ("e", "nw", …)
   function begin(e, mode) {

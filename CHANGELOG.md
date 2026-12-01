@@ -9,6 +9,12 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- The **search** of the top bar and its results are **above the floating windows**, however often those were clicked;
+  a floating window no longer goes under the top bar.
+- **Database graph**: the biosphere databases (diamonds) are alone in the bottom row, the technosphere databases
+  (circles) above them; an arrow that passes a row bows aside instead of running through a database; the arrows have
+  their heads again.
+
 - **Any Brightway database, not only ecoinvent's conventions.** *Build a database again* to read the new fields.
   - A process with a separate product node shows its product's name and unit (it showed *None*, and *Alternatives*
     failed). The filters of the search of an exchange find it by that product, so **⇄** lists the other processes

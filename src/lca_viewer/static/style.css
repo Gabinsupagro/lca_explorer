@@ -130,6 +130,9 @@ select.method { max-width: 300px; }
 
 
 /* Workspace: panes of tabs (split left/right or top/bottom) and the left sidebar */
+/* The top bar and the results of its search are above the floating windows (which rise as they are clicked), under the
+   menus and the dialogs */
+.top-bar { position: relative; z-index: 35000; }
 .top-bar { padding: 6px 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 560px) minmax(0, 1fr); gap: 12px; align-items: center; }
 .top-bar .spacer { flex: 1; }
 .top-left, .top-right { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; min-width: 0; }
