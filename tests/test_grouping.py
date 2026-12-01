@@ -115,6 +115,11 @@ class TestQueryEvaluate:
         with pytest.raises(ValueError, match="Unknown operator"):
             evaluate({"field": "location", "op": "unknown", "value": "GLO"}, activities)
 
+    def test_evaluate_bad_regex_raises_valueerror(self, grouping_model):
+        """A regular expression typed wrong is the user's error (a ValueError, said in the page), not the server's."""
+        with pytest.raises(ValueError, match="not a regular expression"):
+            evaluate({"field": "location", "op": "regex", "value": "("}, grouping_model.activities)
+
 
 class TestWithDerivedFields:
     """The activity type is the one recorded: nothing is guessed from names (``query.with_derived_fields``)."""

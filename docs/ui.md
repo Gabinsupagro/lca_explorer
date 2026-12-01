@@ -947,9 +947,16 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     own rather than a switch in *Flow* (first version), as it answers another question (what the
     score leaves out, not what makes it); a reference among the ticked methods, which keeps the list short, and
     chosen by the user rather than matched by category name, which differs between method families.
+  - **The query of a rule** (2026-12-01): *Conditions*, the flat builder, or *Manual*, a text:
+    `field operator value` combined with `and`, `or` (`and` first), `not` and brackets, e.g.
+    `cpc_section eq "5" or (cpc_section eq "4" and unit eq "unit")`. Fields and operators are those of `query.py` (also
+    `<`, `<=`, `>`, `>=`, `=`, `!=`); values in quotes, a quote doubled, a backslash as it is; `in ("FR", "DE")`. A
+    rule opens in *Conditions* when the builder can say it, else in *Manual* (*Infrastructure*); switching back is
+    offered when the text is flat. A text that does not read, or that the server refuses, is not saved. Decision:
+    groups nested in the builder were too heavy in the sidebar; the builder stays flat and the rest is typed.
   - *Rules* (in the **left sidebar**, *Rules*, not in the window): active rules (reorder, **edit** — the form below is filled in with
-    the rule, with *Save rule* and *Cancel*; a group made from selected rows or a nested
-    query can only be renamed —, remove; the eye switches a rule off and on without losing
+    the rule, with *Save rule* and *Cancel*; a group made from selected rows can only be
+    renamed —, remove; the eye switches a rule off and on without losing
     it, crossed out while it is off; what rules do is in the **(i)** next to *Active rules*;
     the *merge* button of a rule is gone, a group is merged from its row), quick groups (transport,
     electricity, heat & fuels, infrastructure, waste treatment (the processes

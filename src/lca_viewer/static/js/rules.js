@@ -9,7 +9,7 @@ import { loadSetting } from "./prefs.js";
 import { defaultRules } from "./rows.js";
 import { colorHex, colorModeOf, colorOf, PALETTE, RULE_PALETTES, textOn } from "./colors.js";
 import {
-  describePredicate, emptyQuery, fieldLabel, newCondition, QueryBuilder, toPredicate, usesExchange
+  describePredicate, emptyQuery, fieldLabel, newCondition, OPS, parseQuery, QueryBuilder, toPredicate, usesExchange, writeQuery
 } from "./query.js";
 import { EyeIcon } from "./icons.js";
 import { Popover } from "./overlays.js";
@@ -92,12 +92,56 @@ const presetOf = (r) => r.target !== "flows" && r.predicate
 const RULES_TIP = "Rules bundle rows into groups, in list order: the first rule that matches takes a process. Shared by all tabs. Numbers never change.";
 const RULE_SET_TIP = "A named list of rules. The one in use is shared by all tabs.";
 
-// A rule's query as the builder's conditions (null: it cannot be shown there, as a group made from selected rows)
+// A rule's query as the builder's conditions (null: it cannot say it, as a nested query)
 function queryOf(predicate) {
   const condition = (c) => newCondition(c.field, c.op, Array.isArray(c.value) ? c.value.join(", ") : String(c.value ?? ""));
-  if (predicate?.field) return { combinator: "all", conditions: [condition(predicate)] };
   const key = predicate?.all ? "all" : predicate?.any ? "any" : null;
-  return key && predicate[key].length && predicate[key].every((c) => c.field) ? { combinator: key, conditions: predicate[key].map(condition) } : null;
+  const parts = key ? predicate[key] : [predicate];
+  if (!parts.length || !parts.every((c) => c?.field)) return null;
+  const query = { combinator: key || "all", conditions: parts.map(condition) };
+  // only if the builder gives the same query back (a value with a comma in a list would be split, spaces cut)
+  return writeQuery(toPredicate(query)) === writeQuery(predicate) ? query : null;
+}
+
+// A query being written: the builder's conditions { query }, or typed by hand { text, known: the fields it came with,
+// taken even where this database does not record them }
+const newDraft = () => ({ query: emptyQuery("name", "contains") });
+const fieldsOf = (p) => (!p ? [] : p.field ? [p.field] : p.not ? fieldsOf(p.not) : (p.all || p.any || []).flatMap(fieldsOf));
+// The draft of a rule's query: in the builder when it can be, else as text; null: neither (selected rows)
+function draftOf(predicate) {
+  const query = queryOf(predicate);
+  if (query) return { query };
+  const text = writeQuery(predicate);
+  return text ? { text, known: fieldsOf(predicate) } : null;
+}
+// What a draft says: { predicate } (null: nothing yet), or { error } for a text that does not read
+const readDraft = (draft, fields) => (draft.text === undefined
+  ? { predicate: toPredicate(draft.query) } : parseQuery(draft.text, [...fields, ...draft.known]));
+
+const MANUAL_EXAMPLE = 'location eq "FR" and not (name contains "transport" or unit in ("kg", "unit"))';
+// The query of a rule: the builder's conditions, or *Manual*, its text; ``read``: what the draft says (``readDraft``)
+function RuleQuery({ draft, setDraft, read, fields, flows }) {
+  const manual = draft.text !== undefined;
+  // the builder's conditions the text can go back to
+  const back = !manual || read.error ? null : read.predicate ? queryOf(read.predicate) : newDraft().query;
+  const toText = () => setDraft({ text: writeQuery(toPredicate(draft.query)) || "", known: draft.query.conditions.map((c) => c.field) });
+  return html`
+    <div class="row">
+      <span class="segmented" role="group" aria-label="How the query is written">
+        <button class=${!manual ? "primary" : ""} aria-pressed=${!manual} disabled=${manual && !back}
+          title=${manual && !back ? (read.error ? "Correct the text first" : "This query can only be written as text") : "A list of conditions"}
+          onClick=${() => manual && setDraft({ query: back })}>Conditions</button>
+        <button class=${manual ? "primary" : ""} aria-pressed=${manual} title="Type the query: groups and not"
+          onClick=${() => !manual && toText()}>Manual</button>
+      </span>
+    </div>
+    ${manual ? html`
+      <textarea class="manual-query" rows="10" spellcheck=${false} aria-label="Query" aria-invalid=${!!read.error} placeholder=${MANUAL_EXAMPLE}
+        value=${draft.text} onInput=${(e) => setDraft({ ...draft, text: e.target.value })}></textarea>
+      ${read.error && html`<p class="note query-error" role="alert">${read.error}</p>`}
+      <p class="note">Fields: ${fields.join(", ")}. Operators: ${OPS.map(([op]) => op).join(", ")}; lt, le, gt, ge for amounts.
+        Combine with and, or, not and brackets.</p>`
+      : html`<${QueryBuilder} query=${draft.query} setQuery=${(query) => setDraft({ query })} fields=${fields} flows=${flows} />`}`;
 }
 
 // A rule in words, whole (the list shows one line of it, this is its tooltip)
@@ -114,22 +158,26 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
   const flows = target === "flows";
   const [name, setName] = useState("");
   const [by, setBy] = useState("location");
-  const [query, setQuery] = useState(() => emptyQuery("name", "contains"));
-  const [ownerQuery, setOwnerQuery] = useState(null);  // a flow rule on the emissions of some processes only: their query
-  const [ownerLocked, setOwnerLocked] = useState(false);  // the rule edited has an owner query the builder cannot show: kept
+  const [draft, setDraft] = useState(newDraft);
+  const [ownerDraft, setOwnerDraft] = useState(null);  // a flow rule on the emissions of some processes only: their query
+  const [ownerLocked, setOwnerLocked] = useState(false);  // the rule edited has an owner query with no text: kept
   const [preview, setPreview] = useState(null);
   const emptyPresets = useEmptyPresets();
-  const predicate = useMemo(() => toPredicate(query), [query]);
-  const ownerPredicate = useMemo(() => (ownerQuery ? toPredicate(ownerQuery) : null), [ownerQuery]);
+  const fields = flows ? info.rule_flow_query_fields || info.flow_query_fields : info.rule_query_fields || info.query_fields;
+  const read = useMemo(() => readDraft(draft, fields), [draft, fields]);
+  const ownerRead = useMemo(() => (ownerDraft ? readDraft(ownerDraft, info.query_fields) : {}), [ownerDraft, info]);
+  const predicate = read.predicate || null;
+  const ownerPredicate = ownerRead.predicate || null;
   useEffect(() => {
     if (kind !== "named" || !predicate) { setPreview(null); return; }
-    const timer = setTimeout(() => request("/api/search", { predicate, limit: 5, target: flows ? "flows" : undefined }).then(setPreview).catch(() => setPreview(null)), 250);
+    const timer = setTimeout(() => request("/api/search", { predicate, limit: 5, target: flows ? "flows" : undefined })
+      .then(setPreview).catch((e) => setPreview({ error: e.message })), 250);
     return () => clearTimeout(timer);
   }, [predicate, kind, flows]);
   const chooseTarget = (next) => {
     setTarget(next);
-    setQuery(emptyQuery("name", "contains"));
-    setOwnerQuery(null);
+    setDraft(newDraft());
+    setOwnerDraft(null);
     setBy(next === "flows" ? "compartment" : "location");
     setPreview(null);
   };
@@ -141,11 +189,14 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
     if (rule.by && rules.some((r) => r.by === rule.by && (r.target || "processes") === (rule.target || "processes"))) return;
     setRules([...rules, { scope: "*", ...rule, ...(rule.by ? {} : { name: uniqueName(rule.name) }) }]);
   };
+  // A text that does not read, or that the server refuses (a regular expression), is not saved
+  const typed = draft.text !== undefined;
+  const broken = kind === "named" && !queryLocked && (!!read.error || !!ownerRead.error || (typed && (!predicate || !!preview?.error)));
   function addCustom() {
-    if (!predicate) return;
+    if (!predicate || broken) return;
     add({ name: name.trim() || describePredicate(predicate), predicate, ...(flows ? { target: "flows" } : {}), ...(flows && ownerPredicate ? { owner: ownerPredicate } : {}) });
     setName("");
-    setOwnerQuery(null);
+    setOwnerDraft(null);
   }
   // Change a rule: its form is the one of a new rule, filled in; the target, the kind and the scope stay as they were
   function startEdit(i) {
@@ -159,24 +210,25 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
     } else {
       setKind("named");
       setName(r.name);
-      const q = queryOf(r.predicate);
-      setQueryLocked(!q);
-      setQuery(q || emptyQuery("name", "contains"));
-      const owner = r.owner ? queryOf(r.owner) : null;
+      const own = draftOf(r.predicate);
+      setQueryLocked(!own);
+      setDraft(own || newDraft());
+      const owner = r.owner ? draftOf(r.owner) : null;
       setOwnerLocked(!!r.owner && !owner);
-      setOwnerQuery(owner);
+      setOwnerDraft(owner);
     }
     setTimeout(() => form.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
   }
   function stopEdit() {
     setEditIndex(null);
     setQueryLocked(false);
-    setOwnerQuery(null);
+    setOwnerDraft(null);
     setOwnerLocked(false);
     setName("");
-    setQuery(emptyQuery("name", "contains"));
+    setDraft(newDraft());
   }
   function saveEdit() {
+    if (broken) return;
     const r = rules[editIndex];
     const { owner: before, ...rest } = r;
     const owner = r.target === "flows" && !ownerLocked ? (ownerPredicate ?? undefined) : before;
@@ -277,18 +329,19 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
       ${kind === "named" ? html`
         <div class="row"><input placeholder="Group name" value=${name} onInput=${(e) => setName(e.target.value)} aria-label="Group name" /></div>
         ${queryLocked
-          ? html`<p class="note">This group was made from selected rows or a nested query: only its name can be changed here.</p>`
-          : html`<${QueryBuilder} query=${query} setQuery=${setQuery} fields=${(flows ? info.rule_flow_query_fields || info.flow_query_fields : info.rule_query_fields || info.query_fields)} flows=${flows} />`}
+          ? html`<p class="note">This group was made from selected rows: only its name can be changed here.</p>`
+          : html`<${RuleQuery} draft=${draft} setDraft=${setDraft} read=${read} fields=${fields} flows=${flows} />`}
         ${flows && ownerLocked && html`<p class="note">Its owning process query cannot be shown here: it is kept as it is.</p>`}
-        ${flows && !queryLocked && !ownerLocked && (ownerQuery
+        ${flows && !queryLocked && !ownerLocked && (ownerDraft
           ? html`
             <div class="owner-query" role="group" aria-label="Owning process">
               <div class="row"><span class="view-group-label" title="Only the emissions of the processes that match">Of processes</span>
-                <button onClick=${() => setOwnerQuery(null)} aria-label="Any process" title="Any process">×</button></div>
-              <${QueryBuilder} query=${ownerQuery} setQuery=${setOwnerQuery} fields=${info.query_fields} flows=${false} />
+                <button onClick=${() => setOwnerDraft(null)} aria-label="Any process" title="Any process">×</button></div>
+              <${RuleQuery} draft=${ownerDraft} setDraft=${setOwnerDraft} read=${ownerRead} fields=${info.query_fields} flows=${false} />
             </div>`
-          : html`<div class="row"><button onClick=${() => setOwnerQuery(emptyQuery("name", "contains"))} title="Only the emissions of some processes">+ Owning process</button></div>`)}
-        ${preview && !queryLocked && html`<p class="note" title=${preview.results.slice(0, 3).map((r) => `${r.name} (${r.location})`).join("; ") + (preview.total > 3 ? "…" : "")}>${usesExchange(predicate)
+          : html`<div class="row"><button onClick=${() => setOwnerDraft(newDraft())} title="Only the emissions of some processes">+ Owning process</button></div>`)}
+        ${preview?.error && !queryLocked && html`<p class="note query-error" role="alert">${preview.error}</p>`}
+        ${preview && !preview.error && !queryLocked && html`<p class="note" title=${preview.results.slice(0, 3).map((r) => `${r.name} (${r.location})`).join("; ") + (preview.total > 3 ? "…" : "")}>${usesExchange(predicate)
           ? `Matches ${preview.total} ${flows ? "flows" : "processes"}, where their exchange matches. In the rule contribution (By rule, in a tab's Impacts panel) it takes what goes through the exchanges it matches.`
           : `Matches ${preview.total} ${flows ? "flows" : "processes"}`}</p>`}
       ` : html`
@@ -297,8 +350,8 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
         </select></div>`}
       <div class="row">
         ${editIndex !== null
-          ? html`<button class="primary" onClick=${saveEdit}>Save rule</button><button onClick=${stopEdit}>Cancel</button>`
-          : html`<button class="primary" onClick=${addCustom}>Add rule</button>`}
+          ? html`<button class="primary" disabled=${broken} onClick=${saveEdit}>Save rule</button><button onClick=${stopEdit}>Cancel</button>`
+          : html`<button class="primary" disabled=${broken} onClick=${addCustom}>Add rule</button>`}
       </div>
       <//>
     </div>`;

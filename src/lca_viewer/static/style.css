@@ -1263,6 +1263,10 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 
 .owner-query { margin: 4px 0 8px; padding-left: 8px; border-left: 2px solid var(--border); }
 .owner-query .row { align-items: center; }
+.manual-query { box-sizing: border-box; width: 100%; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+  color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+.manual-query[aria-invalid="true"] { border-color: var(--bar-negative); }
+.note.query-error { color: var(--bar-negative); }
 
 /* An (i) tells on hover; a (?) does something when it is clicked: a square, not a circle */
 .help-btn.action { border-radius: 4px; font: 700 12px/16px system-ui, sans-serif; }

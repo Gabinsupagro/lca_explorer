@@ -9,6 +9,8 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **Write the query of a rule by hand** (*Manual*, beside *Conditions*): `and`, `or`, `not` and brackets. Rules with
+  nested queries, such as the *Infrastructure* quick rule, open there and can be edited: they could only be renamed.
 - The **search** of the top bar and its results are **above the floating windows**, however often those were clicked;
   a floating window no longer goes under the top bar.
 - **Database graph**: the biosphere databases (diamonds) are alone in the bottom row, the technosphere databases
