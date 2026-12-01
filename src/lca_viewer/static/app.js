@@ -17,8 +17,8 @@ import { applyPalette, RULE_PALETTES } from "./js/colors.js";
 import { EmptyState, Notice, Status } from "./js/overlays.js";
 import { FocusField, showUndock, undockedRect, undockPoint, undockStyle } from "./js/windows.js";
 import { ProcessSearch } from "./js/search.js";
-import { defaultPicks, initPicks, methodSummary, savePicks } from "./js/picks.js";
-import { ProjectsDialog } from "./js/projects.js";
+import { defaultPicks, initPicks, methodNamed, methodSummary, savePicks } from "./js/picks.js";
+import { ProjectsDialog, takeModelToOpen } from "./js/projects.js";
 import { bwQuery, NewProcessDialog } from "./js/edit.js";
 import { ExchangeWindow } from "./js/exchanges.js";
 import { FlowTab } from "./js/flow-window.js";
@@ -397,6 +397,20 @@ function App() {
       setFloatFocus(key);
     },
   };
+  // An impact model chosen in the Projects dialog (*Impact methods…*) of the project shown: its window, the dialog
+  // closed (false: the model is not in this build)
+  const openModelByName = (name) => {
+    const category = info ? methodNamed(info, name) : -1;
+    if (category < 0) return false;
+    setProjectsOpen(false);
+    windowsApi.open({ category });
+    return true;
+  };
+  // …or chosen before the page went to this project
+  useEffect(() => {
+    const name = info && layout && picks && takeModelToOpen();
+    if (name) openModelByName(name);
+  }, [!!(info && layout && picks)]);
   // A link followed inside floating window ``key``: it shows ``target`` in place, ← comes back
   async function followWindow(key, target) {
     const w = current.current.floating.find((x) => x.key === key);
@@ -593,7 +607,7 @@ function App() {
       <div class="top-right"></div>
     </header>
     ${projectsOpen && html`<${ProjectsDialog} use=${projectsOpen.use} onClose=${() => setProjectsOpen(false)} onLoaded=${setLoaded}
-      onChanged=${refreshLoaded} onLocks=${refreshEditor} />`}
+      onChanged=${refreshLoaded} onLocks=${refreshEditor} onModel=${openModelByName} />`}
     ${newProcess && origin && html`<${NewProcessDialog} from=${newProcess.from} pickTemplate=${newProcess.pickTemplate} onClose=${() => setNewProcess(null)} />`}`;
   // Settings, drawn after the page and its dialogs (over Projects when opened from there)
   const settingsDialog = settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen}

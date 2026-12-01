@@ -2045,6 +2045,19 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                   req.brightway and str(Path(req.brightway).expanduser().resolve()), req.project, req.database)
         return start(req.project or Path(req.path).name, target, run, req)
 
+    @app.get("/api/brightway/project-methods")
+    def brightway_project_methods(folder: str, project: str):
+        """The impact methods of a project as they are (*Impact methods…* in *Projects*): ``{"methods": [{"name",
+        "unit", "built"}]}``, ``built``: in the project's cache. Quick: neither the library nor the flows are read
+        (the choice of the models of a build: ``/api/brightway/methods``)."""
+        folder = folder_of(folder)
+        try:
+            methods = sources.project_methods(folder, project)
+        except (ValueError, FileNotFoundError) as e:
+            raise HTTPException(404, str(e))
+        built = {tuple(n) for n in project_cache.method_names(cache_of(folder, project))}
+        return {"methods": [{**m, "built": tuple(m["name"]) in built} for m in methods]}
+
     @app.get("/api/brightway/methods")
     def brightway_methods(folder: str, project: str, database: str | None = None,
                           mapping_list: str | None = Query(None, alias="mappings")):
