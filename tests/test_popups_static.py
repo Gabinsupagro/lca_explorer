@@ -761,7 +761,7 @@ def test_name_display_is_a_setting_of_the_lens_not_of_the_tabs():
 
 
 def run_node(script: str) -> str:
-    result = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, encoding="utf-8")
     assert result.returncode == 0, result.stderr
     return result.stdout
 
@@ -837,7 +837,8 @@ console.log(JSON.stringify({ out, DEFAULT_RECIPE }));
     got = json.loads(run_node(script))
     out, default = got["out"], got["DEFAULT_RECIPE"]
     assert default == {"main": "{product}", "secondary": "{location}", "flowMain": "{substance}",
-                       "flowSecondary": "{compartment}, {subcompartment}"}
+                       "flowSecondary": "{compartment}, {subcompartment}",
+                       "header": "{type} · {product} · {unit}", "flowHeader": "Flow · {kind} · {unit}"}
     assert out["product"] == {"main": "electricity, high voltage", "qual": "CH"}
     assert out["activity"] == out["legacyActivity"] == {"main": "market for electricity, high voltage", "qual": "CH"}
     assert out["view"] == "custom" and out["full"] == "full" and out["legacyFull"] == "full"
@@ -923,7 +924,7 @@ def test_one_colour_per_kind_of_window():
 def test_the_focused_card_is_framed_and_its_tab_title_shown_in_full():
     pane = body("PaneView")
     assert '${focused ? "window-focus" : ""}' in pane
-    assert ".pane.window-focus .pane-tab.active { flex-shrink: 0; max-width: 100%; border: 2px solid var(--kind)" in CSS
+    assert ".pane.window-focus .pane-tab.active { flex-shrink: 0; max-width: min(480px, calc(100% - 36px)); border: 2px solid var(--kind)" in CSS
     assert ".pane.window-focus .pane-tab.active .pane-tab-title { white-space: normal;" in CSS
     assert ".floating-window:focus-within { border-color: var(--kind);" in CSS
     assert "body:has(.floating-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }" in CSS
@@ -1092,7 +1093,7 @@ def test_every_window_has_one_header():
     # One window header (U11): kind mark, name, subtitle, then ←, compare, pencil, ⋯, dock, × where they apply
     assert APP.count('class="window-header"') == 1
     header = body("WindowHeader")
-    for part in ["${head.mark}${head.name}", "window-subtitle", "<${BackButton} onBack=${onBack} />", "<${MenuButton} items=${menu} />",
+    for part in ["${head.mark}", "${head.name}", "${head.chips}", "window-subtitle", "<${BackButton} onBack=${onBack} />", "<${MenuButton} items=${menu} />",
                  "<${CompareButton} compare=${compare} />", "<${DockButton} onDock=${onDock} />", 'aria-label="Close"']:
         assert part in header, part
     assert "<${WindowHeader} head=${head} compare=${compare} edit=${edit} menu=${menu} onBack=${onBack} onDock=${onDock} onClose=${onClose}" in body("FloatingWindow")
@@ -1101,7 +1102,7 @@ def test_every_window_has_one_header():
     # the heads of the kinds: data for the header, not markup of their own
     assert "return {\n    mark: html`<${FlowIcon}" in body("flowHead")
     assert 'mark: html`<span class="kind-mark model"' in body("ModelView")
-    assert "head=${{\n        name: html`${target.direct" in body("ProcessWindow")
+    assert "head=${{\n        mark: html`<${ProcessIcon}" in body("ProcessWindow")
     assert 'class="info-head"' not in body("FloatingWindow") + body("DockedWindow") + body("ProcessWindow") + body("FlowWindow")
 
 

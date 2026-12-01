@@ -8,7 +8,7 @@ import { count, fmt, fmtAmount, unit } from "./format.js";
 import {
   dragProcess, EditorContext, MODEL_WINDOW_OPENERS, PicksContext, TabUseContext, WINDOW_OPENERS, WindowsContext
 } from "./state.js";
-import { flowTitleNames, methodLabel, methodTitle } from "./names.js";
+import { flowHeaderLine, flowTitleNames, methodLabel, methodTitle } from "./names.js";
 import { FlowIcon } from "./icons.js";
 import { EmptyState } from "./overlays.js";
 import { PanelBar } from "./controls.js";
@@ -45,16 +45,17 @@ const flowPanelsOf = (info) => (info ? [
 ].filter(Boolean) : []);
 
 // The title of a flow: its icon, name and compartment (what the flow is, as the name: plain text) and, if it carries
-// one, its location (a chip, as a process's); under it, its kind and unit
-// (the ``head`` of its window header: see ``WindowHeader``)
+// one, its location (a chip, as a process's); under it, its header line (*Settings* › *Names*; by default its kind and
+// unit) (the ``head`` of its window header: see ``WindowHeader``)
 function flowHead(info) {
   if (!info) return { name: "…" };
   const names = flowTitleNames(info);
   return {
     mark: html`<${FlowIcon} resource=${info.resource} size=${13} /> `, nameClass: "flow-title",
-    name: html`${names.main}${names.qual && html`<span class="flow-compartment">, ${names.qual}</span>`}
-      ${info.location && html` <span class="loc-chip" title="Location of the flow">${info.location}</span>`}`,
-    subtitle: `Flow · ${info.resource ? "resource" : "emission"} · ${unit(info.unit)}`,
+    name: html`${names.main}${names.qual && html`<span class="flow-compartment">, ${names.qual}</span>`}`,
+    tip: [names.main, names.qual].filter(Boolean).join(", "),
+    chips: info.location && html`<span class="loc-chip" title="Location of the flow">${info.location}</span>`,
+    subtitle: flowHeaderLine(info),
   };
 }
 

@@ -126,16 +126,22 @@ function showUndock(x, y) {
   if (hint) Object.assign(hint.style, undockStyle(undockedRect(x, y)));
 }
 
+// The tooltip of a text of a header: itself, when it is plain text
+const plainText = (text) => (typeof text === "string" ? text : undefined);
+
 // The window header, the same on every window, floating or docked: its title lines (``head``: { mark: the kind mark
-// (``FlowIcon``, ``ModelMark``; a process has none), name, nameClass?, subtitle, extra?: a line under them }) and its icons, each where it applies: ← (the window history,
+// (``ProcessIcon``, ``FlowIcon``, ``ModelIcon``), name, nameClass?, tip?: the name in full (of a name that is not plain
+// text), chips?: after the name, subtitle: the **header line**, extra?: a line under them }; a long name or header line
+// is cut after a few lines (``.clamped``), whole in its tooltip, and the icons keep their place) and its icons, each where it applies: ← (the window history,
 // ``onBack``), compare (``compare``), the pencil (``edit``), ⋯ (``menu``: [{ label, run, title, disabled }], not drawn
 // when empty), dock (``onDock``), × (``onClose``). A docked window has neither dock nor ×: that of its tab closes it.
 function WindowHeader({ head, compare, edit, menu = [], onBack, onDock, onClose, title }) {
   return html`
     <div class="window-header" title=${title}>
       <div class="window-title-lines">
-        <div class=${`window-name ${head.nameClass || ""}`}>${head.mark}${head.name}</div>
-        ${head.subtitle && html`<div class="window-subtitle muted">${head.subtitle}</div>`}
+        <div class=${`window-name ${head.nameClass || ""}`}>${head.mark}<span class="window-name-text clamped"
+          title=${head.tip ?? plainText(head.name)}><span>${head.name}</span></span>${head.chips}</div>
+        ${head.subtitle && html`<div class="window-subtitle muted clamped" title=${plainText(head.subtitle)}>${head.subtitle}</div>`}
         ${head.extra}
       </div>
       <span class="window-header-icons">

@@ -159,37 +159,47 @@ select.method { max-width: 300px; }
 .pane { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .pane-tabs {
   display: flex; align-items: flex-end; gap: 2px; padding: 4px 8px 0; flex: none;
-  background: var(--bg); border-bottom: 1px solid var(--border); overflow: hidden;
+  background: var(--bg); border-bottom: 1px solid var(--border); overflow: auto hidden; scrollbar-width: thin;  /* more tabs than it holds: it scrolls */
+  container-type: inline-size;
 }
 .pane-tab {
-  display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 72px; max-width: 240px; padding: 5px 6px 5px 10px; cursor: pointer;
+  display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 104px; max-width: 240px; padding: 5px 6px 5px 10px; cursor: pointer;
   border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; color: var(--muted); user-select: none;
 }
 .pane-tab:hover { background: var(--hover); }
 .pane-tab.active { background: var(--panel); border-color: var(--border); color: var(--text); margin-bottom: -1px; padding-bottom: 6px; }
-.pane-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* A long name never pushes the × out of its tab: the title is cut first, then the grey part; the icon and × keep their size */
+.pane-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 1.5em; flex: 0 100 auto; }
+.pane-tab > svg { flex: none; }
 /* Every tab: a line of its kind's colour on top. The active tab of the window in focus: the focused window, framed in its
-   kind's colour (the tab and the window below it), its title in full (it wraps rather than ending in an ellipsis) */
+   kind's colour (the tab and the window below it), its title wrapped on up to three lines (the whole in its tooltip) */
 .pane-tab { box-shadow: inset 0 2px 0 var(--kind); }
 .pane-tab.drop-before { box-shadow: inset 2px 0 0 var(--accent), inset 0 2px 0 var(--kind); }
 .pane-tabs .pane-tab:not(.active) { flex-shrink: 4; }
-.pane.window-focus .pane-tab.active { flex-shrink: 0; max-width: 100%; border: 2px solid var(--kind); border-bottom: none; padding-bottom: 5px; margin-bottom: 0; box-shadow: none; }
-.pane.window-focus .pane-tab.active .pane-tab-title { white-space: normal; overflow-wrap: anywhere; overflow: visible; }
+.pane.window-focus .pane-tab.active { flex-shrink: 0; max-width: min(480px, calc(100% - 36px)); border: 2px solid var(--kind); border-bottom: none; padding-bottom: 5px; margin-bottom: 0; box-shadow: none; }
+.pane.window-focus .pane-tab.active .pane-tab-title { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 .pane.window-focus .pane-tabs { border-bottom-color: var(--kind); }
 .pane.window-focus > .pane-body::after { content: ""; position: absolute; inset: 0; z-index: 24; pointer-events: none; border: 2px solid var(--kind); border-top-width: 0; }
 /* A window in focus is the focused window: the window keeps a plain frame meanwhile (its tab still in full) */
 body:has(.floating-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }
 body:has(.floating-window:focus-within) .pane.window-focus .pane-tabs { border-bottom-color: var(--border); }
 body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { border-color: var(--border); box-shadow: inset 0 2px 0 var(--kind); }
-.pane-tab .loc { color: var(--muted); font-size: 11px; flex: none; }
-.pane-tab .close { border: none; background: none; padding: 0 4px; line-height: 1; color: var(--muted); visibility: hidden; }
+.pane-tab .loc { color: var(--muted); font-size: 11px; flex: 0 1 auto; min-width: 2.2em; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-tab .close { flex: none; border: none; background: none; padding: 0 4px; line-height: 1; color: var(--muted); visibility: hidden; }
 .pane-tab:hover .close, .pane-tab.active .close { visibility: visible; }
 .pane-tab .close:hover { color: var(--bar-negative); }
 .pane-tabs .new-tab {
-  flex: none; border: none; background: none; padding: 4px 6px; margin-bottom: 2px; color: var(--muted); line-height: 1; display: inline-flex;
+  flex: none; border: none; background: var(--bg); padding: 4px 6px; margin-bottom: 2px; color: var(--muted); line-height: 1; display: inline-flex;
+  position: sticky; right: 0; z-index: 1;  /* in reach however many tabs there are */
 }
 .pane-tabs .new-tab { font-size: 16px; }
 .pane-tabs .new-tab:hover { color: var(--accent); }
+/* A very narrow pane: a tab no wider than its bar leaves it, without its grey part, so that its × stays in reach */
+@container (max-width: 160px) {
+  .pane-tabs .pane-tab, .pane.window-focus .pane-tabs .pane-tab.active { min-width: 0; max-width: calc(100cqw - 24px); padding-left: 4px; gap: 2px; }
+  .pane-tabs .pane-tab .loc { display: none; }
+  .pane-tabs .pane-tab .pane-tab-title { min-width: 0; }
+}
 .pane-body { position: relative; flex: 1; display: flex; min-height: 0; min-width: 0; }
 .drop-zone { position: absolute; z-index: 25; pointer-events: none; background: var(--accent); opacity: .18; border-radius: 4px; }
 .drop-zone.center { inset: 0; }
@@ -483,8 +493,17 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 .info-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .info-title { font-weight: 600; font-size: 14px; }
 .window-header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
-.window-title-lines { min-width: 0; }
-.window-name { font-weight: 600; font-size: 14px; }
+.window-title-lines { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }  /* narrower: the icons go below */
+/* The kind mark and the name (cut after a few lines), then its chips, which wrap under a long name */
+.window-name { display: flex; flex-wrap: wrap; align-items: baseline; font-weight: 600; font-size: 14px; }
+.window-name > svg { align-self: flex-start; margin: 3px 5px 0 0; }
+.window-name > .kind-mark { align-self: flex-start; }
+.window-name-text { min-width: 0; max-width: calc(100% - 28px); }
+.window-name-text:first-child { max-width: 100%; }
+.window-name > .chip { margin-left: 4px; font-size: 11px; font-weight: 400; }
+.window-name > .chip, .window-name > .loc-chip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+/* A long text of a header (name, header line): its first lines, the whole in its tooltip */
+.window-header .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .info-body { overflow: auto; padding: 4px 14px 10px; }
 .info-body section { margin-top: 10px; }
 .info-body h4 { margin: 0 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
@@ -791,7 +810,8 @@ table.results tr.muted td { color: var(--muted); }
 /* The window header's icons: back (after following a link), ⋯ and close. A floating window's header moves it */
 .floating-window > .window-header { cursor: move; user-select: none; }
 .window-header button, .window-header a { cursor: pointer; }
-.window-header-icons { display: flex; gap: 4px; flex: none; }
+.window-header { flex-wrap: wrap; }
+.window-header-icons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; flex: none; max-width: 100%; margin-left: auto; }
 .window-header-icons button.back { font-size: 14px; }
 .floating-window.moving { user-select: none; opacity: .92; }
 /* Edges and corners that resize a window */
@@ -1376,6 +1396,9 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .flow-icon { color: var(--kind-flow); }
 .flow-title { border-left: 3px solid var(--kind-flow); padding-left: 6px; }
 .flow-title a { color: var(--accent); }
+/* Processes: their icon on tabs and window headers, in their colour (plum while edited) */
+.process-icon { flex: none; vertical-align: -1px; color: var(--kind-process); }
+.pane-tab.editing .process-icon, .window.editing > .window-header .process-icon { color: var(--edit); }
 /* Impact models: the amber of models (the list icon on its tab and row) */
 .model-mark { display: inline-flex; align-items: center; color: var(--kind-model); flex: none; }
 .compare-mark, .kind-mark.compare { display: inline-flex; align-items: center; color: var(--kind-compare); flex: none; }

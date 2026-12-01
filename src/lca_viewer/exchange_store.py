@@ -119,6 +119,14 @@ def read(path, activity: int) -> list[dict]:
         return out
 
 
+def production_fields(path) -> set[str]:
+    """The names of the other fields the production exchanges of the file hold (production volume, properties…:
+    whatever the database records of a product)."""
+    with closing(sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)) as db:
+        rows = db.execute("SELECT DISTINCT extra FROM exchanges WHERE type = 'production' AND extra IS NOT NULL")
+        return {name for extra, in rows for name in json.loads(extra)}
+
+
 # ---------------------------------------------------------------- reading a Brightway project's exchanges
 
 def lower_priority() -> None:

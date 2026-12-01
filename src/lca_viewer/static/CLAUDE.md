@@ -19,7 +19,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/format.js` | Numbers, units, quantities, CSV and downloads | `fmt`, `fmtAmount`, `pct`, `unit`, `count`, `plural`, `downloadCsv` |
 | `js/prefs.js` | Preferences kept in the browser; the app settings (*Settings*) | `loadPreference`, `savePreference`, `loadOption`, `saveOption`, `loadSetting`, `saveSetting` |
 | `js/state.js` | **Shared state** (see below): contexts, the tabs' registries, the keyboard owner, the dragged process | `EditorContext`, `TabUseContext`, `WindowsContext`, `PicksContext`, `TAB_API`, `WINDOW_OPENERS`, … |
-| `js/names.js` | Name display: impact models, processes, flows; recipes; chart labels | `methodLabel`, `methodTitle`, `processNames`, `processTitle`, `flowTitleNames`, `nameItems`, `RecipeEditor`, `applyNaming` |
+| `js/names.js` | Name display: impact models, processes, flows; recipes; header lines of windows; chart labels | `methodLabel`, `methodTitle`, `processNames`, `processTitle`, `flowTitleNames`, `processHeaderLine`, `flowHeaderLine`, `nameItems`, `RecipeEditor`, `applyNaming` |
 | `js/colors.js` | Colours: the rule palette, *Color by*, legends | `colorOf`, `colorFor`, `groupColors`, `PALETTE`, `cssVar`, `applyPalette` |
 | `js/rows.js` | Rows of the tree as data: columns, default view, cut-off, sections, *Organise by*, grouping, others, frontier | `COLUMNS`, `DEFAULT_VIEW`, `defaultView`, `defaultStart`, `cutoffValue`, `splitRows`, `frontier`, `groupingOf` |
 | `js/query.js` | Conditions on fields (search filters, rules, list filters) | `QueryBuilder`, `newCondition`, `toPredicate`, `describePredicate`, `parseQuery`, `writeQuery`, `OPS` |
