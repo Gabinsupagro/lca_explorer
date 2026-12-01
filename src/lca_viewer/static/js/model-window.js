@@ -91,7 +91,7 @@ function UnlinkedFlows({ unlinked, both, a, b, open, setOpen, words }) {
 // event)``); its double-click (Enter): its flow tab (``TabUseContext``). Drawn in its window (``ModelWindow``, floating
 // or docked in a model tab): ``frame({ head, menu, body, state, children })`` draws the window around it (``body``: the ref of the scrolling list, for the keys; ``state``:
 // { method, compare, organize }, what a tab keeps). ``initial``: { compare, organize } it starts with; ``onState``: they
-// changed. Not in the product system of the process of the tab, for now: a pinned window would follow the focus of the tab.
+// changed. Not in the product system of the process of the tab, for now: a floating window would follow the focus of the tab.
 function ModelView({ info, method, initial = {}, onState, onFlow, frame }) {
   const use = useContext(TabUseContext);  // a double-click (Enter) on a flow
   const methods = info.methods;
@@ -235,7 +235,6 @@ function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTa
   const picks = useContext(PicksContext);
   const windows = useContext(WindowsContext);
   const openLink = (target) => (float ? float.follow(target) : windows.open(target, id));
-  const closeOthers = () => windows.closeUnpinned(float?.key);
   const start = initial?.state?.model || initial?.model;
   const [method, setMethod] = useState(start.method);
   const m = model.methods[method];
@@ -245,10 +244,9 @@ function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTa
   // A double-click (Enter) on a row: a model becomes the model of this tab (its *Organize by* kept, no comparison);
   // a process or a flow opens in a new tab
   const use = {
-    process: (index) => activityOf(index, picks.method).then((found) => { closeOthers(); onOpenTab(id, found); }).catch(() => {}),
-    flow: (target) => { closeOthers(); onOpenTab(id, target); },
+    process: (index) => activityOf(index, picks.method).then((found) => { onOpenTab(id, found); }).catch(() => {}),
+    flow: (target) => { onOpenTab(id, target); },
     model: (next, inTab) => {
-      closeOthers();
       if (inTab) onOpenTab(id, { model: { method: next } });
       else if (next !== method) { kept.current = { ...kept.current, compare: null }; setMethod(next); save(next); }
     },

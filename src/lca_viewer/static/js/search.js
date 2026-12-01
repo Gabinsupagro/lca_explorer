@@ -113,17 +113,21 @@ const NODE_FILTER_FIELDS = { process: ["location", "reference_product", "name", 
 
 // The search of a process or a flow of the project, for the exchanges of a dataset: words and filters (always shown while
 // it is open, as in the search of the top bar), the values of the filters read from the project. ``value``: the name
-// of the one chosen, shown in the box as a field (an exchange being edited): typing over it searches, leaving it keeps it
-function NodePicker({ folder, project, kind, placeholder, onPick, value, label, className = "" }) {
+// of the one chosen, shown in the box as a field as wide as it (the name of an exchange being edited): typing over it
+// searches, leaving it keeps it. ``autoFocus``: it takes the focus, open; ``onClose()``: it was left, or one was picked;
+// ``startingFilters``: the filters it opens with (its results at once)
+function NodePicker({ folder, project, kind, placeholder, onPick, value, label, className = "", autoFocus = false, onClose, startingFilters }) {
   const flows = kind === "resource" || kind === "emission";  // else processes ("waste": those treating one)
   const field = value !== undefined;
   const [text, setText] = useState("");
   const [dirty, setDirty] = useState(false);  // typed in since it took the focus
-  const [filters, setFilters] = useState(() => emptyQuery(flows ? "compartment" : "location", "eq"));
+  const [filters, setFilters] = useState(() => startingFilters || emptyQuery(flows ? "compartment" : "location", "eq"));
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState(null);
   const [active, setActive] = useState(0);
   const box = useRef(null);
+  const input = useRef(null);
+  useEffect(() => { if (autoFocus) input.current?.focus(); }, []);
   const predicate = useMemo(() => toPredicate(filters), [filters]);
   const activeFilters = filters.conditions.filter((c) => c.value.trim()).length;
   const searching = Boolean(text.trim() || predicate);  // the words alone search too
@@ -147,8 +151,8 @@ function NodePicker({ folder, project, kind, placeholder, onPick, value, label, 
   useEffect(() => {
     box.current?.querySelector(".search-results .active")?.scrollIntoView({ block: "nearest" });
   }, [active]);
-  const close = () => { setOpen(false); if (field) { setDirty(false); setText(""); } };
-  const pick = (n) => { onPick(n); setText(""); setDirty(false); setResults(null); setOpen(false); };
+  const close = () => { setOpen(false); if (field) { setDirty(false); setText(""); } onClose?.(); };
+  const pick = (n) => { onPick(n); setText(""); setDirty(false); setResults(null); setOpen(false); onClose?.(); };
   function onKey(e) {
     if (e.key === "Escape") { close(); if (field) e.target.blur(); return; }
     if (!results?.length) return;
@@ -156,11 +160,17 @@ function NodePicker({ folder, project, kind, placeholder, onPick, value, label, 
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive(Math.max(active - 1, 0)); }
     else if (e.key === "Enter") { e.preventDefault(); pick(results[active]); }
   }
+  const typing = html`
+    <input ref=${input} value=${field && !dirty ? value : text} placeholder=${placeholder} class=${field ? "field" : undefined} aria-label=${label}
+      title=${field ? placeholder : undefined} size=${field ? 1 : undefined} onInput=${(e) => { setText(e.target.value); setDirty(true); setOpen(true); }}
+      onFocus=${(e) => { if (field) e.target.select(); if (!field || autoFocus) setOpen(true); }} onKeyDown=${onKey} disabled=${!project} />`;
   return html`
-    <div class=${`node-picker ${className}`} ref=${box} onFocusOut=${(e) => { if (field && !box.current.contains(e.relatedTarget)) close(); }}>
-      <input value=${field && !dirty ? value : text} placeholder=${placeholder} class=${field ? "field" : undefined} aria-label=${label} title=${field ? placeholder : undefined}
-        onInput=${(e) => { setText(e.target.value); setDirty(true); setOpen(true); }} onFocus=${(e) => { if (field) e.target.select(); else setOpen(true); }}
-        onKeyDown=${onKey} disabled=${!project} />
+    <div class=${`node-picker ${className}`} ref=${box} onFocusOut=${(e) => {
+      // left by the keyboard (a press elsewhere closes it by itself); the values of a filter ((?), drawn on the page) are its own
+      const to = e.relatedTarget;
+      if (field && to && box.current && !box.current.contains(to) && !to.closest(".help-menu")) close();
+    }}>
+      ${field ? html`<span class="grow" data-value=${dirty ? text : value}>${typing}</span>` : typing}
       ${open && html`
         <div class="search-panel">
           <div class="search-filters">

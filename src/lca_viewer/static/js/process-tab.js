@@ -98,7 +98,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // floating window, in place (← comes back)
   const stack = useWindowStack();
   const floating = stack.floating;
-  const infoTarget = floating.find((p) => !p.pinned)?.target || (windows?.unpinnedOpen(float?.key) ? {} : null);
   const openInfo = (target) => {
     if (target.bundle) return stack.open(target);
     const next = withContext(target);
@@ -117,8 +116,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     if (target.flow !== undefined && !target.scope && root) return { ...target, scope: { index: root.index, name: root.name, location: root.location, amount } };
     return target;
   }
-  // Without a key: the windows not pinned (its own, and the workspace's but this one)
-  const closeInfo = (key) => { stack.close(key); if (!key) windows?.closeUnpinned(float?.key); };
   const [focus, setFocus] = useState(null);
   const focusTimer = useRef(null);
   const [expanded, setExpanded] = useState(new Set());
@@ -287,7 +284,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setLabels({});
     if (view.groupProducts) setView({ ...view, groupProducts: false });
     setSelection(new Set());
-    closeInfo();
   }
   // Undo: each change of the tree, groups, pins, names and settings is a step. Expanding and
   // collapsing are no steps of their own: they are kept with the step they fall in. A functional
@@ -330,6 +326,9 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     return true;
   }
   const undoLast = () => travel(undoSteps.length - 1);
+  // ← of the header: back to the process shown before (*Use in this tab*: a double-click, Enter, the search), as it was
+  const previous = root ? undoSteps.findLastIndex((s) => s.edits.root.index !== root.index) : -1;
+  const goBack = previous >= 0 ? () => travel(previous) : null;
   function restoreStep(step) {
     undoBase.current = step;
     const e = step.edits;
@@ -663,7 +662,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   function useRow(row, inTab = false) {
     if (row.kind === "process" && row.meta) {
       if (inTab) onOpenTab(id, row.meta);
-      else if (row.meta.index !== root?.index) { closeInfo(); selectRoot(row.meta); }
+      else if (row.meta.index !== root?.index) selectRoot(row.meta);
       return true;
     }
     if (row.kind === "flow" && row.flow && tabUse) { tabUse.flow({ flow: row.flow.index }, inTab); return true; }
@@ -705,7 +704,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       cursor.current = { id: r.id, index: rows.indexOf(r) };
       anchor.current = r.id;
       setSelection(new Set([r.id]));
-      closeInfo();
     };
     // After g / m the new group or merged row is selected, so that the same key undoes it
     const selectNew = (rowId) => {
@@ -714,7 +712,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       setSelection(new Set([rowId]));
     };
     if (key === "Escape") {
-      if (infoTarget || !selection.size) return false;  // windows close themselves
+      if (!selection.size) return false;
       setSelection(new Set());
       return true;
     }
@@ -763,7 +761,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       case " ":
       case "i": {
         // Space: the row's window (the activity); i: its exchange (info: comment, uncertainty)
-        if (infoTarget) { closeInfo(); return true; }
         const el = treeSection.current?.querySelector(`[data-id="${CSS.escape(row.id)}"]`)?.getBoundingClientRect();
         showInfo(row, { preventDefault() {}, clientX: el ? el.left + 40 : 200, clientY: el ? el.bottom : 200 }, key === "i");
         return true;
@@ -839,22 +836,20 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // model opens in a new tab (a process tab cannot show it), with this tab's process as the flow's scope
   const tabUse = {
     process: (index, inTab) => activityOf(index, method).then((found) => {
-      closeInfo();
       if (inTab) onOpenTab(id, found);
       else if (found.index !== root?.index) selectRoot(found);
     }).catch((e) => setError(e.message)),
     flow: (target) => {
-      closeInfo();
       onOpenTab(id, { ...target, scope: root ? { index: root.index, name: root.name, location: root.location, amount } : null });
     },
-    model: (m) => { closeInfo(); onOpenTab(id, { model: { method: m } }); },
+    model: (m) => onOpenTab(id, { model: { method: m } }),
   };
   // The members of an others, merged or group row: a tool window of this tree (the objects are the workspace's windows)
   function renderWindow(p) {
     const t = p.target;
     const bundle = t.bundle ? findRow(t.bundle) : null;
     const follow = (next) => openInfo({ ...next, x: (t.x ?? 200) + 40, y: (t.y ?? 140) + 40 });
-    const common = { key: p.key, target: t, win: stack.win(p), onClose: () => closeInfo(p.key), onBack: stack.back(p) };
+    const common = { key: p.key, target: t, win: stack.win(p), onClose: () => stack.close(p.key), onBack: stack.back(p) };
     if (bundle?.kind === "others") return html`<${MembersWindow} ...${common} row=${bundle} rows=${data.rows} rootImpact=${rootImpact}
         cutoff=${cutoff} cutoffBasis=${cutoffBasis} pinned=${pinned} setPinned=${setPinned} others=${others} setOthers=${setOthers} view=${view}
         onMember=${(r) => { const next = infoTargetOf(r); if (next) follow(next); }} />`;
@@ -962,7 +957,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       ${root
         ? html`<${ProcessWindow} windowKey=${float ? float.key : id} docked=${!float} active=${visible} tree=${treeNode} target=${{ index: root.index, row: null, ...(float ? float.target : {}) }}
             win=${float ? float.win : {}} model=${info} onDock=${float ? float.onDock : undefined}
-            method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${float ? float.onClose : () => {}} onBack=${float ? float.onBack : null}
+            method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${float ? float.onClose : () => {}} onBack=${goBack || (float ? float.onBack : null)}
             onUseAsRoot=${float ? float.useInTab : selectRoot} onOpenTab=${(r, place) => onOpenTab(id, r, place)} root=${root} amount=${amount}
             onFollow=${(next) => openInfo(next)} onGoTo=${(index) => goTo(index)}
             explore=${exploreStamp} onDown=${() => {  // ↓ on the panel selection: back to the tree, on its top row

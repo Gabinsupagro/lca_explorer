@@ -45,7 +45,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/edit.js` | Editing: the working copies of datasets and their diff, the fields of the windows being edited, the *New process* dialog, the *Changes* panel | `useWorking`, `Field`, `EditState`, `AddExchange`, `NewProcessDialog`, `ChangesPanel`, `datasetMenu`, `quickEdit` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
 | `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |
-| `js/exchange-editor.js` | Under a row being edited: all its fields, its alternatives | `ExchangeEditor`, `Alternatives` |
+| `js/exchange-editor.js` | Under a row being edited: all its fields | `ExchangeEditor` |
 | `js/exchanges.js` | Exchanges: exchange window, *Exchanges* panel | `ProcessExchanges`, `ExchangeWindow`, `ExchangeMeta` |
 | `js/flow-window.js` | The flow window and flow tab | `FlowTab` |
 | `js/model-window.js` | The impact model window and tab, *Unlinked flows* | `ModelTab` |

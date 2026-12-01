@@ -5,7 +5,7 @@ import { Fragment, h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { methodTitle } from "./names.js";
-import { PencilIcon, PinIcon } from "./icons.js";
+import { PencilIcon } from "./icons.js";
 import { MenuButton } from "./menus.js";
 import { newId, tabTitleNames } from "./workspace.js";
 
@@ -36,38 +36,27 @@ function FocusField({ info, title }) {
   return html`<span class="status-field focus-field" title=${label}><span class="status-label">${kind}</span><span class="status-text">${name.join(" · ")}</span></span>`;
 }
 
-// Esc or a click outside closes a window; Backspace (or ←) goes back to the previous one
-// when a link inside it was followed. A pinned window ignores clicks outside, and answers to
-// the keys only while the pointer or the focus is on it (several can be open).
-function useWindowKeys(box, onClose, onBack, pinned = false) {
-  const back = useRef(onBack), pin = useRef(pinned), close = useRef(onClose);
+// The keys of a floating window that has the focus: Esc closes it; Backspace (or ←) goes back to the previous object
+// when a link inside it was followed. Nothing else closes it but its ×: several stay open.
+function useWindowKeys(box, onClose, onBack) {
+  const back = useRef(onBack), close = useRef(onClose);
   back.current = onBack;
-  pin.current = pinned;
   close.current = onClose;
   useEffect(() => {
-    const mine = () => !pin.current || box.current?.matches(":hover, :focus-within");
     const onKey = (e) => {
-      if (!mine()) return;
+      if (!box.current?.matches(":focus-within")) return;
       if (e.key === "Escape") close.current();
       else if (e.key === "Backspace" && back.current && !e.target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         back.current();
       }
     };
-    // A window not pinned closes on a press elsewhere on the page, not in another floating window (nor, while it is
-    // being edited, in the left sidebar: its changes are looked at there)
-    const onDown = (e) => !pin.current && box.current && !box.current.contains(e.target) && !e.target.closest?.(".floating-window")
-      && !(box.current.classList.contains("editing") && e.target.closest?.(".left-sidebar")) && close.current();
     document.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onDown);
-    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("mousedown", onDown); };
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 }
 const BackButton = ({ onBack }) => onBack && html`
   <button class="back" onClick=${onBack} title="Back" aria-label="Back">←</button>`;
-const PinButton = ({ pinned, onPin }) => html`
-  <button class=${`pin ${pinned ? "active" : ""}`} onClick=${onPin} aria-pressed=${!!pinned} aria-label=${pinned ? "Unpin" : "Pin"}
-    title=${pinned ? "Pinned: Esc or a click outside does not close it. Click to unpin" : "Pin: keep it open, to have several windows at once"}><${PinIcon} filled=${!!pinned} /></button>`;
 
 // The pencil of a window that can be edited (``edit``: { on, toggle, disabled?, title }): its edit mode
 const EditButton = ({ edit }) => edit && html`
@@ -77,7 +66,7 @@ const EditButton = ({ edit }) => edit && html`
 // ---------------------------------------------------------------- windows
 // One window for every kind (docs/glossary.md): an **object window** (process, flow, impact model, exchange) or a **tool
 // window** (view options, members). A window is **floating** (``FloatingWindow``: over the page, dragged by its header,
-// resized by its edges and corners, pinned to stay open beside others, closed) or **docked** (``DockedWindow``: in a
+// resized by its edges and corners, closed) or **docked** (``DockedWindow``: in a
 // pane, as a tab; object windows only). Both draw the same **window header** (``WindowHeader``) above their content and
 // take the same props (``Window`` picks one by ``docked``), so a process, flow or impact model window is one component
 // floating or docked. Dropped on a pane's tab bar, or on the edge of a pane, a floating window that can (``onDock``)
@@ -125,9 +114,9 @@ function showUndock(x, y) {
 
 // The window header, the same on every window, floating or docked: its title lines (``head``: { mark: the kind mark
 // (``FlowIcon``, ``ModelMark``; a process has none), name, nameClass?, subtitle, extra?: a line under them }) and its icons, each where it applies: ← (the window history,
-// ``onBack``), the pencil (``edit``), ⋯ (``menu``: [{ label, run, title, disabled }]), the pin (``onPin``), ×
-// (``onClose``). A docked window has the pencil and ⋯ only: it is not pinned, and the × of its tab closes it.
-function WindowHeader({ head, edit, menu = [], onBack, pinned, onPin, onClose, title }) {
+// ``onBack``), the pencil (``edit``), ⋯ (``menu``: [{ label, run, title, disabled }]), ×
+// (``onClose``). A docked window has no ×: that of its tab closes it.
+function WindowHeader({ head, edit, menu = [], onBack, onClose, title }) {
   return html`
     <div class="window-header" title=${title}>
       <div class="window-title-lines">
@@ -139,7 +128,6 @@ function WindowHeader({ head, edit, menu = [], onBack, pinned, onPin, onClose, t
         <${BackButton} onBack=${onBack} />
         <${EditButton} edit=${edit} />
         ${menu.length > 0 && html`<${MenuButton} items=${menu} />`}
-        ${onPin && html`<${PinButton} pinned=${pinned} onPin=${onPin} />`}
         ${onClose && html`<button onClick=${onClose} aria-label="Close" title="Close (Esc)">×</button>`}
       </span>
     </div>`;
@@ -148,17 +136,18 @@ function WindowHeader({ head, edit, menu = [], onBack, pinned, onPin, onClose, t
 // The props of every window, floating or docked: ``label`` (its kind, for screen readers), ``className`` (its kind's
 // class: ``process-window``, ``flow-window``, ``model-window``, ``exchange-window``, ``members-window``,
 // ``view-options-window``: its colour), ``head`` (see ``WindowHeader``), ``menu``, ``onKeyDown`` (``windowKeys``), the
-// content as children. A floating window has more: ``target`` ({ x, y }: where it opens), ``win``: { rect, pinned,
-// onPin, onRect } (kept by its tab, so that a window keeps its place and size when a link inside it opens another kind
+// content as children. A floating window has more: ``target`` ({ x, y }: where it opens), ``win``: { rect, restored,
+// onRect } (kept by its tab, so that a window keeps its place and size when a link inside it opens another kind
 // of window), ``width``, ``onClose``, ``onBack``, ``onDock(place)``: given when the window can dock (object windows).
 function FloatingWindow({ target, win, label, className = "", head, edit, width = 560, menu = [], onClose, onBack, onDock, onKeyDown, children }) {
   const box = useRef(null);
-  useWindowKeys(box, onClose, onBack, win.pinned);
-  // A window that opens takes the keyboard (arrows, Space, c: see windowKeys); a tab undocked by hand (``win.raise``,
-  // pinned) also rises above the other windows
+  useWindowKeys(box, onClose, onBack);
+  // A window that opens takes the keyboard (arrows, Space, c: see windowKeys) and rises above the others; one kept
+  // with the workspace, drawn with the page (``win.restored``), does not
   useEffect(() => {
-    if (win.raise && box.current) { box.current.style.zIndex = ++windowZ; win.onRaised?.(); }
-    if (!win.pinned || win.raise) box.current?.focus({ preventScroll: true });
+    if (win.restored || !box.current) return;
+    box.current.style.zIndex = ++windowZ;
+    box.current.focus({ preventScroll: true });
   }, []);
   const [live, setLive] = useState(null);  // the geometry while it is dragged or resized
   const [dock, setDock] = useState(null);  // where it would dock, while it is dragged over a pane
@@ -173,6 +162,8 @@ function FloatingWindow({ target, win, label, className = "", head, edit, width 
   // mode: "move" (by the header) or the edges being dragged ("e", "nw", …)
   function begin(e, mode) {
     e.preventDefault();
+    // (the press takes no focus by itself: the window takes it, so that Esc closes it)
+    if (!box.current.contains(document.activeElement)) box.current.focus({ preventScroll: true });
     const at = box.current.getBoundingClientRect();
     const from = { x: e.clientX, y: e.clientY, left: at.left, top: at.top, width: at.width, height: at.height };
     let last = null;
@@ -207,13 +198,13 @@ function FloatingWindow({ target, win, label, className = "", head, edit, width 
 
   return html`
     <${Fragment}>
-      <div class=${`window floating-window ${className} ${win.pinned ? "pinned" : ""} ${live ? "moving" : ""}`} ref=${box} role="dialog" aria-label=${label}
+      <div class=${`window floating-window ${className} ${live ? "moving" : ""}`} ref=${box} role="dialog" aria-label=${label}
            tabindex="-1" onKeyDown=${onKeyDown}
            style=${{ left: `${left}px`, top: `${top}px`, width: `${rect.width}px`, height: rect.height ? `${rect.height}px` : undefined,
              maxHeight: `max(160px, calc(100vh - ${top + 12}px))` }}
            onPointerDownCapture=${() => { box.current.style.zIndex = ++windowZ; win.onFocus?.(); }}
            onPointerDown=${(e) => e.button === 0 && e.target.closest(".window-header") && !e.target.closest("button, a, input, select, textarea") && begin(e, "move")}>
-        <${WindowHeader} head=${head} edit=${edit} menu=${menu} onBack=${onBack} pinned=${win.pinned} onPin=${win.onPin} onClose=${onClose} title="Drag to move" />
+        <${WindowHeader} head=${head} edit=${edit} menu=${menu} onBack=${onBack} onClose=${onClose} title="Drag to move" />
         ${children}
         ${RESIZE_EDGES.map((edge) => html`<div key=${edge} class=${`window-resize ${edge}`} onPointerDown=${(e) => e.button === 0 && begin(e, edge)}></div>`)}
       </div>
@@ -226,10 +217,10 @@ function FloatingWindow({ target, win, label, className = "", head, edit, width 
 // when clicked (``onKeyDown``: ``windowKeys``); its frame while it is the focused window is the pane's (``PaneView``).
 // The props of a floating window that a docked one has no use for (``target``, ``win``, ``onClose``, ``onBack``,
 // ``onDock``, ``width``) are ignored.
-function DockedWindow({ label, className = "", head, edit, menu = [], onKeyDown, children }) {
+function DockedWindow({ label, className = "", head, edit, menu = [], onBack, onKeyDown, children }) {
   return html`
     <div class=${`window docked-window ${className}`} role="region" aria-label=${label} tabindex="-1" onKeyDown=${onKeyDown}>
-      <${WindowHeader} head=${head} edit=${edit} menu=${menu} />
+      <${WindowHeader} head=${head} edit=${edit} menu=${menu} onBack=${onBack} />
       ${children}
     </div>`;
 }
@@ -284,23 +275,18 @@ function ToolWindow({ target, win, label, className = "", head, tools, footer, o
     <//>`;
 }
 
-// The windows of a tab (process or flow): { key, target, history, pinned, rect }. At most one is not pinned: opening a
-// window from outside replaces it, and a click outside or Esc closes it. Pinned ones stay open. ``history``: the targets
-// visited by following links inside the window (back button / Backspace); opening a window from outside, or closing it,
-// starts over. ``rect``: where it was dragged or resized to (null: at the click).
+// The windows of a tab (process or flow): { key, target, history, rect }. Each stays open until it is closed (×, Esc).
+// ``history``: the targets visited by following links inside the window (back button / Backspace). ``rect``: where it
+// was dragged or resized to (null: at the click).
 function useWindowStack() {
   const [floating, setFloating] = useState([]);
   const update = (key, change) => setFloating((ps) => ps.map((p) => (p.key === key ? { ...p, ...change(p) } : p)));
-  const open = (target) => setFloating((ps) => [...ps.filter((p) => p.pinned), { key: newId("i"), target, history: [], pinned: false, rect: null }]);
-  // Without a key: the window that is not pinned
-  const close = (key) => setFloating((ps) => ps.filter((p) => (key ? p.key !== key : p.pinned)));
-  const pin = (key) => setFloating((ps) => (ps.find((p) => p.key === key)?.pinned
-    ? ps.filter((p) => p.pinned || p.key === key).map((p) => (p.key === key ? { ...p, pinned: false } : p))
-    : ps.map((p) => (p.key === key ? { ...p, pinned: true } : p))));
+  const open = (target) => setFloating((ps) => [...ps, { key: newId("i"), target, history: [], rect: null }]);
+  const close = (key) => setFloating((ps) => ps.filter((p) => p.key !== key));
   const follow = (key, next) => update(key, (p) => ({ history: [...p.history, p.target], target: { ...next, x: p.target.x, y: p.target.y } }));
   const back = (p) => (p.history.length ? () => update(p.key, (q) => ({ target: q.history[q.history.length - 1], history: q.history.slice(0, -1) })) : null);
-  const win = (p) => ({ rect: p.rect, pinned: p.pinned, onPin: () => pin(p.key), onRect: (rect) => update(p.key, () => ({ rect })) });
+  const win = (p) => ({ rect: p.rect, onRect: (rect) => update(p.key, () => ({ rect })) });
   // Only the windows ``live(p)`` (the others are closed)
   const keep = (live) => setFloating((ps) => (ps.every(live) ? ps : ps.filter(live)));
-  return { floating, update, open, close, pin, follow, back, win, keep };
+  return { floating, update, open, close, follow, back, win, keep };
 }

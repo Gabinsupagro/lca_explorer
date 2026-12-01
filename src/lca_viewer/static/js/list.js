@@ -232,7 +232,7 @@ const toggled = (set, k) => { const next = new Set(set); next.has(k) ? next.dele
 function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, match, query, setQuery, filter, filterLabel = "Filter…",
   empty = "Nothing to list.", limit = null, more, foot, sections, noun = "row", renderRow, below, onOpen, onInfo, hasInfo = () => true,
   onUse, tools, drag, initial, className = "", columnsKey, ownerDefaults, mark, selected, onSelect, selectable = true,
-  isFolded, onFold, foldedAtFirst, nameWidth = 180, hint: rowTip, onSide }) {
+  isFolded, onFold, foldedAtFirst, nameWidth = 180, hint: rowTip, onSide, infoButton = true, rowIndent = 0 }) {
   // The conditions and the sort keys: the default in force (what the user saved for this list, else the built-in one: the
   // sort ``initial``, no condition), kept as they are changed
   const defaults = useDefault(columnsKey ? `list.${columnsKey}` : null,
@@ -320,7 +320,7 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
     if (groups && section.lead) drawn.push({ lead: section });
     for (const r of section.items) {
       if (full()) break;
-      drawn.push({ r, depth: section.depth || 0 });
+      drawn.push({ r, depth: (section.depth || 0) + (groups ? rowIndent : 0) });
       count++;
     }
     if (groups && section.more) drawn.push({ note: section });
@@ -423,7 +423,7 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
         ...${dblUse(onUse && ((inTab) => onUse(r, inTab)))}>
         ${mark && rowMark(r)}
         <${NameCell} content=${firstColumn.cell ? firstColumn.cell(r) : firstColumn.value(r)} chip=${chipsOf(r)} title=${firstColumn.tip?.(r)} hint=${hint} depth=${depth}
-          onInfo=${onInfo && hasInfo(r) ? (e) => onInfo(r, e) : null} />
+          onInfo=${infoButton && onInfo && hasInfo(r) ? (e) => onInfo(r, e) : null} />
         ${rest.map((c) => listCell(c, r))}
       </tr>
       ${below?.(r, on)}

@@ -13,7 +13,7 @@ export {
   applyNaming, baseRowNames, chartItems, DEFAULT_NAME_FORMAT, DEFAULT_NAMING, DEFAULT_RECIPE, familyKey, fitLabel,
   flowTitleNames, LABEL_WIDTH, legendOf, METHOD_TOKENS, methodLabel, methodPath, methodRow, methodTitle, nameFormat,
   nameItems, nameStamp, namingOf, namingRecipe, processCell, processLabel, processNames, processTitle, productNameOf,
-  productOf, RecipeEditor, richSafe, rowNames, sameRecipe, textWidth, viewNaming
+  productOf, RecipeEditor, richSafe, rowNames, sameRecipe, secondaryName, textWidth, viewNaming
 };
 
 // The parts of a method's name. Brightway names a method (family, category, indicator…); the methods that come with an
@@ -162,6 +162,9 @@ const processTitle = (info) => processNames(info).main;
 // brackets (a chart's axis), or as a cell, the grey part after it (``chip``: its class)
 const processLabel = (m) => { const n = processNames(m); return n.qual ? `${n.main} (${n.qual})` : n.main; };
 const processCell = (m, chip = "loc") => { const n = processNames(m); return html`${n.main}${chip === "loc-chip" ? " " : ""}${n.qual && html`<span class=${chip}>${n.qual}</span>`}`; };
+// The secondary part of a name (``qual``: the location of a process, the compartment of a flow, as the name display
+// says), in grey after it
+const secondaryName = (qual) => (qual ? html`<span class="loc-chip">${qual}</span>` : "");
 // A flow ({ name, compartment, subcompartment } or { name, place: "air, urban air…" }) named by the name display: { main, qual }
 function flowTitleNames(f, n = nameDisplay) {
   const split = f.subcompartment === undefined;

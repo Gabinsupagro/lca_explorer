@@ -35,14 +35,13 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Window** | What shows one object: a process, a flow, an impact model, an exchange. A window is **floating** (over the panes: moved by its header, resized by its edges, pinned, closed) or **docked** (in a pane). A floating window is the workspace's, not a tab's: it stays when another tab is shown, and a floating process window has the same tree and panels as a tab. Dragging a floating window onto a tab bar or a pane's edge, or *Open in new tab*, docks it with its state. |
-| **Tab** | A docked window, by its handle in the pane's tab bar: dragged to reorder, to another tab bar, or to a pane's edge (a new pane there); dropped anywhere else it **floats** (undocked: the same window, pinned, where it is dropped). × closes it. |
+| **Window** | What shows one object: a process, a flow, an impact model, an exchange. A window is **floating** (over the panes: moved by its header, resized by its edges, closed) or **docked** (in a pane). A floating window is the workspace's, not a tab's: it stays when another tab is shown, and a floating process window has the same tree and panels as a tab. Dragging a floating window onto a tab bar or a pane's edge, or *Open in new tab*, docks it with its state. |
+| **Tab** | A docked window, by its handle in the pane's tab bar: dragged to reorder, to another tab bar, or to a pane's edge (a new pane there); dropped anywhere else it **floats** (undocked: the same window, where it is dropped). × closes it. |
 | **Object window** | A window of one object: **process window**, **flow window**, **impact model window** (short: *model window*), **exchange window**. The kind gives its colour (green, blue, amber). |
 | **Tool window** | A floating window that shows a part of a row, not an object: **members** (of an others, group or merged row). It belongs to the tree it acts on, does not dock, and is not listed in the *Tabs* panel. The view options are no tool window any more: they are the **view options strip**. |
 | **Focused window** | The window the keys act on: the floating window pressed last, else the active tab of the pane used last. It is framed in its kind's colour, named in the focus field, and the *Rules* panel and the search act on it. |
-| **Pinned** | A floating window that stays open when another opens or when you click elsewhere on the page, and is kept with the workspace (it is there again when the page reloads). Only one unpinned floating window is open at a time. |
 | **Window history** | The objects opened one from another in the same floating window (process → flow → model …): a link inside a floating window replaces it in place, ← goes back. A link inside a tab opens a floating window. |
-| **Window header** | A window's title lines: its kind mark, its name, its subtitle, and its icons (←, the pencil, ⋯, pin, ×). |
+| **Window header** | A window's title lines: its kind mark, its name, its subtitle, and its icons (←, the pencil, ⋯, ×). |
 
 ### 1.3 Inside a window or a sidebar
 
@@ -59,7 +58,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | Term | What it is |
 |---|---|
 | **List** | Rows under column headers, the same everywhere: a **filter box** above it (more than 8 rows) with its toolbar: **Filter** (**conditions** on the columns, in groups matching all, any or none), **Sort** (the sort keys), **Columns**, **Default ▾** (save what is shown as the list's **default**); headers that sort (click) and choose the **columns** shown (right-click: the columns menu, kept per list); numbers at the right with their unit, shares as gauges, sections, an empty state, *Show all*. |
-| **Row** | One line of a list or of the tree. Its gestures are the same everywhere: click selects; right-click or Space opens its window; double-click or Enter uses it in the tab; Ctrl/⌘ + double-click or Ctrl/⌘ + Enter opens it in a new tab. Kinds: **process row**, **direct emissions row**, **flow row**, **group row**, **merged row**, **others row**, **heading**. |
+| **Row** | One line of a list or of the tree. Its gestures are the same everywhere: click selects; right-click or Space opens its window; double-click or Enter uses it in the tab; Ctrl/⌘ + double-click or Ctrl/⌘ + Enter opens it in a new tab. A row of *Exchanges* in Edit mode: right-click or Space opens its window, double-click or Enter swaps it (⇄). Kinds: **process row**, **direct emissions row**, **flow row**, **group row**, **merged row**, **others row**, **heading**. |
 | **Section** | A part of a list or a panel that folds: a header bar, its title, then a chevron (down: open), its count while folded, its content in a box joined to the bar. In a list, its header is a row for ↑/↓, → unfolds, ← folds. |
 | **Mark** | The box at the left of a row that chooses it. **Tick**: on or off, and on a section header ticks all its rows (partly ticked: –). **Cycle**: off → ✓ → ★ → off (the impact models: ✓ shown together, ★ main; the compared tabs: ✓ compared, ★ baseline). |
 | **Tree** | The product system of a tab's process, unfolded from it. Its **displays** are **List** (indented rows), **Graph** (the tree drawn as a graph) and **Sankey**. |
@@ -129,7 +128,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | U8 | Dialog | `Modal` with `DialogHeader` and a footer; a stack, so Esc closes the top dialog only (Storage over Projects). The welcome page is the *Projects* dialog drawn as the page. | The attribution help's own backdrop, the process form's footer, `.load-page` | |
 | U9 | Notice, status, empty state | `Notice` (at the bottom of the page or above the tree, an action such as *Undo*, goes away after 12 s, waits while hovered), `Status` (the top bar's busy and failed), `EmptyState`. | `.toast`, `.notice`, `.arriving`, `.error-inline`, `.empty`, `Waiting`, `PanelsFollow`'s line | |
 | U10 | Search, picker, filter box | The list's filter box narrows every list. | `FlowSearch`, `.method-filter` | |
-| U11 | Header | `WindowHeader` (kind mark, name, subtitle, then ←, ⋯, pin, × where they apply; a docked window shows ⋯ only, its tab's × closes it), `DialogHeader`, section headers. | `.info-head` on windows, `.flow-tab-head`, `.model-tab-head`, `FlowHead` | |
+| U11 | Header | `WindowHeader` (kind mark, name, subtitle, then ←, ⋯, × where they apply; a docked window has no ×, its tab's closes it), `DialogHeader`, section headers. | `.info-head` on windows, `.flow-tab-head`, `.model-tab-head`, `FlowHead` | |
 | U12 | Export menu | `ExportMenu` (PNG, CSV) on charts and lists; it also takes a function that draws the chart (the tree's export). | `TreeExport`'s own chart object | The impact model window's *Export CSV* is still in its ⋯ menu. |
 
 ---
@@ -200,7 +199,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Attribution** | How a rule contribution splits the score between nested groups: **first match** (the whole product system below the first match) or **own emissions**. |
 | **Merge** | Combines sibling processes into one process whose inventory is the union of theirs. |
 | **Organise by** | Headings over the siblings, without grouping them. |
-| **Substitution** | A product of the tree replaced by another (*use instead*, from *Alternatives*), in the tab only. |
+| **Substitution** | A product of the tree replaced by another, in the tab only. |
 | **Alternatives**, **Used by** / **Treats**, **Emitted by** / **Taken by** | Other processes of the same product; the processes that use the product (or whose waste it treats); the processes that emit the flow (or take the resource). |
 
 ### Retired LCA words
@@ -267,7 +266,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Coverage on a database** | Of a model on one database: the factors that find an elementary flow of its project, and the **flows used**, those the database exchanges that get a factor. |
 | **Database flows** | The panel of the methods library for an impact method on a database, all its models together: the elementary flows the database exchanges that are **captured** (at least one of the models has a factor) or **missed**. |
 | **Mapping file** | A table of elementary flows that are the same substance written two ways, in `data/mappings/`, which gives a model's factors to flows left without one. Chosen at a build, an addition, a CSV import or for coverage. Different from an *adapter file* (4.2), which renames while importing a database. |
-| **Alternative** | In Edit mode, what an exchange can be swapped with (⇄): another process making the same product in the same unit, or the same substance in another compartment. |
+| **Swap** | In Edit mode, linking an exchange to another process or flow (⇄), its amount and the rest kept: a search that starts filtered on its product (a flow: its name). |
 | **Template** | The existing process a new process starts as a copy of (*New process* dialog, *New from template…* in the *Changes* panel); it is not changed. |
 | **Staged change** | An edit made in Edit mode, not yet written: one per process, staged as it is typed, shown as a **diff** (lines removed and added) in the *Changes* panel. A **draft** is a change typed but not stageable yet. **Apply** writes the staged changes in one transaction, then rebuilds. |
 | **View state** | What a tab sends with each request: its root, expanded nodes, rules, merges, cut-off, pins. The server keeps no state. A **saved view** is a view state in a file. |

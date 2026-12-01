@@ -6,7 +6,7 @@ import { FLOW_TYPES } from "./rows.js";
 
 export {
   Chevron, DatabaseIcon, DiskIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon,
-  PanelIcon, PencilIcon, PinIcon, PlusIcon, RefreshIcon, ResetIcon, SettingsIcon, SlidersIcon, SourceIcon, StorageIcon, ViewIcon
+  PanelIcon, PencilIcon, PlusIcon, RefreshIcon, ResetIcon, SettingsIcon, SlidersIcon, SourceIcon, StorageIcon, ViewIcon
 };
 
 // The edit mode of a window (its header)
@@ -98,10 +98,6 @@ function DiskIcon() {
       <path d="M2.5 2.5h9l2 2v9h-11z" /><path d="M5 2.5v3.5h5V2.5" /><path d="M5 13.5v-4h6v4" />
     </svg>`;
 }
-// The pin of a window's header: filled while it is pinned, an outline when not
-const PinIcon = ({ filled = true }) => html`<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"
-  fill=${filled ? "currentColor" : "none"} stroke="currentColor" stroke-width=${filled ? 0 : 1.3} stroke-linejoin="round">
-  <path d="M10 1.5L14.5 6l-1.3.6-2.6 2.6.3 3-1.1 1.1-2.9-2.9L3 14.5l-1-1 4.2-4.2-2.9-2.9 1.1-1.1 3 .3 2.6-2.6z" /></svg>`;
 
 // The ⋯ menu at the top right of a window: ``items``: [{ label, run, title, disabled }]
 // The icon of an options menu (three dots)

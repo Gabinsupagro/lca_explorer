@@ -61,7 +61,7 @@ const SHORTCUTS = [
     ["→ ←  Space", "Lists with sections (Exchanges: products, inputs, emissions…): the headers are rows too, → ← unfold and fold their section (→ on an unfolded one: its first row), Space or Enter toggles; ← on a row goes to its header"],
     ["Space  i  Enter  Ctrl/⌘ + Enter", "On a row of a list: as in the main list; Enter uses a process, flow or model in the tab where the tab can show it (a flow in a flow tab, a model in a model tab), else in a new tab"],
     ["Backspace", "Back to the previous object of the window"],
-    ["Esc", "Close the floating window (a pinned one only while the pointer is on it)"],
+    ["Esc", "Close the floating window in focus"],
   ]],
   ["Mouse, on a row of a process, flow or model", [
     ["Click", "Select the row"],

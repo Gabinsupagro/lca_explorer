@@ -64,20 +64,19 @@ def test_a_tab_dropped_where_it_would_not_dock_floats():
     assert 'drop.zone !== "float" && html`<div class="drop-zone' in pane  # the float hint is the App's, not a zone
     assert 'if (z === "float") showUndock(e.clientX, e.clientY);' in pane
     app = body("App")
-    # the reverse of dockWindow: the same window id, pinned, at the drop point, in focus; its pane closes if empty
-    assert "setFloating((list) => [...list, { key, id, back: [], pinned: true, rect: undockedRect(x, y), at: { x, y } }]);" in app
+    # the reverse of dockWindow: the same window id, at the drop point, in focus; its pane closes if empty
+    assert "setFloating((list) => [...list, { key, id, back: [], rect: undockedRect(x, y), at: { x, y } }]);" in app
     assert "setLayout((l) => layoutAfter(removeFromPane(l, paneOfTab(l, id).id, id)));" in app
     float = app[app.index("    float: (id, x, y) =>"):app.index("    // A process opened in a new tab")]
     assert "setFloatFocus(key);" in float and "delete states.current" not in float  # its state stays
-    # it rises above the other windows and takes the keys once drawn, though pinned
-    assert "raised.current = key;" in float and "raise: raised.current === w.key" in app
-    assert "if (!win.pinned || win.raise) box.current?.focus({ preventScroll: true });" in body("FloatingWindow")
+    # a window that opens rises above the others and takes the keys; one restored with the workspace does not
+    assert "if (win.restored || !box.current) return;" in body("FloatingWindow") and "restored: true" in app
     assert "layoutAfter(mapPanes(l, (q) => (q.id === paneId ? null : q)))" in app  # closePane shares the helper
     # over a floating window too, with the hint
     assert "...${undockOver}" in app and "actions.float(dragging, e.clientX, e.clientY)" in app
     assert '<div class="window-dock window-undock"' in app and "<span>Float here</span>" in app
-    # a saved workspace keeps the undocked window as any pinned floating window (rect, at)
-    assert "filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at }))" in app
+    # a saved workspace keeps the undocked window as any floating window (rect, at)
+    assert "filter((w) => w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at }))" in app
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
@@ -195,19 +194,23 @@ def test_a_new_process_is_made_from_the_changes_panel_empty_or_from_a_template()
     dialog = body("NewProcessDialog")
     assert "<${Modal}" in dialog and "<${NodePicker}" in dialog and "formOf(read, true)" in dialog  # the template: a copy
     assert "<${LocationField}" in dialog and "ctx.openDataset({ id })" in dialog  # then filled in, in its window
-    assert "ctx.newProcess(target)" in body("datasetMenu")
 
 
-def test_an_exchange_being_edited_is_typed_in_its_row():
+def test_an_exchange_being_edited_is_swapped_by_a_search_in_its_row():
     panel = body("ProcessExchanges")
     assert "<${NodePicker}" in panel and "value=${r.name}" in panel  # its process or flow, searched in its name
-    assert "<${Alternatives}" in panel and "Swap with an alternative" in panel  # the button only swaps
+    # the search starts on the processes making its product (a flow: those of its name)
+    assert "startingFilters=${startingFilters(r)}" in panel
+    assert 'r.kind === "flow" ? ["name", node.name] : ["reference_product", node.reference_product || node.name]' in panel
+    # ⇄ and × on every row; a right-click opens the window, a double-click (Enter) swaps
+    assert '"⇄", () => startNaming(r)' in panel and '"×", () => remove(r)' in panel
+    assert "onOpen=${fields ? openWindow : opens(onOpen)}" in panel
     assert "<${ExchangeEditor}" in panel and "<${UnitField}" in panel
     editor = body("ExchangeEditor")
     for field in ("Uncertainty type", "Pedigree", "Formula", "Variable name", "Comment on the exchange"):
         assert field in editor
-    swap = body("Alternatives")
-    assert 'process ? "reference_product" : "name"' in swap and "unit(n.unit) === unit(node.unit)" in swap
+    # the values of a filter ((?), drawn on the page) are part of the search
+    assert 'to.closest(".help-menu")' in body("NodePicker")
 
 
 def test_information_shows_whatever_fields_a_database_records():
@@ -237,10 +240,11 @@ def test_processes_are_edited_in_the_panels_of_view_mode():
     panel = body("ProcessExchanges")
     assert "cell: edit ? amountCell : undefined" in panel and "<${ListView}" in panel
     assert "<${Field}" in body("ProcessInformation")
-    # copy and delete are in the window's menu
+    # delete is in the menu of a window being edited
     assert "datasetMenu(ctx" in window
     menu = body("datasetMenu")
-    assert 'label: "New process from this one…"' in menu and 'label: "Delete"' in menu
+    assert "New process from this one" not in menu and 'label: "Delete"' in menu and "!editing" in menu
+    assert "Use in this tab" not in body("ProcessWindow")
     # every edit is staged by itself
     assert "setTimeout(() => flushDraft(entry.key), STAGE_DELAY)" in body("editDraft")
 
@@ -527,7 +531,8 @@ def test_the_exchanges_panel_has_the_keys_of_the_popup_lists():
     plist = body("ListView")
     # Enter: the process of the tab; Ctrl/⌘+Enter: of a new tab
     assert "onUse(r, inTab)" in plist and 'const inTab = (e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter";' in plist
-    assert "onUse=${opens(onUse)}" in body("ProcessExchanges")  # processes and flows (Row clicks)
+    # processes and flows (Row clicks); a window being edited uses no row in the tab: Enter edits its name
+    assert "onUse=${edit ? (fields ? startNaming : undefined) : opens(onUse)}" in body("ProcessExchanges")
     # its rows are named by the Name display, as the tree and the tabs are
     assert "const n = processNames(m);" in APP and "const n = flowTitleNames({ name: f.name" in APP
     assert "...named(e)" in body("builtRows") and "...namedFlow(f)" in body("builtRows")
@@ -547,13 +552,19 @@ def test_information_names_the_unit_and_the_location():
     assert '<tr><th>Location</th><td>${info.location ? html`<span class="loc-chip">' not in info
 
 
-def test_pin_is_an_icon_of_the_header_not_a_menu_item():
+def test_floating_windows_stay_open_until_closed():
     header = body("WindowHeader")
-    assert "${onPin && html`<${PinButton} pinned=${pinned} onPin=${onPin} />`}" in header
-    assert "pinned=${win.pinned} onPin=${win.onPin}" in body("FloatingWindow")
-    assert 'label: win.pinned ? "Unpin" : "Pin"' not in APP and "pin-mark" not in APP
-    assert "menu.length > 0" in header  # no empty ⋯ menu once Pin left it
-    assert "aria-pressed=${!!pinned}" in APP and "<${PinIcon} filled=${!!pinned} />" in APP
+    assert "PinButton" not in APP and "onPin=${win" not in APP and "closeUnpinned" not in APP
+    assert "menu.length > 0" in header  # no empty ⋯ menu
+    keys = body("useWindowKeys")  # Esc closes the one in focus; a press elsewhere closes none
+    assert 'if (!box.current?.matches(":focus-within")) return;' in keys and "mousedown" not in keys
+
+
+def test_a_tab_goes_back_to_the_process_shown_before():
+    tab = body("TabTree")
+    assert "undoSteps.findLastIndex((s) => s.edits.root.index !== root.index)" in tab
+    assert "onBack=${goBack || (float ? float.onBack : null)}" in tab
+    assert "onBack=${onBack}" in body("DockedWindow")
 
 
 def test_row_gestures_are_the_same_everywhere():
@@ -869,9 +880,8 @@ def test_the_focused_card_is_framed_and_its_tab_title_shown_in_full():
     assert "body:has(.floating-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }" in CSS
 
 
-def test_a_pinned_popup_shows_it_by_its_pin_only():
-    assert ".process-window.pinned" not in CSS and ".floating-window.pinned" not in CSS
-    assert ".window-header-icons button.pin.active { color: var(--kind); border-color: var(--kind);" in CSS
+def test_a_floating_window_has_no_pin():
+    assert ".window-header-icons button.pin" not in CSS and ".floating-window.pinned" not in CSS
 
 
 def test_the_list_has_a_mark_column_and_a_tick_on_its_section_headers():
@@ -1020,7 +1030,7 @@ def test_every_window_is_one_frame_floating_or_docked():
     # a docked window: its kind's class (its colour), focusable for its keys; it does not dock again nor close itself
     docked = body("DockedWindow")
     assert 'class=${`window docked-window ${className}`}' in docked and 'tabindex="-1"' in docked
-    assert "<${WindowHeader} head=${head} edit=${edit} menu=${menu} />" in docked
+    assert "<${WindowHeader} head=${head} edit=${edit} menu=${menu} onBack=${onBack} />" in docked  # no ×
     assert "const asTab = !docked && info && onOpenTab" in body("FlowWindow")
     assert "const asTab = !docked && onOpenTab" in body("ModelWindow")
     assert "onDock=${onDock !== undefined ? onDock : info && !exchange && !docked" in body("ProcessWindow")
@@ -1034,9 +1044,9 @@ def test_every_window_has_one_header():
     assert APP.count('class="window-header"') == 1
     header = body("WindowHeader")
     for part in ["${head.mark}${head.name}", "window-subtitle", "<${BackButton} onBack=${onBack} />", "<${MenuButton} items=${menu} />",
-                 "<${PinButton}", 'aria-label="Close"']:
+                 'aria-label="Close"']:
         assert part in header, part
-    assert "<${WindowHeader} head=${head} edit=${edit} menu=${menu} onBack=${onBack} pinned=${win.pinned} onPin=${win.onPin} onClose=${onClose}" in body("FloatingWindow")
+    assert "<${WindowHeader} head=${head} edit=${edit} menu=${menu} onBack=${onBack} onClose=${onClose}" in body("FloatingWindow")
     assert 'e.target.closest(".window-header")' in body("FloatingWindow")  # the header moves a floating window
     assert ".floating-window > .window-header { cursor: move;" in CSS and ".info-head { cursor: move" not in CSS
     # the heads of the kinds: data for the header, not markup of their own
@@ -1112,9 +1122,9 @@ def test_the_tabs_panel_lists_the_floating_windows():
     assert "floatApi=${{ windows: floating.map((w) =>" in body("App")
 
 
-def test_pinned_floating_windows_are_kept_with_the_workspace():
+def test_floating_windows_are_kept_with_the_workspace():
     app = body("App")
-    assert "floating: (current.current.floating || []).filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at }))" in app
+    assert "floating: (current.current.floating || []).filter((w) => w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at }))" in app
     assert "setFloating((saved.floating || []).filter((w) => states.current[w.id])" in app
 
 
@@ -1143,7 +1153,7 @@ def exchange_sections_script() -> str:
     return sections + "\n" + chunk + "\nconst plural = (n, one) => `${n} ${one}${n === 1 ? \"\" : \"s\"}`;\n"
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_the_exchanges_sections_nest_by_compartment_and_drop_the_empty_ones():
+def test_the_exchanges_sections_nest_and_drop_the_empty_ones():
     import json
 
     script = exchange_sections_script() + """
@@ -1174,13 +1184,7 @@ console.log(JSON.stringify({
         ("tech:avoided", "Avoided products", "tech", 1, 1, "1 exchange"),
         ("elem", "Elementary", None, 0, 0, "7 exchanges"),
         ("elem:in", "Inputs", "elem", 1, 1, "1 exchange"),
-        ("elem:out", "Outputs", "elem", 1, 0, "6 exchanges"),
-        # air, water and soil first, the other compartments after them, no compartment last
-        ("elem:out:air", "Air", "elem:out", 2, 2, "2 exchanges"),
-        ("elem:out:water", "Water", "elem:out", 2, 1, "1 exchange"),
-        ("elem:out:Soil", "Soil", "elem:out", 2, 1, "1 exchange"),
-        ("elem:out:biosphere", "Biosphere", "elem:out", 2, 1, "1 exchange"),
-        ("elem:out:", "No compartment", "elem:out", 2, 1, "1 exchange"),
+        ("elem:out", "Outputs", "elem", 1, 6, "6 exchanges"),  # not split by compartment
     ]
     # the form: its sections in the order of the process form, the empty ones dropped
     assert [(s["key"], s["n"]) for s in got["form"]] == [
@@ -1189,8 +1193,8 @@ console.log(JSON.stringify({
     assert [(s["key"], s["parent"], s["n"], s["count"]) for s in got["onlyProducts"]] == [
         ("tech", None, 0, "1 exchange"), ("tech:product", "tech", 1, "1 exchange")]
     assert got["none"] == []
-    assert got["noAvoided"] == ["tech", "tech:in", "elem", "elem:out", "elem:out:air"]
-    assert got["noCompartment"] == ["Elementary", "Outputs", "No compartment"]
+    assert got["noAvoided"] == ["tech", "tech:in", "elem", "elem:out"]
+    assert got["noCompartment"] == ["Elementary", "Outputs"]
 
 
 def test_the_exchanges_panel_setting_chooses_the_sections():
