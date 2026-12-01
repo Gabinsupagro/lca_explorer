@@ -350,7 +350,7 @@ function NameDisplay({ kind, info }) {
   const header = kind === "flow" ? flowHeaderLine({ ...SAMPLE_FLOW, resource: false }, { recipe }) : processHeaderLine(SAMPLE_PROCESS, null, { recipe });
   return html`
     <${RecipeEditor} recipe=${recipe} setRecipe=${change} fields=${info?.query_fields} recorded=${recorded} kinds=${[kind]} />
-    <p class="note">A main part, a part in grey and the header line under the name in a window; in a header line, parts are separated by ·, and one left empty is not shown.</p>
+    <p class="note">Header line: the line under the name in a window. Separate its parts with ·; an empty one is not shown.</p>
     ${sample && html`<p class="note">e.g. <span class="example-main">${sample.main}</span>${sample.qual && html` <span class="muted">${sample.qual}</span>`}</p>`}
     <p class="note">e.g. header line <span class="example-main">${header || "(none)"}</span></p>
     <button disabled=${parts.every((k) => recipe[k] === DEFAULT_RECIPE[k])} onClick=${() => change(Object.fromEntries(parts.map((k) => [k, DEFAULT_RECIPE[k]])))}
