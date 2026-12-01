@@ -236,10 +236,10 @@ built apart before is in the git history (merge of `glossary-unify`).
 | Term | What it is |
 |---|---|
 | **Brightway data folder** | The folder of the Brightway projects (`BRIGHTWAY2_DIR`, else Brightway's default). |
-| **Project** | A Brightway project: its databases, its elementary flows and its impact methods. What the app builds and opens. Managed in *Projects*, whose list shows its technosphere databases; its ⋯ menu has the views *Biosphere databases* and *Impact methods*. |
+| **Project** | A Brightway project: its databases, its elementary flows and its impact methods. What the app builds and opens. Managed in *Projects*, which lists its resources by type in subsections: *Processes* (technosphere databases), *Flows* (biosphere databases), *Impact methods*. |
 | **Database** | One collection of datasets of a project (ecoinvent, Agribalyse, a foreground database). The app opens them together, as their project. **Foreground** (the user's, small) and **background** (the one it uses, ecoinvent). |
 | **Biosphere database** | A database of elementary flows; it has no processes. |
-| **Technosphere database** | Any other database of a project (an empty one too): its processes are what is built, searched and shown. Listed under its project in *Projects*. |
+| **Technosphere database** | Any other database of a project (an empty one too): its processes are what is built, searched and shown. Listed under *Processes* of its project in *Projects*. |
 | **Dataset** | The full record of one process: its exchanges, documentation and products. |
 | **Key** | The identity of a node: `(database, code)`. |
 | **Lock** | A database marked read-only in *Projects* (`data/locks.json`). |

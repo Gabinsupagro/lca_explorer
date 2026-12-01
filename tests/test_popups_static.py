@@ -957,7 +957,7 @@ def test_the_impact_models_are_one_list_everywhere():
 def test_sections_fold_by_their_header_everywhere():
     # U2: the projects table is sections; the unlinked flows are a Fold
     dialog = body("ProjectsDialog")
-    assert "isFolded=${(name) => !unfolded.has(name)} onFold=${toggleProject}" in dialog
+    assert "isFolded=${isFolded} onFold=${toggleFold}" in dialog and ": !unfolded.has(key)" in dialog
     assert 'savePreference("unfoldedProjects"' in dialog
     assert '<${Fold} className="model-unlinked"' in body("UnlinkedFlows")
     assert "model-unlinked > .fold-toggle" not in CSS

@@ -27,31 +27,32 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   once a project is open, it is the last line, **Browse projects…**, of the project selector (2026-11-29: it was a
   button of the top bar). One list: the projects of the Brightway data folder (`BRIGHTWAY2_DIR`, else Brightway's
   default folder; *Other folder…* types another; *Refresh* ends the folder's line, 2026-12-01: it reads that
-  folder again), each with its technosphere databases and their process count. Decision
+  folder again), each with its resources by type (below). Decision
   (2026-12-01): the app builds and opens a **project**, all its databases with processes together in one built
   database, so that the search, the trees and the rules cover them all; before, a database was the unit opened, and one
   searched only it and those it used. A project has one button: **Open** (*Shown* for the one on screen, *Switch to*
   for another one open; *Build and open* the first time and *Rebuild and open* when the project changed since the
   build), and **⋯**: *Add database…*, *Close (free its memory)*, *Open the old build* when a rebuild is due (and the
   build holds every database), *Read again and open* when none is (every database read again, for what a newer version
-  of the app records, as the method factors on flows outside the model), *Biosphere databases…*, *Impact methods…*,
-  *Rename…*, *Copy…*, *Databases graph…*, *Delete project…*. A database has its lock and **⋯**: *Rename…*, *Remove…*
-  (the project closed first). A double-click (Enter) on a database does what its project's button does. The projects
-  are listed with the open ones on top, then the last one opened, their databases folded; a click on a project's arrow
-  shows them; both are remembered. The list's filter box and its toolbar are hidden until the funnel beside the
-  *Projects* heading shows them (remembered); hidden, they filter nothing.
-- **Biosphere databases and impact methods of a project** (2026-12-01, a first version): they are not technosphere
-  databases, so they are no rows of the list. The project's header counts the three apart (databases, biosphere
-  databases, impact models; a project with a biosphere database alone is listed), and its ⋯ menu opens, under the
-  header as its forms do, a view framed in the colour of what it shows. *Biosphere databases…* (`BiosphereView`, a
-  leaf, the colour of flows): those with elementary flows and no processes (an empty database stays in the list), their
-  flow counts, lock and ⋯ (*Rename…*, *Remove…*, whose forms come back to the view), and *Add biosphere and impact
-  methods…* (the *Brightway repository* form of *Add database*). *Impact methods…* (`MethodsView`, the model mark, the
-  colour of models): the project's impact models by impact method (`ImpactModelList`,
-  `GET /api/brightway/project-methods`); a right-click, Space, double-click or Enter opens the impact model window,
-  closing the dialog. The window needs the project shown: else the view says so and offers to open, switch to or build
-  it, then shows the window there (a build has the model ticked). A model the build does not hold is said so, to be
-  added in the *Methods* panel. Impact methods are not edited or deleted there.
+  of the app records, as the method factors on flows outside the model), *Rename…*, *Copy…*, *Databases graph…*,
+  *Delete project…*. A database has its lock and **⋯**: *Rename…*, *Remove…* (the project closed first). A
+  double-click (Enter) on a database does what its project's button does. The projects are listed with the open ones on
+  top, then the last one opened, folded; a click on a project's arrow unfolds it; both are remembered. The list's
+  filter box and its toolbar are hidden until the funnel beside the *Projects* heading shows them (remembered);
+  hidden, they filter nothing.
+- **A project's resources by type** (2026-12-01; a first version had biosphere databases and impact methods in the
+  project's ⋯ menu instead): under a project, three subsections (nested sections of the list, `partSections`), each
+  with its count, folded or not as left. *Processes* (unfolded at first): its technosphere databases (an empty database
+  too), with their processes. *Flows*: its biosphere databases (flows and no processes), with their flows, apart from
+  the technosphere: they are neither searched nor opened on their own. *Impact methods*: a subsection per impact method
+  and a row per impact model with its unit, read when unfolded (`GET /api/brightway/project-methods`). A right-click,
+  Space, double-click or Enter on a model opens its impact model window, closing the dialog. The window needs the
+  project shown: else a notice under the row says so and offers to open, switch to or build it, then shows the window
+  there (a build has the model ticked); a model the build does not hold is said so, to be added in the *Methods* panel.
+  Impact methods are not edited or deleted there. **+** on *Processes* adds a database; on *Flows* and *Impact
+  methods*, the biosphere and impact methods of the repository. A folded project's header counts the three. The filter
+  box searches the projects, their databases and the impact models listed (those of the projects whose *Impact methods*
+  are unfolded): the others are not read.
   Models that no listed project explains (built from files, or from a project of another folder) are under *Other
   models*. A load runs on the server: the dialog shows
   its steps (*Details* for the build's output) and opens the project when it is

@@ -2124,7 +2124,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     @app.get("/api/brightway/project-methods")
     def brightway_project_methods(folder: str, project: str):
-        """The impact methods of a project as they are (*Impact methods…* in *Projects*): ``{"methods": [{"name",
+        """The impact methods of a project as they are (*Impact methods* under it in *Projects*): ``{"methods": [{"name",
         "unit", "built"}]}``, ``built``: in the project's cache. Quick: neither the library nor the flows are read
         (the choice of the models of a build: ``/api/brightway/methods``)."""
         folder = folder_of(folder)

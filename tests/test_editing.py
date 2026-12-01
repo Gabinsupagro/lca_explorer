@@ -720,7 +720,7 @@ def test_create_and_delete_projects(project):
 
 
 def test_the_impact_methods_of_a_project_and_those_it_is_built_with(project, tmp_path):
-    """*Impact methods…* of *Projects*: the project's methods as they are, ``built`` those of its project cache; the
+    """*Impact methods* under a project in *Projects*: its methods as they are, ``built`` those of its project cache; the
     biosphere database is told apart by its flows and no processes."""
     import json
 

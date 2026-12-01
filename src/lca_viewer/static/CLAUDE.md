@@ -33,7 +33,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/search.js` | The search of the page, the head of a panel's search, the search of a process in a box, the picker, the search of impact models | `GlobalSearch`, `PanelSearch`, `ProcessSearch`, `NodePicker`, `useFound`, `findModels` |
 | `js/picks.js` | The picks (impact models, rule set, names), the *Methods* panel and the name display | `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `MethodMenu`, `NameDisplay`, `ModelNameFormat`, `methodKey`, `useReferenceMethod` |
 | `js/rules.js` | The *Rules* panel: presets, rules, rule sets, palette switch; the default rule set | `GroupPanel`, `PRESETS`, `PaletteSwitch`, `namedGroups`, `defaultRuleSet` |
-| `js/projects.js` | The *Projects* dialog and project selector: projects, their *Biosphere databases* and *Impact methods* views, imports, builds | `ProjectsDialog`, `ProjectSelector`, `takeModelToOpen` |
+| `js/projects.js` | The *Projects* dialog and project selector: projects, their resources by type (processes, flows, impact methods), imports, builds | `ProjectsDialog`, `ProjectSelector`, `takeModelToOpen` |
 | `js/database-graph.js` | The database graph of a project | `DatabaseGraph` |
 | `js/storage.js` | The *Storage* dialog | `StorageDialog` |
 | `js/folder-tree.js` | The folder tree of impact models (by the parts of their names), in a list | `FolderTree`, `folderTree` |

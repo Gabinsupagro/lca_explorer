@@ -930,28 +930,27 @@ table.load-table td.actions button + button { margin-left: 4px; }
 .lock-btn:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
 @media (hover: none) { .lock-btn { opacity: 1; } }
 table.load-table tr.muted td { color: var(--muted); }
-/* What a project holds, on its header: its databases, apart from its biosphere databases and impact models */
+/* What a project holds, on its header while folded: its databases, apart from its biosphere databases and impact models */
 .project-contents { display: inline-flex; gap: 10px; margin-left: 8px; font-size: 12px; font-weight: 400; vertical-align: bottom; }
-.project-contents > span { display: inline-flex; align-items: center; gap: 4px; }
-/* A narrow screen: the counts go under the name rather than being cut off */
-@media (max-width: 640px) {
-  .projects-list.list-view table.plist .section-title:has(.project-contents) { white-space: normal; }
+.project-contents > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.projects-list table.plist .section-actions button { white-space: nowrap; }
+.projects-list table.plist td.num { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* long units */
+/* The subsections of a project, one per type of resource, its icon in the colour of the type */
+.project-part { display: inline-flex; align-items: center; gap: 5px; }
+.project-part .muted { margin-left: 4px; font-size: 12px; }
+.project-part.processes > svg { color: var(--kind-process); }
+.project-contents .biosphere > svg, .project-part.flows > svg { color: var(--kind-flow); }
+.project-contents .methods > svg, .project-part.methods > svg { color: var(--kind-model); }
+/* A narrow window: the counts go under the name rather than being squeezed */
+@media (max-width: 780px) {
+  .projects-list.list-view table.plist .section-head:has(.project-contents) { flex-wrap: wrap; }
+  .projects-list .section-count:has(.project-contents) { order: 1; flex-basis: 100%; margin-left: 0; }
   .project-contents { display: flex; flex-wrap: wrap; gap: 0 10px; margin-left: 0; }
 }
-.project-contents .biosphere > svg, .project-view.biosphere .view-mark { color: var(--kind-flow); }
-.project-contents .methods > svg, .project-view.methods .view-mark { color: var(--kind-model); }
-/* The views of a project's biosphere databases and impact methods, framed in the colour of what they show */
-.project-view { border-left-width: 4px; font-weight: 400; cursor: default; }
-.project-view.biosphere { border-left-color: var(--kind-flow); }
-.project-view.methods { border-left-color: var(--kind-model); }
-.project-view h4 { display: flex; align-items: center; gap: 6px; }
-.project-view .view-mark { display: inline-flex; }
-.project-view .view-close { margin-left: auto; font-size: 16px; line-height: 1; }
-.view-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; border-radius: 6px;
-  background: var(--kind-model-soft); font-size: 13px; }
-.view-notice > span { flex: 1 1 260px; }
-/* The row that holds a view is hovered as a whole: a lock inside it shows with its own row only */
-@media (hover: hover) { .project-view table.plist tbody tr:not(:hover) .lock-btn:not(.locked):not(:focus-visible) { opacity: 0; } }
+/* Under the row of an impact model whose project is not shown: what opens its window */
+.model-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 4px; padding: 6px 10px; border-radius: 6px;
+  background: var(--kind-model-soft); font-size: 13px; white-space: normal; }
+.model-notice > span { flex: 1 1 260px; }
 .load-head-tools .filter-toggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
 .load-folder > .icon-plain { flex: none; }
 /* The folder, as an option of a panel: its label on the left; another folder typed below the list */
