@@ -1050,6 +1050,20 @@ alike. Where an earlier part of this file describes a component of its own, the 
   the box's words only; the conditions narrow what it lists. Decision: the one flat list of conditions, whose first was
   the box, could not say *a or b, but not c*, nor keep anything; the search of the top bar and the rules keep their
   flat builder (`QueryBuilder`).
+- **Group and Merge in the contribution lists** (2026-12-01; *By process* and *By flow*, `ContributionList`): two
+  buttons beside **Filter** make one row of the rows the filter (box and conditions) matches; disabled, their tooltip
+  saying why, without a filter or under two rows. The row is named after the filter (`electricity`, `Share < 5 %`),
+  renamed with **✎** or its menu; it sums impact and share, and the amount when the units agree; it sorts with the
+  others; the filter is then cleared. A **group row** folds and unfolds (a click, → ←, Enter) to its rows, which keep
+  their gestures; a **merged row** does not, and choosing it shows what it is made of as any row: the elementary flows
+  of its processes (`activities` of `/api/flows/of-process`), or the processes emitting its flows (no amount column
+  when its units differ). **Ungroup** / **Unmerge** on the row; a row is in one at most. Chart and CSV file have the
+  list's rows (the rows of an unfolded group under it, marked *in group*). Decisions: they change that list only, not
+  the tree or the rule set; only listed rows are taken, as the filter shows them (the buttons' tooltips say so), and
+  once taken they stay whole whatever the cut-off (all the rows are then asked of the server, and *others* loses
+  them); they are kept with the process of the window while the impact model and *Group by* stay (so ← to a process
+  shows its own again), never saved. *Uncharacterised* has none: its amounts in different units do not add up and it
+  has no impact. `ListView` offers both as options (`combine`, `nested`) that no other list uses.
 - **Tabs dragged out float** (2026-11-29): a tab dragged in the workspace docks on a tab bar, or on a pane's edge (a new
   pane on that side). Dropped anywhere else (inside a pane, at an edge of its own pane when it is the only tab there,
   or over a floating window) it is undocked: the same window, with its state, floats there, in focus; a

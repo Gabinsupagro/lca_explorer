@@ -210,8 +210,10 @@ class ProcessFlowsRequest(BaseModel):
     root: int
     amount: float = 1.0
     method: int = 0
-    activity: int
+    activity: int | None = None
     """The process, in the supply chain of ``root``, whose own emissions are split by elementary flow."""
+    activities: list[int] = []
+    """Several processes instead, their own emissions summed (a merged row of *By process*)."""
     cut: Cut = Cut()
 
 
@@ -1086,11 +1088,13 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
 
     @app.post("/api/flows/of-process")
     def flows_of_process(req: ProcessFlowsRequest):
-        """The elementary flows behind what one process of the supply chain contributes by its own emissions (the
-        contribution of a process, reversed: its flows), largest first."""
-        check(activity=[req.root, req.activity], method=[req.method])
-        level = float(supply(req.root, req.amount)[req.activity])
-        amounts = model.B[:, req.activity].toarray().ravel() * level
+        """The elementary flows behind what one process of the supply chain (or several, ``activities``) contributes by
+        its own emissions (the contribution of a process, reversed: its flows), largest first."""
+        members = sorted({*req.activities, *([] if req.activity is None else [req.activity])})
+        if not members:
+            raise HTTPException(400, "No process: give activity or activities")
+        check(activity=[req.root, *members], method=[req.method])
+        amounts = np.asarray(model.B[:, members] @ supply(req.root, req.amount)[members]).ravel()
         impacts = amounts * model.methods[req.method].cfs
         emitted = np.flatnonzero(impacts)
         shown, _, others = _listed(impacts[emitted], req.cut)

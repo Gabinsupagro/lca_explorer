@@ -1447,3 +1447,13 @@ section.fold.model-unlinked { margin-top: 10px; }
 .window-header-icons button.edit-btn.active { color: var(--edit); border-color: var(--edit); background: var(--panel); }
 .info-body table.exchange-editor td textarea.field.text-field { height: auto; min-height: 40px; line-height: 1.45; }
 .info-body .recorded table.kv th { white-space: nowrap; padding-right: 12px; }  /* a field name in full */
+
+/* Impacts lists (*By process*, *By flow*): a group or merged row (its chevron, its actions, its name being typed) and the
+   rows of a group unfolded */
+.contribution-list .combined-actions { flex: none; display: inline-flex; align-items: center; }
+.contribution-list .combined-actions button.link { padding: 0 3px; }
+.contribution-list table.plist .toggle .chevron { margin: 0 4px 2px 2px; }
+.contribution-list table.plist .toggle .chevron.open { margin-bottom: 4px; }
+.contribution-list .name-text:has(> input.rename) { flex: 1; display: flex; gap: 4px; }
+.contribution-list .name-text input.rename { flex: 1; min-width: 0; height: 20px; padding: 0 4px; font: inherit; }
+.contribution-list table.plist tr.member .name-text { color: var(--muted); }

@@ -15,7 +15,7 @@ import { colorModeOf, colorOf, cssVar, groupColors, paletteStamp } from "./color
 import { cutoffValue } from "./rows.js";
 import { EmptyState, Modal, Popover } from "./overlays.js";
 import { ExportMenu, MenuButton, useContextMenu } from "./menus.js";
-import { baseOption, Chart, Fold, NumberInput, PANEL_TIPS, PanelBar, useSettled } from "./controls.js";
+import { baseOption, Chart, Fold, NumberInput, PANEL_TIPS, PanelBar, RenameInput, useSettled } from "./controls.js";
 import { ListView, pointOf, toggled } from "./list.js";
 import { useDefault } from "./filters.js";
 import { ReferenceMenu, useReferenceMethod } from "./picks.js";
@@ -215,6 +215,56 @@ function CutField({ cut, setCut, what }) {
   </span>`;
 }
 
+// ---------------------------------------------------------------- group rows and merged rows
+// **Group** and **Merge** of a contribution list make one row of the rows its filter takes, in that list only (the tree
+// and the rules stay as they are): { id, kind: "group" (it unfolds to its rows) | "merged", name, named (the name it was
+// given at first), keys (those of its rows, ``keyOf``), open }. A list's are kept with the process of its window
+// (``root``), whichever sub-panel is shown, as long as its rows mean the same (``stamp``: the impact model, *Group by*);
+// nothing is saved
+const KEPT_COMBINED = new WeakMap();  // a window's process → { [panel]: { stamp, list } }
+let combinedIds = 0;
+const combinedKey = (id) => `combined:${id}`;
+// The key of a row of a contribution list: a group or merged row has its own
+const rowKeyOf = (keyOf) => (it) => (it.combined ? combinedKey(it.combined.id) : keyOf(it));
+function useCombined(root, panel, stamp) {
+  const [, redraw] = useState(0);
+  let panels = KEPT_COMBINED.get(root);
+  if (!panels) KEPT_COMBINED.set(root, panels = {});
+  if (panels[panel]?.stamp !== stamp) panels[panel] = { stamp, list: [] };
+  const kept = panels[panel];
+  const setList = (change) => { kept.list = change(kept.list); redraw((n) => n + 1); };
+  return [kept.list, setList];
+}
+// The rows of a contribution list once those of ``combined`` are one row each, largest |impact| first as the others, and
+// the *others* row left: { rows, others }. ``items``, ``others``: what the server listed; ``every``: all its rows (a row
+// of a group that the cut-off leaves out comes from there, and out of *others*). A row made sums the impact of its rows
+// (``members``) and their amount when their unit is the same one
+function combineRows(items, others, every, combined, keyOf) {
+  if (!combined.length) return { rows: items, others };
+  const largest = (a, b) => Math.abs(b.impact) - Math.abs(a.impact);
+  const sum = (rows, field) => rows.reduce((s, r) => s + r[field], 0);
+  const listed = new Set(items.map(keyOf));
+  const known = new Map([...(every || []), ...items].map((it) => [keyOf(it), it]));
+  const taken = new Set();
+  const made = combined.flatMap((c) => {
+    const members = c.keys.map((k) => known.get(k)).filter(Boolean).sort(largest);
+    if (!members.length) return [];
+    c.keys.forEach((k) => taken.add(k));
+    const unit = members.every((m) => m.unit === members[0].unit) ? members[0].unit ?? "" : null;
+    return [{
+      combined: c, members, name: c.name, compartment: "", location: "", impact: sum(members, "impact"),
+      unit: unit ?? "", amount: unit === null || members.some((m) => m.amount == null) ? null : sum(members, "amount"),
+      flows: members.flatMap((m) => m.flows || []),
+    }];
+  });
+  const out = [...taken].filter((k) => !listed.has(k) && known.has(k)).map((k) => known.get(k));
+  const left = others.count - out.length;
+  return {
+    rows: [...items.filter((it) => !taken.has(keyOf(it))), ...made].sort(largest),
+    others: { count: left, impact: left > 0 ? others.impact - sum(out, "impact") : 0 },
+  };
+}
+
 // A list of contributions, largest first, the rest in one *others* row, as a chart and as a list of the same rows
 // (``ListView``), with its filter (``cut``) and its export: a click on a bar or a row chooses it in both (the others
 // fade). ``items``: the rows the server listed, ``others`` ({ count, impact }) the rest, ``total`` the score the shares
@@ -222,14 +272,60 @@ function CutField({ cut, setCut, what }) {
 // impact, ``below`` the rows opened under it when chosen; ``onOpen(row, event)``: its right-click (Space); ``rowProps``:
 // more attributes of a row (what it drags, its title); ``controls``: more of the panel's buttons, before the filter;
 // ``detail``: what opens under the table for the row chosen (in the Table section). The table, then the chart, each in
-// a section (Fold)
-function ContributionList({ items, others, total, count, what, unitLabel, cut, setCut, keyOf, label, name, chosen, onChoose,
-                            head, columns = [], rowProps, onOpen, below, csv, exportName, tableClass = "", controls, detail, defaults }) {
+// a section (Fold). **Group** and **Merge** (``combined``, ``setCombined``: ``useCombined``; ``every``: all the rows,
+// once some are made one): the row made stands for its rows in the list, the chart and the CSV file; a group row folds
+// and unfolds on a click, a merged row is chosen as any row; right-click or Space: rename it, ungroup or unmerge it
+function ContributionList({ items: listed, others: unlisted, every, combined, setCombined, total, count, what, unitLabel, cut, setCut,
+                            keyOf, label: ownLabel, name: ownName, chosen, onChoose, head, columns = [], rowProps, onOpen, below, csv,
+                            exportName, tableClass = "", controls, detail, defaults }) {
   const chartRef = useRef(null);
   const box = useRef(null);
+  const menu = useContextMenu();
+  const [renaming, setRenaming] = useState(null);  // the id of the group or merged row being renamed
   useEffect(() => { box.current?.querySelector("tr.selected")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [chosen]);
   const share = (v) => pct(total ? v / total : 0);
-  const bars = [...items.map((it) => [label(it), it.impact, it]),
+  const { rows: items, others } = useMemo(() => combineRows(listed, unlisted, every, combined, keyOf), [listed, unlisted, every, combined]);
+  const rowKey = rowKeyOf(keyOf);
+  const label = (it) => (it.combined ? it.name : ownLabel(it));
+  const kindOf = (it) => (it.combined.kind === "group" ? "group" : "merged");
+  const undoWord = (it) => (it.combined.kind === "group" ? "Ungroup" : "Unmerge");
+  // a row chosen that goes out of sight (into a row made, a group folded) is chosen no longer
+  const unchoose = (rows) => { const it = rows.find((r) => rowKey(r) === chosen); if (it) onChoose(it); };
+  const change = (id, patch) => setCombined((list) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  // *Group*, *Merge*: the rows the filter takes in one row, named after the filter
+  const make = (kind, rows, words) => {
+    const used = new Set(combined.map((c) => c.name));
+    const base = words || (kind === "group" ? "Group" : "Merged");
+    let name = base;
+    for (let n = 2; used.has(name); n++) name = `${base} (${n})`;
+    unchoose(rows);
+    setCombined((list) => [...list, { id: ++combinedIds, kind, name, named: name, keys: rows.map(keyOf), open: false }]);
+  };
+  const undo = (it) => { unchoose([it]); setCombined((list) => list.filter((c) => c.id !== it.combined.id)); };
+  const fold = (it, open) => { if (!open) unchoose(it.members); change(it.combined.id, { open }); };
+  const rename = (it, text) => { setRenaming(null); if (text !== null) change(it.combined.id, { name: text.trim() || it.combined.named }); };
+  const select = (it) => (it.combined?.kind === "group" ? fold(it, !it.combined.open) : onChoose(it));
+  const madeOf = (it) => `Made of: ${it.members.slice(0, 12).map(ownLabel).join("; ")}${it.members.length > 12 ? `; and ${it.members.length - 12} more` : ""}`;
+  const openRow = (it, e) => {
+    if (!it.combined) { onOpen?.(it, e); return; }
+    const [x, y] = pointOf(e);
+    menu.open({ preventDefault() {}, clientX: x, clientY: y }, [
+      { label: "Rename…", title: "Rename this row, in this list only", run: () => setRenaming(it.combined.id) },
+      { label: undoWord(it), title: "Its rows on their own again", run: () => undo(it) },
+    ]);
+  };
+  const nameCell = (it) => (!it.combined ? ownName(it)
+    : renaming === it.combined.id ? html`<${RenameInput} value=${it.name} renamed=${it.name !== it.combined.named} onDone=${(text) => rename(it, text)} />`
+    : it.name);
+  const press = (run) => (e) => { e.stopPropagation(); run(); };
+  const madeChip = (it) => it.combined && html`<span class="tag-chip">${kindOf(it)} · ${it.members.length}</span>
+    <span class="combined-actions" onKeyDown=${(e) => e.stopPropagation()} onDblClick=${(e) => e.stopPropagation()}>
+      <button type="button" class="link" title="Rename this row, in this list only" aria-label="Rename" onClick=${press(() => setRenaming(it.combined.id))}>✎</button>
+      <button type="button" class="link" title="Its rows on their own again" onClick=${press(() => undo(it))}>${undoWord(it)}</button>
+    </span>`;
+  // the rows of the chart and of the CSV file, as the list shows them: those of a group unfolded under it
+  const lines = items.flatMap((it) => [[it, null], ...(it.combined?.open ? it.members.map((m) => [m, it]) : [])]);
+  const bars = [...lines.map(([it, group]) => [`${group ? "↳ " : ""}${label(it)}`, it.impact, it, !!group]),
     ...(others.count > 0 ? [[`others (${others.count} ${what})`, others.impact, null]] : [])];
   const option = useMemo(() => {
     const o = baseOption();
@@ -237,15 +333,20 @@ function ContributionList({ items, others, total, count, what, unitLabel, cut, s
       axisLabel: { ...o.yAxis.axisLabel, width: 240, overflow: "truncate" } };
     o.xAxis = { ...o.xAxis, type: "value", name: unitLabel };
     o.tooltip.valueFormatter = (v) => `${fmt(v)} ${unitLabel} (${share(v)})`;
-    o.series = [{ type: "bar", cursor: "pointer", data: bars.map(([, v, it]) => ({ value: v,
-        itemStyle: { color: cssVar(!it ? "--muted" : v < 0 ? "--bar-negative" : "--bar"), opacity: chosen != null && !(it && keyOf(it) === chosen) ? 0.35 : 1 } })),
+    o.series = [{ type: "bar", cursor: "pointer", data: bars.map(([, v, it, inGroup]) => ({ value: v,
+        itemStyle: { color: cssVar(!it ? "--muted" : v < 0 ? "--bar-negative" : "--bar"),
+          opacity: chosen != null && !(it && rowKey(it) === chosen) ? 0.35 : inGroup ? 0.55 : 1 } })),
       label: { show: true, position: "right", formatter: (d) => share(d.value), color: cssVar("--muted") } }];
     return o;
   }, [items, others, total, unitLabel, chosen, nameStamp]);
-  const exportCsv = () => downloadCsv(`${exportName}.csv`, [...csv.header, ...columns.filter((c) => c.csv).map((c) => c.head), "impact", "share"], [
-    ...items.map((it) => [...csv.cells(it), ...columns.filter((c) => c.csv).map((c) => c.csv(it)), it.impact, total ? it.impact / total : 0]),
-    ...(others.count > 0 ? [[`${others.count} more`, ...csv.header.slice(1).map(() => ""), ...columns.filter((c) => c.csv).map(() => ""),
-      others.impact, total ? others.impact / total : 0]] : [])], [unitLabel]);
+  // with rows made one, two more columns say which they are and which group a row is in (those add up in their group's)
+  const marks = (cells) => (combined.length ? cells : []);
+  const exportCsv = () => downloadCsv(`${exportName}.csv`,
+    [...csv.header, ...columns.filter((c) => c.csv).map((c) => c.head), "impact", "share", ...marks(["combined", "in group"])], [
+      ...lines.map(([it, group]) => [...csv.cells(it), ...columns.filter((c) => c.csv).map((c) => c.csv(it)), it.impact, total ? it.impact / total : 0,
+        ...marks([it.combined ? `${kindOf(it)} of ${it.members.length}` : "", group ? group.name : ""])]),
+      ...(others.count > 0 ? [[`${others.count} more`, ...csv.header.slice(1).map(() => ""), ...columns.filter((c) => c.csv).map(() => ""),
+        others.impact, total ? others.impact / total : 0, ...marks(["", ""])]] : [])], [unitLabel]);
   // the others row and the total, under the rows (they are no rows of the list: not filtered, not sorted), under the
   // columns the list shows
   const foot = (shown) => {
@@ -259,11 +360,19 @@ function ContributionList({ items, others, total, count, what, unitLabel, cut, s
     <div class="row">${controls}<${CutField} cut=${cut} setCut=${setCut} what=${what} /><${ExportMenu} chart=${chartImage(chartRef, option, height)} csv=${exportCsv} name=${exportName} /></div>
     <${Fold} id=${`impacts.${exportName}.table`} title="Table">
       <div ref=${box}>
-        <${ListView} key=${what} columnsKey=${`contributionColumns.${what}`} ownerDefaults=${defaults} className=${`contribution-list ${tableClass}`} noun=${what.replace(/s$/, "")} rows=${items} rowKey=${keyOf} foot=${foot}
-          selected=${chosen ?? null} onSelect=${onChoose} below=${(it, on) => on && below?.(it)} rowProps=${rowProps} onOpen=${onOpen}
-          hint="Click: what it is made of · Right-click or Space: its window" filterLabel=${`Filter the ${what}`}
+        <${ListView} key=${what} columnsKey=${`contributionColumns.${what}`} ownerDefaults=${defaults} className=${`contribution-list ${tableClass}`} noun=${what.replace(/s$/, "")} rows=${items} rowKey=${rowKey} foot=${foot}
+          selected=${chosen ?? null} onSelect=${select} below=${(it, on) => on && below?.(it)}
+          rowProps=${(it) => (it.combined ? { title: madeOf(it) } : rowProps?.(it))} onOpen=${openRow}
+          hint=${(it) => (!it.combined ? "Click: what it is made of · Right-click or Space: its window"
+            : `${it.combined.kind === "group" ? "Click: unfold or fold" : "Click: what it is made of"} · Right-click or Space: rename, ${undoWord(it).toLowerCase()}`)}
+          filterLabel=${`Filter the ${what}`} filter=${listed.length > 1 || combined.length > 0 || undefined}
+          nameWidth=${combined.length ? 260 : undefined}
+          combine=${{ actions: [{ id: "group", label: "Group", result: "one row that unfolds to them" },
+              { id: "merged", label: "Merge", result: "one row that does not unfold" }], takes: (it) => !it.combined, run: make,
+            note: "Only listed rows are taken, not those in others (raise the cut-off to list more). This list only: the tree and the rules stay as they are" }}
+          nested=${{ rows: (it) => (it.combined?.kind === "group" ? it.members : null), open: (it) => it.combined.open, toggle: fold }}
           columns=${[
-            { key: "name", label: head, value: label, cell: name },
+            { key: "name", label: head, value: label, cell: nameCell, chip: madeChip, tip: (it) => (it.combined ? `${it.name}\n${madeOf(it)}` : undefined) },
             ...columns.map((c) => ({ key: c.head, label: c.head, kind: "num", value: (it) => (c.csv ? c.csv(it) : null), cell: c.cell })),
             { key: "impact", label: unitLabel, kind: "num", title: "Its impact", value: (it) => it.impact },
             { key: "share", label: "Share", kind: "share", title: "Of the score", value: (it) => (total ? it.impact / total : 0) },
@@ -273,8 +382,9 @@ function ContributionList({ items, others, total, count, what, unitLabel, cut, s
     <//>
     <${Fold} id=${`impacts.${exportName}.chart`} title="Chart">
       <${Chart} exportRef=${chartRef} option=${option} height=${height}
-        onClick=${(e) => { const i = e.componentType === "yAxis" ? bars.findIndex(([n]) => n === e.value) : e.dataIndex; const it = bars[i]?.[2]; if (it) onChoose(it); }} />
-    <//>`;
+        onClick=${(e) => { const i = e.componentType === "yAxis" ? bars.findIndex(([n]) => n === e.value) : e.dataIndex; const it = bars[i]?.[2]; if (it) select(it); }} />
+    <//>
+    ${menu.element}`;
 }
 
 // What each process of the product system contributes by its own emissions (the direct contributions, wherever it is in the
@@ -284,26 +394,33 @@ function ProcessContributions({ info, root, amount, method, onInfo }) {
   const defaults = useDefault("impacts.processes", PROCESSES_DEFAULT, impactsDefault(PROCESSES_DEFAULT));
   const { cut } = defaults.value;
   const setCut = (next) => defaults.setValue((v) => ({ ...v, cut: next }));
-  const [chosen, setChosen] = useState(null);  // the activity chosen
+  const [chosen, setChosen] = useState(null);  // the activity chosen, or the key of the merged row chosen
   useEffect(() => setChosen(null), [root.index, method]);
-  const { data: found, error } = useRequest("/api/global/contributors",
-    { root: root.index, amount, groups: {}, flow_groups: {}, order: [], rule: "direct", group: "other", method, cut: apiCut(cut) });
-  // the flows of the process chosen: its contribution, reversed
-  const inner = useRequest("/api/flows/of-process", chosen === null ? null : { root: root.index, amount, method, activity: chosen, cut: { mode: "top", value: 12 } });
-  if (error) return html`<div class="error">${error}</div>`;
+  const [combined, setCombined] = useCombined(root, "processes", String(method));  // the group rows and merged rows
+  const asked = { root: root.index, amount, groups: {}, flow_groups: {}, order: [], rule: "direct", group: "other", method };
+  const { data: found, error } = useRequest("/api/global/contributors", { ...asked, cut: apiCut(cut) });
+  // every process, for those of a group or merged row that the cut-off leaves out
+  const every = useRequest("/api/global/contributors", combined.length ? { ...asked, cut: ALL_ROWS } : null);
+  const keyOf = rowKeyOf((c) => c.index);
+  // the flows of the process chosen, or of the processes of the merged row chosen: its contribution, reversed
+  const merged = combined.find((c) => combinedKey(c.id) === chosen);
+  const of = merged ? { activities: merged.keys } : typeof chosen === "number" ? { activity: chosen } : null;
+  const inner = useRequest("/api/flows/of-process", of && { root: root.index, amount, method, ...of, cut: { mode: "top", value: 12 } });
+  if (error || every.error) return html`<div class="error">${error || every.error}</div>`;
   if (!found) return html`<${EmptyState} busy>Computing…<//>`;
   const flowsOf = (c) => (inner.error ? html`<tr class="sub"><td colspan="3" class="error">${inner.error}</td></tr>`
     : !inner.data ? html`<tr class="sub"><td colspan="3"><${EmptyState} busy>Computing…<//></td></tr>`
     : html`${inner.data.flows.map((f) => html`
         <tr class="sub" key=${f.flow}><td>${flowCell(f)}</td>
-          <td class="num">${fmt(f.impact)}</td><td class="num muted" title="Of this process's contribution">${pct(inner.data.total ? f.impact / inner.data.total : 0)}</td></tr>`)}
+          <td class="num">${fmt(f.impact)}</td><td class="num muted" title=${c.combined ? "Of the contribution of its processes" : "Of this process's contribution"}>${pct(inner.data.total ? f.impact / inner.data.total : 0)}</td></tr>`)}
         ${inner.data.others.count > 0 && html`<tr class="sub muted"><td>+ ${inner.data.others.count} more flows</td><td class="num">${fmt(inner.data.others.impact)}</td><td></td></tr>`}`);
   return html`
     <div class="panel">
       <${ContributionList} items=${found.contributors} others=${found.others} total=${found.total} count=${found.count} what="processes"
         unitLabel=${info.methods[method].unit} cut=${cut} setCut=${setCut} defaults=${defaults} exportName="process-contributions" tableClass="direct-contributions"
+        combined=${combined} setCombined=${setCombined} every=${every.data?.total === found.total ? every.data.contributors : null}
         keyOf=${(c) => c.index} label=${processLabel} chosen=${chosen}
-        onChoose=${(c) => setChosen(chosen === c.index ? null : c.index)}
+        onChoose=${(c) => setChosen(chosen === keyOf(c) ? null : keyOf(c))}
         head=${html`Process <span class="muted">· direct contributions</span>`}
         name=${(c) => processCell(c, "loc-chip")}
         rowProps=${(c) => ({ ...dragProcess(c.index), title: `${c.reference_product ?? ""} | ${c.name} | ${c.location}: click for the flows it is made of, right-click for its details` })}
@@ -630,8 +747,15 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
   const things = !keys.length ? "flows" : withName ? "substances" : "groups";
   const [flow, setFlow] = useState(null);
   const contributorsBox = useRef(null);
-  const { data: result, error } = useRequest("/api/flows", { root: root.index, amount, method, by: "flow", ...(keys.length ? { keys } : {}), cut: apiCut(cut) });
+  const [combined, setCombined] = useCombined(root, "flows", `${method}:${by}`);  // the group rows and merged rows
+  const asked = { root: root.index, amount, method, by: "flow", ...(keys.length ? { keys } : {}) };
+  const { data: result, error } = useRequest("/api/flows", { ...asked, cut: apiCut(cut) });
+  // every row, for those of a group or merged row that the cut-off leaves out
+  const every = useRequest("/api/flows", combined.length ? { ...asked, cut: ALL_ROWS } : null);
   useEffect(() => setFlow(null), [root, by]);
+  // a merged row chosen that is no longer there (another impact model)
+  const made = flow?.combined ? combined.find((c) => c.id === flow.combined.id) : null;
+  useEffect(() => { if (flow?.combined && !made) setFlow(null); }, [combined]);
   // A row named by the name display when the grouping has a name (its compartment in grey, in brackets when the rows are
   // grouped by compartment too); without a name in the grouping, ``name`` is a compartment: raw
   const withPlace = withName && (!keys.length || keys.some((k) => k !== "name"));
@@ -658,9 +782,13 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
   const ofTotal = (v) => pct(total ? v / total : 0);
   const ofFlow = (v) => pct(contributors?.total ? v / contributors.total : 0);
   const keyOf = (it) => it.flows.join(",");
-  const choose = (it) => setFlow(flow && keyOf(flow) === keyOf(it) ? null : it);
-  // The processes emitting the chosen flow: under the table, in its section (``detail`` of ContributionList)
-  const flowNamed = flow && (withName ? flowNaming(flow) : { main: flow.name, qual: flow.compartment });
+  const rowKey = rowKeyOf(keyOf);
+  const choose = (it) => setFlow(flow && rowKey(flow) === rowKey(it) ? null : it);
+  // The processes emitting the chosen flow (or the flows of the merged row chosen): under the table, in its section
+  // (``detail`` of ContributionList)
+  const flowNamed = flow && (flow.combined ? { main: made?.name ?? flow.name, qual: `merged · ${flow.members.length} rows` }
+    : withName ? flowNaming(flow) : { main: flow.name, qual: flow.compartment });
+  const amounts = !flow?.combined || !!flow.unit;  // a merged row of several units: their amounts do not add up
   const details = flow && html`
     <div class="contributors" ref=${contributorsBox}>
       <div class="details-head">
@@ -669,9 +797,9 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
           : " …"}</span>
         ${(() => {
           // A substance: all its compartments, by name; a flow: that flow only
-          const rule = by === "name"
+          const rule = by === "name" && !flow.combined
             ? { name: flow.name, predicate: { field: "name", op: "eq", value: flow.name }, target: "flows", scope: "*" }
-            : { name: `${flow.name} (${flow.compartment})`, predicate: { flows: flow.flows }, target: "flows", scope: "*" };
+            : { name: flow.combined ? flowNamed.main : `${flow.name} (${flow.compartment})`, predicate: { flows: flow.flows }, target: "flows", scope: "*" };
           const exists = rules.some((r) => r.name === rule.name && r.target === "flows");
           return html`<button disabled=${exists} onClick=${() => setRules([...rules, rule])}
             title="A flow group: in the rule contribution (By rule, in a tab's Impacts panel) it takes these flows from what the process groups leave; in the tree it bundles them under direct emissions">
@@ -684,18 +812,18 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
         <${Popover} text="Processes of the product system emitting it, by their own emissions. Right-click one: go to it in the tree, its details, or its exchange of this flow." label="About the emitters" />
         <div class="contributors-list">
           <table>
-            <thead><tr><th>Process</th><th class="num">${unit(flow.unit)}</th><th class="num">${methodUnit}</th><th class="pct">of flow</th><th class="pct">of total</th></tr></thead>
+            <thead><tr><th>Process</th>${amounts && html`<th class="num">${unit(flow.unit)}</th>`}<th class="num">${methodUnit}</th><th class="pct">of ${flow.combined ? "row" : "flow"}</th><th class="pct">of total</th></tr></thead>
             <tbody>
               ${contributors.contributors.map((c) => html`
                 <tr key=${c.index} ...${dragProcess(c.index)} title=${`${c.reference_product} | ${c.name} | ${c.location}`}
                     onContextMenu=${(e) => menu.open(e, c)} onDblClick=${() => goTo(c)}>
                   <td>${processCell(c)}</td>
-                  <td class="num">${fmtAmount(c.amount)}</td><td class="num">${fmt(c.impact)}</td>
+                  ${amounts && html`<td class="num">${fmtAmount(c.amount)}</td>`}<td class="num">${fmt(c.impact)}</td>
                   <td class="pct">${ofFlow(c.impact)}</td><td class="pct">${ofTotal(c.impact)}</td>
                 </tr>`)}
               ${contributors.others.count > 0 && html`
                 <tr class="more">
-                  <td>+ ${contributors.others.count} more ${contributors.others.count === 1 ? "process" : "processes"}</td><td></td>
+                  <td>+ ${contributors.others.count} more ${contributors.others.count === 1 ? "process" : "processes"}</td>${amounts && html`<td></td>`}
                   <td class="num">${fmt(contributors.others.impact)}</td>
                   <td class="pct">${ofFlow(contributors.others.impact)}</td><td class="pct">${ofTotal(contributors.others.impact)}</td>
                 </tr>`}
@@ -706,7 +834,7 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
 
   return html`
     <div class="panel">
-      ${error && html`<div class="error">${error}</div>`}
+      ${(error || every.error) && html`<div class="error">${error || every.error}</div>`}
       ${result && html`
         <${ContributionList} items=${result.items} others=${result.others} total=${total} count=${result.count} what=${things}
           unitLabel=${methodUnit} cut=${cut} setCut=${setCut} defaults=${defaults} exportName="flow-contributions" tableClass="flow-results"
@@ -715,7 +843,8 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
             ${[["name", "Substance", "Flows of a substance together"], ["compartment", "Compartment", "By compartment"], ["subcompartment", "Subcompartment", "By subcompartment"]].map(([k, label, hint]) => html`
               <button class=${grouped[k] ? "primary" : ""} aria-pressed=${grouped[k]} title=${hint} onClick=${() => setGrouped({ ...grouped, [k]: !grouped[k] })}>${label}</button>`)}
           </div>`}
-          keyOf=${keyOf} label=${label} chosen=${flow && keyOf(flow)} onChoose=${choose}
+          combined=${combined} setCombined=${setCombined} every=${every.data?.total === result.total ? every.data.items : null}
+          keyOf=${keyOf} label=${label} chosen=${flow && rowKey(flow)} onChoose=${choose}
           head=${html`${!keys.length ? "Flow" : withName ? "Substance" : keys.join(", ")} <span class="muted">· click for the processes emitting it</span>`}
           name=${nameCell}
           columns=${[{ head: "amount", cell: (it) => (it.unit ? `${fmtAmount(it.amount)} ${unit(it.unit)}` : ""), csv: (it) => it.amount }]}
