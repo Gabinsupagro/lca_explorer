@@ -9,6 +9,14 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **Steps of the tree**: undoing a step cancels it instead of adding one: *ungroup* removes the *Group* step,
+  *unmerge* the *Merge* step (the groups it had replaced are back), the original name the *Rename* steps, *regroup* the
+  *Ungroup product* step, wherever they are in the breadcrumb. There is one cut-off step, which a new cut-off updates.
+- **A cut-off of 0 hides nothing**: processes and flows without impact for the method are rows like the others, no
+  longer bundled in *others*, which then holds only the rows moved there by hand. Above 0, they go to *others* as
+  before.
+- The totals of the selected rows, at the foot of *Explore*, are shorter: *Selected (4): impact · amounts*.
+- **Fixed**: the members window of an *others*, group or merged row did not open.
 - **Any Brightway database, not only ecoinvent's conventions.** *Build a database again* to read the new fields.
   - A process with a separate product node shows its product's name and unit (it showed *None*, and *Alternatives*
     failed). The filters of the search of an exchange find it by that product, so **⇄** lists the other processes

@@ -58,12 +58,17 @@ others row never weighs more than x % of its reference — with an individual
 threshold, hundreds of small children could add up to a large, opaque
 others. The basis is a toggle next to the cut-off ("% of total | parent").
 
+A cut-off of **0** is no cut-off, in every basis (*of total*, *of parent*, *cumulative*, and *largest* under one row;
+`view.cutoff_on`): no row is bundled for what it weighs, not even a row without impact, and the others row holds only
+the rows moved there by hand.
+
 ### "Others": cut-off, pins and moved rows
 
 Each parent can have one **others** row (kind `rest`) bundling the siblings
 that are not shown individually. A sibling goes there when
 
 - it is below the display cut-off (and not pinned), or
+- there is a cut-off and it has no impact for the method (and is not pinned), even alone, or
 - the user **moved** it there (`View.others`), whatever its impact — to keep
   irrelevant sub-processes out of the tree and the contribution chart.
 
@@ -72,8 +77,8 @@ it is below the cut-off. Moving wins over pinning. The others row keeps its
 `members`, so the UI can show what it contains and why (`moved` / cut-off);
 ticking a member shows it again (un-move + pin). Because others is just one
 more row on the frontier, totals stay exact whatever is moved or pinned.
-A single row below the cut-off is shown as itself, but a single moved row
-still gets an others row. An others row expands like a group: its members
+A single row below the cut-off is shown as itself, but a single moved row (or,
+with a cut-off, a single row without impact) still gets an others row. An others row expands like a group: its members
 are rendered under it (parent = the others row) and replace it on the
 frontier, so the chart breaks it down too; merges and group rules on them
 are still scoped to the real parent. Pins and moved rows are part of the saved view and
@@ -85,7 +90,8 @@ particular cut-off; kept across changes they made a raised cut-off look
 ignored ("Show all" pins every member), and moved rows mixed confusingly
 with a different set of cut-off rows. **Reset view** does the same plus
 collapsing the tree, keeping grouping rules, process, method and
-cut-off (also undoable).
+cut-off (also undoable). The breadcrumb has **one cut-off step**: a new
+cut-off updates it (see *Breadcrumb* in [ui.md](ui.md)).
 
 ![Cut-off exceptions](img/cutoff-exceptions.png)
 
@@ -146,10 +152,12 @@ A "direct emissions" row expands into its **elementary flows** (kind
 entry, impact = amount × characterisation factor, for every method, so the
 flows sum exactly to the direct row. Under a merged process the members'
 flows are summed. Flows without a factor in any method are left out (they
-weigh nothing anywhere); flows without impact for the *current* method go
-to "others" whatever the cut-off ("no impact" in its panel), since they are
-kept only for the other methods of the multi-method chart. The cut-off,
-pins, "To others" and the chart work on flows as on processes.
+weigh nothing anywhere); flows without impact for the *current* method are
+kept for the other methods of the multi-method chart: with a cut-off they go
+to "others" ("no impact" in its panel), without one they are rows like the
+others. The cut-off, pins, "To others" and the chart work on flows as on
+processes. Decision (2026-12-01, replaces rows without impact in "others"
+whatever the cut-off): a cut-off of 0 hides nothing.
 
 Flows are grouped by rules with `target: "flows"`, which apply only under
 direct rows (and process rules only to processes). Their predicates and

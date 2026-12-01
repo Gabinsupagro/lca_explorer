@@ -734,6 +734,25 @@ def test_expanding_an_others_row_shows_its_members_in_place(grouping_model):
     assert any(r.parent == member.id for r in view.rows())
 
 
+def test_without_a_cutoff_no_grouping_hides_the_rows_without_impact(grouping_model):
+    """At a cut-off of 0 no "others" row is made, under the process, a group, a merged process or product groups."""
+    from lca_viewer.model import Method
+
+    flows = grouping_model.B.shape[0]
+    grouping_model.methods.append(Method(("nothing",), "x", np.zeros(flows)))  # every row weighs nothing for it
+    bread = GroupRule(name="bread", predicate={"field": "reference_product", "op": "eq", "value": "bread"})
+    for options, opened in [({}, "0"), ({"rules": [bread]}, "0/g:bread"), ({"group_products": True}, "0/g:product:bread"),
+                            ({"merges": [{"scope": "0", "products": [1, 2]}]}, "0/m:1+2")]:
+        view = View(Tree(grouping_model, 0), method=len(grouping_model.methods) - 1, **options)
+        view.expand("0")
+        view.expand(opened)
+        rows = view.rows()
+        assert len([r for r in rows if r.parent == opened]) > 1
+        assert not [r for r in rows if r.kind == "others"], options
+        view.cutoff = 0.01  # with a cut-off they go to "others", as before
+        assert any(r.kind == "others" for r in view.rows()), options
+
+
 def test_pin_above_cutoff_is_not_flagged(grouping_model):
     view = View(Tree(grouping_model, 0), cutoff=1e-9)
     view.expand("0")

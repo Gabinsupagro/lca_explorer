@@ -46,13 +46,15 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   the exchange, Enter makes a process the process of the tab (Ctrl/⌘ + Enter: of a new tab).
 - **×** on a row (hover) moves it to *others*, out of the tree and the chart;
   click an *others* row to see what it contains and bring processes back
-  (also the way to show processes hidden by the cut-off). Changing the
+  (also the way to show processes hidden by the cut-off; at 0, nothing is hidden but what you moved). Changing the
   cut-off clears these choices; **Reset view** clears them, removes every
   group and merge (and *Group by product*) and collapses the tree. Both can be
   undone from the notice that appears.
 - **Steps**: each change of the tree (merge, group, *others*, pin, cut-off, rename, reset…) is a step in the
   breadcrumb at the foot of *Explore*. Click a step to go back to the tree right after it; the steps after it stay
-  greyed and a click brings them back, until you change the tree again. Ctrl/⌘ + Z undoes the last change.
+  greyed and a click brings them back, until you change the tree again. Ctrl/⌘ + Z undoes the last change. Undoing a
+  step by hand (ungroup, unmerge, the original name, regroup) removes it from the breadcrumb instead of adding one, and
+  there is one cut-off step, which a new cut-off updates.
 - **Group by product** (view options) applies to the tree and the chart. How processes and flows are
   named (*Name display*, in Settings › *Names*: a main part and a grey part for processes and for
   flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; by default it names a process by
