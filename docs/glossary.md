@@ -5,7 +5,7 @@ we talk about the app. When a request uses another word for one of these things,
 (and Claude says so). Words that are no longer used are listed in each section under *Retired*, with the word that
 replaces them.
 
-Status (2026-11-28): the names are decided, the page and the code use them ([Renames](#5-renames)), and the objects
+Status (2026-12-01): the names are decided, the page and the code use them ([Renames](#5-renames)), and the objects
 that were built apart are one component each ([Unification](#2-unification)).
 
 1. [Front end](#1-front-end): the concepts of the page, fewer than before.
@@ -25,9 +25,9 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Top bar** | The strip at the top: the title, the search, the mode switch. |
-| **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set. |
-| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods*, *Rules* and *Changes* (what is staged). Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **database selector** (the name of the database shown; a click chooses another one loaded, or **Open new…**: the *Projects* dialog) and the Settings icon; icons only while the panel is hidden. |
+| **Top bar** | The strip at the top: the title (with the notices of the database: rebuild, staged changes, reading exchanges) and the search. |
+| **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*, *Compare · name*), the active impact model, the rule set. |
+| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*; no marks: what is compared is chosen in a compare window), *Methods*, *Rules* and *Changes* (what is staged). Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **database selector** (the name of the database shown; a click chooses another one loaded, or **Open new…**: the *Projects* dialog) and the Settings icon; icons only while the panel is hidden. |
 | **Workspace** | The space between the sidebars. It is cut into panes by splits. |
 | **Pane** | A part of the workspace with a **tab bar** and its docked windows. A **split** puts panes side by side or one above the other (a tab dragged to a pane's edge); the **divider** between them is dragged. |
 
@@ -35,13 +35,14 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Window** | What shows one object: a process, a flow, an impact model, an exchange. A window is **floating** (over the panes: moved by its header, resized by its edges, closed) or **docked** (in a pane). A floating window is the workspace's, not a tab's: it stays when another tab is shown, and a floating process window has the same tree and panels as a tab. Dragging a floating window onto a tab bar or a pane's edge, or *Open in new tab*, docks it with its state. |
+| **Window** | What shows one object: a process, a flow, an impact model, an exchange. A window is **floating** (over the panes: moved by its header, resized by its edges, closed) or **docked** (in a pane). A floating window is the workspace's, not a tab's: it stays when another tab is shown, and a floating process window has the same tree and panels as a tab. The **dock icon** of its header, or dragging it onto a tab bar or a pane's edge, docks it with its state. |
 | **Tab** | A docked window, by its handle in the pane's tab bar: dragged to reorder, to another tab bar, or to a pane's edge (a new pane there); dropped anywhere else it **floats** (undocked: the same window, where it is dropped). × closes it. |
-| **Object window** | A window of one object: **process window**, **flow window**, **impact model window** (short: *model window*), **exchange window**. The kind gives its colour (green, blue, amber). |
+| **Object window** | A window of one object: **process window**, **flow window**, **impact model window** (short: *model window*), **exchange window**, **compare window**. The kind gives its colour (green, blue, amber; compare: indigo). |
+| **Compare window** | The processes of the open process windows side by side, opened by the **compare icon** beside the pencil of a process window (key c). It behaves as an object window (floats, docks, is kept with the workspace and listed in the *Tabs* panel), has no tree and is not compared itself. *Compare with*, above its **panel bar**, chooses the processes (**cycle** mark: ✓ compared, ★ **baseline**); its panels are *Compare contributions*, *Cascade* and *Multi indicator matrix*, split *By rule*, *By flow*, *Explore* or *Each content*. |
 | **Tool window** | A floating window that shows a part of a row, not an object: **members** (of an others, group or merged row). It belongs to the tree it acts on, does not dock, and is not listed in the *Tabs* panel. The view options are no tool window any more: they are the **view options strip**. |
 | **Focused window** | The window the keys act on: the floating window pressed last, else the active tab of the pane used last. It is framed in its kind's colour, named in the focus field, and the *Rules* panel and the search act on it. |
 | **Window history** | The objects opened one from another in the same floating window (process → flow → model …): a link inside a floating window replaces it in place, ← goes back. A link inside a tab opens a floating window. |
-| **Window header** | A window's title lines: its kind mark, its name, its subtitle, and its icons (←, the pencil, ⋯, ×). |
+| **Window header** | A window's title lines: its kind mark, its name, its subtitle, and its icons (←, compare, the pencil, ⋯ when it has entries, the **dock icon** of a floating window that can dock, ×). |
 
 ### 1.3 Inside a window or a sidebar
 
@@ -60,7 +61,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | **List** | Rows under column headers, the same everywhere: a **filter box** above it (more than 8 rows) with its toolbar: **Filter** (**conditions** on the columns, in groups matching all, any or none), **Sort** (the sort keys), **Columns**, **Default ▾** (save what is shown as the list's **default**); headers that sort (click) and choose the **columns** shown (right-click: the columns menu, kept per list); numbers at the right with their unit, shares as gauges, sections, an empty state, *Show all*. |
 | **Row** | One line of a list or of the tree. Its gestures are the same everywhere: click selects; right-click or Space opens its window; double-click or Enter uses it in the tab; Ctrl/⌘ + double-click or Ctrl/⌘ + Enter opens it in a new tab. A row of *Exchanges* in Edit mode: right-click or Space opens its window, double-click or Enter swaps it (⇄). Kinds: **process row**, **direct emissions row**, **flow row**, **group row**, **merged row**, **others row**, **heading**. |
 | **Section** | A part of a list or a panel that folds: a header bar, its title, then a chevron (down: open), its count while folded, its content in a box joined to the bar. In a list, its header is a row for ↑/↓, → unfolds, ← folds. |
-| **Mark** | The box at the left of a row that chooses it. **Tick**: on or off, and on a section header ticks all its rows (partly ticked: –). **Cycle**: off → ✓ → ★ → off (the impact models: ✓ shown together, ★ main; the compared tabs: ✓ compared, ★ baseline). |
+| **Mark** | The box at the left of a row that chooses it. **Tick**: on or off, and on a section header ticks all its rows (partly ticked: –). **Cycle**: off → ✓ → ★ → off (the impact models: ✓ shown together, ★ main; the processes of a compare window: ✓ compared, ★ baseline). |
 | **Tree** | The product system of a tab's process, unfolded from it. Its **displays** are **List** (indented rows), **Graph** (the tree drawn as a graph) and **Sankey**. |
 | **Chart** | A chart with its export menu (PNG, CSV). |
 
@@ -75,14 +76,14 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | **Breadcrumb** | The strip of the steps at the foot of *Explore*: the process the tree started from, then its steps. Click one to go back (or forward) to the tree right after it; hover for what it changed; the oldest fold into *… (n)*. |
 | **Notice** | A message with an action (*Undo*) that goes away by itself: at the bottom of the page (a tab or a pane closed), or above the tree (a cut-off change, *Reset view*). |
 
-### 1.6 Controls and modes
+### 1.6 Controls
 
 | Term | What it is |
 |---|---|
 | **Search** | The box of the top bar, with its filters below it: finds a process to show in the tab in focus (Enter) or in a new tab (Ctrl/⌘ + Enter). A **picker** is a search that adds a process or a flow to a form. A filter box (above a list) only narrows the list. |
 | **View options** | The settings of one process tab: *Display*, *Cut-off*, *Organise by*, *Group by*, *Color by*, *Rows*. They are the **view options strip** at the top of *Explore*: one line of icons, one per section, a click showing that section's choices under it. The sliders icon of the tab in the *Tabs* panel, or v, shows it. |
 | **Chip** | A small tag next to a name: a kind, a path, the *merge* action of a group. A location or compartment is no chip: it is the grey **secondary** part of a name (see *Name display*). The **kind mark** is the icon of a window's kind (a drop for flows, the model mark). |
-| **Mode** | *View* (explore) and *Compare* (the compared tabs side by side: *Compare contributions*, *Cascade*, *Multi indicator matrix*, split *By rule*, *By tree* or *By flow*), chosen by the **mode switch** at the right of the top bar. **Edit mode** is not one of them: a process window's own, turned on by the **pencil** of its header (e). Its *Exchanges* and *Information* panels keep their rows and take fields, and it turns plum. |
+| **Edit mode** | A process window's own, turned on by the **pencil** of its header (e). Its *Exchanges* and *Information* panels keep their rows and take fields, and it turns plum. It is the only mode: the page has none. |
 
 ### Retired front-end words
 
@@ -94,6 +95,8 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | window (for a pane), window frame, *a new window* | pane | *Window* now means a floating or docked window. |
 | anchored window | docked window | One word for it. |
 | left panel, side panel, lens | left sidebar | *Panel* is a section of a window or sidebar only. |
+| mode (*View*, *Compare*), mode switch, Compare mode | compare window | A comparison is a window beside what it compares. |
+| *Open in new tab* (in a window's ⋯) | dock icon | The one thing it did, as an icon; Ctrl/⌘ + Enter on a row still opens in a new tab. |
 | right sidebar, right panel, process form, *Edit* panel | a process window in edit mode; the *Changes* panel | Edit mode has no sidebar or dialog of its own. |
 | tab (for a panel), tabs of a panel | panel, panel bar | *Tab* is a docked window only. |
 | *Processes* panel | *Tabs* panel | It lists the tabs of every pane, flow and model tabs included. |
@@ -122,13 +125,13 @@ built apart before is in the git history (merge of `glossary-unify`).
 | U2 | Section | `Fold` and the sections of `ListView`: a header bar, the title then the chevron, the count only while folded. | The `.fold-caret` buttons before titles (method families, projects, methods library), the toggle of *Unlinked flows* | In-dialog `h3.dialog-head` headings are not sections yet. |
 | U3 | List | `ListView`, also for the coverage lists (`CoverageList`), `ContributionList`, the *Tabs* panel, the rules of the *Rules* panel, the projects table, the storage tables (no selection, no row gestures), `CurateNames`, `MethodEditor`'s factors. | `CoverageTable`, `.tab-row`/`.process-row` rows, `<ul class="rules">`, `.storage-table`, `.load-table` | `CurateNames` and `MethodEditor` were not checked in a browser (no library model on the test machine). |
 | U4 | Window | `Window` draws an object window floating (`FloatingWindow`) or docked (`DockedWindow`): `ProcessWindow`, `FlowWindow`, `ModelWindow` are each one component; a tab is that window docked (`TabTree`, `FlowTab`, `ModelTab` draw it). `ToolWindow`: `MembersWindow` (the members of an others, group or merged row): it floats, moves, resizes, pins, and does not dock. | `ObjectWindow`, `WindowFrame`, `OthersWindow`, the model tab's own frame | |
-| U5 | Panel bar | `PanelBar` (with `PanelIcon`): every window's bar, the *Impacts* sub-panels, the left sidebar, Compare. Icons with counts when narrow; ← → between panels everywhere. | `FlowPanelBar`, `.tabs` bars | |
-| U6 | Mark | The mark column of `ListView` (`Mark`): *tick* (on, off; – partly) or *cycle* (off, ✓, ★); a section header ticks its rows; key x steps a mark. The *Tabs* panel uses the cycle (✓ compared, ★ baseline). | `.method-mark`, `CompareMark`, checkboxes of the pickers | The others members and the tree's selection still use checkboxes. |
+| U5 | Panel bar | `PanelBar` (with `PanelIcon`): every window's bar, the *Impacts* sub-panels, the left sidebar. Icons with counts when narrow; ← → between panels everywhere. | `FlowPanelBar`, `.tabs` bars | |
+| U6 | Mark | The mark column of `ListView` (`Mark`): *tick* (on, off; – partly) or *cycle* (off, ✓, ★); a section header ticks its rows; key x steps a mark. *Compare with* of a compare window uses the cycle (✓ compared, ★ baseline). | `.method-mark`, `CompareMark`, checkboxes of the pickers | The others members and the tree's selection still use checkboxes. |
 | U7 | Menu | `MenuList`, opened by `MenuButton`, `ContextMenu` (right-click) or `MenuSelect` (one value among several): ticks, headings, separators, keys ↑ ↓ Home End, Esc closes the menu only. The rule set is chosen from a menu (`SetMenu`). | `SaveMenu`'s and `ColumnMenu`'s own boxes, `.menu.context`, `PaletteSwitch` as a section, `DatabaseSelect` as a native list | `ProjectSelect` stays a native list inside the library form, as forms keep them. |
 | U8 | Dialog | `Modal` with `DialogHeader` and a footer; a stack, so Esc closes the top dialog only (Storage over Projects). The welcome page is the *Projects* dialog drawn as the page. | The attribution help's own backdrop, the process form's footer, `.load-page` | |
 | U9 | Notice, status, empty state | `Notice` (at the bottom of the page or above the tree, an action such as *Undo*, goes away after 12 s, waits while hovered), `Status` (the top bar's busy and failed), `EmptyState`. | `.toast`, `.notice`, `.arriving`, `.error-inline`, `.empty`, `Waiting`, `PanelsFollow`'s line | |
 | U10 | Search, picker, filter box | The list's filter box narrows every list. | `FlowSearch`, `.method-filter` | |
-| U11 | Header | `WindowHeader` (kind mark, name, subtitle, then ←, ⋯, × where they apply; a docked window has no ×, its tab's closes it), `DialogHeader`, section headers. | `.info-head` on windows, `.flow-tab-head`, `.model-tab-head`, `FlowHead` | |
+| U11 | Header | `WindowHeader` (kind mark, name, subtitle, then ←, compare, the pencil, ⋯, dock, × where they apply; a docked window has neither dock nor ×, its tab's closes it), `DialogHeader`, section headers. | `.info-head` on windows, `.flow-tab-head`, `.model-tab-head`, `FlowHead` | |
 | U12 | Export menu | `ExportMenu` (PNG, CSV) on charts and lists; it also takes a function that draws the chart (the tree's export). | `TreeExport`'s own chart object | The impact model window's *Export CSV* is still in its ⋯ menu. |
 
 ---
@@ -147,7 +150,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Product system** | Everything a product draws on through links, as far as they go. The tree unfolds it from a tab's process. | ISO 14040 word. **Supply chain** is kept for its material links only (O2). |
 | **Elementary flow** (**flow**) | A substance exchanged with nature: a node of the biosphere database, a row of `B`. It has a name, a compartment and a unit, no quantity. **Resource** (natural resource): an input from the biosphere; **emission**: an output to it. | A flow is a resource by its type (`natural resource`), else by its compartment (`query.is_resource`). |
 | **Compartment** | Where a flow goes or comes from, as a path of one or more levels: *air*, *air / urban air close to ground*, *soil / agricultural*. The first level is the **compartment**, the next ones the **subcompartment**. | Brightway stores it in `categories`, a tuple: nested, and the same word Brightway and ISO use for impact categories. The app never says *category* for it. |
-| **Substance** | The name of a flow across its compartments (*Same substance*, *By flow* in Compare). | |
+| **Substance** | The name of a flow across its compartments (*Same substance*, *By flow* in a compare window). | |
 | **Inventory flow** | A flow in a product system (the entries of `B·s`): a flow opened from a process tab, whose *Emitted by* adds up that product system. | Not an object of its own. |
 | **Location** | The geography of a process (*FR*, *RER*, *GLO*). | |
 | **Activity type** | The kind of a process (ecoinvent: *market activity*, *ordinary transforming activity*…), as its dataset records it. | Never guessed from a name: blank where the database records none. |
@@ -195,7 +198,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Rule** | A group rule: a **named group** (a name and a condition) or a **group by** (a field). A **process rule** or a **flow rule**; it can test the link (an **exchange group**), and be disabled. |
 | **Rule set** | A named list of rules, shared by every tab. The *Rules* panel edits the current one. |
 | **Tree grouping** | Rules applied to the siblings of the tree: rows bundled, numbers unchanged. |
-| **Rule contribution** | Rules applied to the whole product system: what each group weighs anywhere in it (*By rule* in *Impacts* and in Compare). Called *global grouping* in `grouping.md`. |
+| **Rule contribution** | Rules applied to the whole product system: what each group weighs anywhere in it (*By rule* in *Impacts* and in a compare window). Called *global grouping* in `grouping.md`. |
 | **Attribution** | How a rule contribution splits the score between nested groups: **first match** (the whole product system below the first match) or **own emissions**. |
 | **Merge** | Combines sibling processes into one process whose inventory is the union of theirs. |
 | **Group**, **Merge** (a contribution list) | In *By process* and *By flow*: the rows a filter matches shown as one **group row** (it unfolds to them) or **merged row** (it does not), their impact summed. Of that list only: the tree and the rules do not change. |

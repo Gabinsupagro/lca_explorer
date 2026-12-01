@@ -18,7 +18,13 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   (right-click or Space on a row) or docked in a pane as a **tab** (**+** for a new one, double-click or Enter on a
   row). Drag a tab onto the edge of a pane to compare side by side or one above the other, or use the split buttons
   at the right of the tab bar. A process window has its panels: *Explore* (the tree), *Exchanges*, *Impacts*,
-  *Used by*, *Alternatives*, *Information*.
+  *Used by*, *Alternatives*, *Information*. The **dock icon** of a floating window's header makes it a tab.
+- **Compare** processes: the **compare icon** beside the pencil of a process window (or **c**) opens a compare window,
+  floating, which docks like any other. *Compare with*, at its top, lists the process windows open: click a process's
+  box in turn, ✓ compared, ★ the baseline, then unticked (at first all are compared with the one you started from).
+  Under it, *Compare contributions* (one bar per process, split by rule, flow, the tree you see, or each input),
+  *Cascade* (what makes the difference with the baseline, step by step) and *Multi indicator matrix* (every process in
+  every impact model shown together). The impact models and rules are those of the left sidebar.
 - **Search** a process at the top of the page (what you type fills a first filter, *activity name contains*;
   add filters for the location, product or classification under the box; the **(i)** of a
   filter lists its values and what codes stand for); ↑/↓ and Enter to choose.
@@ -294,7 +300,7 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
 
 
 - **Exchanges and Information only.** While a window is edited it shows these two panels; the others come back when
-  edit mode is turned off. Their rows and columns are those of View mode, and what can be changed is changed where it
+  edit mode is turned off. Their rows and columns are those they have outside edit mode, and what can be changed is changed where it
   is:
   - *Exchanges*: the amount and the comment of every row are fields, and every row shows **⇄** and **×** after its name. **⇄** (or a
     double-click, or Enter, on the row) swaps the exchange: a search opens in the place of its name, filtered to start

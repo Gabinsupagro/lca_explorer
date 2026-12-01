@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Small controls: `NumberInput`, `RenameInput`, `Chart`, `Fold` (section), `PanelBar`, `TabButton`, `KeyedLabel`, `useSettled`.
+// Small controls: `NumberInput`, `RenameInput`, `Chart`, `Fold` (section), `PanelBar`, `TabButton`, `useSettled`.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { count, fmtAxis } from "./format.js";
@@ -10,7 +10,7 @@ import { Chevron, PanelIcon } from "./icons.js";
 import { useTip } from "./overlays.js";
 
 export {
-  baseOption, Chart, Fold, KeyedLabel, NumberInput, PANEL_TIPS, PanelBar, RenameInput, useSettled
+  baseOption, Chart, Fold, NumberInput, PANEL_TIPS, PanelBar, RenameInput, useSettled
 };
 
 // Inline editor of a row's name: Enter or leaving the field saves, Esc cancels; an empty
@@ -92,7 +92,7 @@ const PANEL_TIPS = {
   flows: "Which substances drive the score, and which processes emit them.",
   missing: "The flows of the inventory that the main model has no factor for: what the score leaves out, and which another model characterises.",
   groups: "Group processes by your own criteria, beyond how individual flow or process contribute.",
-  processes: "Your open tabs: compare, reorder, close. Drop a process here to open it.",
+  processes: "Your open tabs and floating windows: show, reorder, close. Drop a process here to open it.",
   methods: "The indicator of the tree and charts, and the ones to show together.",
   changes: "The changes staged in the project: review and apply them.",
   global: "The score split by your rules over the whole product system, to see what each rule weighs.",
@@ -135,12 +135,7 @@ function useSettled(value, ms = 250) {
   return settled;
 }
 
-// A label with the letter of its shortcut ``k`` underlined while the pointer is on its button (``.has-key``)
-const KeyedLabel = ({ label, k }) => {
-  const i = label.toLowerCase().indexOf(k);
-  return i < 0 ? label : html`${label.slice(0, i)}<u class="key-hint">${label[i]}</u>${label.slice(i + 1)}`;
-};
-// The one panel bar: the panels of a window, a sidebar or Compare, or the sub-panels of a panel. ``panels``: { id, label,
+// The one panel bar: the panels of a window or a sidebar, or the sub-panels of a panel. ``panels``: { id, label,
 // count, icon, tip }; ← → choose the previous or the next panel, the focus staying on the bar (``onKeyDown``: keys of the
 // bar's own, before those: ↓ into the panel). Too narrow for the names, it shows the icons (each name in its tooltip).
 // ``tools``: buttons at its end; ``barRef``: the bar's element. ``vertical``: the bar stands at the left edge, always as

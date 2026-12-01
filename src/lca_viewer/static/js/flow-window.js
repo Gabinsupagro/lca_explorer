@@ -150,8 +150,8 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
 
 // The flow window (Space on a flow; no exchange data: that is i), floating or ``docked`` (a flow tab, ``FlowTab``,
 // which keeps its flow and panel: ``current`` / ``setCurrent``, ``panel`` / ``setPanel``). ``target.flows``: several
-// flows of one substance (compartment chips). Floating, it docks: *Open in new tab*, Ctrl/⌘+Enter, or dragged by its
-// header to a tab bar or the edge of a pane (``onOpenTab``). Its panels open: a process (``onOpen(index, e)``), an
+// flows of one substance (compartment chips). Floating, it docks: the dock icon of its header, Ctrl/⌘+Enter, or dragged
+// by its header to a tab bar or the edge of a pane (``onOpenTab``). Its panels open: a process (``onOpen(index, e)``), an
 // exchange (``onExchange(target, e)``), an impact model (``onModel(method, e)``), another flow of the same substance
 // (``onFlow(index, e)``; by default it replaces this one, in place). ``onInfo(info)``: the flow, once read.
 function FlowWindow({ target, win, docked, current: keptFlow, setCurrent: setKeptFlow, panel, setPanel, onInfo, method, methods, chartMethods, scope,
@@ -177,7 +177,6 @@ function FlowWindow({ target, win, docked, current: keptFlow, setCurrent: setKep
   return html`
     <${Window} docked=${docked} target=${target} win=${win} label="Flow" className="flow-window" width=${720} onClose=${onClose} onBack=${onBack}
       onDock=${asTab}
-      menu=${asTab ? [{ label: "Open in new tab", title: "Open the flow in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => asTab() }] : []}
       onKeyDown=${(e) => {
         // Ctrl/⌘+Enter: the flow in a new tab
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && asTab) { e.preventDefault(); e.stopPropagation(); asTab(); return; }

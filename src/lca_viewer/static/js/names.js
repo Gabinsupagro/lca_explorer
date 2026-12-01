@@ -110,7 +110,7 @@ function flowNames(flow, naming, recipe) {
 
 // ---------------------------------------------------------------- name display of processes and flows
 // How processes and flows are named everywhere (the tree, the Sankey, the charts, the windows, the tab titles, the
-// Tabs panel and Compare mode): the *Name display* (Settings › Names), one setting of the app, the same for every
+// Tabs panel and the compare windows): the *Name display* (Settings › Names), one setting of the app, the same for every
 // database, kept in the picks: ``{ recipe }``, a main part and a secondary part in grey for the processes (``main``,
 // ``secondary``, with the tokens of RECIPE_TOKENS) and for the flows (``flowMain``, ``flowSecondary``, with those of
 // FLOW_RECIPE_TOKENS). Its Default settings (Settings › Names) set DEFAULT_RECIPE.

@@ -55,7 +55,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/information.js` | The *Information* panel, read or edited | `ProcessInformation` |
 | `js/process-window.js` | The process window and its panels, the dataset window | `ProcessWindow`, `DatasetWindow` |
 | `js/process-tab.js` | A process tab (`TabTree`): view state, tree, keys, floating windows | `TabTree` |
-| `js/compare.js` | Compare mode, compared tabs and baseline | `ComparisonView`, `compareStep` |
+| `js/compare.js` | The compare window and compare tab: *Compare with* (compared processes, baseline), its panels | `CompareTab`, `compareLabels` |
 | `js/sidebar.js` | The left sidebar (its vertical panel bar, its foot) and its *Tabs* panel | `LeftSidebar`, `PanelsFollow` |
 | `js/workspace.js` | Panes, splits and tabs; the saved workspace | `LayoutView`, `PaneView`, `newId`, `loadWorkspace` |
 | `js/dialogs.js` | The *Settings* dialog and its sections (view options, names, methods, rules, colours, shortcuts, about) | `SettingsDialog`, `SHORTCUTS` |
@@ -68,7 +68,7 @@ more than one module is written only through a function of its owner:
 
 | State | Owner | Written by |
 |---|---|---|
-| `keyboardOwner` (the tab whose tree takes the keys) | `state.js` | `setKeyboardOwner(id)` (process tab; Compare: `null`) |
+| `keyboardOwner` (the tab whose tree takes the keys) | `state.js` | `setKeyboardOwner(id)` (process tab) |
 | `processDrag` (the process dragged from a row) | `state.js` | `dragProcess(index)` (a row's drag handlers) sets it; a drop takes it with `takeProcessDrag()` |
 | `exchangesStamp` | `api.js` | `bumpExchangesStamp()` (App, when the exchanges have arrived) |
 | `nameFormat`, `nameStamp`, `nameDisplay` | `names.js` | `applyNaming(picks)` (App, each render) |
