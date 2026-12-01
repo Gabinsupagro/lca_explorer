@@ -356,7 +356,7 @@ def test_a_build_and_an_addition_with_library_methods(project, client):
     # the build form tells the factors a build drops: the project's flow databases, those of the factors
     assert listed["biosphere"] == ["bio"] and listed["library"][0]["databases"] == ["bio"]
 
-    body = {"brightway": folder, "project": "toy", "database": "bg"}
+    body = {"brightway": folder, "project": "toy"}
     job = wait(client, client.post("/api/load", json={**body, "methods": [list(GWP), ["library", "Mine", "co2 three times"]]}).json())
     assert job["status"] == "done", job
     key = job["key"]
@@ -383,7 +383,7 @@ def test_a_build_and_an_addition_with_library_methods(project, client):
     # Edited and renamed: the build is outdated, and the rebuild takes the new factor under the new name
     def state():
         projects = client.get("/api/brightway", params={"folder": folder, "refresh": True}).json()["projects"]
-        return next(d for d in next(p for p in projects if p["name"] == "toy")["databases"] if d["name"] == "bg")["model"]
+        return next(p for p in projects if p["name"] == "toy")["model"]
 
     assert not state()["outdated"]
     client.post(f"/api/library/methods/{triple['id']}/factors", json={"set": [{"database": "bio", "code": "co2", "cf": 4}]})

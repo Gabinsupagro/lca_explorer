@@ -15,7 +15,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | Module | Holds (glossary words) | Main exports |
 |---|---|---|
 | `js/html.js` | The `html` template tag | `html` |
-| `js/api.js` | The server: the database shown, requests and their cache, the exchanges stamp, the page's lifetime pings, `SOURCE_URL` | `request`, `useRequest`, `useGet`, `serverRequest`, `clearAnswers`, `DATABASE`, `STORAGE_KEY`, `goTo`, `openDatabase`, `activityOf` |
+| `js/api.js` | The server: the project open, requests and their cache, the exchanges stamp, the page's lifetime pings, `SOURCE_URL` | `request`, `useRequest`, `useGet`, `serverRequest`, `clearAnswers`, `PROJECT`, `STORAGE_KEY`, `goTo`, `openProject`, `activityOf` |
 | `js/format.js` | Numbers, units, quantities, CSV and downloads | `fmt`, `fmtAmount`, `pct`, `unit`, `count`, `plural`, `downloadCsv` |
 | `js/prefs.js` | Preferences kept in the browser; the app settings (*Settings*) | `loadPreference`, `savePreference`, `loadOption`, `saveOption`, `loadSetting`, `saveSetting` |
 | `js/state.js` | **Shared state** (see below): contexts, the tabs' registries, the keyboard owner, the dragged process | `EditorContext`, `TabUseContext`, `WindowsContext`, `PicksContext`, `TAB_API`, `WINDOW_OPENERS`, … |
@@ -33,7 +33,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/search.js` | Search and the picker | `ProcessSearch`, `NodePicker` |
 | `js/picks.js` | The picks (impact models, rule set, names) and the *Methods* panel | `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `MethodMenu`, `ModelNameFormat`, `methodKey`, `useReferenceMethod` |
 | `js/rules.js` | The *Rules* panel: presets, rules, rule sets, palette switch; the default rule set | `GroupPanel`, `PRESETS`, `PaletteSwitch`, `namedGroups`, `defaultRuleSet` |
-| `js/projects.js` | The *Projects* dialog and database selector: projects, imports, builds | `ProjectsDialog`, `DatabaseSelect` |
+| `js/projects.js` | The *Projects* dialog and project selector: projects, imports, builds | `ProjectsDialog`, `ProjectSelector` |
 | `js/database-graph.js` | The database graph of a project | `DatabaseGraph` |
 | `js/storage.js` | The *Storage* dialog | `StorageDialog` |
 | `js/folder-tree.js` | The folder tree of impact models (by the parts of their names), in a list | `FolderTree`, `folderTree` |
@@ -44,6 +44,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/uncertainty.js` | Uncertainty and pedigree of exchanges: types, parameters, words, checks | `uncertaintyText`, `uncertaintySummary`, `UNCERTAINTY_TYPES`, `PEDIGREE` |
 | `js/edit.js` | Editing: the working copies of datasets and their diff, the fields of the windows being edited, the *New process* dialog, the *Changes* panel | `useWorking`, `Field`, `EditState`, `AddExchange`, `NewProcessDialog`, `ChangesPanel`, `datasetMenu`, `quickEdit` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
+| `js/steps.js` | The steps of a tree as data: their names, and the changes that cancel or update one (*Breadcrumb*) | `describeEdit`, `withoutGroup`, `withoutMerge`, `withoutName`, `withoutProductChange`, `updateCutoffStep` |
 | `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |
 | `js/exchange-editor.js` | Under a row being edited: all its fields | `ExchangeEditor` |
 | `js/exchanges.js` | Exchanges: exchange window, *Exchanges* panel | `ProcessExchanges`, `ExchangeWindow`, `ExchangeMeta` |
@@ -54,7 +55,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/information.js` | The *Information* panel, read or edited | `ProcessInformation` |
 | `js/process-window.js` | The process window and its panels, the dataset window | `ProcessWindow`, `DatasetWindow` |
 | `js/process-tab.js` | A process tab (`TabTree`): view state, tree, keys, floating windows | `TabTree` |
-| `js/compare.js` | Compare mode, compared tabs and baseline | `ComparisonView`, `compareStep` |
+| `js/compare.js` | The compare window and compare tab: *Compare with* (compared processes, baseline), its panels | `CompareTab`, `compareLabels` |
 | `js/sidebar.js` | The left sidebar (its vertical panel bar, its foot) and its *Tabs* panel | `LeftSidebar`, `PanelsFollow` |
 | `js/workspace.js` | Panes, splits and tabs; the saved workspace | `LayoutView`, `PaneView`, `newId`, `loadWorkspace` |
 | `js/dialogs.js` | The *Settings* dialog and its sections (view options, names, methods, rules, colours, shortcuts, about) | `SettingsDialog`, `SHORTCUTS` |
@@ -67,7 +68,7 @@ more than one module is written only through a function of its owner:
 
 | State | Owner | Written by |
 |---|---|---|
-| `keyboardOwner` (the tab whose tree takes the keys) | `state.js` | `setKeyboardOwner(id)` (process tab; Compare: `null`) |
+| `keyboardOwner` (the tab whose tree takes the keys) | `state.js` | `setKeyboardOwner(id)` (process tab) |
 | `processDrag` (the process dragged from a row) | `state.js` | `dragProcess(index)` (a row's drag handlers) sets it; a drop takes it with `takeProcessDrag()` |
 | `exchangesStamp` | `api.js` | `bumpExchangesStamp()` (App, when the exchanges have arrived) |
 | `nameFormat`, `nameStamp`, `nameDisplay` | `names.js` | `applyNaming(picks)` (App, each render) |

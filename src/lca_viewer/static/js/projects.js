@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The *Projects* dialog and the database selector: projects, databases, imports, builds.
+// The *Projects* dialog and the project selector: projects, their databases, imports, builds.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
-import { DATABASE, goTo, openDatabase, serverRequest } from "./api.js";
+import { goTo, openProject, PROJECT, serverRequest } from "./api.js";
 import { count, elapsed, plural } from "./format.js";
 import { loadPreference, savePreference } from "./prefs.js";
-import { DatabaseIcon, GearIcon, LockIcon, PlusIcon, RefreshIcon, StorageIcon } from "./icons.js";
+import { GearIcon, LockIcon, PlusIcon, ProjectIcon, RefreshIcon, StorageIcon } from "./icons.js";
 import { EmptyState, Modal, Popover } from "./overlays.js";
 import { MenuButton, MenuSelect } from "./menus.js";
 import { ListView } from "./list.js";
@@ -17,22 +17,53 @@ import { MappingMenu } from "./mapping-files.js";
 import { SETTINGS } from "./state.js";
 
 export {
-  DatabaseSelect, PathInput, ProjectsDialog, uploadFile
+  PathInput, ProjectSelector, ProjectsDialog, uploadFile
 };
 
-// The database selector (the foot of the left sidebar, as Obsidian's vault switcher): the name of the database shown,
-// a click opens the databases loaded in the server; switching reloads the page on the other one. Its last line, after a
-// separator, opens the Projects dialog (``onProjects``). ``compact``: its icon alone, the name in its tooltip (the left
-// sidebar's panel hidden). Its menu opens upward when there is no room below.
-function DatabaseSelect({ databases, compact = false, onProjects }) {
-  const open = databases?.find((d) => d.key === DATABASE);
+// What the app last listed of each Brightway data folder (and of /api/sources), shown at once when it is asked again
+// while it is read again (the server keeps the projects too: reading them takes seconds)
+const projectsCache = { sources: null, folders: {} };
+
+// Why a project cannot be opened (greyed out), or null
+const unopenable = (p) => (!p.twofive ? "A Brightway 2 project: upgrade it to Brightway 2.5 (Activity Browser 3) to open it"
+  : !p.databases.some((d) => d.processes) ? "No database with processes yet: add one in Browse projects…"
+  : !p.methods ? "No impact method yet: add some first (Browse projects…, Add database, Brightway repository)" : null);
+
+// The project selector (the foot of the left sidebar, as Obsidian's vault switcher): the name of the project open, a
+// click lists the projects of its Brightway data folder, all of them, then what else is open (models made from files,
+// projects of other folders). A project open is switched to (the page reloads on it); another one is opened, or built
+// first, in the Projects dialog (``onProjects({ folder, project })``). Its last line, after a separator, opens that
+// dialog (``onProjects()``). ``compact``: its icon alone, the name in its tooltip (the left sidebar's panel hidden). Its
+// menu opens upward when there is no room below. ``loaded``: what the server has open (/api/loaded).
+function ProjectSelector({ loaded, compact = false, onProjects }) {
+  const open = loaded?.find((d) => d.key === PROJECT);
+  const folder = open?.brightway?.folder || loadPreference("brightwayFolder", "");
+  const [listing, setListing] = useState(() => projectsCache.folders[folder] || null);
+  useEffect(() => {
+    let live = true;
+    (folder ? Promise.resolve(folder) : serverRequest("/api/sources").then((s) => s.brightway[0]?.path))
+      .then((path) => path && serverRequest(`/api/brightway?folder=${encodeURIComponent(path)}`))
+      .then((r) => { if (!r) return; projectsCache.folders[folder || r.folder] = r; if (live) setListing(r); })
+      .catch(() => { /* no Brightway folder: what is open is listed */ });
+    return () => { live = false; };
+  }, [folder, loaded]);
   if (!open) return null;
-  const shown = compact ? html`<${DatabaseIcon} />` : undefined;
-  return html`<${MenuSelect} className=${`database ${compact ? "compact" : ""}`} label="Database" display=${shown}
-    title=${`${compact ? `${open.title}. ` : ""}The database open: choose another one loaded in the server, or open a new one`}
-    value=${DATABASE} options=${databases.map((d) => ({ value: d.key, label: d.title }))} onChange=${openDatabase}
-    extra=${[{ separator: true }, { key: "open-new", label: "Open new…",
-      title: "Projects: open, add, rename, lock or remove a database", run: () => onProjects() }]} />`;
+  const projects = [...(listing?.projects || [])].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
+    const shown = loaded.find((d) => d.brightway?.folder === listing.folder && d.brightway.project === p.name);
+    const why = !shown && unopenable(p);
+    return { value: shown?.key ?? `project:${p.name}`, label: p.name, disabled: !!why,
+      title: why || (shown ? "Open: switch to it" : p.model?.outdated || (p.model ? "Open it" : "Build it, then open it")),
+      hint: why ? "" : shown ? (shown.outdated ? "outdated" : "") : !p.model ? "not built" : p.model.outdated ? "outdated" : "" };
+  });
+  const listed = new Set(projects.map((o) => o.value));
+  const options = [...projects, ...loaded.filter((d) => !listed.has(d.key)).map((d) => ({ value: d.key, label: d.title }))];
+  const choose = (value) => (value.startsWith("project:") ? onProjects({ folder: listing.folder, project: value.slice(8) }) : openProject(value));
+  const shown = compact ? html`<${ProjectIcon} />` : undefined;
+  return html`<${MenuSelect} className=${`project ${compact ? "compact" : ""}`} label="Project" display=${shown}
+    title=${`${compact ? `${open.title}. ` : ""}The project open: choose another one, or browse the projects`}
+    value=${PROJECT} options=${options} onChange=${choose}
+    extra=${[{ separator: true }, { key: "browse", label: "Browse projects…",
+      title: "Projects: open, build, add, rename, copy or delete projects and their databases", run: () => onProjects() }]} />`;
 }
 
 // A file chosen in the page, sent to the server (data/uploads) for an import: resolves to its path there
@@ -182,10 +213,10 @@ const DATABASE_SOURCES = [
   { kind: "project", label: "Another project", hint: "A database of another project, or a copy of one of this project" },
 ];
 
-// The impact methods a database is built with: one list per project (its cache), those of its previous builds, else the
+// The impact methods a project is built with: one list per project (its cache), those of its previous builds, else the
 // family of the default method (EF v3.1 when the project has it). The impacts of each method are computed with the
-// build: the fewer, the lighter.
-function BuildForm({ form, folder, onJob, actions }) {
+// build: the fewer, the lighter. ``databases``: those of the project with processes, which the build puts together.
+function BuildForm({ form, databases, folder, onJob, actions }) {
   const [listing, setListing] = useState(null);
   const [error, setError] = useState(null);
   const [chosen, setChosen] = useState(() => new Set());
@@ -198,7 +229,7 @@ function BuildForm({ form, folder, onJob, actions }) {
     return () => window.removeEventListener("library-changed", again);
   }, []);
   useEffect(() => {
-    const q = new URLSearchParams({ folder, project: form.project, database: form.database, ...(mappings ? { mappings: mappings.join(",") } : {}) });
+    const q = new URLSearchParams({ folder, project: form.project, ...(mappings ? { mappings: mappings.join(",") } : {}) });
     serverRequest(`/api/brightway/methods?${q}`).then((r) => {
       setListing({ ...r, methods: [...r.methods, ...(r.library || [])] });  // the methods library's after the project's
       if (first.current) setChosen(new Set((r.selected || r.default).map(methodKey)));
@@ -209,13 +240,14 @@ function BuildForm({ form, folder, onJob, actions }) {
   const used = mappings ?? listing?.mappings ?? [];
   const submit = (e) => {
     e.preventDefault();
-    onJob("/api/load", { brightway: folder, project: form.project, database: form.database, rebuild: !!form.rebuild, methods: names, mappings: used });
+    onJob("/api/load", { brightway: folder, project: form.project, rebuild: !!form.rebuild, methods: names, mappings: used });
   };
   const verb = form.rebuild ? "Rebuild" : "Build";
   return html`
     <form class="project-form" onSubmit=${submit}>
-      <h4>${verb} ${form.database}: impact methods <${Popover} label="About the impact methods"
-        text="The impacts of the methods ticked are computed with the build, for every process: the fewer, the faster and the lighter (a large database with hundreds of methods takes gigabytes). The project has one list for all its databases: methods unticked are dropped from all of them (no computing), methods ticked are computed for all of them. More can be added later, in the Methods panel of the open database: only their impacts are computed then. The models of the methods library (Settings › Methods library) follow the project's, under the source 'library'; mapping files help them find the elementary flows of the project." /></h4>
+      <h4>${verb} ${form.project}: impact methods <${Popover} label="About the impact methods"
+        text="The impacts of the methods ticked are computed with the build, for every process: the fewer, the faster and the lighter (a large database with hundreds of methods takes gigabytes). The project has one list for all its databases: methods unticked are dropped (no computing), methods ticked are computed. More can be added later, in the Methods panel of the open project: only their impacts are computed then. The models of the methods library (Settings › Methods library) follow the project's, under the source 'library'; mapping files help them find the elementary flows of the project." /></h4>
+      <p class="muted small">Opened together, and searched together: ${databases.join(", ")}.</p>
       ${error && html`<div class="error">${error}</div>`}
       ${!listing ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>` : html`
         <div class="row">
@@ -480,13 +512,13 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
         </form>
       </div>`;
   }
-  if (form.kind === "build") return html`<${BuildForm} form=${form} folder=${folder} onJob=${onJob} actions=${actions} />`;
+  if (form.kind === "build") return html`<${BuildForm} form=${form} databases=${processDbs} folder=${folder} onJob=${onJob} actions=${actions} />`;
   if (form.kind === "renameDb") {
     const users = (project?.databases || []).filter((d) => d.depends.includes(form.database)).map((d) => d.name);
     const taken = (project?.databases || []).some((d) => d.name === name.trim());
     return html`
       <form class="project-form" onSubmit=${submit("/api/brightway/databases/rename", { folder, project: form.project, database: form.database, new_name: name.trim() })}>
-        <h4>Rename ${form.database} <${Popover} text="The links inside the database follow its name. A model already built from it stays in the app under the old name." label="About renaming" /></h4>
+        <h4>Rename ${form.database} <${Popover} text="The links inside the database follow its name. The project has to be built again to show it." label="About renaming" /></h4>
         <label>New name <input value=${name} onInput=${(e) => setName(e.target.value)} autofocus placeholder=${form.database} /></label>
         ${users.length > 0 && html`<div class="error">${`${users.join(", ")} ${users.length === 1 ? "links" : "link"} to it: it cannot be renamed while ${users.length === 1 ? "it does" : "they do"}.`}</div>`}
         ${taken && html`<div class="error">${form.project} already has ${name.trim()}.</div>`}
@@ -508,7 +540,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
       <form class="project-form danger" onSubmit=${submit("/api/brightway/databases/delete", { folder, project: form.project, database: form.database })}>
         <h4>Remove ${form.database} from ${form.project}</h4>
         <p>This deletes the database from the project, for Brightway and Activity Browser too. It cannot be undone.
-          ${(project?.databases || []).find((d) => d.name === form.database)?.processes ? "The model already built from it stays in the app." : ""}</p>
+          ${(project?.databases || []).find((d) => d.name === form.database)?.processes ? "The project has to be built again afterwards." : ""}</p>
         ${users.length > 0 && html`<div class="error">${`${users.join(", ")} ${users.length === 1 ? "links" : "link"} to it: remove ${users.length === 1 ? "it" : "them"} first.`}</div>`}
         ${actions("Remove database", users.length > 0, true)}
       </form>`;
@@ -525,26 +557,23 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
   return null;
 }
 
-// What the Projects dialog last listed, shown at once when it opens again while it is read again
-// (the server keeps the projects too: reading them takes seconds): /api/sources, and the projects
-// of each Brightway data folder
-const projectsCache = { sources: null, folders: {} };
-
-// Projects: the databases already built open in seconds; a database of a Brightway project is first built
-// into its project's cache (data/cache/project-<hash>: once, the databases it uses with it, each kept for the
-// other databases that use them). Loads run on the server, the dialog follows them and opens the database when ready.
-// The Brightway projects can also be changed here (new, deleted, restored, databases imported).
+// Projects: the projects already built open in seconds; a Brightway project is first built into its cache
+// (data/cache/project-<hash>: all its databases, each read once and again only when it changed). Loads run on the
+// server, the dialog follows them and opens the project when ready. The Brightway projects can also be changed here
+// (new, deleted, restored, databases imported).
 // The Storage dialog's button, next to + New project in the Projects dialog
 function StorageButton({ onClick }) {
   return html`<button class="icon-plain" onClick=${onClick} aria-label="Storage"
     title="Storage: what the project caches and Brightway projects take on disk, and what can be deleted"><${StorageIcon} /></button>`;
 }
 
-function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
+// ``use``: { folder, project }, a project chosen in the project selector, opened (or built) as soon as it is listed.
+// ``onLoaded(list)``: what the server has open, after a project is closed; ``onChanged()``: the projects changed.
+function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks }) {
   const [sources, setSources] = useState(projectsCache.sources);
   const [error, setError] = useState(null);
   const [job, setJob] = useState(null);
-  const [folder, setFolder] = useState(() => loadPreference("brightwayFolder", ""));
+  const [folder, setFolder] = useState(() => use?.folder || loadPreference("brightwayFolder", ""));
   const [typed, setTyped] = useState(folder);
   const [projects, setProjects] = useState(() => projectsCache.folders[folder] || null);
   const [projectsError, setProjectsError] = useState(null);
@@ -554,7 +583,7 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
   const [form, setForm] = useState(null);  // { kind, project }: a ProjectForm open
   const [storageOpen, setStorageOpen] = useState(false);  // the Storage dialog, over this one
   const [jobAt, setJobAt] = useState(null);  // the project a job was started from: its progress shows there
-  // The projects a database was opened from, the last one first; the ones whose databases are shown (all folded at first)
+  // The projects opened, the last one first; the ones whose databases are shown (all folded at first)
   const [recent, setRecent] = useState(() => { try { return JSON.parse(loadPreference("recentProjects", "[]")); } catch { return []; } });
   const [unfolded, setUnfolded] = useState(() => { try { return new Set(JSON.parse(loadPreference("unfoldedProjects", "[]"))); } catch { return new Set(); } });
   const noteProject = (name) => {
@@ -562,8 +591,8 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
     setRecent(next);
     savePreference("recentProjects", JSON.stringify(next));
   };
-  // A project with a database open comes first, then the ones opened from last to first, then the others
-  const rank = (q) => (q.databases.some((d) => d.model?.key) ? -1 : recent.indexOf(q.name) >= 0 ? recent.indexOf(q.name) : 1e9);
+  // A project open comes first, then the ones opened from last to first, then the others
+  const rank = (q) => (q.model?.key ? -1 : recent.indexOf(q.name) >= 0 ? recent.indexOf(q.name) : 1e9);
   const toggleProject = (name) => {
     const next = new Set(unfolded);
     next.has(name) ? next.delete(name) : next.add(name);
@@ -599,16 +628,17 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
   }
   useEffect(() => { if (folder) listProjects(folder); }, [folder]);
 
-  // Follow the job under way: open the database a load made ready; after a change to the
+  // Follow the job under way: open the project a load made ready; after a change to the
   // projects, list them again
   useEffect(() => {
     if (!job?.id || job.status !== "running") return;
     const timer = setTimeout(() => serverRequest(`/api/jobs/${job.id}`).then((j) => {
       setJob(j);
-      if ((j.status === "done" || j.ready) && j.key) openDatabase(j.key);  // ready: open while its exchanges are read
+      if ((j.status === "done" || j.ready) && j.key) openProject(j.key);  // ready: open while its exchanges are read
       else if (j.status === "done") {  // a new empty project: add its first database
         setForm(j.project ? { kind: "add", project: j.project } : null);
         listProjects(folder);
+        onChanged?.();
       }
     }).catch((e) => setJob({ ...job, status: "failed", error: e.message })), 700);
     return () => clearTimeout(timer);
@@ -624,8 +654,8 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
   const start = (body) => { if (body.project) noteProject(body.project); startJob("/api/load", body, body.project); };
   const busy = job?.status === "running" || (job?.status === "done" && !!job.key);
   const unload = (key) => serverRequest("/api/unload", { key }).then((list) => {
-    if (key === DATABASE) { goTo("/"); return; }
-    onDatabases?.(list);
+    if (key === PROJECT) { goTo("/"); return; }
+    onLoaded?.(list);
     refresh();
     listProjects(folder);
   }).catch((e) => setError(e.message));
@@ -644,48 +674,65 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
       aria-label=${d.locked ? `Unlock ${d.name}` : `Lock ${d.name}`} aria-pressed=${!!d.locked}
       title=${d.locked ? "Locked: what this database contains cannot be edited, deleted or added to, from any database. Click to unlock it."
         : "Lock: nothing in this database can be edited, deleted or added to, from any database"}><${LockIcon} open=${!d.locked} /></button>`;
-  // Why the row of a database cannot be opened (greyed out), or null
-  const greyed = (p, d) => (!p.twofive ? "A database of a Brightway 2 project: upgrade the project to Brightway 2.5 (Activity Browser 3) to open it"
-    : !d.processes ? "Elementary flows only (a biosphere database): nothing to open, the databases of this project link to its flows" : null);
+  // Why the row of a database is greyed out, or null
+  const greyed = (p) => (p.twofive ? null : unopenable(p));
   const known = sources?.brightway || [];
   const isKnown = known.some((d) => d.path === folder);
-  const dbAction = (p, d) => {
-    if (!p.twofive || !d.processes) return null;
-    const body = { brightway: projects.folder, project: p.name, database: d.name };
-    if (d.model?.key) return html`<button onClick=${() => { noteProject(p.name); openDatabase(d.model.key); }}>${d.model.key === DATABASE ? "Shown" : "Switch to"}</button>`;
-    if (d.model && !d.model.outdated) return html`<button class="primary" disabled=${busy} onClick=${() => start(body)}>Open</button>`;
-    return html`
-      <button class="primary" disabled=${busy} onClick=${() => { noteProject(p.name); setForm({ kind: "build", project: p.name, database: d.name, rebuild: !!d.model }); }}
-        title="Choose the impact methods, then build the model the app reads (about a minute for ecoinvent), kept for next time in data/cache">
-        ${d.model ? "Rebuild and open…" : "Build and open…"}</button>`;
-  };
-
-  // A double-click (Enter) on a database: what its button does (open it, switch to it, or the form of its build)
-  const useDatabase = (p, d) => {
-    if (!p.twofive || !d.processes) return;
-    if (d.model?.key) { noteProject(p.name); openDatabase(d.model.key); }
+  const loadBody = (p) => ({ brightway: projects.folder, project: p.name });
+  // A project's button, a double-click (Enter) on one of its databases, a choice in the project selector: switch to it,
+  // open it, or choose what its build computes
+  const chooseProject = (p) => {
+    if (unopenable(p)) return;
+    if (p.model?.key) { noteProject(p.name); openProject(p.model.key); }
     else if (busy) return;
-    else if (d.model && !d.model.outdated) start({ brightway: projects.folder, project: p.name, database: d.name });
-    else { noteProject(p.name); setForm({ kind: "build", project: p.name, database: d.name, rebuild: !!d.model }); }
+    else if (p.model && !p.model.outdated) start(loadBody(p));
+    else { noteProject(p.name); setForm({ kind: "build", project: p.name, rebuild: !!p.model }); }
   };
-  // The options of a database: close it, rename it, remove it (locked with its lock icon)
-  const dbOptions = (p, d) => {
-    const open = d.model?.key;
-    const body = { brightway: projects.folder, project: p.name, database: d.name };
+  const chosen = useRef(false);
+  useEffect(() => {
+    if (!use || chosen.current || !projects || folder !== use.folder) return;
+    chosen.current = true;
+    const p = projects.projects.find((q) => q.name === use.project);
+    if (p) chooseProject(p);
+  }, [projects]);
+  const projectAction = (p) => {
+    if (!p.twofive || !p.databases.some((d) => d.processes)) return null;
+    if (p.model?.key) return html`<button onClick=${() => chooseProject(p)}>${p.model.key === PROJECT ? "Shown" : "Switch to"}</button>`;
+    const build = !p.model || !!p.model.outdated;
+    return html`<button class="primary" disabled=${busy || !p.methods} onClick=${() => chooseProject(p)}
+      title=${unopenable(p) || (build ? "Choose the impact methods, then build the project: all its databases (about a minute for ecoinvent), kept for next time in data/cache"
+        : "Open all its databases together")}>${!build ? "Open" : p.model ? "Rebuild and open…" : "Build and open…"}</button>`;
+  };
+  // The options of a project: close it, build it again, add a database, rename, copy or delete it
+  const projectOptions = (p) => {
+    const open = p.model?.key;
     return [
-      ...(open ? [{ label: "Close (free its memory)", title: "Stop serving this database", run: () => unload(open) }] : []),
-      ...(d.model?.outdated && !open && d.processes ? [{ label: "Open the old build", disabled: busy, title: "Open the model built before the database changed", run: () => start(body) }] : []),
+      ...(p.twofive ? [{ label: "Add database…", title: "Import a database into this project: an ecoSpold2 release, a SimaPro CSV export, BAFU, ecoinvent with your account, or a copy of one of another project",
+        run: () => setForm({ kind: "add", project: p.name }) }] : []),
+      ...(open ? [{ label: "Close (free its memory)", title: "Stop serving this project", run: () => unload(open) }] : []),
+      ...(p.model?.outdated && p.model.built && !open ? [{ label: "Open the old build", disabled: busy, title: "Open the project as it was built before it changed", run: () => start(loadBody(p)) }] : []),
       // A build up to date can still lack what newer versions record (e.g. the factors of the methods outside the model)
-      ...(d.model && !d.model.outdated && !open && d.processes ? [{ label: "Rebuild and open", disabled: busy,
-        title: "Build the model again (about a minute for ecoinvent): for what a newer version of the app records, as the method factors on flows outside the model",
-        run: () => start({ ...body, rebuild: true }) }] : []),
-      { label: "Rename…", disabled: busy || d.locked || !!open, title: d.locked ? "Unlock it first" : open ? "Close it first" : "Give the database another name", run: () => setForm({ kind: "renameDb", project: p.name, database: d.name }) },
-      { label: "Remove…", danger: true, disabled: busy || d.locked, title: "Delete this database from the project", run: () => setForm({ kind: "removeDb", project: p.name, database: d.name }) },
+      ...(p.model && !p.model.outdated && !open ? [{ label: "Read again and open", disabled: busy,
+        title: "Read every database again, changed or not, and build the project (about a minute for ecoinvent): for what a newer version of the app records",
+        run: () => start({ ...loadBody(p), rebuild: true, reread: true }) }] : []),
+      ...(p.twofive ? [
+        { label: "Rename…", disabled: busy || !!open, title: open ? "Close it first" : "Give the project another name", run: () => setForm({ kind: "renameProject", project: p.name }) },
+        { label: "Copy…", disabled: busy, title: "A copy of the project, with its databases", run: () => setForm({ kind: "copyProject", project: p.name }) },
+        { label: "Databases graph…", title: "The databases of this project, which ones each uses, and what a change rebuilds", run: () => setForm({ kind: "graph", project: p.name }) }] : []),
+      { label: "Delete project…", danger: true, title: "Delete this project", run: () => setForm({ kind: "delete", project: p.name }) },
     ];
   };
-  // Built models that no database of a listed project explains (made from files, or of a database renamed since)
+  // The options of a database: rename it, remove it (locked with its lock icon)
+  const dbOptions = (p, d) => {
+    const open = p.model?.key;
+    return [
+      { label: "Rename…", disabled: busy || d.locked || !!open, title: d.locked ? "Unlock it first" : open ? "Close the project first" : "Give the database another name", run: () => setForm({ kind: "renameDb", project: p.name, database: d.name }) },
+      { label: "Remove…", danger: true, disabled: busy || d.locked || !!open, title: d.locked ? "Unlock it first" : open ? "Close the project first" : "Delete this database from the project", run: () => setForm({ kind: "removeDb", project: p.name, database: d.name }) },
+    ];
+  };
+  // Built models that no listed project explains (made from files, or of a project of another folder or renamed since)
   const otherModels = (sources?.models || []).filter((m) => !m.source?.project
-    || (projects && !projects.projects.some((q) => q.name === m.source.project && q.databases.some((d) => d.name === m.source.database))));
+    || (projects && !projects.projects.some((q) => q.name === m.source.project)));
   const jobBox = job && html`
       <div class=${`load-job ${job.status}`}>
         <div class="load-job-head">
@@ -710,28 +757,21 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
           </div>`}
       </div>`;
   // The projects table: a list whose sections are the projects (folded but those kept in ``unfoldedProjects``; open while
-  // a form or a job of the project is under its header) and whose rows are their databases. A double-click (Enter) on a
-  // database opens it, or builds it.
+  // a form or a job of the project is under its header), each opened by its button, and whose rows are their databases.
+  // A double-click (Enter) on a database opens its project, or builds it.
   const ranked = (projects?.projects || []).filter((q) => q.databases.length || q.twofive).sort((x, y) => rank(x) - rank(y));
   const projectRows = ranked.flatMap((q) => q.databases.map((d) => ({ p: q, d })));
   const projectSections = (shown) => ranked.map((q) => {
-    const opened = q.databases.filter((d) => d.model?.key);
     const databases = q.databases.filter((d) => d.processes).length;
     return {
       key: q.name, project: q, items: shown.filter((r) => r.p === q),
       label: html`<b class="project-name">${q.name}</b>${!q.twofive && html`<span class="muted"> · Brightway 2 project: lca_viewer reads Brightway 2.5 projects only (upgrade it in Activity Browser 3 or Brightway 2.5)</span>`}
-        ${opened.length > 0 && html` <span class="tag-chip" title="Databases of this project that are open">${opened.map((d) => d.name).join(", ")} open</span>`}`,
+        ${q.model?.key && html` <span class="tag-chip" title="The project is open">open</span>`}
+        ${q.model?.outdated && html` <span class="chip outdated" title=${`${q.model.outdated}${q.model.key ? ": rebuild it from the top bar, or close it" : ""}`}>outdated</span>`}`,
       count: !q.twofive ? "" : q.databases.length ? `${plural(databases, "database")}, ${count(q.methods)} impact models` : "empty",
       open: form?.project === q.name || jobAt === q.name,
       lead: (form?.project === q.name || (jobAt === q.name && jobBox)) && html`${form?.project === q.name && projectForm}${jobAt === q.name && jobBox}`,
-      actions: html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this project" items=${[
-        ...(q.twofive ? [{ label: "Add database…", title: "Import a database into this project: an ecoSpold2 release, a SimaPro CSV export, BAFU, ecoinvent with your account, or a copy of one of another project",
-          run: () => setForm({ kind: "add", project: q.name }) }] : []),
-        ...(q.twofive ? [
-          { label: "Rename…", disabled: busy, title: "Give the project another name", run: () => setForm({ kind: "renameProject", project: q.name }) },
-          { label: "Copy…", disabled: busy, title: "A copy of the project, with its databases", run: () => setForm({ kind: "copyProject", project: q.name }) },
-          { label: "Databases graph…", title: "The databases of this project, which ones each uses, and what a change rebuilds", run: () => setForm({ kind: "graph", project: q.name }) }] : []),
-        { label: "Delete project…", danger: true, title: "Delete this project", run: () => setForm({ kind: "delete", project: q.name }) }]} />`,
+      actions: html`${projectAction(q)}<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this project" items=${projectOptions(q)} />`,
     };
   }).filter((section) => section.items.length || section.open || (shown.length === projectRows.length && !section.project.databases.length));
   // Forms on a project, and the jobs started from a project, open under its row (where it was clicked)
@@ -740,10 +780,10 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
     projects=${projects} busy=${busy} onJob=${startJob} onCancel=${() => setForm(null)} onForm=${setForm} />`;
 
   const content = html`
-    ${missing && html`<p class="load-missing">The database <b>${missing}</b> is not loaded (the server was restarted, or it was closed). Load it again below.</p>`}
+    ${missing && html`<p class="load-missing">The project <b>${missing}</b> is not open (the server was restarted, or it was closed). Open it again below.</p>`}
     ${error && html`<div class="error">${error}</div>`}
     ${!listed(jobAt) && jobBox}
-    ${!sources ? (!error && html`<${EmptyState} busy>Looking for databases…<//>`) : html`
+    ${!sources ? (!error && html`<${EmptyState} busy>Looking for projects…<//>`) : html`
       <div class="view-group load-folder" role="group" aria-label="Brightway data folder">
         <span class="view-group-label" title="The Brightway data folder: the one with projects.db">Folder</span>
         <select aria-label="Brightway data folder" value=${isKnown ? folder : "other"}
@@ -759,14 +799,14 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
           </form>`}
       </div>
       <section>
-        <h3 class="dialog-head">Projects <${Popover} text="Brightway 2.5 projects and their databases. Import into a project first (+, then Add database in the project's ⋯ menu), then open a database. Your own datasets: Edit mode." label="About projects" />
+        <h3 class="dialog-head">Projects <${Popover} text="Brightway 2.5 projects and their databases. Import into a project first (+, then Add database in the project's ⋯ menu), then open the project: its databases open together, and the search covers them all. Your own datasets: Edit mode." label="About projects" />
           <span class="load-head-tools">
             ${folder && html`
               <button class="icon-plain" onClick=${() => setForm({ kind: "new" })} aria-label="New project"
                 title="New project: an empty one, to add databases to, or one from a Brightway backup (BAFU, …)"><${PlusIcon} /></button>`}
             <${StorageButton} onClick=${() => setStorageOpen(true)} />
             ${folder && html`
-              <button class="icon-plain" disabled=${reading} onClick=${() => { refresh(); listProjects(folder, true); }}
+              <button class="icon-plain" disabled=${reading} onClick=${() => { refresh(); listProjects(folder, true); onChanged?.(); }}
                 aria-label=${reading ? "Reading the projects" : "Refresh"}
                 title=${reading ? "Reading the projects…" : "Refresh: read the projects and databases again, for changes made outside the app (Activity Browser, a script…). Only the projects written since are counted again."}>
                 ${reading ? html`<span class="spinner" aria-hidden="true"></span>` : html`<${RefreshIcon} />`}</button>`}
@@ -777,30 +817,30 @@ function ProjectsDialog({ onClose, missing, onDatabases, onLocks }) {
         ${projects && html`
           <${ListView} columnsKey="projectsColumns" className="projects-list" noun="database" rows=${projectRows} rowKey=${(r) => `${r.p.name}/${r.d.name}`} sections=${projectSections}
             isFolded=${(name) => !unfolded.has(name)} onFold=${toggleProject} filterLabel="Filter the projects and databases"
-            match=${(r) => `${r.p.name} ${r.d.name}`} rowClass=${(r) => (greyed(r.p, r.d) ? "muted" : "")} rowProps=${(r) => ({ title: greyed(r.p, r.d) || undefined })}
-            onUse=${(r) => useDatabase(r.p, r.d)} hint="Double-click or Enter: open it (or build it)" empty=""
+            match=${(r) => `${r.p.name} ${r.d.name}`} rowClass=${(r) => (greyed(r.p) ? "muted" : "")} rowProps=${(r) => ({ title: greyed(r.p) || undefined })}
+            onUse=${(r) => chooseProject(r.p)} hint="Double-click or Enter: open its project (or build it)" empty=""
             columns=${[
               { key: "name", label: "Database", value: (r) => r.d.name,
-                chip: (r) => html`${r.p.twofive && lockButton(r.p, r.d)}${r.d.model?.outdated && html`<span class="chip outdated" title=${`${r.d.model.outdated}${r.d.model.key ? ": close it to rebuild it" : ""}`}>outdated</span>`}` },
+                chip: (r) => r.p.twofive && lockButton(r.p, r.d) },
               { key: "size", label: "Size", kind: "num", width: 120, title: "Processes of a database, elementary flows of a biosphere database",
                 value: (r) => r.d.processes || r.d.flows, cell: (r) => html`<span class="muted">${r.d.processes ? `${count(r.d.processes)} processes` : `${count(r.d.flows)} flows`}</span>` },
-              { key: "actions", label: "", kind: "actions", sort: false, width: 200, value: () => "",
-                cell: (r) => html`${dbAction(r.p, r.d)}${r.p.twofive && html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this database" items=${dbOptions(r.p, r.d)} />`}` },
+              { key: "actions", label: "", kind: "actions", sort: false, width: 60, value: () => "",
+                cell: (r) => r.p.twofive && html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this database" items=${dbOptions(r.p, r.d)} />` },
             ]} />
           ${!projects.projects.length && html`<p class="muted">No project in this folder yet: create one with <b>+</b> above.</p>`}`}
       </section>
       ${otherModels.length > 0 && html`
         <section>
-          <h3>Other models <${Popover} text="Built from files, or from a database no longer listed." label="About other models" /></h3>
+          <h3>Other models <${Popover} text="Built from files, or from a project no longer listed here." label="About other models" /></h3>
           <table class="load-table">
             ${otherModels.map((m) => html`
               <tr key=${m.path}>
-                <td><b>${m.title}</b>${m.source?.project && html`<div class="muted small">Project ${m.source.project}, database ${m.source.database}</div>`}</td>
+                <td><b>${m.title}</b>${m.source?.project && html`<div class="muted small">Project of ${m.source.brightway}</div>`}</td>
                 <td class="num muted">${m.built ? "" : "not built"}</td>
                 <td class="actions">
                   ${m.key
-                    ? html`<button onClick=${() => openDatabase(m.key)}>${m.key === DATABASE ? "Shown" : "Switch to"}</button>
-                        <button title="Stop serving this database, to free its memory" onClick=${() => unload(m.key)}>Close</button>`
+                    ? html`<button onClick=${() => openProject(m.key)}>${m.key === PROJECT ? "Shown" : "Switch to"}</button>
+                        <button title="Stop serving this model, to free its memory" onClick=${() => unload(m.key)}>Close</button>`
                     : html`<button class="primary" disabled=${busy || !m.built} onClick=${() => start({ path: m.path })}>Open</button>`}
                 </td>
               </tr>`)}

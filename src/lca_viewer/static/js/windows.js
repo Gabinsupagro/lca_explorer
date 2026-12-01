@@ -5,7 +5,7 @@ import { Fragment, h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { methodTitle } from "./names.js";
-import { PencilIcon } from "./icons.js";
+import { CompareIcon, DockIcon, PencilIcon } from "./icons.js";
 import { MenuButton } from "./menus.js";
 import { newId, tabTitleNames } from "./workspace.js";
 
@@ -15,10 +15,15 @@ export {
 };
 
 // What the status bar says of the focused window, the object of the focused window, from its title:
-// a process (``index``), a flow (``flow``) or a model (``model``, the index of its method). Processes and flows are
+// a process (``index``), a flow (``flow``), a model (``model``, the index of its method) or a compare window
+// (``compare``, named after its process). Processes and flows are
 // named as the tab is, by the *Name display* (``tabTitleNames``), the grey part in brackets
 function focusLabel(info, title) {
   if (!title) return null;
+  if (title.compare) {
+    const { qual } = tabTitleNames(title);
+    return `Compare · ${qual || "no process"}`;
+  }
   if (title.model !== undefined) {
     const method = info.methods[title.model];
     return method ? `Model · ${methodTitle(method)}` : null;
@@ -57,6 +62,15 @@ function useWindowKeys(box, onClose, onBack) {
 }
 const BackButton = ({ onBack }) => onBack && html`
   <button class="back" onClick=${onBack} title="Back" aria-label="Back">←</button>`;
+
+// The compare icon of a process window, beside its pencil (``compare``: { run, title }): its compare window
+const CompareButton = ({ compare }) => compare && html`
+  <button class="compare-btn" onClick=${compare.run} aria-label="Compare" title=${compare.title}><${CompareIcon} /></button>`;
+
+// The dock icon of a floating window that can dock: it becomes a tab of the pane in focus
+const DockButton = ({ onDock }) => onDock && html`
+  <button class="dock-btn" onClick=${() => onDock(null)} aria-label="Dock into a tab"
+    title="Dock into a tab (or drag the window by its header to a tab bar or the edge of a pane)"><${DockIcon} /></button>`;
 
 // The pencil of a window that can be edited (``edit``: { on, toggle, disabled?, title }): its edit mode
 const EditButton = ({ edit }) => edit && html`
@@ -114,9 +128,9 @@ function showUndock(x, y) {
 
 // The window header, the same on every window, floating or docked: its title lines (``head``: { mark: the kind mark
 // (``FlowIcon``, ``ModelMark``; a process has none), name, nameClass?, subtitle, extra?: a line under them }) and its icons, each where it applies: ← (the window history,
-// ``onBack``), the pencil (``edit``), ⋯ (``menu``: [{ label, run, title, disabled }]), ×
-// (``onClose``). A docked window has no ×: that of its tab closes it.
-function WindowHeader({ head, edit, menu = [], onBack, onClose, title }) {
+// ``onBack``), compare (``compare``), the pencil (``edit``), ⋯ (``menu``: [{ label, run, title, disabled }], not drawn
+// when empty), dock (``onDock``), × (``onClose``). A docked window has neither dock nor ×: that of its tab closes it.
+function WindowHeader({ head, compare, edit, menu = [], onBack, onDock, onClose, title }) {
   return html`
     <div class="window-header" title=${title}>
       <div class="window-title-lines">
@@ -126,20 +140,22 @@ function WindowHeader({ head, edit, menu = [], onBack, onClose, title }) {
       </div>
       <span class="window-header-icons">
         <${BackButton} onBack=${onBack} />
+        <${CompareButton} compare=${compare} />
         <${EditButton} edit=${edit} />
         ${menu.length > 0 && html`<${MenuButton} items=${menu} />`}
+        <${DockButton} onDock=${onDock} />
         ${onClose && html`<button onClick=${onClose} aria-label="Close" title="Close (Esc)">×</button>`}
       </span>
     </div>`;
 }
 
 // The props of every window, floating or docked: ``label`` (its kind, for screen readers), ``className`` (its kind's
-// class: ``process-window``, ``flow-window``, ``model-window``, ``exchange-window``, ``members-window``,
-// ``view-options-window``: its colour), ``head`` (see ``WindowHeader``), ``menu``, ``onKeyDown`` (``windowKeys``), the
+// class: ``process-window``, ``flow-window``, ``model-window``, ``compare-window``, ``exchange-window``,
+// ``members-window``, ``view-options-window``: its colour), ``head`` (see ``WindowHeader``), ``compare``, ``edit``, ``menu``, ``onKeyDown`` (``windowKeys``), the
 // content as children. A floating window has more: ``target`` ({ x, y }: where it opens), ``win``: { rect, restored,
-// onRect } (kept by its tab, so that a window keeps its place and size when a link inside it opens another kind
-// of window), ``width``, ``onClose``, ``onBack``, ``onDock(place)``: given when the window can dock (object windows).
-function FloatingWindow({ target, win, label, className = "", head, edit, width = 560, menu = [], onClose, onBack, onDock, onKeyDown, children }) {
+// onRect, raised } (kept by its tab, so that a window keeps its place and size when a link inside it opens another kind
+// of window; ``raised``: counts the times it was asked for again, each bringing it to the front), ``width``, ``onClose``, ``onBack``, ``onDock(place)``: given when the window can dock (object windows).
+function FloatingWindow({ target, win, label, className = "", head, compare, edit, width = 560, menu = [], onClose, onBack, onDock, onKeyDown, children }) {
   const box = useRef(null);
   useWindowKeys(box, onClose, onBack);
   // A window that opens takes the keyboard (arrows, Space, c: see windowKeys) and rises above the others; one kept
@@ -149,6 +165,14 @@ function FloatingWindow({ target, win, label, className = "", head, edit, width 
     box.current.style.zIndex = ++windowZ;
     box.current.focus({ preventScroll: true });
   }, []);
+  // Asked for again (the compare icon of a window whose compare window is open): to the front, with the keyboard
+  const raised = useRef(win.raised);
+  useEffect(() => {
+    if (raised.current === win.raised || !box.current) return;
+    raised.current = win.raised;
+    box.current.style.zIndex = ++windowZ;
+    box.current.focus({ preventScroll: true });
+  }, [win.raised]);
   const [live, setLive] = useState(null);  // the geometry while it is dragged or resized
   const [dock, setDock] = useState(null);  // where it would dock, while it is dragged over a pane
   const w = Math.min(width, window.innerWidth - 24);
@@ -157,7 +181,8 @@ function FloatingWindow({ target, win, label, className = "", head, edit, width 
     top: Math.max(12, Math.min(target.y + 8, window.innerHeight - 320)), width: w, height: null,
   };
   const left = Math.max(80 - rect.width, Math.min(rect.left, window.innerWidth - 80));
-  const top = Math.max(0, Math.min(rect.top, window.innerHeight - 40));
+  const under = document.querySelector(".top-bar")?.offsetHeight ?? 0;  // its header never goes under the top bar
+  const top = Math.max(under, Math.min(rect.top, window.innerHeight - 40));
 
   // mode: "move" (by the header) or the edges being dragged ("e", "nw", …)
   function begin(e, mode) {
@@ -204,7 +229,7 @@ function FloatingWindow({ target, win, label, className = "", head, edit, width 
              maxHeight: `max(160px, calc(100vh - ${top + 12}px))` }}
            onPointerDownCapture=${() => { box.current.style.zIndex = ++windowZ; win.onFocus?.(); }}
            onPointerDown=${(e) => e.button === 0 && e.target.closest(".window-header") && !e.target.closest("button, a, input, select, textarea") && begin(e, "move")}>
-        <${WindowHeader} head=${head} edit=${edit} menu=${menu} onBack=${onBack} onClose=${onClose} title="Drag to move" />
+        <${WindowHeader} head=${head} compare=${compare} edit=${edit} menu=${menu} onBack=${onBack} onDock=${onDock} onClose=${onClose} title="Drag to move" />
         ${children}
         ${RESIZE_EDGES.map((edge) => html`<div key=${edge} class=${`window-resize ${edge}`} onPointerDown=${(e) => e.button === 0 && begin(e, edge)}></div>`)}
       </div>
@@ -217,10 +242,10 @@ function FloatingWindow({ target, win, label, className = "", head, edit, width 
 // when clicked (``onKeyDown``: ``windowKeys``); its frame while it is the focused window is the pane's (``PaneView``).
 // The props of a floating window that a docked one has no use for (``target``, ``win``, ``onClose``, ``onBack``,
 // ``onDock``, ``width``) are ignored.
-function DockedWindow({ label, className = "", head, edit, menu = [], onBack, onKeyDown, children }) {
+function DockedWindow({ label, className = "", head, compare, edit, menu = [], onBack, onKeyDown, children }) {
   return html`
     <div class=${`window docked-window ${className}`} role="region" aria-label=${label} tabindex="-1" onKeyDown=${onKeyDown}>
-      <${WindowHeader} head=${head} edit=${edit} menu=${menu} onBack=${onBack} />
+      <${WindowHeader} head=${head} compare=${compare} edit=${edit} menu=${menu} onBack=${onBack} />
       ${children}
     </div>`;
 }

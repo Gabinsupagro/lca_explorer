@@ -4,7 +4,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { activityOf, goTo, request } from "./api.js";
-import { count, download, fmt, plural } from "./format.js";
+import { count, download, fmt } from "./format.js";
 import { loadPreference } from "./prefs.js";
 import {
   EditorContext, keyboardOwner, MODEL_WINDOW_OPENERS, PicksContext, ROOT_SETTERS, setKeyboardOwner, TAB_API,
@@ -24,6 +24,9 @@ import { Notice, PagePortal, Portal } from "./overlays.js";
 import { NumberInput } from "./controls.js";
 import { useWindowStack } from "./windows.js";
 import { methodNamed, preferredStart, preferredView, sameJson, saveViewPreferences } from "./picks.js";
+import {
+  addStep, describeEdit, updateCutoffStep, withoutGroup, withoutMerge, withoutName, withoutProductChange
+} from "./steps.js";
 import { GroupPanel, ruleExtras } from "./rules.js";
 import { GraphDisplay } from "./graph.js";
 import { Breadcrumb, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewStrip } from "./tree.js";
@@ -77,8 +80,10 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // The options of the view (cut-off, display, colours, columns…; not the names: see viewNaming) are the tab's own; the ones of the last tab
   // changed are the preferences that a new tab starts with
   const [cutoff, setCutoffState] = useState(() => preferredStart().cutoff);
-  // Never under 0 (nor not a number, from an old or hand-edited save): 0 is the least, all rows with an impact shown
-  const setCutoff = (v) => setCutoffState(Number.isFinite(+v) && +v > 0 ? +v : 0);
+  // Never under 0 (nor not a number, from an old or hand-edited save): 0 is no cut-off, every row shown but those
+  // moved to others
+  const cutoffNumber = (v) => (Number.isFinite(+v) && +v > 0 ? +v : 0);
+  const setCutoff = (v) => setCutoffState(cutoffNumber(v));
   const [cutoffBasis, setCutoffBasis] = useState(() => preferredStart().cutoffBasis);
   const [ownView, setView] = useState(() => preferredView(!!initial?.state));
   // The names follow the names of the app (Settings › Names), not the tab: ``view.naming`` and
@@ -207,7 +212,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setUngrouped(new Set(same ? saved.ungrouped || [] : []));
     setSubstitutions(same ? saved.substitutions || {} : {});
     setLabels(same ? saved.labels || {} : {});
-    if (!same) setUndo({ message: "This database was rebuilt since the tab was saved: expansions, pins, moved rows, merges and names were not restored." });
+    if (!same) setUndo({ message: "The project was rebuilt since the tab was saved: expansions, pins, moved rows, merges and names were not restored." });
   }
 
   function startTab() {
@@ -245,12 +250,25 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   }
 
   // Pins are exceptions to one cut-off, and moved rows mix with the cut-off rows in
-  // "others": a new cut-off starts from a clean slate, with an undo.
+  // "others": a new cut-off starts from a clean slate, with an undo. It updates the cut-off step, if there is one.
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const describeCustom = (p, o) => [p.size && `${plural(p.size, "pinned row")}`, o.size && `${plural(o.size, "row")} moved to others`].filter(Boolean).join(" and ");
   function changeCutoff(next, basis = cutoffBasis) {
+    const before = { steps: undoSteps, redo: redoSteps, now: undoBase.current };
+    const updated = updateCutoffStep(undoSteps, undoBase.current, cutoffNumber(next), basis);
     if (pinned.size || others.size) {
-      setUndo({ message: `Cut-off changed: ${describeCustom(pinned, others)} reset.`, undoable: true });
+      // A step updated in place is no way back to the cut-off before: the notice restores the tree and its steps as they
+      // were, unless the tree changed since (then it undoes the last step)
+      const back = updated && (() => {
+        if (undoBase.current.key !== updated.now.key) return false;
+        adopt(before.now);
+        setUndoSteps(before.steps); setRedoSteps(before.redo);
+        return true;
+      });
+      setUndo({ message: `Cut-off changed: ${describeCustom(pinned, others)} reset.`, undoable: true, back });
+    }
+    if (rewrite(updated)) return;
+    if (pinned.size || others.size) {
       setPinned(new Set());
       setOthers(new Set());
     }
@@ -288,6 +306,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // Undo: each change of the tree, groups, pins, names and settings is a step. Expanding and
   // collapsing are no steps of their own: they are kept with the step they fall in. A functional
   // unit's first change has nothing to go back to (no step), so a new tab starts without steps.
+  // A change that undoes a step (ungroup, unmerge, original name, regroup) cancels it instead of being one, and a new
+  // cut-off updates the cut-off step (``rewrite``, steps.js).
   const edits = { root, amount, method, cutoff, cutoffBasis, chartMethods, rules, pinned: [...pinned], others: [...others],
     merges, substitutions, labels, ungrouped: [...ungrouped], view };
   const editKey = JSON.stringify(edits);
@@ -298,6 +318,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const undoBase = useRef(null);  // the state seen last: { key, edits, expanded }
   const [redoSteps, setRedoSteps] = useState([]);
   const nextLabel = useRef(null);  // the name of the next step, when its change says it better than the states (Reset)
+  const nextMade = useRef(null);  // what the next step makes (a group, a merge, a name…), for the change that cancels it
   const namesBefore = useRef(new Map());  // the rows' names before the change, to name the rows a step moved
   // A group or merge just made is named in place (its name preselected, in rename mode): { id, kind } of its row. The
   // name validated finishes that step (``Group: name``, ``Merge: name``); its rename is part of it, no step of its own.
@@ -308,18 +329,20 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     undoBase.current = { key: editKey, edits, expanded: [...expanded] };
     if (amendStep.current && before && before.key !== editKey) amendStep.current = false;
     else if (before && before.key !== editKey && before.edits.root) {
-      const step = { ...before, change: nextLabel.current || describeEdit(before.edits, edits, namesBefore.current) };
-      setUndoSteps((steps) => [...steps.slice(-99), step]);
+      const names = namesBefore.current;
+      const step = { ...before, change: nextLabel.current || describeEdit(before.edits, edits, names), made: nextMade.current };
+      setUndoSteps((steps) => addStep(steps.slice(-99), step, edits, names));
       setRedoSteps([]);
     }
     nextLabel.current = null;
+    nextMade.current = null;
   }, [editKey, expandedKey]);
   // Back or forward to the state after ``target`` steps (the undo steps' count then): Ctrl+Z, the Undo buttons and the breadcrumb
   function travel(target) {
     const undo = [...undoSteps], redo = [...redoSteps];
     let at = undoBase.current;
-    while (undo.length > target) { const s = undo.pop(); redo.push({ ...at, change: s.change }); at = s; }
-    while (undo.length < target && redo.length) { const r = redo.pop(); undo.push({ ...at, change: r.change }); at = r; }
+    while (undo.length > target) { const s = undo.pop(); redo.push({ ...at, change: s.change, made: s.made }); at = s; }
+    while (undo.length < target && redo.length) { const r = redo.pop(); undo.push({ ...at, change: r.change, made: r.made }); at = r; }
     if (at === undoBase.current) return false;
     setUndoSteps(undo); setRedoSteps(redo);
     restoreStep(at);
@@ -343,6 +366,30 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setPinned(new Set(e.pinned)); setOthers(new Set(e.others)); setMerges(e.merges); setSubstitutions(e.substitutions); setLabels(e.labels);
     setUngrouped(new Set(e.ungrouped)); setExpanded(new Set(step.expanded)); setSelection(new Set());
     return true;
+  }
+  // The tree and its steps rewritten by a change that cancels or updates a step (``done``, of steps.js), with nothing
+  // left to redo; false when there is no such step (``done`` null): the change is then made, as a step of its own
+  function rewrite(done) {
+    if (!done) return false;
+    adopt(done.now);
+    setUndoSteps(done.steps); setRedoSteps([]);
+    return true;
+  }
+  // The state of ``step`` where it differs from the tree shown, in what a rewrite changes (the selection stays)
+  function adopt(step) {
+    const was = undoBase.current.edits, e = step.edits;
+    const changed = (key) => !sameJson(was[key], e[key]);
+    if (changed("rules")) setOwnRules(e.rules.filter((r) => r.scope !== "*"));
+    if (changed("cutoff")) setCutoff(e.cutoff);
+    if (changed("cutoffBasis")) setCutoffBasis(e.cutoffBasis);
+    if (changed("view")) setView(e.view);
+    if (changed("pinned")) setPinned(new Set(e.pinned));
+    if (changed("others")) setOthers(new Set(e.others));
+    if (changed("merges")) setMerges(e.merges);
+    if (changed("ungrouped")) setUngrouped(new Set(e.ungrouped));
+    if (changed("substitutions")) setSubstitutions(e.substitutions);
+    if (changed("labels")) setLabels(e.labels);
+    undoBase.current = step;
   }
 
   const viewState = (exp = expanded) => ({
@@ -402,7 +449,11 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     const next = { ...labels };
     if (!name.trim() || name.trim() === original) delete next[key];
     else next[key] = name.trim();
+    // Back to the original name: the renames of the row are cancelled
+    if (!made && labels[key] !== undefined && next[key] === undefined
+      && rewrite(withoutName(undoSteps, undoBase.current, key))) return;
     if (made && !sameJson(next, labels)) amendStep.current = true;
+    else if (!made && next[key] !== labels[key]) nextMade.current = { rename: key };
     setLabels(next);
   }
   // A group or merge just made: its row in rename mode, its name preselected (the List display; the others keep it)
@@ -441,10 +492,13 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     const scope = ownerOf(rows[0]);
     const products = [...new Set(rows.flatMap((r) => (r.products || [productOf(r.id)])))];
     // Merging a merged row with more processes replaces its merge
-    setMerges([...merges.filter((m) => m.scope !== scope || !m.products.some((p) => products.includes(p))), { scope, products }]);
+    const merge = { scope, products };
+    const absorbed = merges.filter((m) => m.scope === scope && m.products.some((p) => products.includes(p)));
+    setMerges([...merges.filter((m) => !absorbed.includes(m)), merge]);
     const groups = rows.filter((r) => r.kind === "group");
     const manual = new Set(groups.map(manualRuleFor).filter((i) => i >= 0));
     if (manual.size) setRules(rules.filter((_, j) => !manual.has(j)));
+    nextMade.current = { merge, absorbed, rules: rules.filter((_, j) => manual.has(j)) };
     const mergedId = `${scope}/m:${[...products].sort((a, b) => a - b).join("+")}`;
     if (groups.some((g) => g.expanded)) {
       const groupIds = new Set(groups.flatMap((g) => [g.id, `!${g.id}`]));
@@ -454,8 +508,11 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     return mergedId;
   }
   function unmerge(row) {
-    setMerges(merges.filter((m) => !(m.scope === ownerOf(row) && m.products.length === row.products.length
-      && m.products.every((p) => row.products.includes(p)))));
+    const mine = (m) => m.scope === ownerOf(row) && m.products.length === row.products.length
+      && m.products.every((p) => row.products.includes(p));
+    const merge = merges.find(mine);
+    if (merge && rewrite(withoutMerge(undoSteps, undoBase.current, merge))) return;
+    setMerges(merges.filter((m) => !mine(m)));
   }
   // An input supplied by another activity (a saved view). Keyed by the input's row id without
   // the replacement.
@@ -540,7 +597,9 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     const rule = members[0].kind === "flow"
       ? { predicate: { flows: members.map((r) => r.flow.index) }, target: "flows" }
       : { predicate: { products: members.map((r) => productOf(r.id)) } };
-    setRules([...rules, { name, ...rule, scope: parent }]);
+    const group = { name, ...rule, scope: parent };
+    nextMade.current = { group };
+    setRules([...rules, group]);
     setExpanded(new Set([...expanded, `${parent}/g:${name}`]));
     setSelection(new Set());
     return `${parent}/g:${name}`;
@@ -575,12 +634,25 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // A group made by a rule that cannot be undone from the row ("group by" rules): it stays while the rule is active
   const groupLocked = (groupRow) => groupRow.kind === "group" && !ungroupable(groupRow);
   function ungroup(groupRow) {
-    if (groupRow.by_product) { setUngrouped(new Set([...ungrouped, groupRow.id])); return; }
+    if (groupRow.by_product) { setProductGroup(groupRow.id, false); return; }
     const i = manualRuleFor(groupRow);
-    if (i >= 0) setRules(rules.filter((_, j) => j !== i));
+    if (i >= 0 && !rewrite(withoutGroup(undoSteps, undoBase.current, rules[i]))) setRules(rules.filter((_, j) => j !== i));
   }
   // Put an ungrouped "group by product" back: its members are bundled again
-  const regroup = (groupId) => setUngrouped(new Set([...ungrouped].filter((id) => id !== groupId)));
+  const regroup = (groupId) => setProductGroup(groupId, true);
+  function setProductGroup(groupId, grouped) {
+    if (rewrite(withoutProductChange(undoSteps, undoBase.current, groupId))) return;
+    nextMade.current = { product: groupId };
+    setUngrouped(new Set(grouped ? [...ungrouped].filter((id) => id !== groupId) : [...ungrouped, groupId]));
+  }
+  // The changes of the Rules panel: removing a group of this tree there is ungrouping it
+  function editRules(next) {
+    const list = typeof next === "function" ? next(rules) : next;
+    const gone = rules.filter((r) => !list.includes(r));
+    if (list.length === rules.length - 1 && gone.length === 1 && gone[0].scope !== "*"
+      && rewrite(withoutGroup(undoSteps, undoBase.current, gone[0]))) return;
+    setRules(list);
+  }
   // Turning "group by product" on starts from a clean slate: the groups ungrouped before are grouped again
   const setDisplayView = (next) => { if (next.groupProducts && !view.groupProducts) setUngrouped(new Set()); setView(next); };
   // Saved views store names (method, process) as well as positions: node ids are
@@ -897,7 +969,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     ${viewStrip}
     <section class="tree-section" ref=${treeSection} onMouseDown=${() => { setKeyboardOwner(id); }}>
           ${undo && html`<${Notice} place="tree" message=${undo.message} action=${undo.undoable ? "Undo" : null}
-            onAction=${() => { setUndo(null); undoLast(); }} onDismiss=${() => setUndo(null)} />`}
+            onAction=${() => { const { back } = undo; setUndo(null); if (!back?.()) undoLast(); }} onDismiss=${() => setUndo(null)} />`}
           ${error && html`<div class="error">${error}</div>`}
           ${display === "list"
             ? html`<${Tree} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
@@ -923,7 +995,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
             ${selectedTotals.count > 0 && html`
               <span class="spacer"></span>
               <span class="hint selected-total" title="Selected processes, merged processes and groups of processes: a row inside another selected one is not counted again">
-                Selected (${selectedTotals.count} ${selectedTotals.count === 1 ? "process" : "processes"}): ${selectedTotals.amounts} · impact ${fmt(selectedTotals.impact)} ${methodInfo.unit}
+                Selected (${selectedTotals.count}): ${[`${fmt(selectedTotals.impact)} ${methodInfo.unit}`, selectedTotals.amounts].filter(Boolean).join(" · ")}
               </span>`}
             ${allData.rows.length > 0 && html`
               <span class="spacer"></span>
@@ -969,53 +1041,10 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
         : !float && treeNode}
       ${floating.length > 0 && html`<${PagePortal}>${floating.map(renderWindow)}<//>`}
       <${Portal} slot=${`groups-${id}`}>
-        <${GroupPanel} info=${info} rules=${rules} setRules=${setRules} view=${view} setView=${setView}
+        <${GroupPanel} info=${info} rules=${rules} setRules=${editRules} view=${view} setView=${setView}
           selectedRow=${selectedRows.length === 1 ? selectedRows[0] : null}
           shared=${{ set: picks.set }} extras=${ruleExtras(picks)} />
       <//>
     </div>
     <//>`;
-}
-
-// The name of a step of the tree (the breadcrumb): what changed from ``a`` to ``b`` (the states of ``edits``), as
-// { label, detail }; null when it is no change of the tree (the impact model, a view option). ``names``: the rows' names
-// before the change (row id → name). Several changes at once (a cut-off resets pins): the first of this list names it.
-function describeEdit(a, b, names = new Map()) {
-  const added = (x, y) => y.filter((v) => !x.some((w) => sameJson(v, w)));
-  const rows = (ids) => {
-    const known = ids.map((id) => names.get(id)).filter(Boolean);
-    return known.length ? known.slice(0, 3).join(", ") + (ids.length > 3 ? `, … (${ids.length})` : "") : plural(ids.length, "row");
-  };
-  if (a.root?.index !== b.root?.index) return { label: `Process: ${b.root.name}`, detail: `${b.root.name} (${b.root.location})` };
-  if (a.amount !== b.amount) return { label: `Amount: ${fmt(b.amount)}`, detail: `The amount of the process: ${fmt(b.amount)}` };
-  if (a.cutoff !== b.cutoff || a.cutoffBasis !== b.cutoffBasis) {
-    const mode = CUTOFF_MODES[b.cutoffBasis] || {};
-    return { label: `Cut-off ${b.cutoff} ${mode.unit || ""}`.trim(), detail: `Cut-off: ${b.cutoff} ${mode.unit || ""} ${mode.label || ""}`.trim() };
-  }
-  const merged = added(a.merges, b.merges), unmerged = added(b.merges, a.merges);
-  if (merged.length) return { label: `Merge (${merged[0].products.length})`, detail: `${plural(merged[0].products.length, "process", "processes")} merged into one` };
-  if (unmerged.length) return { label: "Unmerge", detail: `${plural(unmerged[0].products.length, "process", "processes")} split back` };
-  const ruleOn = added(a.rules, b.rules), ruleOff = added(b.rules, a.rules);
-  if (ruleOn.length) {
-    const r = ruleOn[0], row = r.scope && r.scope !== "*";
-    return { label: `${row ? "Group" : "Rule"}: ${r.name}`, detail: row ? `${r.name}: a group of this tree` : `${r.name}: a rule of the rule set` };
-  }
-  if (ruleOff.length) return { label: `Ungroup: ${ruleOff[0].name}`, detail: `${ruleOff[0].name} removed` };
-  const toOthers = b.others.filter((id) => !a.others.includes(id)), back = a.others.filter((id) => !b.others.includes(id));
-  if (toOthers.length) return { label: `Others: ${plural(toOthers.length, "row")}`, detail: `Moved to others: ${rows(toOthers)}` };
-  const pins = b.pinned.filter((id) => !a.pinned.includes(id)), unpins = a.pinned.filter((id) => !b.pinned.includes(id));
-  if (back.length || pins.length) return { label: `Pin: ${plural((pins.length ? pins : back).length, "row")}`, detail: `Shown again: ${rows(pins.length ? pins : back)}` };
-  if (unpins.length) return { label: `Unpin: ${plural(unpins.length, "row")}`, detail: `Unpinned: ${rows(unpins)}` };
-  if (a.ungrouped.length !== b.ungrouped.length) return { label: b.ungrouped.length > a.ungrouped.length ? "Ungroup product" : "Regroup product", detail: "A group of group by product" };
-  if (!!a.view.groupProducts !== !!b.view.groupProducts) return { label: `Group by product ${b.view.groupProducts ? "on" : "off"}`, detail: "A view option of the tree" };
-  if (!sameJson(a.substitutions, b.substitutions)) {
-    const more = Object.keys(b.substitutions).length >= Object.keys(a.substitutions).length;
-    return { label: more ? "Replaced input" : "Input restored", detail: more ? "An input supplied by another process" : "An input back to its original supplier" };
-  }
-  if (!sameJson(a.labels, b.labels)) {
-    const key = Object.keys({ ...a.labels, ...b.labels }).find((k) => a.labels[k] !== b.labels[k]);
-    return b.labels[key] ? { label: `Rename: ${b.labels[key]}`, detail: `Renamed ${a.labels[key] || "a row"} to ${b.labels[key]}` }
-      : { label: "Original name", detail: `${a.labels[key]}: back to its original name` };
-  }
-  return null;
 }

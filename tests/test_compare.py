@@ -1,4 +1,4 @@
-"""Comparison mode: several functional units under the same groups."""
+"""The compare window's endpoint (/api/compare): several functional units under the same groups."""
 
 import pytest
 from fastapi.testclient import TestClient

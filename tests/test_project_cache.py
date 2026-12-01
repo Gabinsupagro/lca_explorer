@@ -96,6 +96,43 @@ def test_a_foreground_on_a_background(project):
     assert versions(cache) == before
 
 
+def test_the_whole_project(project):
+    """What the app builds and opens: every database with processes, one model."""
+    import bw2data as bd
+
+    from lca_viewer import sources
+
+    def listed():
+        return next(p for p in sources.brightway_projects(project) if p["name"] == "toy")
+
+    write("aside", {"water": [("bio", "co2", 0.3)]})  # a database that none uses
+    cache = project / "cache"
+    project_cache.build("toy", "fg", METHODS, cache)
+    assert project_cache.status(cache, None, listed())["outdated"] == "aside not built yet"
+    before, messages = versions(cache), []
+    project_cache.build("toy", None, None, cache, log=messages.append)
+    assert set(versions(cache)) == {("aside",), ("bg",), ("fg",)}
+    assert {k: versions(cache)[k] for k in before} == before  # those built before are kept
+    assert any(m.startswith(f"{project_cache.READY}: toy") for m in messages)
+    assert project_cache.status(cache, None, listed()) == {"built": True, "outdated": None, "solve": False, "exchanges": True}
+    model = project_cache.load(cache)
+    assert sorted(set(model.activities["database"])) == ["aside", "bg", "fg"]
+    at = {i: k for k, i in enumerate(model.activities["id"])}
+    for database in ("fg", "aside"):  # the same results as a database opened with what it uses
+        one = project_cache.load(cache, database)
+        np.testing.assert_array_equal(model.G[[at[i] for i in one.activities["id"]]], one.G)
+
+    before = versions(cache)
+    project_cache.build("toy", None, None, cache, rebuild=True)  # every database read again
+    assert all(versions(cache)[k][0] != before[k][0] for k in before)
+
+    del bd.databases["aside"]
+    assert project_cache.status(cache, None, listed())["outdated"] == "aside no longer in the project"
+    project_cache.build("toy", None, None, cache)  # its segment goes
+    assert set(versions(cache)) == {("bg",), ("fg",)}
+    assert sorted(set(project_cache.load(cache).activities["database"])) == ["bg", "fg"]
+
+
 def test_a_rebuild_of_the_background(project):
     import bw2data as bd
 
@@ -273,7 +310,7 @@ def test_the_app_opens_a_database_when_its_results_are_ready(project, tmp_path):
             job = client.get(f"/api/jobs/{job['id']}").json()
         raise AssertionError("job still running")
 
-    body = {"brightway": str(project), "project": "toy", "database": "fg", "methods": [list(m) for m in METHODS]}
+    body = {"brightway": str(project), "project": "toy", "methods": [list(m) for m in METHODS]}
     job = wait(client.post("/api/load", json=body).json())
     assert job["status"] == "done" and job["ready"], job
     assert any(line.startswith(project_cache.READY) for line in job["log"])

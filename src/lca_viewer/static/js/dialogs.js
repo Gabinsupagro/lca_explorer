@@ -29,9 +29,9 @@ export {
 const SHORTCUTS = [
   ["Anywhere", [
     ["Ctrl/⌘ + K", "Search a process in the top bar: Enter shows it in the tab, Ctrl/⌘ + Enter opens it in a new tab"],
-    ["v", "View mode; when already in View mode, the view options strip of the tab in focus, at the top of Explore (as its sliders icon in the Tabs panel)"],
+    ["v", "The view options strip of the tab in focus, at the top of Explore (as its sliders icon in the Tabs panel)"],
     ["e", "Edit mode of the window in focus, on or off (its pencil; a Brightway-built database); on a process row of a tree, as below"],
-    ["c", "Compare mode"],
+    ["c", "The compare window of the process window in focus (as the compare icon of its header): opened, or shown if open"],
     ["s", "Search a process in the top bar (as Ctrl/⌘ + K)"],
     ["Ctrl/⌘ + ←", "Hide or show the left sidebar's panel (tabs, methods, rules, changes)"],
   ]],
@@ -61,6 +61,7 @@ const SHORTCUTS = [
     ["→ ←  Space", "Lists with sections (Exchanges: products, inputs, emissions…): the headers are rows too, → ← unfold and fold their section (→ on an unfolded one: its first row), Space or Enter toggles; ← on a row goes to its header"],
     ["Space  i  Enter  Ctrl/⌘ + Enter", "On a row of a list: as in the main list; Enter uses a process, flow or model in the tab where the tab can show it (a flow in a flow tab, a model in a model tab), else in a new tab"],
     ["Backspace", "Back to the previous object of the window"],
+    ["Ctrl/⌘ + Enter", "A flow, impact model or compare window, no row selected: dock it into a tab (as the dock icon of its header)"],
     ["Esc", "Close the floating window in focus"],
   ]],
   ["Mouse, on a row of a process, flow or model", [
@@ -148,7 +149,7 @@ function SettingsDialog({ info, picks, section, onClose }) {
     || (key === "colours" && !!picks && (picks.palette !== "auto" || Object.keys(picks.ruleColors || {}).length > 0));
   const anyChanged = SECTIONS.some(([key]) => changed(key));
   const resetAll = () => {
-    if (!window.confirm("Back to the settings of a first start, in every section? The colours of the database open go back to the automatic palette. "
+    if (!window.confirm("Back to the settings of a first start, in every section? The colours of the project open go back to the automatic palette. "
       + "The defaults saved for the lists (their filters, sorts and cut-offs, Default ▾) go back to the app's own.")) return;
     SECTIONS.forEach(([key]) => resetSection(key));
     clearDefaults();
@@ -198,7 +199,7 @@ function ViewSettings({ info, settings, onReset, changed }) {
     <${Setting} name="Display" hint="How the tree shows: a list, boxes and arrows, or bands as wide as their impact.">
       <${Choices} label="Display" value=${view.display} onChange=${(display) => set({ display })} options=${DISPLAYS} />
     <//>
-    <${Setting} name="Cut-off" hint="The smallest rows go to others; 0 shows every row with an impact.">
+    <${Setting} name="Cut-off" hint="The smallest rows go to others, with those without impact; 0 shows every row.">
       <span class="setting-row">
         <${NumberInput} value=${view.cutoff} min=${0} step="any" onValue=${(cutoff) => set({ cutoff: Math.max(0, cutoff) })} aria-label="Cut-off" class="cutoff-input" />
         <${MenuSelect} label="Cut-off by" value=${view.cutoffBasis} onChange=${(cutoffBasis) => set({ cutoffBasis })}
@@ -249,8 +250,8 @@ function ViewSettings({ info, settings, onReset, changed }) {
 function PicksButtons({ take, apply, what }) {
   return html`
     <div class="row settings-actions">
-      <button onClick=${take} title=${`The ${what} of the database open become the defaults`}>Take from this database</button>
-      <button onClick=${apply} title=${`The database open takes these ${what} now`}>Apply to this database</button>
+      <button onClick=${take} title=${`The ${what} of the project open become the defaults`}>Take from this project</button>
+      <button onClick=${apply} title=${`The project open takes these ${what} now`}>Apply to this project</button>
     </div>`;
 }
 
@@ -279,7 +280,7 @@ function NameSettings({ info, picks, settings, onReset, changed }) {
 }
 
 // ---------------------------------------------------------------- Methods
-// The impact models a database opened with no picks yet starts with, by name ({ main, shown }): the cycle of the Methods
+// The impact models a project opened with no picks yet starts with, by name ({ main, shown }): the cycle of the Methods
 // panel (✓ shown together, ★ the main model) on the models of the database open; those of other databases are kept
 function MethodSettings({ info, picks, settings, onReset, changed }) {
   const [saved, setSaved] = settings.methods;
@@ -287,7 +288,7 @@ function MethodSettings({ info, picks, settings, onReset, changed }) {
   // The impact methods unfolded at first: those of the models chosen when the section opens
   const [unfolded] = useState(() => new Set((saved?.shown || []).map((n) => (info ? methodNamed(info, n) : -1)).filter((i) => i >= 0)
     .map((i) => familyKey(info.methods[i]))));
-  if (!info) return html`<${SectionHead} title="Methods" note="Open a database to choose among its impact models." />`;
+  if (!info) return html`<${SectionHead} title="Methods" note="Open a project to choose among its impact models." />`;
   const elsewhere = (s) => (s?.shown || []).filter((n) => methodNamed(info, n) < 0);
   const shown = [...new Set((saved?.shown || []).map((n) => methodNamed(info, n)).filter((i) => i >= 0))];
   const named = saved?.main ? methodNamed(info, saved.main) : -1;
@@ -300,9 +301,9 @@ function MethodSettings({ info, picks, settings, onReset, changed }) {
   });
   const kept = elsewhere(saved).length;
   return html`
-    <${SectionHead} title="Methods" note="The impact models a database opened with no picks yet starts with, found by name. None chosen: its default model and the models of its impact method."
+    <${SectionHead} title="Methods" note="The impact models a project opened with no picks yet starts with, found by name. None chosen: its default model and the models of its impact method."
       onReset=${onReset} changed=${changed} />
-    <${Setting} name="Impact models" hint=${`Click a model's box in turn: ✓ shown together, ★ the main model. ${chosen.length ? `${chosen.length} chosen in this database` : "None chosen"}${kept ? `, ${kept} of other databases kept` : ""}.`} />
+    <${Setting} name="Impact models" hint=${`Click a model's box in turn: ✓ shown together, ★ the main model. ${chosen.length ? `${chosen.length} chosen in this project` : "None chosen"}${kept ? `, ${kept} of other projects kept` : ""}.`} />
     <${ImpactModelList} rows=${rows} mark=${mark} className="settings-models" onUse=${(r) => makeMain(r.key)}
       foldedAtFirst=${(family) => !unfolded.has(family)} hint="Double-click or Enter: make it the main model" />
     ${picks && html`<${PicksButtons} what="impact models"
@@ -330,7 +331,7 @@ function RuleSettings({ picks, settings, onReset, changed }) {
   const set = (patch) => setSaved({ name: current.name, ...(copied ? { rules: saved.rules, from: saved.from } : { presets }), ...patch });
   const togglePreset = (label, on) => set({ presets: PRESETS.map((q) => q.label).filter((l) => (l === label ? on : presets.includes(l))) });
   return html`
-    <${SectionHead} title="Rules" note="The rule set a database opened with no picks yet starts with. The Rules panel changes the rule sets of the database open."
+    <${SectionHead} title="Rules" note="The rule set a project opened with no picks yet starts with. The Rules panel changes the rule sets of the project open."
       onReset=${onReset} changed=${changed} />
     <${Setting} name="Name" hint="The name of this rule set.">
       <input class="setting-input" value=${current.name} onChange=${(e) => set({ name: e.target.value.trim() || "Default" })} aria-label="Name of the default rule set" />
@@ -355,7 +356,7 @@ function RuleSettings({ picks, settings, onReset, changed }) {
 // colour picked wins over it.
 const VALUE_PREFIXES = ["location:", "activity_type:", "compartment:", "isic_division:", "cpc_section:", "classification."];
 function ColourSettings({ picks, onReset, changed }) {
-  if (!picks) return html`<${SectionHead} title="Colours" note="Open a database to choose its colours." />`;
+  if (!picks) return html`<${SectionHead} title="Colours" note="Open a project to choose its colours." />`;
   const picked = picks.ruleColors || {};
   const keys = [...new Set(picks.rules.filter((r) => !(r.target === "flows" && r.by)).map(ruleKey))];
   const values = Object.keys(picked).filter((k) => VALUE_PREFIXES.some((p) => k.startsWith(p))).sort();
@@ -367,7 +368,7 @@ function ColourSettings({ picks, onReset, changed }) {
       ${picked[key] && html`<button class="link" onClick=${() => picks.pickColor(key, null)} title="Back to the palette's colour">reset</button>`}
     </li>`;
   return html`
-    <${SectionHead} title="Colours" note="The colours of Color by, in every tab, chart and comparison of the database open. A colour picked (here, or on the swatches under Color by) wins over the palette; choosing a palette clears them."
+    <${SectionHead} title="Colours" note="The colours of Color by, in every tab, chart and comparison of the project open. A colour picked (here, or on the swatches under Color by) wins over the palette; choosing a palette clears them."
       onReset=${onReset} changed=${changed} />
     <${Setting} name="Palette" hint="The colours of the rules and of the values; Automatic: a hue from each name.">
       <${PaletteSwitch} palette=${picks.palette} setPalette=${picks.setPalette} palettes=${picks.palettes} addPalette=${picks.addPalette}

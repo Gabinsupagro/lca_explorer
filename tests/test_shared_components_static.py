@@ -28,12 +28,12 @@ def test_one_panel_bar():
     assert "const icons = narrow || vertical;" in bar
     side = body("LeftSidebar")
     assert "<${PanelBar} vertical shown=${open}" in side and "if (id === tab && open) setOpen(false)" in side
-    assert "<${DatabaseSelect} databases=${databases} compact=${!open} onProjects=${onProjects} />" in side and "onClick=${onSettings}" in side
-    assert "<${DatabaseSelect}" not in body("App") and "sidebar-reopen left" not in APP
-    # the Projects dialog opens from the database selector only (no button of the top bar)
-    assert "onProjects=${() => setProjectsOpen(true)}" in APP and ">Projects</button>" not in APP
-    assert "run: () => onProjects()" in body("DatabaseSelect") and 'label: "Open new…"' in body("DatabaseSelect")
-    assert "database-title" not in APP and 'label="Database"' in body("DatabaseSelect")
+    assert "<${ProjectSelector} loaded=${loaded} compact=${!open} onProjects=${onProjects} />" in side and "onClick=${onSettings}" in side
+    assert "<${ProjectSelector}" not in body("App") and "sidebar-reopen left" not in APP
+    # the Projects dialog opens from the project selector only (no button of the top bar)
+    assert "onProjects=${(use) => setProjectsOpen(use ? { use } : true)}" in APP and ">Projects</button>" not in APP
+    assert "run: () => onProjects()" in body("ProjectSelector") and 'label: "Browse projects…"' in body("ProjectSelector")
+    assert "database-title" not in APP and 'label="Project"' in body("ProjectSelector")
     # every panel has an icon
     for line in re.findall(r"\{ id: \"[a-z]+\", label: [^\n]*", body("ProcessWindow")):
         assert "icon:" in line, line
@@ -50,7 +50,7 @@ def test_one_menu():
     assert "<${ContextMenu}" in body("ColumnMenu") and "<${ContextMenu}" in body("useContextMenu")
     assert "useContextMenu()" in body("useProcessMenu")
     assert "<${MenuButton}" in body("SaveMenu") and "useEffect" not in body("SaveMenu")
-    for name in ["SetMenu", "PaletteSwitch", "DatabaseSelect"]:
+    for name in ["SetMenu", "PaletteSwitch", "ProjectSelector"]:
         assert "<${MenuSelect}" in body(name) and "<select" not in body(name), name
     assert "<${MenuButton}" in body("MenuSelect")
     # a native list stays inside forms only: the project of a library form

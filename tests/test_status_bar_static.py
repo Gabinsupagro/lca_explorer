@@ -87,19 +87,24 @@ def test_focused_card_labels(tmp_path):
     script.write_text(body("focusLabel") + """
 const methodTitle = (m) => m.name.join(" | ");
 // the Name display's default: a process by its product, a flow by its substance, the location or compartment in grey
-const tabTitleNames = (t) => ({ main: t.flow === undefined ? t.reference_product || t.name : t.name, qual: t.location || "" });
+// (a compare window: "Compare", its process in grey)
+const tabTitleNames = (t) => (t.compare ? { main: t.name, qual: t.process?.name || "" }
+  : { main: t.flow === undefined ? t.reference_product || t.name : t.name, qual: t.location || "" });
 const info = { methods: [{ name: ["EF v3.1", "climate change"] }] };
 console.log(JSON.stringify([
   focusLabel(info, { name: "steel production, converter", reference_product: "steel", location: "GLO", index: 3 }),
   focusLabel(info, { name: "Carbon dioxide", location: "air", flow: 7 }),
   focusLabel(info, { model: 0 }),
   focusLabel(info, null),
+  focusLabel(info, { compare: true, name: "Compare", process: { name: "steel production", location: "GLO" } }),
+  focusLabel(info, { compare: true, name: "Compare", process: null }),
 ]));
 """, encoding="utf-8")
     result = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8")
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == ('["Process · steel (GLO)","Flow · Carbon dioxide (air)",'
-                                     '"Model · EF v3.1 | climate change",null]')
+                                     '"Model · EF v3.1 | climate change",null,'
+                                     '"Compare · steel production","Compare · no process"]')
 
 
 def test_the_fields_of_the_status_bar_are_grey_and_set_apart():

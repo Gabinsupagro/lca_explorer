@@ -8,8 +8,8 @@ import { count, fmt, pct, unit } from "./format.js";
 import { loadPreference, savePreference } from "./prefs.js";
 import { newCondition, NUMBER_OPS, OPS } from "./query.js";
 import {
-  bothDefaults, countConditions, DefaultsMenu, emptyGroup, FilterGroup, groupTest, newSortKey, restoredGroup, restoredSort, SortEditor, storedGroup,
-  storedSort, useDefault
+  bothDefaults, countConditions, DefaultsMenu, describeGroup, emptyGroup, FilterGroup, groupTest, newSortKey, restoredGroup, restoredSort, SortEditor,
+  storedGroup, storedSort, useDefault
 } from "./filters.js";
 import { Chevron } from "./icons.js";
 import { PagePortal } from "./overlays.js";
@@ -63,9 +63,17 @@ const rowHint = (open, use) => [open && "Right-click or Space: its window", use 
 //   of its own (``ProcessRow``: rows that expand, drawn with the columns shown: ``ListColumnsContext``); ``below?(row, selected)``: rows drawn under a row (what the row selected is made of, a form); ``tools``: beside the filter
 //   box; ``drag?(row)``: what a row drags. ``selected`` / ``onSelect(row)``: the row selected (a
 //   click), when its owner needs it; ``selectable``: false for a list whose rows are no objects (storage: no selection).
-//   ``hint``: the tooltip line of the gestures, when they do something else than open and use (the impact models).
+//   ``hint``: the tooltip line of the gestures, when they do something else than open and use (the impact models); or
+//   ``hint(row)``, when it depends on the row.
 //   ``nameWidth``: the room of the name column, in the table's least width. ``initial``: the sort at first, { key, desc }. ``onSide?(row, right)``: → and ← on a row
 //   (a row that folds: the folder tree).
+// **Rows of a row** (``nested?``: { rows(row): the rows it holds, or null; open(row); toggle(row, open) }): a chevron
+// before its name, the rows it holds indented under it while open, with the gestures of any row; → unfolds it (unfolded:
+// goes to its first row), ← folds it, Enter toggles; ← on one of its rows goes to it.
+// **Rows made one** (``combine?``: { actions: [{ id, label, result: what it makes, in words }], takes(row): a row it may
+// take, note: which rows are listed, run(id, rows, words) }): buttons after *Filter* that give the rows matching the
+// filter to the owner, with the filter in words, then clear the filter; disabled without a filter or under two rows
+// (their tooltip says why). The owner makes the rows: the list keeps none of it.
 // **Sections** (``sections?(rows)``: [{ key, label, items, cells?: cells after the title ({ [column key]: a cell }, under
 //   the columns shown), parent?, depth?: nested sections (the key of the section above, its depth 1, 2, …: given in
 //   reading order, a parent before its children, a parent may have no items; a section is not drawn while one of its
@@ -228,11 +236,24 @@ function listTest({ field, op, value }, column, textOf) {
   const words = t.split(/\s+/);
   return (r) => { const s = text(r); return words.every((w) => s.includes(w)); };
 }
+// A condition in words (the name of what the filter takes): the words typed, or "Share > 5 %", "Location is CH"
+function conditionWords({ field, op, value }, column) {
+  const typed = value.trim();
+  if (field === ANY_TEXT) return typed;
+  const sign = (isNumberColumn(column) ? NUMBER_OPS : OPS).find(([key]) => key === op)?.[1] ?? op;
+  return `${columnName(column)} ${sign} ${typed}${column.kind === "share" ? " %" : ""}`;
+}
+// The filter in words: the box's and those of the conditions in use
+function filterWords(text, conditions, byKey, textOf) {
+  const box = text.trim();
+  const rest = describeGroup(conditions, (c) => (listTest(c, byKey.get(c.field), textOf) ? conditionWords(c, byKey.get(c.field)) : null), !!box);
+  return [box, rest].filter(Boolean).join(" and ");
+}
 const toggled = (set, k) => { const next = new Set(set); next.has(k) ? next.delete(k) : next.add(k); return next; };
 function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, match, query, setQuery, filter, filterLabel = "Filter…",
   empty = "Nothing to list.", limit = null, more, foot, sections, noun = "row", renderRow, below, onOpen, onInfo, hasInfo = () => true,
   onUse, tools, drag, initial, className = "", columnsKey, ownerDefaults, mark, selected, onSelect, selectable = true,
-  isFolded, onFold, foldedAtFirst, nameWidth = 180, hint: rowTip, onSide, infoButton = true, rowIndent = 0 }) {
+  isFolded, onFold, foldedAtFirst, nameWidth = 180, hint: rowTip, onSide, infoButton = true, rowIndent = 0, combine, nested }) {
   // The conditions and the sort keys: the default in force (what the user saved for this list, else the built-in one: the
   // sort ``initial``, no condition), kept as they are changed
   const defaults = useDefault(columnsKey ? `list.${columnsKey}` : null,
@@ -286,14 +307,14 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
   let shown = (pinned ? rows.filter((r) => !pinned(r)) : rows).filter(passes);
   // the sort keys in turn: the first sorts the rows, the next ones break its ties
   const sortBy = sort.map((s) => ({ key: s.key, desc: !!s.desc, col: byKey.get(s.key) })).filter((s) => s.col);
-  if (sortBy.length) {
-    const comparers = sortBy.map(({ col, desc }) => (a, b) => {
-      const x = col.value(a), y = col.value(b);
-      const d = col.kind === "num" || col.kind === "share" ? (x ?? -Infinity) - (y ?? -Infinity) : String(x ?? "").localeCompare(String(y ?? ""));
-      return desc ? -d : d;
-    });
-    shown = [...shown].sort((a, b) => { for (const cmp of comparers) { const d = cmp(a, b); if (d) return d; } return 0; });
-  }
+  const comparers = sortBy.map(({ col, desc }) => (a, b) => {
+    const x = col.value(a), y = col.value(b);
+    const d = col.kind === "num" || col.kind === "share" ? (x ?? -Infinity) - (y ?? -Infinity) : String(x ?? "").localeCompare(String(y ?? ""));
+    return desc ? -d : d;
+  });
+  const ordered = (list) => (comparers.length
+    ? [...list].sort((a, b) => { for (const cmp of comparers) { const d = cmp(a, b); if (d) return d; } return 0; }) : list);
+  shown = ordered(shown);
   const filtered = shown.length < rows.length - top.length;
   // Folded or open: while filtering, open but those folded during the filter; else the owner's, or here
   const groups = sections ? sections(shown) : null;
@@ -320,8 +341,10 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
     if (groups && section.lead) drawn.push({ lead: section });
     for (const r of section.items) {
       if (full()) break;
-      drawn.push({ r, depth: (section.depth || 0) + (groups ? rowIndent : 0) });
+      const depth = (section.depth || 0) + (groups ? rowIndent : 0);
+      drawn.push({ r, depth });
       count++;
+      if (nested?.rows(r) && nested.open(r)) for (const inner of ordered(nested.rows(r))) drawn.push({ r: inner, depth: depth + 1, member: true });
     }
     if (groups && section.more) drawn.push({ note: section });
   }
@@ -399,12 +422,23 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
       if (own.length) mark.setAll(own, tickOf(own, stateOf) !== "on");
     }
   };
-  const keys = (r) => (e) => {
+  // the row that holds a row of a row (``nested``): the one above it that is none
+  const holderOf = (tr) => { let h = tr.previousElementSibling; while (h && !h.matches("tr[data-nav]:not(.member)")) h = h.previousElementSibling; return h; };
+  const keys = (r, member) => (e) => {
     const inTab = (e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter";  // Ctrl/⌘+Enter: in a new tab
     if (((e.ctrlKey || e.metaKey || e.altKey) && !inTab) || typing(e)) return;
     if (arrows(e)) return;
     const used = () => { e.preventDefault(); e.stopPropagation(); };
-    if (e.key === " " && onOpen) { used(); onOpen(r, e); }
+    if (nested?.rows(r) && ["ArrowLeft", "ArrowRight", "Enter"].includes(e.key)) {
+      used();
+      const open = nested.open(r);
+      if (e.key === "Enter") nested.toggle(r, !open);
+      else if (e.key === "ArrowLeft") { if (open) nested.toggle(r, false); }
+      else if (open) go(e.currentTarget.nextElementSibling);
+      else nested.toggle(r, true);
+    }
+    else if (member && e.key === "ArrowLeft") { used(); go(holderOf(e.currentTarget)); }
+    else if (e.key === " " && onOpen) { used(); onOpen(r, e); }
     else if (e.key === "i" && onInfo && hasInfo(r)) { used(); onInfo(r, e); }
     else if (e.key === "Enter" && onUse) { used(); onUse(r, inTab); }
     else if (e.key === "x" && mark && stateOf(r) !== null) { used(); mark.step(r); }
@@ -413,23 +447,32 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
   };
   const hint = rowTip ?? rowHint(!!onOpen, !!onUse);
   const chipsOf = (r) => html`${firstColumn.chip?.(r)}${chips.map((c) => html`<${Fragment} key=${c.key}>${c.cell ? c.cell(r) : c.value(r)}<//>`)}`;
-  const plainRow = (r, depth = 0) => {
+  // the chevron of a row that holds rows (``nested``)
+  const chevronOf = (r) => {
+    if (!nested?.rows(r)) return null;
+    const open = nested.open(r);
+    return html`<button type="button" class="toggle" aria-label=${open ? "Fold" : "Unfold"} aria-expanded=${open} title=${open ? "Fold (←)" : "Unfold (→)"}
+      onClick=${(e) => { e.stopPropagation(); nested.toggle(r, !open); }} onKeyDown=${(e) => e.stopPropagation()}
+      onDblClick=${(e) => e.stopPropagation()}><${Chevron} open=${open} /></button>`;
+  };
+  const plainRow = (r, depth = 0, member = false) => {
     const k = rowKey(r);
     const on = selectable && chosenKey !== null && chosenKey !== undefined && k === chosenKey;
     return html`<${Fragment} key=${k}>
-      <tr data-nav tabindex="-1" class=${`exchange ${on ? "selected" : ""} ${rowClass?.(r) || ""}`} ...${drag?.(r) || {}} ...${rowProps?.(r) || {}}
-        onKeyDown=${keys(r)} onClick=${() => select(r)}
+      <tr data-nav tabindex="-1" class=${`exchange ${on ? "selected" : ""} ${member ? "member" : ""} ${rowClass?.(r) || ""}`} ...${drag?.(r) || {}} ...${rowProps?.(r) || {}}
+        onKeyDown=${keys(r, member)} onClick=${() => select(r)}
         onContextMenu=${onOpen ? (e) => { e.preventDefault(); e.stopPropagation(); onOpen(r, e); } : undefined}
         ...${dblUse(onUse && ((inTab) => onUse(r, inTab)))}>
         ${mark && rowMark(r)}
-        <${NameCell} content=${firstColumn.cell ? firstColumn.cell(r) : firstColumn.value(r)} chip=${chipsOf(r)} title=${firstColumn.tip?.(r)} hint=${hint} depth=${depth}
+        <${NameCell} content=${firstColumn.cell ? firstColumn.cell(r) : firstColumn.value(r)} chip=${chipsOf(r)} title=${firstColumn.tip?.(r)}
+          hint=${typeof hint === "function" ? hint(r) : hint} depth=${depth} toggle=${chevronOf(r)}
           onInfo=${infoButton && onInfo && hasInfo(r) ? (e) => onInfo(r, e) : null} />
         ${rest.map((c) => listCell(c, r))}
       </tr>
       ${below?.(r, on)}
     <//>`;
   };
-  const row = (r, depth = 0) => (renderRow ? renderRow(r) : plainRow(r, depth));
+  const row = (r, depth = 0, member = false) => (renderRow ? renderRow(r) : plainRow(r, depth, member));
   // the cells of a section's header under the columns shown: { [column key]: a cell } (or the cells as they are)
   const sectionCells = (cells) => (!cells || Array.isArray(cells) || "props" in cells ? cells
     : rest.map((c) => (cells[c.key] ? html`<${Fragment} key=${c.key}>${cells[c.key]}<//>` : html`<td key=${c.key}></td>`)));
@@ -459,6 +502,15 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
     else if (e.key === "Enter") e.preventDefault();
     else if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); go(table.current?.querySelector("tbody [data-nav]")); }
   };
+  // The rows matching the filter that ``combine`` may take, and its buttons
+  const taken = combine ? shown.filter(combine.takes) : [];
+  const combineButton = ({ id, label, result }) => {
+    const why = !filtering ? "Set a filter first (the box, or Filter)"
+      : taken.length < 2 ? `Fewer than two rows to take match the filter${taken.length < shown.length ? " (a row is in one group or merged row only)" : ""}` : null;
+    return html`<button type="button" class="list-tool" key=${id} disabled=${!!why}
+      title=${`${why ?? `The ${taken.length} rows matching the filter`}: ${result}. ${combine.note}`}
+      onClick=${() => { combine.run(id, taken, filterWords(text, conditions, byKey, textOf)); clear(); }}>${label}</button>`;
+  };
   const togglePanel = (name) => setPanel((p) => (p === name ? null : name));
   const openColumns = (e) => { const r = e.currentTarget.getBoundingClientRect(); setColumnMenu({ x: r.left, y: r.bottom }); };
   const headerTitle = (c) => `${c.title ? `${c.title}. ` : ""}${c.sort === false ? "" : "Click: sort. "}${options.length ? "Right-click: choose the columns." : ""}`.trim();
@@ -474,6 +526,7 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
         ${showFilter && html`<button type="button" class=${`list-tool ${panel === "filter" ? "on" : ""}`} aria-expanded=${panel === "filter"}
           title=${`Conditions on the columns (a column, an operator, a value), in groups, as in the search${conditionCount ? `: ${conditionCount} in use` : ""}`}
           onClick=${() => togglePanel("filter")}>${conditionCount ? `Filter · ${conditionCount}` : "Filter"}</button>`}
+        ${showFilter && combine && combine.actions.map(combineButton)}
         ${showFilter && html`<button type="button" class=${`list-tool ${panel === "sort" ? "on" : ""}`} aria-expanded=${panel === "sort"}
           title="The sort keys: the rows sort by the first, then by the next. A click on a header sorts by it"
           onClick=${() => togglePanel("sort")}>${sort.length ? `Sort · ${sort.length}` : "Sort"}</button>`}
@@ -499,9 +552,9 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
           <${ListColumnsContext.Provider} value=${columns}>
           <tbody>
             ${top.map((r) => row(r))}
-            ${drawn.map(({ section, lead, note, r, depth }) => (section ? header(section)
+            ${drawn.map(({ section, lead, note, r, depth, member }) => (section ? header(section)
               : lead ? html`<tr key=${`l:${lead.key}`} class="section-lead"><td colspan=${width}>${lead.lead}</td></tr>`
-              : note ? html`<tr key=${`m:${note.key}`} class="more"><td colspan=${width}>${note.more}</td></tr>` : row(r, depth)))}
+              : note ? html`<tr key=${`m:${note.key}`} class="more"><td colspan=${width}>${note.more}</td></tr>` : row(r, depth, member)))}
           </tbody>
           <//>
           ${foot && html`<tfoot>${typeof foot === "function" ? foot(columns) : foot}</tfoot>`}

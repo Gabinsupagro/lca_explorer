@@ -11,6 +11,40 @@ Changes on `dev`, not released yet.
 
 - **Write the query of a rule by hand** (*Manual*, beside *Conditions*): `and`, `or`, `not` and brackets. Rules with
   nested queries, such as the *Infrastructure* quick rule, open there and can be edited: they could only be renamed.
+- The **search** of the top bar and its results are **above the floating windows**, however often those were clicked;
+  a floating window no longer goes under the top bar.
+- **Database graph**: the biosphere databases (diamonds) are alone in the bottom row, the technosphere databases
+  (circles) above them; an arrow that passes a row bows aside instead of running through a database; the arrows have
+  their heads again.
+
+- **Steps of the tree**: undoing a step cancels it instead of adding one: *ungroup* removes the *Group* step,
+  *unmerge* the *Merge* step (the groups it had replaced are back), the original name the *Rename* steps, *regroup* the
+  *Ungroup product* step, wherever they are in the breadcrumb. There is one cut-off step, which a new cut-off updates.
+- **A cut-off of 0 hides nothing**: processes and flows without impact for the method are rows like the others, no
+  longer bundled in *others*, which then holds only the rows moved there by hand. Above 0, they go to *others* as
+  before.
+- The totals of the selected rows, at the foot of *Explore*, are shorter: *Selected (4): impact · amounts*.
+- **Fixed**: the members window of an *others*, group or merged row did not open.
+- **Compare is a window**, no longer a mode of the page: the **compare icon** beside the pencil of a process window
+  (key **c**) opens a compare window, floating or docked in a tab, kept with the workspace. *Compare with*, at its top,
+  chooses the processes (✓ compared, ★ the baseline) among the open process windows, floating ones too; its panels are
+  *Compare contributions*, *Cascade* and *Multi indicator matrix*. Several can be open, each with its own selection. The
+  *View / Compare* switch of the top bar is gone, as are the compare marks of the *Tabs* panel.
+- **Dock icon**: a floating process, flow, impact model or compare window docks into a tab with an icon of its header,
+  which replaces *Open in new tab* in the ⋯ menu (Ctrl/⌘ + Enter on a row still opens in a new tab).
+- *Used by* and *Alternatives* name processes as the *Name display* says (rows, filter, sort).
+- **Projects are opened, not single databases.** A project is built and opened whole: all its databases together, so
+  the search, the trees, *Alternatives* and the rules cover them all.
+  - The selector at the foot of the left sidebar chooses a **project**: every project of the Brightway folder is listed
+    (*not built*, *outdated*), then **Browse projects…**. *Projects* has one button per project.
+  - A database added, changed or removed marks the project as to rebuild; only what changed is read again.
+    **If you opened databases one by one before**, the first opening of a project builds those not built yet. Rule sets
+    and impact model choices follow; the tabs of the former databases are not restored.
+  - **Search results** are named as *Settings › Names* says (main part, then the secondary part on a second line); hover
+    one for its product, process, unit, activity type, location and database. The same in the searches of Edit mode.
+  - `lca-viewer build --cache` builds the whole project (`--database`: one database and those it uses). The app's own
+    API: `/api/databases` is now `/api/loaded`, and `/api/load` takes a project.
+
 - **Any Brightway database, not only ecoinvent's conventions.** *Build a database again* to read the new fields.
   - A process with a separate product node shows its product's name and unit (it showed *None*, and *Alternatives*
     failed). The filters of the search of an exchange find it by that product, so **⇄** lists the other processes
@@ -75,6 +109,10 @@ Changes on `dev`, not released yet.
   in nested groups: all, any or none), **Sort** (several keys), **Columns** and **Default ▾**, which saves what is shown
   as the list's default (the cut-off and grouping of *By process* and *By flow* too). The app's defaults are what the
   lists showed before. It replaces the *+ condition* button.
+- **Group and Merge in *By process* and *By flow*** (*Impacts*): **Group** and **Merge**, beside **Filter**, make one
+  row of the listed rows matching the filter, named after it, with their impact and share summed. A group row unfolds to
+  its rows; a merged row shows what it is made of when chosen. This list only: the tree and the rules stay as they are,
+  and nothing is saved. `/api/flows/of-process` also takes several processes (`activities`).
 - **Exchanges in nested sections**: *Technosphere* (products, inputs, waste, avoided products); *Elementary* (inputs;
   outputs). Settings › *View options* brings back the sections of the process form.
 - **Impacts read table first, chart below**, each in a section that folds. Elementary flows are named by the name

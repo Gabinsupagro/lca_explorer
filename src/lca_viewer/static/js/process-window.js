@@ -6,8 +6,8 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { exchangesStamp, request } from "./api.js";
 import { count, fmt, fmtAmount, pct, unit } from "./format.js";
-import { dragProcess, EditorContext, PicksContext, TabUseContext } from "./state.js";
-import { methodLabel, processTitle } from "./names.js";
+import { dragProcess, EditorContext, PicksContext, TabUseContext, WindowsContext } from "./state.js";
+import { methodLabel, processCell, processLabel, processTitle } from "./names.js";
 import { rowAmount } from "./rows.js";
 import { EmptyState } from "./overlays.js";
 import { Fold, PanelBar } from "./controls.js";
@@ -16,7 +16,6 @@ import { Window, windowKeys } from "./windows.js";
 import { datasetMenu, Editable, patchExchange, quickEdit, useWorking } from "./edit.js";
 import { ProcessInformation } from "./information.js";
 import { ExchangeMeta, hasExchangeMeta, NO_ROWS, ProcessExchanges, suppliedTo } from "./exchanges.js";
-import { relative } from "./compare.js";
 
 export {
   DatasetWindow, ProcessWindow
@@ -28,8 +27,9 @@ export {
 // stands for, Enter makes it the process.
 // ``item``: { index, name, reference_product, location, … }; ``above``: the item it hangs from (the window's process
 // for a top row); ``ancestors``: indexes above it (a process already there is a loop: shown, not expanded).
+// The row is named by the Name display (``processCell``), its tooltip has the product, the name and the location.
 // ``panel``: { columns: the list's (the cells after the name: ``listCell(column, item, above, depth)``; those its list
-// shows, ``ListColumnsContext``), label(item),
+// shows, ``ListColumnsContext``),
 // chip?(item, depth), rowClass?(item, depth), load(item, above): Promise of { items, more } (its children, none: it does
 // not expand), onOpen(item): right-click, Space, onExchange(item, above): the exchange it stands for (none: no (i)),
 // onUse(item, inTab): double-click, Enter (it expands with its ▸ or →), empty }
@@ -73,9 +73,9 @@ function ProcessRow({ item, above, depth, ancestors, panel }) {
     <tr class=${`exchange ${panel.rowClass?.(item, depth) || ""}`} data-nav data-depth=${depth} tabindex="-1" ...${dragProcess(item.index)} onKeyDown=${keys}
         ...${dblUse(panel.onUse && ((inTab) => panel.onUse(item, inTab)))}
         onContextMenu=${(e) => { e.preventDefault(); e.stopPropagation(); panel.onOpen(item, e); }}>
-      <${NameCell} depth=${depth} title=${`${item.reference_product ?? ""} | ${item.name} | ${item.location}`} content=${panel.label(item)}
+      <${NameCell} depth=${depth} title=${`${item.reference_product ?? ""} | ${item.name} | ${item.location}`} content=${processCell(item, "loc-chip")}
         hint=${rowHint(true, !!panel.onUse)}
-        chip=${html`<span class="loc-chip">${item.location}</span>${panel.chip?.(item, depth) || ""}`}
+        chip=${panel.chip?.(item, depth) || ""}
         toggle=${loop
           ? html`<span class="toggle muted" title="Already above this process: a loop">↺</span>`
           : expandable
@@ -97,7 +97,7 @@ function ProcessRow({ item, above, depth, ancestors, panel }) {
 function editButton(ctx, windowKey, { ready = true, locked = false } = {}) {
   if (!windowKey) return null;
   const on = ctx.isEditing(windowKey) && !!ctx.origin;
-  const blocked = !ctx.origin ? "Open a database of a Brightway project to edit it" : !on && locked ? "Its database is locked: unlock it in Projects" : null;
+  const blocked = !ctx.origin ? "Open a Brightway project to edit it" : !on && locked ? "Its database is locked: unlock it in Projects" : null;
   return { on, disabled: !ready || !!blocked, toggle: () => ctx.setEditing(windowKey, !on),
     title: blocked || (on ? "Editing (e): what you type is staged. Click to stop" : "Edit (e): change its exchanges and information") };
 }
@@ -162,6 +162,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   const idle = full && !active;
   const exchange = !!target.exchange;
   const use = useContext(TabUseContext);  // a double-click (Enter) on a flow or a model of its lists
+  const windows = useContext(WindowsContext);  // its compare window
   const [info, setInfo] = useState(null);
   const [error, setError] = useState(null);
   const [users, setUsers] = useState(null);
@@ -225,7 +226,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   const staged = !!info && ctx.staged.some((c) => c.kind !== "create" && c.database === dataset.database && c.code === dataset.code);
   const locked = !!info && (ctx.locked.includes(info.database) || !!working?.locked);
   const button = editButton(ctx, windowKey, { ready: !!info, locked });
-  const stale = editing && ctx.affected.includes(ctx.origin?.database);  // the changes staged affect these results
+  const stale = editing && !!info && ctx.affected.includes(info.database);  // the changes staged affect these results
   const inDataset = (meta) => ({ locked: ctx.locked.includes(meta.database), change: (patch) => quickEdit(ctx, meta.database, meta.code, patch) });
   const row = target.row;
   const renamed = target.context ? target.context.renamed : target.direct ? rowsById.get(row?.parent)?.custom : row?.custom;  // a name given to its row (✎)
@@ -264,10 +265,10 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   // (the process of the tab itself has no users in its own product system, but for loops and solver noise)
   const inChain = !!root && root.index !== target.index;
   const usersPanel = {
-    load: usersOf, empty: "No process uses it.", label: (u) => u.name,
+    load: usersOf, empty: "No process uses it.",
     onOpen: (u, e) => openActivity(u.index, e), onExchange: (u, above, e) => openExchange(above.index, u, e), onUse: useAsRoot,
     columns: [
-      { key: "name", label: "Process", value: (u) => `${u.name} ${u.location}` },
+      { key: "name", label: "Process", value: processLabel },
       { key: "per_unit", label: "Per unit", kind: "num", format: fmtAmount, title: `${unit(info?.unit)} ${users?.waste ? "of waste " : ""}per unit of the process's product`,
         value: (u) => Math.abs(u.per_unit) },
       { key: "unit", label: "Unit", kind: "unit", value: (u, above = base) => `${unit(above?.unit)}/${unit(u.unit)}` },
@@ -279,11 +280,11 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
     ],
   };
   const alternativesPanel = {
-    load: inputsOf, empty: "No input from the technosphere.", label: (a) => a.name,
+    load: inputsOf, empty: "No input from the technosphere.",
     chip: (a, depth) => (a.current && depth === 0 ? html` <span class="muted">current</span>` : ""), rowClass: (a, depth) => (a.current && depth === 0 ? "current" : ""),
     onOpen: (a, e) => openActivity(a.index, e), onExchange: (a, above, e) => openExchange(a.index, above, e), onUse: useAsRoot,
     columns: [
-      { key: "name", label: `Processing ${alternatives?.product ?? info?.reference_product ?? "the product"}`, value: (a) => `${a.name} ${a.location}`,
+      { key: "name", label: `Processing ${alternatives?.product ?? info?.reference_product ?? "the product"}`, value: processLabel,
         title: "The processes making the same product, in the same unit (below an expanded one: its inputs)" },
       { key: "per_unit", label: "Impact", kind: "num", title: `Cumulative impact per unit of ${alternatives?.product ?? "the product"} (below an expanded one: of each input)`,
         value: (a, above, depth) => (depth ? a.impact || null : a.per_unit) },
@@ -357,14 +358,10 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   return html`
     <${Window} docked=${docked} target=${target} win=${win} label=${exchange ? "Exchange" : "Process"}
       className=${`process-window ${exchange ? "exchange-window" : ""} ${editing ? "editing" : ""} ${stale ? "stale" : ""}`} edit=${button}
-      onClose=${onClose} onBack=${onBack}
-      onDock=${onDock !== undefined ? onDock : info && !exchange && !docked ? (place) => { onOpenTab(info, place); onClose(); } : null}
-      menu=${info && !exchange ? [
-        // (docked: the process of the tab, already in a tab)
-        ...(docked ? [] : [{ label: "Open in new tab", title: "Open it in a new tab (or drag the window by its header to a tab bar or the edge of a pane)",
-          run: () => { if (onDock) onDock(null); else { onOpenTab(info); onClose(); } } }]),
-        ...datasetMenu(ctx, dataset, { editing, deleted: working?.deleted, locked }),
-      ] : []}
+      compare=${full && info && windowKey ? { run: () => windows.compare(windowKey),
+        title: "Compare (c): this process beside the other open ones, in a compare window" } : null}
+      onClose=${onClose} onBack=${onBack} onDock=${onDock}
+      menu=${info && !exchange ? datasetMenu(ctx, dataset, { editing, deleted: working?.deleted, locked }) : []}
       onKeyDown=${editKeys(full && shown === "explore" ? null : button, full ? dockedKeys : windowKeys({ tabs, shown, setTab, body, onClose, exchange }))}
       head=${{
         name: html`${target.direct ? "Direct emissions of " : ""}${renamed || (info ? processTitle(info) : "…")}${" "}
@@ -397,7 +394,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
                   <tr><th>Input</th><td>${editing && !inDataset(meta).locked && e.input
                     ? html`<${Editable} value=${Math.abs(e.amount)} label=${`Amount in the dataset of ${meta.name}`}
                         onCommit=${(t) => inDataset(meta).change(patchExchange(e.input, e.amount, t))} />`
-                    : html`<span title=${editing && !e.input ? "Build this database again once, to edit amounts here" : undefined}>${fmtAmount(Math.abs(e.amount))}</span>`} ${unit(e.unit)} in the dataset of ${meta.name}
+                    : html`<span title=${editing && !e.input ? "Build the project again once, to edit amounts here" : undefined}>${fmtAmount(Math.abs(e.amount))}</span>`} ${unit(e.unit)} in the dataset of ${meta.name}
                     <span class="loc-chip">${meta.location}</span>${e.type !== "technosphere" ? html` <span class="muted">(${e.type})</span>` : ""}</td></tr>`))}
               </table>
               ${link?.map(({ meta, inputs }) => inputs.filter(hasExchangeMeta).map((e) => html`
@@ -419,7 +416,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
           ${shown === "users" && users && info && html`
             <section>
               <${ListView} key=${`users-${target.index}`} columnsKey="usedByColumns" noun="process" rows=${users.users} rowKey=${(u) => u.index} columns=${usersPanel.columns}
-                empty=${users.waste ? "No process in the database generates this waste." : "No process in the database uses this product."}
+                empty=${users.waste ? "No process in the project generates this waste." : "No process in the project uses this product."}
                 renderRow=${(u) => html`<${ProcessRow} key=${u.index} item=${u} above=${base} depth=${0} ancestors=${[target.index]} panel=${usersPanel} />`}
                 more=${users.count > users.users.length && html`<button class="link" onClick=${() => setAllUsers(true)}>Show all ${users.count}</button>`} />
             </section>`}
