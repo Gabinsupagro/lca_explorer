@@ -144,8 +144,8 @@ function App() {
   const current = useRef({});
   // The floating windows, above the workspace (docs/ui.md, *Floating windows*): { key, id } a window with a state of its
   // own, as a tab's (a process, a flow, an impact model: ``states`` / ``starts``), or { key, target } an exchange (what
-  // its tree gave it, ``target.context``); ``back``: what it showed before (←), ``pinned``, ``rect``, ``at``: where it
-  // opened. At most one is not pinned: opening another replaces it.
+  // its tree gave it, ``target.context``); ``back``: what it showed before (←), ``rect``, ``at``: where it opened,
+  // ``restored``: kept with the workspace. Each stays open until it is closed (×, Esc).
   const [floating, setFloating] = useState([]);
   const [floatFocus, setFloatFocus] = useState(null);  // the key of the floating window in focus, else null (a pane's tab)
   current.current = { layout, focus, floating };
@@ -248,8 +248,7 @@ function App() {
   const focusedId = floating.find((w) => w.key === floatFocus)?.id ?? (floatFocus || !layout || !focus ? null : panesOf(layout).find((p) => p.id === focus)?.active);
   const focusedRoot = focusedId ? titles[focusedId] : null;
   const sidebarEdge = () => document.querySelector(".left-sidebar")?.getBoundingClientRect().right ?? 0;
-  // The window of a dataset that has no tree (a new process, a change of the Changes panel), at the click ``e``; pinned:
-  // it stays while the Changes panel and other windows are used
+  // The window of a dataset that has no tree (a new process, a change of the Changes panel), at the click ``e``
   function openDataset(dataset, e) {
     setMode("view");  // Compare has no windows
     const same = current.current.floating.find((w) => JSON.stringify(w.target?.dataset) === JSON.stringify(dataset));
@@ -257,7 +256,7 @@ function App() {
     const key = newId("w");
     setEditing(key, true);
     const at = { x: sidebarEdge() + 16, y: e?.clientY ? Math.max(60, e.clientY - 80) : 90 };
-    setFloating((list) => [...list, { key, target: { dataset }, back: [], pinned: true, rect: null, at }]);
+    setFloating((list) => [...list, { key, target: { dataset }, back: [], rect: null, at }]);
     setFloatFocus(key);
   }
   const editor = { origin, staged: stagedChanges, locked: stagedView.locked, affected: stagedView.affected, outdated, rebuild,
@@ -265,9 +264,9 @@ function App() {
     onApplied: () => { setApplied((n) => n + 1); refreshEditor(); refreshDatabases(); },
     isEditing: (key) => editingWindows.has(key), setEditing, showChanges, openDataset,
     newProcess: (from, pickTemplate) => setNewProcess({ from, pickTemplate }) };
-  // The pinned floating windows with a state of their own are kept with the workspace, as the tabs
+  // The floating windows with a state of their own are kept with the workspace, as the tabs
   const persist = () => current.current.layout && saveWorkspace({ layout: current.current.layout, focus: current.current.focus, tabs: states.current,
-    floating: (current.current.floating || []).filter((w) => w.pinned && w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at })) });
+    floating: (current.current.floating || []).filter((w) => w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at })) });
   useEffect(persist, [layout, focus, floating]);
 
   useEffect(() => {
@@ -292,7 +291,7 @@ function App() {
         setLayout(saved.layout);
         setFocus(panesOf(saved.layout).some((p) => p.id === saved.focus) ? saved.focus : panesOf(saved.layout)[0].id);
         setFloating((saved.floating || []).filter((w) => states.current[w.id])
-          .map((w) => ({ key: newId("w"), id: w.id, back: [], pinned: true, rect: w.rect || null, at: w.at || { x: 200, y: 120 } })));
+          .map((w) => ({ key: newId("w"), id: w.id, back: [], restored: true, rect: w.rect || null, at: w.at || { x: 200, y: 120 } })));
       } else {
         // First start, or a view saved before tabs existed
         const id = newId("t"), old = loadSaved();
@@ -361,21 +360,11 @@ function App() {
       try { content = await windowContent(target, from); } catch { return; }
       const key = newId("w");
       if (target.edit) setEditing(key, true);
-      setFloating((list) => {
-        list.filter((w) => !w.pinned).forEach(forgetWindow);
-        return [...list.filter((w) => w.pinned), { key, ...content, back: [], pinned: false, rect: null,
-          // (opened by a key: right of the left sidebar, which Edit mode keeps in use)
-          at: { x: target.x ?? Math.max(240, sidebarEdge() + 40), y: target.y ?? 140, panel: target.panel } }];
-      });
+      setFloating((list) => [...list, { key, ...content, back: [], rect: null,
+        // (opened by a key: right of the left sidebar, which Edit mode keeps in use)
+        at: { x: target.x ?? Math.max(240, sidebarEdge() + 40), y: target.y ?? 140, panel: target.panel } }]);
       setFloatFocus(key);
     },
-    // The window not pinned, but window ``except`` (the one asking)
-    closeUnpinned: (except) => setFloating((list) => {
-      if (!list.some((w) => !w.pinned && w.key !== except)) return list;
-      list.filter((w) => !w.pinned && w.key !== except).forEach(forgetWindow);
-      return list.filter((w) => w.pinned || w.key === except);
-    }),
-    unpinnedOpen: (except) => (current.current.floating || []).some((w) => !w.pinned && w.key !== except),
   };
   // A link followed inside floating window ``key``: it shows ``target`` in place, ← comes back
   async function followWindow(key, target) {
@@ -385,27 +374,19 @@ function App() {
     try { content = await windowContent(target, w.id); } catch { return; }
     if (target.edit) setEditing(key, true);  // else the window stays as it was, being edited or not
     setFloating((list) => list.map((x) => (x.key === key
-      ? { key, ...content, back: [...x.back, x.id ? { id: x.id } : { target: x.target }], pinned: x.pinned, rect: x.rect,
+      ? { key, ...content, back: [...x.back, x.id ? { id: x.id } : { target: x.target }], rect: x.rect,
         at: { ...x.at, panel: target.panel } } : x)));
   }
   const backWindow = (key) => setFloating((list) => list.map((x) => {
     if (x.key !== key || !x.back.length) return x;
     forget(x);
     const previous = x.back[x.back.length - 1];
-    return { key, ...previous, back: x.back.slice(0, -1), pinned: x.pinned, rect: x.rect, at: x.at };
+    return { key, ...previous, back: x.back.slice(0, -1), rect: x.rect, at: x.at };
   }));
   function closeWindow(key) {
     setFloating((list) => { const w = list.find((x) => x.key === key); if (w) forgetWindow(w); return list.filter((x) => x.key !== key); });
     setFloatFocus((f) => (f === key ? null : f));
   }
-  // Pinned, it stays; unpinned, it is the one window not pinned (another one not pinned closes)
-  const pinWindow = (key) => setFloating((list) => {
-    const w = list.find((x) => x.key === key);
-    if (!w) return list;
-    if (!w.pinned) return list.map((x) => (x.key === key ? { ...x, pinned: true } : x));
-    list.filter((x) => !x.pinned).forEach(forgetWindow);
-    return list.filter((x) => x.pinned || x.key === key).map((x) => (x.key === key ? { ...x, pinned: false } : x));
-  });
   const moveWindow = (key, rect) => setFloating((list) => list.map((x) => (x.key === key ? { ...x, rect } : x)));
   // Docked: the same window, with its state, becomes a tab of a pane (``place``: { pane, zone }, else the pane in focus)
   function dockWindow(key, place) {
@@ -455,8 +436,6 @@ function App() {
     document.addEventListener("lca-dragend", clear);
     return () => document.removeEventListener("lca-dragend", clear);
   }, []);
-  // The key of the window just undocked: it rises above the others and takes the keys as it is drawn, though pinned
-  const raised = useRef(null);
   // The layout once tabs left it (closed, undocked): a pane left empty closes and the focus goes to a pane still there;
   // with no tab left (``next`` null), the workspace starts again from an empty tab
   function layoutAfter(next) {
@@ -492,18 +471,16 @@ function App() {
       setLayout((l) => layoutAfter(mapPanes(l, (q) => (q.id === paneId ? null : q))));
     },
     // Undocked: tab ``id`` dropped at (x, y) where it would not dock again becomes a floating window there, the same
-    // window with its state (the reverse of ``dockWindow``), in focus. It is pinned: a window placed by hand should
-    // not close on the next click elsewhere or when another window opens, and it is kept with the workspace.
+    // window with its state (the reverse of ``dockWindow``), in focus.
     float: (id, x, y) => {
       setDragging(null);
       setDrop(null);
       if (!titles[id] || !paneOfTab(current.current.layout, id)) return;
       const key = newId("w");
       setEditing(key, editingRef.current.has(id));
-      setFloating((list) => [...list, { key, id, back: [], pinned: true, rect: undockedRect(x, y), at: { x, y } }]);
+      setFloating((list) => [...list, { key, id, back: [], rect: undockedRect(x, y), at: { x, y } }]);
       setFloatFocus(key);
       setLayout((l) => layoutAfter(removeFromPane(l, paneOfTab(l, id).id, id)));
-      raised.current = key;  // on top, with the keys, once it is drawn (``win.raise``)
     },
     // A process opened in a new tab of a window (``zone``: "center", or an edge: a new pane there)
     openProcess: async (index, paneId, zone = "center") => {
@@ -641,8 +618,7 @@ function App() {
   const openTabFrom = (from, root, place) => openTab(place?.pane ?? (layout && paneOfTab(layout, from)?.id) ?? focus, startFrom(from, root), place?.zone);
   // One floating window: a window with a state of its own (``TabTree``, ``FlowTab``, ``ModelTab``, floating), or an exchange
   function renderFloating(w) {
-    const win = { rect: w.rect, pinned: w.pinned, onPin: () => pinWindow(w.key), onRect: (rect) => moveWindow(w.key, rect),
-      onFocus: () => setFloatFocus(w.key), raise: raised.current === w.key, onRaised: () => { raised.current = null; } };
+    const win = { rect: w.rect, restored: w.restored, onRect: (rect) => moveWindow(w.key, rect), onFocus: () => setFloatFocus(w.key) };
     const float = { key: w.key, win, target: w.at, onClose: () => closeWindow(w.key), onBack: w.back.length ? () => backWindow(w.key) : null,
       onDock: w.id ? (place) => dockWindow(w.key, place) : null, follow: (next) => followWindow(w.key, next),
       openTab: (found) => openTab(focus, startFrom(null, found)),
@@ -696,8 +672,8 @@ function App() {
             view=${TAB_API[focusedTab] || Object.values(TAB_API)[0]} compareTabs=${compareTabs} flowTabs=${flowTabs} compare=${compare} setCompare=${setCompare}
             adder=${origin && DATABASE ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null}
             onModel=${(category, x, y) => MODEL_WINDOW_OPENERS[focusedTab]?.(category, x, y)}
-            floatApi=${{ windows: floating.map((w) => ({ key: w.key, id: w.id, target: w.target, pinned: w.pinned })), current: floatFocus,
-              focus: (key) => setFloatFocus(key), close: closeWindow, pin: pinWindow }}
+            floatApi=${{ windows: floating.map((w) => ({ key: w.key, id: w.id, target: w.target })), current: floatFocus,
+              focus: (key) => setFloatFocus(key), close: closeWindow }}
             paneApi=${{ panes: panesOf(layout), current: floatFocus ? null : focus, select: actions.select, focus: actions.focus, close: actions.close, drag: actions.drag, move: actions.move,
               closePane: actions.closePane, openProcess: actions.openProcess, reopen: actions.reopen, dragging,
               history: closedStack.current.map((list, at) => {

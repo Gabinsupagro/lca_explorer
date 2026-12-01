@@ -20,7 +20,7 @@ const EditorContext = createContext({ staged: [], locked: [], affected: [], isEd
 // becomes the process of a process tab, a flow the flow of a flow tab, a model the model of a model tab; anything else
 // opens in a new tab.
 const TabUseContext = createContext(null);
-// The floating windows of the workspace (``App``): { open(target, from), closeUnpinned(except), unpinnedOpen(except) }.
+// The floating windows of the workspace (``App``): { open(target, from) }.
 // A tab or a window opens an object (a process, a flow, an impact model, an exchange) in a floating window here; the
 // windows are above the panes, not in a tab, so they stay when another tab is shown.
 const WindowsContext = createContext(null);

@@ -145,17 +145,29 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   - **Only the window being edited changes colour** (`.window.process-window.editing`, its tab and its pane's frame:
     `--edit`, plum). Its impacts grey once the staged changes affect the open database (`.window.stale`). The trees
     are not touched: merges, names and replaced inputs stay in them.
-  - **The panels of View, with fields** (`ProcessExchanges`, `ProcessInformation`, with `edit`): the same list and
+  - **The panels of View, with fields** (`ProcessExchanges`, `ProcessInformation`, with `edit`; the window's other
+    panels are hidden while it is edited): the same list and
     table, a `Field` where a value is typed, taking the room of the text so that no row moves or changes height. The
     rows of the dataset take the places of the built database's (`editedRows`, matched by what each exchange links
     to), sort and filter on what the project holds (typing moves nothing); added rows come last in their section,
     removed ones stay, struck. Amounts are the dataset's own (a multi-output process: the whole dataset's, whichever
-    of its allocated processes the window shows). A row's name is a search (`NodePicker` with `value`): picking
-    relinks the exchange, as the product's name is typed in its row. ⇄ and × float over it; ⇄ only swaps with an
-    **alternative** (`Alternatives`: the same reference product, or the same substance, in the same unit). (i) opens
-    all the fields of the exchange under its row (`ExchangeEditor`): uncertainty, pedigree, formula, variable,
-    comment. *add* is a line under the list. Until the dataset is read, the panel shows the built database's.
-    Decision (replaced): a *replace* button opening a search in the row; SD² the one uncertainty typed. The exchange window edits an amount
+    of its allocated processes the window shows). Chosen by the user: every row shows (i), ⇄ and × right after its
+    name (`.row-actions`; a product's ⇄, and its × unless it is a co-product that can go, are disabled). ⇄, a double-click
+    or Enter puts a search in the place of the name (`NodePicker` with `value`), its results as wide as the list, that
+    opens filtered (`startingFilters`: *product contains* the current product; a flow: *name contains* its name);
+    picking relinks the exchange. A product:
+    a double-click types its name (`NameField`). A right-click or Space opens the window of the process or flow
+    (`see`), and no gesture uses the row in the tab. The fields of the exchange (`ExchangeEditor`: uncertainty,
+    pedigree, formula, variable, comment) open under a row only by its (i), or *i*, which goes into
+    them; one frame around both. The keys of a row and of its fields are `rowFieldKeys` (→, ↑/↓, ←, Esc). The rows are
+    a level further in than their section's header (`rowIndent`), the headers darker than the rows and further apart
+    than in other lists, and the location of a process and the compartment of a flow are one thing, the secondary part
+    of a name (`secondaryName`). Decisions (replaced, by the user): a list of the alternatives under the row (the same
+    product and unit); a menu on the right-click; the name boxed as a field, typed on a click; details opened under the
+    row that takes the focus.
+    *add* is a line under the list. Until the dataset is read, the panel shows the built database's.
+    Decision (replaced): a *replace* button opening a search in the row; every name an input at all times; SD² the one
+    uncertainty typed. The exchange window edits an amount
     (`Editable`, `quickEdit`). Decision (replaced): a dialog form (`DatasetForm`), then tables of fields of their own
     (`DatasetExchanges`, `DatasetInformation`) whose layout differed from View's.
   - **Database-agnostic fields** (`information.js`, `fields.js`): the app names no field of any database, as
@@ -190,17 +202,16 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     process from this one…* in a window's menu): a name, a location, a database and, optionally, a **template**, an
     existing process of the project it starts as a copy of (`formOf(read, true)`: no ids, no product codes). *Create*
     stages it and opens its window. Decision (replaced): a form in the left sidebar, then a button of the top bar.
-  - **⋯ of a process window** (`datasetMenu`): *New process from this one…* and, while it is edited, *Delete* / *Undo
-    delete*. A new
-    process, and a change opened from the list (whose database may not be the one open), is a `DatasetWindow`: a
-    floating process window with *Exchanges* and *Information* only, pinned, opened in edit mode. A click in the left
-    sidebar does not close a window being edited.
+  - **⋯ of a process window** (`datasetMenu`): while it is edited, *Delete* / *Undo delete*. A new process, and a
+    change opened from the list (whose database may not be the one open), is a `DatasetWindow`: a floating process
+    window with *Exchanges* and *Information* only, opened in edit mode. Decision (replaced, by the user): *New process
+    from this one…* in the menu (*New from template…* of the *Changes* panel does it).
   - `EditorContext` carries what the windows, the panes and the sidebar need (project, staged changes, locked
     databases, which windows are edited, apply and open).
   - An exchange's source is changed on its row (its name, or **⇄** for an alternative: the exchange keeps its id,
-    amount, comment and uncertainty; `editing._update_exchange` links it to the new process or flow) and, for a
-    product, with *use instead* in the *Alternatives* panel of its window, which stages that replacement in the
-    dataset(s) of the process(es) above it.
+    amount, comment and uncertainty; `editing._update_exchange` links it to the new process or flow). Decision
+    (replaced, with the *Alternatives* panel of edit mode): *use instead* there, which staged that replacement in the
+    dataset(s) of the process(es) above.
 - **Rebuild required**: `/api/databases` gives each Brightway-built model's `outdated` (what
   changed in the project since: `sources.changes`); the top bar shows the button when it is set.
 - **Reading exchanges…**: a database opens once its impacts are computed, while its build still reads the
@@ -632,9 +643,10 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   to open the tree at it), the description and the fields the dataset records,
   whatever they are. *Used by* has the amount per unit and its unit and, in a process of the tab's product system,
   the amount it takes in that chain, its unit and its share; its rows, like those of *Alternatives*, open with
-  Space or a right-click and are used with Enter or a double-click (*Row clicks*). The actions of the window ("Use in
-  this tab", "Open in new tab", *New process from this one…* and, in edit mode, *Delete*) are in the **⋯** menu at the top right of the window, not at
-  its foot; *Pin* is an icon of its own beside it (see *Floating windows*). The explorer of the
+  Space or a right-click and are used with Enter or a double-click (*Row clicks*). The actions of the window (floating:
+  "Open in new tab"; in edit mode, *Delete*) are in the **⋯** menu at the top right of the window, not at its foot. In
+  a tab, once its process was changed (a double-click or Enter on a row, the search), **←** beside the pencil goes back
+  to the process shown before, as it was (`goBack`, the tab's undo steps). The explorer of the
   *Explore* panel shows the plain tree, whatever the options of the view are: no options of its own,
   no cut-off, no grouping.
   **Alternatives** lists the other activities producing the same product (its first column is headed *Processing
@@ -644,7 +656,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   **Exchanges** (second, after *Explore*, in a tab and in a window; `ProcessExchanges`): the process's exchanges as its
   dataset records them (`/api/activity/{index}/exchanges`), in **nested sections** (`exchangeSections`, 2026-11-29):
   *Technosphere*: *Products* (the reference product, co-products), *Inputs*, *Outputs (waste)* (waste to treatment),
-  *Avoided products*; *Elementary*: *Inputs* (resources), *Outputs* (emissions), one section per compartment under it
+  *Avoided products*; *Elementary*: *Inputs* (resources), *Outputs* (emissions), the emissions in one section, those to air, water and soil first
   (*Air*, *Water*, *Soil*, then the others by name). A section with nothing in it is not shown; a parent folds its
   children and counts their exchanges (← on a folded child goes to its parent, → on a parent to its first child).
   Settings › *View options* › *Exchanges panel* chooses instead the sections of the process form (*Products*, *Inputs
@@ -660,8 +672,11 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   tooltip) and formula, all read from `/api/activity/{index}/exchanges`; the choice is kept in the browser
   (`exchangeColumns`). There the right-click does not open the row of filter boxes of the other lists (`ListView`'s
   `onHeaderMenu`): the filter box above is enough for one dataset. A row's right-click (or Space) opens the window of
-  its process or flow (in a tab: a window; in a window: in its place, ← comes back), its (i) the exchange window; its
-  double-click (or Enter) makes a process the process of the tab and opens a flow in a flow tab (*Row clicks*).
+  its process or flow (in a tab: a window; in a window: in its place, ← comes back), its (i), right after the name
+  (always shown), the exchange window; its double-click (or Enter) makes a process the process of the tab and opens a
+  flow in a flow tab (*Row clicks*). In edit mode these gestures are others (*Processes are edited in their windows*).
+  Decisions (replaced): a last column *See details* for the (i); the (i) before the name, which moved the names of the
+  rows without one (products) out of line.
   Its keys are those of the lists of the windows, in a window and in a tab: ↓ from the panel tabs enters it, ↑/↓ move
   between the rows (↑ on the first goes back to the tabs), Space opens the row's window, **i** its exchange, Enter
   uses the row in the tab, Ctrl/⌘ + Enter in a new tab. In a tab, the window itself has these keys
@@ -714,15 +729,13 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   history: **←** next to × (or **Backspace**) goes back; opening a window
   from outside, or closing it, starts a new history.
 - **Floating windows** (all kinds). Drag the header to move a window and any
-  edge or corner to resize it. The **pin** icon of its header, beside × (and ←, and the ⋯ menu when it has
-  actions), pins and unpins it (an outline, filled and bordered in the window's kind colour while pinned: `PinButton`; the
-  window itself has no pinned border, see *Look*). Decision: *Pin* was an item of the ⋯
-  menu with a mark in the header once pinned; one icon that is both the switch and the state is quicker and says
-  what it does. Pinned, a window stays open, so that several
-  can be side by side: a pinned window ignores clicks outside and opening
-  another pane, and Esc / Backspace act on it only while the pointer is on
-  it; the one that is not pinned is replaced by the next you open. A window
-  clicked comes to the front. Dragging an activity's window onto a pane's
+  edge or corner to resize it. A window stays open until it is closed: × or
+  Esc while it has the focus (a click in it, or on its header, gives it the
+  focus), so that several can be side by side. Backspace goes back in the one
+  in focus. A window that opens takes the focus and comes to the front; one
+  restored with the workspace does not. Decision (replaced, by the user): a
+  *pin*, a window not pinned closing on a click outside or when another opened.
+  A window clicked comes to the front. Dragging an activity's window onto a pane's
   tab list opens that activity as a new tab there; dragging it to within
   ~56 px of a pane's edge opens it in a new pane on that side (a hint shows
   where it would go before you drop). Windows belong to their tab and are
@@ -738,7 +751,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   page. The table lists the flows of the model with a factor ≠ 0: *factor*, *relative* (|factor| over the largest of
   the method among the flows of the same unit, as a bar: factors in kg and in kBq do not compare) and *emitters*
   (processes of the database with the flow in their own inventory), the largest relative factor first. Decision: not
-  in the product system of the process of the tab, for now (a pinned window would have to follow the focus of the tab;
+  in the product system of the process of the tab, for now (a floating window would have to follow the focus of the tab;
   the API still takes `root`). **Organize by** *Factor* (one list), *Substance*, *Compartment*, *Subcompartment* or
   *Location*: every flow keeps its row, under a section header that folds (a substance's header gives the range of its
   factors); sections come in the order of their largest flow. *Location* gathers the flows by their location
@@ -801,8 +814,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   process tab, a flow the flow of a flow tab, a model the model of a model tab; where the tab cannot show it (a flow
   or a model in a process tab, a process in a flow or model tab…), it opens in a new tab, as with Ctrl/⌘. **Ctrl/⌘ +
   double-click** is **Ctrl/⌘+Enter**: in a new tab (a process tab, a flow tab or a model tab). A flow tab opened from
-  a process tab keeps that process as its scope (*Emitted by* in its product system). The unpinned window closes once
-  its row is used. The name of a row is no link (it opened the window on a click): its tooltip says what the gestures
+  a process tab keeps that process as its scope (*Emitted by* in its product system). The name of a row is no link (it opened the window on a click): its tooltip says what the gestures
   do, and Settings › *Shortcuts* lists them. Each tab gives its lists what Enter does there (`TabUseContext`:
   `process`, `flow`, `model`; `dblUse` on the rows). Decision: one gesture per action, the same on every row and as
   its key, rather than a name link here, a double-click that expands there and another that opens a window; the
@@ -981,12 +993,12 @@ Decision (2026-11-28): one component per concept of [glossary.md](glossary.md), 
 alike. Where an earlier part of this file describes a component of its own, the one below now draws it.
 
 - **Windows** (`Window`): a process, flow or impact model window is one component, drawn floating
-  (`FloatingWindow`: moved by its header, resized by its edges, pinned, ← back, docked by dragging it to a tab bar or
+  (`FloatingWindow`: moved by its header, resized by its edges, ← back, docked by dragging it to a tab bar or
   the edge of a pane) or docked (`DockedWindow`: a tab). A docked window has the same header, keys and focus frame as
-  a floating one, and shows ⋯ only: it is never pinned, what opens from it opens floating, and its tab's × closes it.
+  a floating one, without ×: what opens from it opens floating, and its tab's × closes it.
   Decision: the docked process window shows its header (kind mark, name, subtitle) above its panel bar, as flow and
   model tabs did, one line more than before, so that every tab reads the same. **Tool windows** (`ToolWindow`:
-  `MembersWindow`, the members of an others, group or merged row) float, move, resize and pin, and do not dock (the
+  `MembersWindow`, the members of an others, group or merged row) float, move and resize, and do not dock (the
   view options were one: they are now the view options strip of *Explore*).
 - **Floating windows belong to the workspace** (`App`: `floating`, `WindowsContext`), not to the tab they were opened
   from: they are drawn above the panes (`.floating-layer`) and stay when another tab is shown. A floating process,
@@ -994,11 +1006,11 @@ alike. Where an earlier part of this file describes a component of its own, the 
   a tab (`TabTree`, `FlowTab`, `ModelTab`) with ``float``: a floating process window has its tree, its view options and
   the *Impacts* panel with all its sub-panels, as a tab. Docking it (dragged to a tab bar or the edge of a pane, or
   *Open in new tab*) moves that window, with its state, into the pane. A link inside a floating window replaces it in
-  place (← comes back); a link inside a tab opens a floating window, replacing the one not pinned. An exchange window
+  place (← comes back); a link inside a tab opens a floating window. An exchange window
   takes what its tree knows of the row (`target.context`: the processes it is an input of, its path, its name).
   A press in a floating window gives it the focus: the status bar, the keys, the search and the *Rules* panel act on
   it, and a floating process window is compared like a tab. The *Tabs* panel lists the floating windows after the
-  panes, in the group *Floating* (a click: the focus; ×: close). Pinned floating windows are kept with the workspace.
+  panes, in the group *Floating* (a click: the focus; ×: close). Floating windows are kept with the workspace.
   The tool windows stay with the tree they act on (`useWindowStack`), drawn on the page (`PagePortal`). Decision
   (2026-11-28): the floating process window of before had a small tree of its own (the *embedded* explorer of
   `TabTree`) and no *Impacts* sub-panels, and the windows were each tab's, hidden with it; one window, the same
@@ -1026,10 +1038,9 @@ alike. Where an earlier part of this file describes a component of its own, the 
   flat builder (`QueryBuilder`).
 - **Tabs dragged out float** (2026-11-29): a tab dragged in the workspace docks on a tab bar, or on a pane's edge (a new
   pane on that side). Dropped anywhere else (inside a pane, at an edge of its own pane when it is the only tab there,
-  or over a floating window) it is undocked: the same window, with its state, floats there, pinned and in focus; a
+  or over a floating window) it is undocked: the same window, with its state, floats there, in focus; a
   *Float here* box shows where it goes. An empty tab moves rather than floats; a pane left empty closes. Decision: the
-  split buttons of the tab bar left (splitting is a tab dragged to a pane's edge); a window placed by hand is pinned,
-  so that it does not close on the next click.
+  split buttons of the tab bar left (splitting is a tab dragged to a pane's edge).
 - **Multi indicator** (2026-11-29): the totals of the impact models shown, each named with its unit per unit of the
   product (`[kg CO2-Eq / kWh]`), no Direct, Unit or share columns, no text above the list. The sub-panels of *Impacts*:
   *Multi indicator*, *By process*, *By flow*, *By rule*, *Uncharacterised* (last: what the score leaves out). The
@@ -1059,8 +1070,8 @@ alike. Where an earlier part of this file describes a component of its own, the 
 - **One colour per kind of object** (`--kind-process`, `--kind-flow`, `--kind-model` of `style.css`, light and dark):
   processes and products green, flows blue, methods and models (impact categories, impact model window) amber. A window's kind
   (`--kind`, set by `.kind-process` / `.kind-flow` / `.kind-model` and the window classes `flow-window`,
-  `model-window`) colours the line on top of its tab (`kindOfTitle`), the top border of its window, its pin while
-  pinned and its frame while in focus; the flow icon (a drop) and the model mark take their kind's colour too.
+  `model-window`) colours the line on top of its tab (`kindOfTitle`), the top border of its window and its frame
+  while in focus; the flow icon (a drop) and the model mark take their kind's colour too.
   `--category` is the kind of models. Decision: every flow has the one colour of flows, whatever its type (a
   resource or an emission is said in its subtitle and in the icon's tooltip), and the kinds keep their colour but for
   a process window being edited, which turns plum.
@@ -1076,9 +1087,7 @@ alike. Where an earlier part of this file describes a component of its own, the 
   `PaneView`: its tab outlined and the window under it framed), or the window that has the focus (`:focus-within`; a
   window takes the focus when it opens or is clicked), in which case the window's frame goes. The active tab of the
   window in focus shows its title in full (it wraps rather than ending in an ellipsis; the other tabs shrink first).
-  A pinned window has no frame of its own: only its pin says it (filled, bordered in its kind's colour). Decision:
-  the frame is the kind's colour rather than the accent, so that it also says what the focused window is; a pinned
-  window is not the focused one, so a green border on it said two things at once.
+  Decision: the frame is the kind's colour rather than the accent, so that it also says what the focused window is.
 - **Status bar fields**: the focused window, the method and the rules are grey, each with its label (*Process* /
   *Flow* / *Model*, *Method*, *Rules*) and set apart by a divider (`status-field`, `status-label`).
 

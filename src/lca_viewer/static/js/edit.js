@@ -15,7 +15,7 @@ import { pedigreeText, uncertaintyProblem, uncertaintySummary, UNCERTAINTY_FIELD
 
 export {
   AddExchange, bwQuery, ChangesPanel, DATASET_SECTIONS, datasetMenu, datasetUrl, diffMarks, Editable,
-  EditState, exchangeKeys, Field, NewProcessDialog, patchExchange, patchSupplier, quickEdit, usersOf, useWorking
+  EditState, exchangeKeys, Field, NewProcessDialog, patchExchange, quickEdit, usersOf, useWorking
 };
 
 // ---------------------------------------------------------------- a dataset as it is edited
@@ -328,7 +328,7 @@ function useWorking(ctx, target) {
     change: (patch) => { if (!locked && !deleted) editDraft(ctx, entry, patch); }, discard: () => discard(ctx, entry) };
 }
 
-// Change one thing in a dataset (any process of it) from outside its panels (an exchange window, *use instead*).
+// Change one thing in a dataset (any process of it) from outside its panels (an exchange window).
 // Rejects when the database is locked, or when the change cannot be staged.
 async function quickEdit(ctx, database, code, patch) {
   const read = await serverRequest(datasetUrl(ctx.origin, database, code));
@@ -362,15 +362,12 @@ async function stageDeletion(ctx, database, code) {
 // The ⋯ menu items of a process window that act on its dataset: a copy as a new process and, while the window is
 // being edited (``editing``), its deletion. ``target``: { database, code }
 function datasetMenu(ctx, target, { editing, deleted, locked } = {}) {
-  if (!ctx.origin) return [];
+  if (!ctx.origin || !editing) return [];
   const attempt = (promise) => promise.catch((e) => window.alert(e.message));
-  return [
-    { label: "New process from this one…", title: "A new process with this one as its template: it starts as a copy, this one is not changed", run: () => ctx.newProcess(target) },
-    ...(!editing ? [] : deleted
-      ? [{ label: "Undo delete", run: () => discard(ctx, { kind: "edit", ...target }) }]
-      : [{ label: "Delete", disabled: locked, title: locked ? "Its database is locked" : "Stage the deletion of this process and its products",
-        run: () => attempt(stageDeletion(ctx, target.database, target.code)) }]),
-  ];
+  return deleted
+    ? [{ label: "Undo delete", run: () => discard(ctx, { kind: "edit", ...target }) }]
+    : [{ label: "Delete", disabled: locked, title: locked ? "Its database is locked" : "Stage the deletion of this process and its products",
+      run: () => attempt(stageDeletion(ctx, target.database, target.code)) }];
 }
 
 // The exchange of a dataset's form that a row of a window stands for: the one linked to the same node
@@ -391,15 +388,6 @@ function patchExchange(input, shown, text) {
     exchange.amount = String((Number(exchange.amount) < 0 ? -1 : 1) * Math.abs(value) / ratio);
   };
 }
-// The patch of a dataset's form that links the exchange of ``input`` ([database, code]) to another process or flow
-function patchSupplier(input, node) {
-  return (draft) => {
-    const exchange = draft.exchanges.find((x) => x.node.database === input[0] && x.node.code === input[1]);
-    if (!exchange) throw new Error("This exchange is not in the dataset any more: reopen it");
-    exchange.node = node;
-  };
-}
-
 // ---------------------------------------------------------------- the fields of a window being edited
 // The keys typed in a field are the field's: not the window's (arrows, Esc), nor the tree's or the list's
 const fieldKeys = (e) => {

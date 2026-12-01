@@ -42,8 +42,8 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   sections: *Technosphere* (products, inputs, waste, avoided products) and *Elementary* (inputs; outputs by
   compartment), or those of the process form (Settings › *View options*), with their location or compartment, amount, unit and comment (hover a comment to read
   all of it). Right-click the column headers to show or hide columns, uncertainty, pedigree and formula among them.
-  The arrows move between the rows; Space opens a row's process or flow, **i** the exchange, Enter makes a process
-  the process of the tab (Ctrl/⌘ + Enter: of a new tab).
+  The arrows move between the rows; Space opens a row's process or flow, **i** (or the **(i)** after the name)
+  the exchange, Enter makes a process the process of the tab (Ctrl/⌘ + Enter: of a new tab).
 - **×** on a row (hover) moves it to *others*, out of the tree and the chart;
   click an *others* row to see what it contains and bring processes back
   (also the way to show processes hidden by the cut-off). Changing the
@@ -281,17 +281,25 @@ a method the older release lacks.
 rest of the page stays as it is. The left sidebar's *Changes* panel only tracks what is staged.
 
 
-- **The same panels, with fields.** *Exchanges* and *Information* keep their rows and columns; what can be changed
-  becomes a field where it is:
-  - *Exchanges*: every row is typed in place. Its name searches the project (type another process or flow and pick
-    it: the amount and the rest of the exchange stay), then its amount and comment; a product has its name, unit and,
-    for co-products, allocation percentage. **i** on a row opens all of its fields under it: the type of uncertainty
-    and its parameters (a lognormal one by its SD², as in SimaPro), the pedigree scores, the formula, the variable name
-    and the comment. The *Uncertainty*, *Pedigree* and *Formula* columns (right-click the headers to show them) show
-    them too. Point at a row for **⇄** (swap it with an alternative: another process making the same product in the
-    same unit, or the same substance in another compartment) and **×** (remove it: it stays in its place, struck, with
-    ↺ to put it back). The line under the list adds an exchange: choose its section, then search a process or a flow
-    of the project (all its databases).
+- **Exchanges and Information only.** While a window is edited it shows these two panels; the others come back when
+  edit mode is turned off. Their rows and columns are those of View mode, and what can be changed is changed where it
+  is:
+  - *Exchanges*: the amount and the comment of every row are fields, and every row shows **⇄** and **×** after its name. **⇄** (or a
+    double-click, or Enter, on the row) swaps the exchange: a search opens in the place of its name, filtered to start
+    with on the processes whose *product* contains the current one (a flow: the flows of its name); change the filters,
+    type words or pick a value with **?**, then pick one. The amount and the rest of the exchange stay. **×** removes it
+    (it stays in its place, struck, with ↺ to put it back). **Right-click** a row (or Space) opens the window of its
+    process or flow; no row is used in the tab while the window is edited. A product is not swapped: double-click it to
+    type its name (its unit and, for co-products, allocation percentage are fields).
+  - **(i)**, before them (or **i**), opens all the fields of an exchange under its row, in a frame
+    around both, and closes them: the type of uncertainty and its parameters (a lognormal one by its SD², as in
+    SimaPro), the pedigree scores, the formula, the variable name and the comment. The *Uncertainty*, *Pedigree*
+    and *Formula* columns (right-click the headers to show them) show them too. The line under the list adds an
+    exchange: choose its section, then search a process or a flow of the project (all its databases).
+  - **From the keyboard**: ↑/↓ move between the rows; **→** enters the fields of a row, where ↑/↓ (and Enter, but in a
+    comment) keep to the same column, ← and → move to the field before or after once the caret is at the end of the
+    text (or all of it selected), and Esc goes back to the row. On a row, **i** goes into its details (Esc comes back),
+    Enter edits its name and Space opens its menu.
   - *Information*: product, unit, name, location, and **whatever fields the dataset records**, under their own names
     (the app expects none of any particular database): short ones as rows, nested ones folded under their name, long
     texts under *Description*. All are typed in place; emptying one takes it away, and *+ Field* or *+ Text* adds one
@@ -321,14 +329,12 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
 - **Apply** writes them all in one transaction. *Apply and rebuild* then builds the open database again if the changes
   affect it (it keeps being served until the new one is ready) and shows it. A failed apply makes nothing: the error
   says which change, and they stay staged.
-- **⋯** of a process window: *New process from this one…* and, while it is being edited, *Delete* (staged like any change; *Undo
-  delete* takes it back, and the changes staged before on that process are gone). A process another one uses cannot be
+- **⋯** of a process window being edited: *Delete* (staged like any change; *Undo delete* takes it back, and the changes staged before on that process are gone). A process another one uses cannot be
   deleted (unless that one is staged for deletion, earlier in the list).
 - **New process** and **New from template…** (the buttons of the *Changes* panel): a name, a location and a database of
   the project, or a new one. The first starts empty; the second asks for a **template**, any process of the project
   (ecoinvent included), and the new one starts as a copy of it, with its products, exchanges, uncertainties, fields; the
-  template is not changed. *New process from this one…* (the **⋯** menu of a process window) opens the same dialog with
-  that process as template. (Negative technosphere inputs of a template are read as waste to treatment when what
+  template is not changed. (Negative technosphere inputs of a template are read as waste to treatment when what
   supplies them treats waste, else as avoided products.) *Waste to treatment* is an output: its search offers the
   processes that treat a waste, those whose product is made in a negative quantity. A treatment sold as a service (a
   positive product) is an *input from technosphere*. *Create* stages the new process and opens its window in edit mode,

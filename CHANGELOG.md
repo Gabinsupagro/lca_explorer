@@ -46,27 +46,35 @@ Changes on `dev`, not released yet.
   factors. They give factors to flows left without one; a project remembers the files of its builds, and a file changed
   or deleted marks its databases as to rebuild.
 - **Processes are edited in their windows** ([docs/user-guide.md](docs/user-guide.md), *Editing processes*). The
-  **pencil** at the top right of a process window (**e**) turns its edit mode on: its *Exchanges* and *Information*
-  panels keep their rows and take fields, and only that window changes colour. The *Edit* button of the top bar, the
+  **pencil** at the top right of a process window (**e**) turns its edit mode on: it shows its *Exchanges* and
+  *Information* panels, which keep their rows and take fields, and only that window changes colour. The *Edit* button of the top bar, the
   right sidebar and the process form dialog are gone. Each change is staged as it is typed; the left sidebar's
   *Changes* panel tracks them as a diff, with *Apply* and *Apply and rebuild*. *Delete* is in the **⋯** menu of a
   process window.
+- **Exchanges**: the **(i)** follows the name, and the names of all the rows line up. In edit mode every row also
+  shows **⇄** and **×** there: **⇄** (or a double-click) searches another process or flow, filtered on the current
+  product to start with; a right-click opens the process or flow in a window; the details (**(i)**) open in a
+  frame around their row, and the rows and fields are reached from the keyboard. The rows are indented under their
+  section, whose headers stand out more, and the compartment of a flow is written as the location of a process. *use
+  instead*, in the *Alternatives* panel, is gone: **⇄** swaps the exchange. The **?** of a filter works in the search
+  of an exchange.
+- **Floating windows stay open** until closed (× or Esc while in focus): the pin is gone. In a tab, **←** goes back to
+  the process shown before. *Use in this tab* and *New process from this one…* are no longer in the **⋯** menu.
 - **Every field can be edited**, whatever the database: *Information* shows the fields a dataset records under their
   own names, nested as stored (the app expects none of ecoinvent's or SimaPro's), long texts under *Description*, and
   any can be typed, taken away or added. Exchanges: type of uncertainty and its parameters, pedigree, formula, comment.
-  Exchange rows are typed in place, their process or flow searched in their name; **⇄** swaps one with an
-  alternative. Units, locations and the values of fields are suggested from the project. Build a database again to see
-  all its fields outside edit mode.
+  The process or flow of an exchange is searched in its name. Units, locations and the values of fields are suggested
+  from the project. Build a database again to see all its fields outside edit mode.
 - **Descriptions are shown as Markdown.**
-- **New process** and **New from template…** are in the *Changes* panel; *New process from this one…* is in the **⋯**
-  menu of a process window. The new process opens in a window in edit mode.
+- **New process** and **New from template…** are in the *Changes* panel. The new process opens in a window in edit
+  mode.
 - **Locations and compartments** after a name are plain grey text, no longer chips.
 - **Lists have a builder, as Obsidian's Bases** ([docs/ui.md](docs/ui.md), *The builder of a list*): **Filter** (conditions
   in nested groups: all, any or none), **Sort** (several keys), **Columns** and **Default ▾**, which saves what is shown
   as the list's default (the cut-off and grouping of *By process* and *By flow* too). The app's defaults are what the
   lists showed before. It replaces the *+ condition* button.
 - **Exchanges in nested sections**: *Technosphere* (products, inputs, waste, avoided products); *Elementary* (inputs;
-  outputs by compartment). Settings › *View options* brings back the sections of the process form.
+  outputs). Settings › *View options* brings back the sections of the process form.
 - **Impacts read table first, chart below**, each in a section that folds. Elementary flows are named by the name
   display there too (*Uncharacterised*, *By flow*).
 - **Names are set in Settings › *Names* only**, for every database, and applied at once; the *Name display* sections of

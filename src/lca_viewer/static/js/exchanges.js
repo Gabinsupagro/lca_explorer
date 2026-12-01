@@ -6,16 +6,17 @@ import { html } from "./html.js";
 import { request } from "./api.js";
 import { fmtAmount, plural, unit } from "./format.js";
 import { loadSetting } from "./prefs.js";
-import { flowTitleNames, processNames } from "./names.js";
+import { flowTitleNames, processNames, secondaryName } from "./names.js";
 import { FlowIcon } from "./icons.js";
 import { ListColumnsContext, ListView } from "./list.js";
 import { FloatingWindow, windowKeys } from "./windows.js";
 import { AddExchange, DATASET_SECTIONS, diffMarks, EditState, exchangeKeys, Field, usersOf } from "./edit.js";
-import { EditorContext } from "./state.js";
+import { EditorContext, WindowsContext } from "./state.js";
+import { emptyQuery, newCondition } from "./query.js";
 import { NodePicker } from "./search.js";
 import { UnitField } from "./suggest.js";
 import { pedigreeText, pedigreeTip, uncertaintySummary, uncertaintyText } from "./uncertainty.js";
-import { Alternatives, ExchangeEditor } from "./exchange-editor.js";
+import { ExchangeEditor } from "./exchange-editor.js";
 import { ProcessWindow } from "./process-window.js";
 
 export {
@@ -119,16 +120,15 @@ function inputSection(e) {
 const oneLine = (text) => (text || "").replace(/\s+/g, " ").trim();
 // The sections of the default layout ("nested", the Exchanges panel's setting): the technosphere (products, inputs,
 // waste to treatment, avoided products) and the elementary flows (resources as inputs, emissions as outputs,
-// one sub-section per compartment, air, water and soil first). The sections of the form are ``EXCHANGE_SECTIONS``.
+// those to air, water and soil first). The sections of the form are ``EXCHANGE_SECTIONS``.
 // A section with no row is dropped; a parent counts the rows of its children.
 const COMPARTMENT_ORDER = ["air", "water", "soil"];
 const compartmentRank = (c) => (!c ? 99 : COMPARTMENT_ORDER.includes(c.toLowerCase()) ? COMPARTMENT_ORDER.indexOf(c.toLowerCase()) : 50);
 function exchangeSections(shown, layout) {
   const of = (section) => shown.filter((r) => r.section === section);
   if (layout === "form") return EXCHANGE_SECTIONS.map(([key, label]) => ({ key, label, items: of(key) })).filter((s) => s.items.length);
-  const emissions = of("emission");
-  const compartments = [...new Set(emissions.map((r) => r.compartment || ""))]
-    .sort((a, b) => compartmentRank(a) - compartmentRank(b) || a.localeCompare(b));
+  const rank = (r) => compartmentRank(r.compartment);
+  const emissions = of("emission").sort((a, b) => rank(a) - rank(b) || (a.compartment || "").localeCompare(b.compartment || ""));
   const all = [
     { key: "tech", label: "Technosphere", items: [] },
     { key: "tech:product", label: "Products", parent: "tech", depth: 1, items: of("product") },
@@ -137,9 +137,7 @@ function exchangeSections(shown, layout) {
     { key: "tech:avoided", label: "Avoided products", parent: "tech", depth: 1, items: of("avoided") },
     { key: "elem", label: "Elementary", items: [] },
     { key: "elem:in", label: "Inputs", parent: "elem", depth: 1, items: of("resource") },
-    { key: "elem:out", label: "Outputs", parent: "elem", depth: 1, items: [] },
-    ...compartments.map((c) => ({ key: `elem:out:${c}`, label: c ? `${c.charAt(0).toUpperCase()}${c.slice(1)}` : "No compartment",
-      parent: "elem:out", depth: 2, items: emissions.filter((r) => (r.compartment || "") === c) })),
+    { key: "elem:out", label: "Outputs", parent: "elem", depth: 1, items: emissions },
   ];
   const total = (s) => s.items.length + all.filter((c) => c.parent === s.key).reduce((n, c) => n + total(c), 0);
   return all.filter((s) => total(s) > 0).map((s) => ({ ...s, count: plural(total(s), "exchange") }));
@@ -213,7 +211,8 @@ function editedRows(info, working, built) {
   const present = form.exchanges.map((e, i) => {
     const held = e.id ? base?.exchanges.find((x) => x.id === e.id) : null;
     const at = e.id ? place.get(e.id) ?? -1 : -1;
-    return { ...rowOf(e, held, at), key: keys[i], exchangeIndex: i, typed: e, mark: mark(keys[i]),
+    // (an added one is keyed by its place: linked to another process, it stays the same row, with the focus)
+    return { ...rowOf(e, held, at), key: e.id ? keys[i] : `new:${i}`, exchangeIndex: i, typed: e, mark: mark(keys[i]),
       order: at >= 0 ? at : (held ? 1e6 : 2e6) + i };
   });
   const removed = (base?.exchanges || []).filter((e) => !form.exchanges.some((x) => x.id === e.id)).map((e, i) => {
@@ -222,27 +221,86 @@ function editedRows(info, working, built) {
   });
   return [...products, ...present, ...removed].sort((a, b) => a.order - b.order);
 }
-// A row under a row of the list, across its columns (Esc closes it)
-function DetailRow({ onClose, children }) {
+// The name of a product being typed, in the place of the name and as wide as it; ``onDone()``: Enter, Esc, or left
+function NameField({ value, onValue, onDone }) {
+  const input = useRef(null);
+  useEffect(() => { input.current.focus(); input.current.select(); }, []);
+  const keys = (e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onDone(); } };
+  return html`<span class="grow" data-value=${value} onKeyDownCapture=${keys} onFocusOut=${onDone}>
+    <${Field} value=${value} label="Product name" size="1" inputRef=${input} onValue=${onValue} /></span>`;
+}
+// A row under a row of the list, across its columns. Its keys are its own; Esc: ``onLeave(row)``, the row above it
+function DetailRow({ onLeave, children }) {
   const columns = useContext(ListColumnsContext);
-  return html`<tr class="exchange-detail" onKeyDown=${(e) => { e.stopPropagation(); if (e.key === "Escape") onClose(); }} onContextMenu=${(e) => e.stopPropagation()}>
+  const leave = (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault(); e.stopPropagation();
+    onLeave(e.currentTarget.previousElementSibling);
+  };
+  return html`<tr class="exchange-detail" onKeyDownCapture=${leave} onKeyDown=${(e) => e.stopPropagation()} onContextMenu=${(e) => e.stopPropagation()}>
     <td colspan=${columns?.length || 1}>${children}</td></tr>`;
+}
+// The keys of a row being edited and of the fields in it (not of the search in its name). On the row: → into its first
+// field. In a field: ↑/↓, and Enter but in a comment, the same column of the row above or below; ← and → past the end
+// of its text (or with all of it selected) the field before or after; Esc back to the row
+const ROW_FIELDS = "td input.field, td textarea.field";
+function rowFieldKeys(e) {
+  const row = e.currentTarget, at = e.target;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || at.closest(".node-field")) return;
+  const fields = [...row.querySelectorAll(ROW_FIELDS)].filter((f) => !f.closest(".node-field"));
+  const used = () => { e.preventDefault(); e.stopPropagation(); };
+  const go = (to) => { if (!to) return; to.focus(); to.select(); to.scrollIntoView({ block: "nearest" }); };
+  if (at === row) {
+    if (e.key === "ArrowRight" && fields.length) { used(); go(fields.find((f) => !f.closest("td.name")) || fields[0]); }
+    return;
+  }
+  if (!fields.includes(at)) return;
+  const text = at.value, start = at.selectionStart, end = at.selectionEnd;
+  const all = start === 0 && end === text.length;
+  const suggests = at.getAttribute("role") === "combobox";  // ↑/↓ and Enter choose among its suggestions
+  if (e.key === "Escape" && !(suggests && at.getAttribute("aria-expanded") === "true")) { used(); row.focus({ preventScroll: true }); return; }
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    const right = e.key === "ArrowRight";
+    if (!all && (right ? start !== text.length : end !== 0)) return;
+    used();
+    const next = fields[fields.indexOf(at) + (right ? 1 : -1)];
+    if (next) go(next); else if (!right) row.focus({ preventScroll: true });
+    return;
+  }
+  const down = e.key === "ArrowDown" || (e.key === "Enter" && at.tagName !== "TEXTAREA");
+  if (suggests || !(down || e.key === "ArrowUp")) return;
+  // in a comment of several lines, ↑/↓ move between them first
+  if (at.tagName === "TEXTAREA" && !all && (down ? text.indexOf("\n", end) >= 0 : text.lastIndexOf("\n", start - 1) >= 0)) return;
+  used();
+  const column = at.closest("td").cellIndex;
+  let other = row;
+  const sibling = () => (down ? other.nextElementSibling : other.previousElementSibling);
+  while ((other = sibling())) {
+    const field = other.matches("tr.exchange") && other.cells[column]?.querySelector("input.field, textarea.field");
+    if (field) { go(field); return; }
+  }
 }
 // ``onOpen(row, e)``: the window of its process or flow; ``onExchange(row, e)``: its exchange window; ``onUse(row, inTab)``:
 // Enter (double-click) on a process or a flow (Ctrl/⌘: in a new tab). Its keys are those of the lists of the windows (``windowKeys``, and in a
 // tab the docked window's).
 // Its columns after the name are chosen as in every list (right-click on the headers), kept in the browser under
 // ``exchangeColumns``: the location or compartment after the name (``place``), the amount, the unit, the comment; the
-// uncertainty, the pedigree and the formula are hidden at first.
-// ``edit``: the dataset as it is edited (``useWorking``), in a window in edit mode: the same list, every row typed in
-// place (its process or flow searched in its name, its amount, comment and formula; a product: its name, unit and
-// allocation). A row's (i) opens all of its fields under it (uncertainty, pedigree, formula…), ⇄ the alternatives it
-// can be swapped with, × removes it; one more exchange from the line under the list. With ``edit.readOnly``, the dataset
-// as staged, read (a dataset window).
-function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, onUse }) {
+// uncertainty, the pedigree and the formula are hidden at first. Right after the name of a row, its buttons: (i), its
+// details (the exchange window).
+// ``edit``: the dataset as it is edited (``useWorking``), in a window in edit mode (``windowKey``): the same list, the
+// amount and the comment of every row typed in place. Each row shows ⇄ and ×: ⇄ (a double-click, Enter) searches
+// another process or flow in the place of its name, filtered on its product (a flow: its name) to start with; × removes
+// it. A right-click (Space) opens the window of its process or flow; no row is used in the tab. A product: a
+// double-click types its name. The fields of an exchange open under its row only by its (i) (or i, which
+// enters them), in a frame around both. One more exchange from the line under the list. Keys: ``rowFieldKeys``. With
+// ``edit.readOnly``, the dataset as staged, read (a dataset window).
+function ProcessExchanges({ index, info, exchanges, edit, windowKey, onOpen, onExchange, onUse }) {
   const ctx = useContext(EditorContext);
-  const [unfolded, setUnfolded] = useState(null);  // what is open under a row: { key, what: "fields" | "swap" }
+  const [unfolded, setUnfolded] = useState(null);  // the key of the row whose fields are open under it
   const focusNew = useRef(false);  // an exchange was added: its amount takes the focus
+  const [naming, setNaming] = useState(null);  // the key of the row whose name is being searched (a product: typed)
+  const namingRow = useRef(null);  // its row, which takes the focus back
+  const windows = useContext(WindowsContext);
   const built = builtRows(index, info, exchanges);
   const rows = edit ? editedRows(info, edit, built) : built;
   const fields = !!edit && !edit.readOnly && !edit.locked && !edit.deleted;
@@ -256,37 +314,72 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
   const several = edit?.form.products.length > 1;
   const users = edit ? usersOf(ctx, edit.read) : [];
   const inUse = (p) => !!p.code && users.some((u) => u.uses[1] === p.code);
-  const toggle = (r, what) => setUnfolded((u) => (u?.key === r.key && u.what === what ? null : { key: r.key, what }));
+  const toggle = (r) => setUnfolded((key) => (key === r.key ? null : r.key));
+  // i: into what is open under the row
+  const enter = (r, e) => {
+    if (r.product || r.mark === "removed") return;
+    const row = e.currentTarget;
+    setUnfolded(r.key);
+    requestAnimationFrame(() => requestAnimationFrame(() => row.nextElementSibling?.querySelector("input, textarea, button, select")?.focus()));
+  };
+  const rowProps = () => ({ onKeyDownCapture: rowFieldKeys });
   const kindOf = (r) => (r.kind === "flow" ? r.section : r.section === "waste" ? "waste" : "process");  // what its search looks through
   const keep = (e) => e.stopPropagation();  // a gesture in the field of a row is no gesture of the row
+  const startNaming = (r) => {
+    if (r.mark === "removed") return;
+    namingRow.current = document.activeElement?.closest("tr.exchange");
+    setNaming(r.key);
+  };
+  const stopNaming = () => {
+    setNaming(null);
+    const row = namingRow.current;
+    requestAnimationFrame(() => { if (document.activeElement === document.body && row?.isConnected) row.focus({ preventScroll: true }); });
+  };
+  const remove = (r) => { setUnfolded(null); edit.change((f) => f.exchanges.splice(r.exchangeIndex, 1)); };
+  const restore = (r) => edit.change((f) => f.exchanges.push(structuredClone(r.held)));
+  const removeProduct = (r) => edit.change((f) => f.products.splice(r.productIndex, 1));
+  // The name of a row; in edit mode, searched (a product: typed) once asked for (``startNaming``: ⇄, a double-click)
+  const typing = (field) => html`<span class="node-field" onClick=${keep} onDblClick=${keep} onMouseDown=${keep} onContextMenu=${keep} onKeyDown=${keep}>${field}</span>`;
+  // what the search starts from: the processes making its product, the flows of its name
+  const startingFilters = (r) => {
+    const { node } = r.typed;
+    const [field, wanted] = r.kind === "flow" ? ["name", node.name] : ["reference_product", node.reference_product || node.name];
+    return { ...emptyQuery(field, "contains"), conditions: [newCondition(field, "contains", wanted)] };
+  };
   const nameCell = (r) => {
     if (r.mark === "removed") return html`<s>${r.name}</s>`;
     if (r.product) {
       return !fields ? html`${r.product.name}${several ? html` <span class="muted">${r.product.allocation} %</span>` : ""}` : html`
-        <span class="product-fields"><${Field} value=${r.product.name} label="Product name" onValue=${(name) => set(r, { name })} />
+        <span class="product-fields">${naming === r.key
+          ? typing(html`<${NameField} value=${r.product.name} onValue=${(name) => set(r, { name })} onDone=${stopNaming} />`)
+          : r.product.name || html`<span class="muted">unnamed</span>`}
           ${several && html`<${Field} className="share-field" value=${r.product.allocation} label="Allocation %" onValue=${(allocation) => set(r, { allocation })} />%`}</span>`;
     }
-    if (!fields) return r.name;
-    return html`<span class="node-field" onClick=${keep} onDblClick=${keep} onMouseDown=${keep} onContextMenu=${keep} onKeyDown=${keep}>
-      <${NodePicker} folder=${ctx.origin.folder} project=${ctx.origin.project} kind=${kindOf(r)} value=${r.name} label=${`${r.kind === "flow" ? "Flow" : "Process"} of the exchange`}
-        placeholder=${`${r.name}: type to search another ${r.kind === "flow" ? "flow" : "process"}`} onPick=${(node) => set(r, { node })} /></span>`;
+    if (!fields || naming !== r.key) return r.name;
+    return typing(html`<${NodePicker} folder=${ctx.origin.folder} project=${ctx.origin.project} kind=${kindOf(r)} value=${r.name} label=${`${r.kind === "flow" ? "Flow" : "Process"} of the exchange`}
+      placeholder=${`${r.name}: type to search another ${r.kind === "flow" ? "flow" : "process"}`} startingFilters=${startingFilters(r)} autoFocus onClose=${stopNaming}
+      onPick=${(node) => set(r, { node })} />`);
   };
-  // The buttons of a row, over the right of its name while it is pointed at: they take no room
+  // The details of a row, its (i): the exchange window; in edit mode all its fields, under it
+  const detailed = (r) => (fields ? !r.product && r.mark !== "removed" : !r.own && r.index !== undefined);
+  const details = (r, e) => (fields ? toggle(r) : onExchange(r, e));
+  // The buttons of a row, right after its name: (i) where it has details; in edit mode ⇄ and × on every row (a removed
+  // one: ↺)
   const actions = (r) => {
-    if (!fields) return "";
-    const button = (label, sign, run, disabled, pressed) => html`<button type="button" aria-label=${label} title=${label} disabled=${disabled} aria-pressed=${pressed}
-      onClick=${(e) => { e.stopPropagation(); run(); }} onDblClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => e.stopPropagation()}>${sign}</button>`;
-    if (r.mark === "removed") {
-      return html`<span class="row-actions shown">${button("Put this exchange back", "↺", () => edit.change((f) => f.exchanges.push(structuredClone(r.held))))}</span>`;
-    }
+    const button = (label, sign, run, disabled, rest = {}) => html`<button type="button" aria-label=${label} title=${label} disabled=${disabled} ...${rest}
+      onClick=${(e) => { e.stopPropagation(); run(e); }} onDblClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => e.stopPropagation()}>${sign}</button>`;
+    const info = detailed(r) && (fields || onExchange) && button("The exchange: amount, comment, uncertainty, pedigree (i)", "i", (e) => details(r, e), false,
+      { class: "info-btn", "aria-label": `Details of ${r.name}`, "aria-expanded": fields ? unfolded === r.key : undefined });
+    if (!fields) return info ? html`<span class="row-actions">${info}</span>` : "";
+    if (r.mark === "removed") return html`<span class="row-actions">${button("Put this exchange back", "↺", () => restore(r))}</span>`;
     if (r.product) {
-      return several ? html`<span class="row-actions">${button(inUse(r.product) ? "Another dataset uses this product: it cannot be removed" : "Remove this co-product",
-        "×", () => edit.change((f) => f.products.splice(r.productIndex, 1)), inUse(r.product))}</span>` : "";
+      const kept = !several ? "A dataset keeps its product" : inUse(r.product) ? "Another dataset uses this product: it cannot be removed" : null;
+      return html`<span class="row-actions">${button("A product is not swapped: double-click it to rename it", "⇄", () => {}, true)}
+        ${button(kept || "Remove this co-product", "×", () => removeProduct(r), !!kept)}</span>`;
     }
-    return html`<span class=${`row-actions ${unfolded?.key === r.key ? "shown" : ""}`}>
-      ${button(r.kind === "flow" ? "Swap with an alternative: the same substance in another compartment (the rest of the exchange stays)"
-        : "Swap with an alternative: another process making the same product (the rest of the exchange stays)", "⇄", () => toggle(r, "swap"), false, unfolded?.key === r.key && unfolded.what === "swap")}
-      ${button("Remove this exchange", "×", () => { setUnfolded(null); edit.change((f) => f.exchanges.splice(r.exchangeIndex, 1)); })}</span>`;
+    return html`<span class="row-actions">${info}
+      ${button(r.kind === "flow" ? "Swap: search another flow (the rest of the exchange stays)" : "Swap: search another process (the rest of the exchange stays)", "⇄", () => startNaming(r))}
+      ${button("Remove this exchange", "×", () => remove(r))}</span>`;
   };
   const amountCell = (r) => {
     if (r.mark === "removed") return html`<s>${fmtAmount(r.shown)}</s>`;
@@ -300,41 +393,62 @@ function ProcessExchanges({ index, info, exchanges, edit, onOpen, onExchange, on
     : html`<${Field} multiline value=${r.typed.comment} label=${`Comment on ${r.name}`} onValue=${(comment) => set(r, { comment })} />`);
   // The uncertainty and pedigree as typed: a click opens the fields of the exchange, where they are chosen
   const opened = (r, text, label) => (!fields ? text : html`<button type="button" class="link cell-open" aria-label=${`${label} of ${r.name}`}
-    onClick=${(e) => { e.stopPropagation(); toggle(r, "fields"); }}>${text || "—"}</button>`);
+    onClick=${(e) => { e.stopPropagation(); toggle(r); }}>${text || "—"}</button>`);
   const exchangeCell = (draw) => (r) => (r.product || r.mark === "removed" ? "" : draw(r));
   const uncertaintyCell = exchangeCell((r) => opened(r, uncertaintySummary(r.typed.uncertainty), "Uncertainty"));
   const pedigreeCell = exchangeCell((r) => opened(r, pedigreeText(r.typed.pedigree), "Pedigree"));
   const formulaCell = exchangeCell((r) => (!fields ? r.typed.formula
     : html`<${Field} value=${r.typed.formula} label=${`Formula of ${r.name}`} onValue=${(formula) => set(r, { formula })} />`));
-  // Under a row: all the fields of its exchange, or the alternatives it can be swapped with
+  // Under a row: all the fields of its exchange (Esc: closed, the focus back on its row)
   const below = (r) => {
-    if (!fields || unfolded?.key !== r.key || r.product || r.mark === "removed") return null;
-    return html`<${DetailRow} key=${`${r.key}:${unfolded.what}`} onClose=${() => setUnfolded(null)}>${unfolded.what === "swap"
-      ? html`<${Alternatives} node=${r.typed.node} kind=${kindOf(r)} onPick=${(node) => { set(r, { node }); setUnfolded(null); }} />`
-      : html`<${ExchangeEditor} exchange=${r.typed} held=${edit.base?.exchanges.find((x) => x.id === r.typed.id)} onChange=${(values) => set(r, values)} />`}<//>`;
+    if (!fields || unfolded !== r.key || r.product || r.mark === "removed") return null;
+    return html`<${DetailRow} key=${r.key} onLeave=${(row) => { setUnfolded(null); row?.focus({ preventScroll: true }); }}>
+      <${ExchangeEditor} exchange=${r.typed} held=${edit.base?.exchanges.find((x) => x.id === r.typed.id)} onChange=${(values) => set(r, values)} /><//>`;
   };
+  // The window of the process or flow of a row being edited. A row linked since the build has no index: its process is
+  // looked up by its database and code
+  const see = async (r, at) => {
+    const flow = r.kind === "flow";
+    let found = r.index;
+    if (found === undefined && !flow) {
+      const is = (field) => ({ field, op: "eq", value: r.node[field] });
+      const hit = await request("/api/search", { predicate: { all: [is("database"), is("code")] }, limit: 1 }).catch(() => null);
+      found = hit?.results[0]?.index;
+    }
+    if (found === undefined) { window.alert(`${r.name} is not in the database as built: apply the changes and rebuild to see it.`); return; }
+    windows.open({ ...(flow ? { flow: found } : { index: found, row: null }), x: at.x, y: at.y }, windowKey);
+  };
+  const openWindow = (r, e) => {
+    if (r.product) return;  // the window being edited is its process's
+    const box = e.currentTarget.getBoundingClientRect();  // (Space: under the row)
+    see(r, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: box.left + 60, y: box.bottom });
+  };
+  // a row of the dataset with no process or flow of the built database (added, replaced) has no window to open
+  const opens = (run) => run && ((r, e) => r.index !== undefined && run(r, e));
   const columns = [
-    { key: "name", label: "Exchange", title: "Its process or flow: right-click for its window, double-click to use it in the tab; (i): the exchange (comment, uncertainty, pedigree)",
-      value: (r) => r.name, tip: (r) => r.full, cell: edit ? nameCell : undefined, chip: edit ? actions : undefined },
+    { key: "name", label: "Exchange", title: fields ? "Its process or flow: ⇄ or double-click to swap it, right-click for its window"
+      : "Its process or flow: right-click for its window, double-click to use it in the tab; (i): the exchange (comment, uncertainty, pedigree)",
+      value: (r) => r.name, tip: (r) => r.full, cell: edit ? nameCell : undefined, chip: actions },
     { key: "place", label: "Location / compartment", kind: "chip", title: "After the name: the location of a process, the compartment of a flow",
-      value: (r) => r.place || "", cell: (r) => (!r.place ? "" : r.kind === "flow" ? html` <span class="muted small">${r.place}</span>` : html` <span class="loc-chip">${r.place}</span>`) },
+      value: (r) => r.place || "", cell: (r) => secondaryName(r.place) },
     { key: "amount", label: "Amount", kind: "num", format: fmtAmount, title: "As recorded in the dataset (waste and avoided products positive)", value: (r) => r.shown, cell: edit ? amountCell : undefined },
     { key: "unit", label: "Unit", kind: "unit", width: 72, value: (r) => unit(r.unit), cell: edit ? unitCell : undefined },
-    { key: "comment", label: "Comment", width: 220, title: "Comment on the exchange, on one line (hover it for all of it; i: the exchange window)",
+    { key: "comment", label: "Comment", width: 220, title: "Comment on the exchange, on one line (hover it for all of it)",
       value: (r) => oneLine(r.comment), tip: (r) => r.comment?.trim() || undefined, cell: edit ? commentCell : undefined },
     { key: "uncertainty", label: "Uncertainty", width: 200, hidden: true, title: "Uncertainty distribution recorded on the exchange", value: (r) => uncertaintyText(r.ex) || "", cell: edit ? uncertaintyCell : undefined },
     { key: "pedigree", label: "Pedigree", width: 90, hidden: true, title: "Pedigree scores of the exchange: reliability, completeness, time, geography, technology",
       value: (r) => pedigreeText(r.ex?.pedigree), tip: (r) => pedigreeTip((r.typed || r.ex)?.pedigree), cell: edit ? pedigreeCell : undefined },
     { key: "formula", label: "Formula", width: 140, hidden: true, title: "Formula of the amount, as recorded", value: (r) => r.ex?.formula || "", cell: edit ? formulaCell : undefined },
   ];
-  // a row of the dataset with no process or flow of the built database (added, replaced) has no window to open
-  const opens = (run) => run && ((r, e) => r.index !== undefined && run(r, e));
   return html`
     <${ListView} key=${`dataset-${index ?? "new"}-${layout}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
       className=${`exchange-list ${fields ? "fields" : ""}`} empty="The dataset records no exchange." match=${(r) => `${r.name} ${r.full} ${r.comment || ""}`}
-      filter=${built.length ? built.length > 8 : undefined} rowClass=${(r) => r.mark || ""}
-      onOpen=${opens(onOpen)} onInfo=${fields ? (r) => toggle(r, "fields") : onExchange} below=${below}
-      hasInfo=${(r) => (fields ? !r.product && r.mark !== "removed" : !r.own && r.index !== undefined)} onUse=${opens(onUse)} columns=${columns} columnsKey="exchangeColumns" />
+      filter=${built.length ? built.length > 8 : undefined} rowClass=${(r) => `${r.mark || ""} ${fields && unfolded === r.key ? "unfolded" : ""}`}
+      hint=${fields ? "Double-click or Enter: swap it (a product: rename it) · Right-click or Space: its window · →: its fields · i: its details" : undefined}
+      onOpen=${fields ? openWindow : opens(onOpen)} onUse=${edit ? (fields ? startNaming : undefined) : opens(onUse)}
+      onInfo=${fields ? enter : onExchange ? details : undefined} hasInfo=${detailed} infoButton=${false} below=${below}
+      rowProps=${fields ? rowProps : undefined} rowIndent=${1}
+      columns=${columns} columnsKey="exchangeColumns" />
     ${fields && html`<${AddExchange} working=${edit} onAdd=${() => { focusNew.current = true; }} />`}
     ${edit && !edit.readOnly && html`<${EditState} working=${edit} />`}`;
 }

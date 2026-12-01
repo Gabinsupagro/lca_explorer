@@ -13,7 +13,7 @@ import { EmptyState } from "./overlays.js";
 import { Fold, PanelBar } from "./controls.js";
 import { dblUse, listCell, ListColumnsContext, ListView, NameCell, rowHint } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
-import { datasetMenu, Editable, patchExchange, patchSupplier, quickEdit, useWorking } from "./edit.js";
+import { datasetMenu, Editable, patchExchange, quickEdit, useWorking } from "./edit.js";
 import { ProcessInformation } from "./information.js";
 import { ExchangeMeta, hasExchangeMeta, NO_ROWS, ProcessExchanges, suppliedTo } from "./exchanges.js";
 import { relative } from "./compare.js";
@@ -138,7 +138,7 @@ function DatasetWindow({ target, windowKey, win, onClose, onBack }) {
         ${working?.gone ? html`<p class="muted">This new process is not staged any more: it was applied or discarded.</p>`
           : working?.error ? html`<div class="error">${working.error}</div>`
           : !form ? html`<${EmptyState} busy>Reading the dataset…<//>`
-          : tab === "exchanges" ? html`<section><${ProcessExchanges} info=${info} edit=${edit} /></section>`
+          : tab === "exchanges" ? html`<section><${ProcessExchanges} info=${info} edit=${edit} windowKey=${windowKey} /></section>`
           : html`<${ProcessInformation} info=${info} details=${{}} edit=${edit} />`}
       </div>
     <//>`;
@@ -278,24 +278,6 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
       ] : []),
     ],
   };
-  // In edit mode, on the window of an input of a process: "use instead" links that exchange, in the dataset(s) of the
-  // process(es) above, to an alternative (same amount): staged like any other change
-  const replaceable = editing && !exchange && !target.direct && parentMetas.length > 0;
-  async function useInstead(a) {
-    try {
-      const alt = await request(`/api/activity/${a.index}?method=${method}`);
-      const node = { database: alt.database, code: alt.code, name: alt.name, reference_product: alt.reference_product,
-        location: alt.location, unit: alt.unit, categories: [], type: "process" };
-      for (const m of parentMetas) {
-        const found = await request(`/api/activity/${m.index}/exchanges?product=${target.index}`);
-        const e = found.inputs[0];
-        if (!e) throw new Error(`This input is not in the dataset of ${m.name}`);
-        // (a model built before the build recorded what exchanges link to: the product itself is what the dataset links to)
-        await quickEdit(ctx, m.database, m.code, patchSupplier(e.input || [info.database, info.code], node));
-      }
-      onClose();
-    } catch (err) { setError(err.message); }
-  }
   const alternativesPanel = {
     load: inputsOf, empty: "No input from the technosphere.", label: (a) => a.name,
     chip: (a, depth) => (a.current && depth === 0 ? html` <span class="muted">current</span>` : ""), rowClass: (a, depth) => (a.current && depth === 0 ? "current" : ""),
@@ -310,9 +292,6 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
         value: (a, above, depth) => (depth ? (a.impact && a.of ? a.impact / a.of : null) : a.relative),
         cell: (a, above, depth) => (depth ? html`<span class="muted">${a.impact && a.of ? `${pct(a.impact / a.of)} of it` : ""}</span>`
           : a.relative === null || a.relative === undefined ? "" : `${a.relative > 0 ? "+" : ""}${pct(a.relative)}`) },
-      ...(replaceable ? [{ key: "use", label: "", width: 96, sort: false, value: () => "",
-        cell: (a, above, depth) => (depth === 0 && !a.current ? html`<button class="chip" title="Link this input to that process instead (same amount): staged, applied with the other changes"
-          onClick=${(e) => { e.stopPropagation(); useInstead(a); }}>use instead</button>` : "") }] : []),
     ],
   };
   // Characterisation: its total impacts per unit of its product (cumulative, G, and direct, U: nothing solved) in the
@@ -326,7 +305,8 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   // The exchange window is its one panel; the activity's: Explore first (the tree of a tab; the explorer of a window: a
   // direct emissions row opens on its emissions), then its exchanges as the dataset records them, its impacts, what
   // makes its score (a tab's window only: the Impacts panel, of the tab's process and amount), users, alternatives,
-  // information (what the process is, and its description)
+  // information (what the process is, and its description). In edit mode: the two that are edited, Exchanges and
+  // Information
   const tabs = (info || full) && !exchange ? [
     full && { id: "explore", label: "Explore", icon: "explore" },
     info && (exchanges || edited) && { id: "exchanges", label: "Exchanges", count: edited ? editedCount : builtCount, icon: "exchanges" },
@@ -335,7 +315,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
     info && { id: "users", label: users?.waste ? "Treats" : "Used by", count: users?.count, icon: "users" },
     alternatives && !target.direct && { id: "alternatives", label: "Alternatives", count: alternatives.count, icon: "alternatives" },
     info && { id: "information", label: "Information", icon: "information" },
-  ].filter(Boolean) : [];
+  ].filter((t) => t && (!editing || t.id === "exchanges" || t.id === "information")) : [];
   const shown = exchange ? "tree" : tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   useEffect(() => { body.current?.scrollTo(0, 0); }, [shown]);
   // Docked (a tab): the keys of the windows in the rows of its panels (↑ on the first row: back to its active panel in
@@ -381,7 +361,6 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
       onDock=${onDock !== undefined ? onDock : info && !exchange && !docked ? (place) => { onOpenTab(info, place); onClose(); } : null}
       menu=${info && !exchange ? [
         // (docked: the process of the tab, already in a tab)
-        ...(onUseAsRoot && !docked ? [{ label: "Use in this tab", title: "Show this process in the tab in focus", run: () => { onUseAsRoot(info); onClose(); } }] : []),
         ...(docked ? [] : [{ label: "Open in new tab", title: "Open it in a new tab (or drag the window by its header to a tab bar or the edge of a pane)",
           run: () => { if (onDock) onDock(null); else { onOpenTab(info); onClose(); } } }]),
         ...datasetMenu(ctx, dataset, { editing, deleted: working?.deleted, locked }),
@@ -429,7 +408,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
             </section>`}
           ${shown === "exchanges" && info && (exchanges || edited) && html`
             <section>
-              <${ProcessExchanges} index=${target.index} info=${info} exchanges=${exchanges} edit=${edited}
+              <${ProcessExchanges} index=${target.index} info=${info} exchanges=${exchanges} edit=${edited} windowKey=${windowKey}
                 onOpen=${(r, e) => (r.kind === "flow" ? follow({ flow: r.index }, e) : openActivity(r.index, e))}
                 onExchange=${(r, e) => (r.kind === "flow" ? follow({ flow: r.index, activities: [target.index], exchange: true }, e) : openExchange(r.index, base, e))}
                 onUse=${(r, inTab) => (r.kind === "flow" ? use?.flow({ flow: r.index }, inTab) : useAsRoot(r, inTab))} />

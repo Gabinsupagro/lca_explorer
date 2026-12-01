@@ -176,7 +176,7 @@ function TabsPanel({ tabs, flowTabs = [], compare, setCompare, paneApi, floatApi
     : r.kind === "exchange" || r.kind === "dataset" ? html`<span class="muted">${nameOf(r)}</span>`
     : html`<span class="dot" style=${{ background: compareColor(tabs.indexOf(r.t)) }}></span>${labels[r.t.id]}`);
   const tip = (r) => (r.kind === "flow" ? `Flow: ${r.t.flow.name} (${r.t.flow.place})` : r.kind === "model" ? `Impact model: ${nameOf(r)}`
-    : r.kind === "exchange" || r.kind === "dataset" ? nameOf(r) : fullLabels[r.t.id]) + (r.float ? `, floating${r.float.pinned ? " (pinned)" : ""}` : "");
+    : r.kind === "exchange" || r.kind === "dataset" ? nameOf(r) : fullLabels[r.t.id]) + (r.float ? ", floating" : "");
   const current = paneApi.panes.find((q) => q.id === paneApi.current) || lastPane;
   const focusedFloat = floatApi.windows.find((w) => w.key === floatApi.current);
   return html`

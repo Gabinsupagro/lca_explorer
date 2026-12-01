@@ -221,16 +221,14 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
   MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);
   WINDOW_OPENERS[id] = (x, y) => windows.open({ flow: current, x, y }, id);
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
-  const closeOthers = () => windows.closeUnpinned(float?.key);
   // A double-click (Enter) on a row: a flow becomes the flow of this window; a process or a model opens in a new tab
   const use = {
-    process: (index) => activityOf(index, picks.method).then((found) => { closeOthers(); onOpenTab(id, found); }).catch(() => {}),
+    process: (index) => activityOf(index, picks.method).then((found) => { onOpenTab(id, found); }).catch(() => {}),
     flow: (target, inTab) => {
-      closeOthers();
       if (inTab) onOpenTab(id, { ...target, scope: scoped ? scope : null });
       else if (target.flow !== current) setCurrent(target.flow);
     },
-    model: (method) => { closeOthers(); onOpenTab(id, { model: { method } }); },
+    model: (method) => { onOpenTab(id, { model: { method } }); },
   };
   return html`
     <${TabUseContext.Provider} value=${use}>
