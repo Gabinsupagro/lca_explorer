@@ -43,4 +43,4 @@ def test_elementary_flows_of_the_impacts_lists_are_named_by_the_name_display():
 def test_the_names_of_the_charts_follow_the_recipe_of_the_name_display():
     # the memos that hold names are rebuilt when the recipe changes, not only the method format
     assert "nameStamp = JSON.stringify([nameFormat, nameDisplay]);" in APP
-    assert "Settings › Names" in APP
+    assert "<${NameDisplay} kind=" in APP  # set in the panels of the left sidebar

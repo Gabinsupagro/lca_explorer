@@ -6,9 +6,9 @@ import { html } from "./html.js";
 import { activityOf, request, useGet } from "./api.js";
 import { count, fmt, fmtAmount, unit } from "./format.js";
 import {
-  dragProcess, EditorContext, MODEL_WINDOW_OPENERS, PicksContext, TabUseContext, WINDOW_OPENERS, WindowsContext
+  dragProcess, EditorContext, MODEL_WINDOW_OPENERS, PicksContext, TabUseContext, WindowsContext
 } from "./state.js";
-import { flowTitleNames, methodLabel, methodTitle } from "./names.js";
+import { flowHeaderLine, flowTitleNames, methodLabel, methodTitle } from "./names.js";
 import { FlowIcon } from "./icons.js";
 import { EmptyState } from "./overlays.js";
 import { PanelBar } from "./controls.js";
@@ -45,16 +45,17 @@ const flowPanelsOf = (info) => (info ? [
 ].filter(Boolean) : []);
 
 // The title of a flow: its icon, name and compartment (what the flow is, as the name: plain text) and, if it carries
-// one, its location (a chip, as a process's); under it, its kind and unit
-// (the ``head`` of its window header: see ``WindowHeader``)
+// one, its location (a chip, as a process's); under it, its header line (*Settings* › *Names*; by default its kind and
+// unit) (the ``head`` of its window header: see ``WindowHeader``)
 function flowHead(info) {
   if (!info) return { name: "…" };
   const names = flowTitleNames(info);
   return {
     mark: html`<${FlowIcon} resource=${info.resource} size=${13} /> `, nameClass: "flow-title",
-    name: html`${names.main}${names.qual && html`<span class="flow-compartment">, ${names.qual}</span>`}
-      ${info.location && html` <span class="loc-chip" title="Location of the flow">${info.location}</span>`}`,
-    subtitle: `Flow · ${info.resource ? "resource" : "emission"} · ${unit(info.unit)}`,
+    name: html`${names.main}${names.qual && html`<span class="flow-compartment">, ${names.qual}</span>`}`,
+    tip: [names.main, names.qual].filter(Boolean).join(", "),
+    chips: info.location && html`<span class="loc-chip" title="Location of the flow">${info.location}</span>`,
+    subtitle: flowHeaderLine(info),
   };
 }
 
@@ -215,10 +216,9 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
     onSave(id, { flow });
     onTitle(id, { name: info.name, location: info.place, flow: current, resource: info.resource });
   }, [info, scoped, tab]);
-  // The Methods panel opens the impact model window of the tab in focus, the Tabs panel the window of the tab's object:
-  // a flow tab answers both (the impact model window could not open while a flow tab had the focus)
+  // The Methods panel opens the impact model window of the tab in focus: a flow tab answers it (the impact model window
+  // could not open while a flow tab had the focus)
   MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);
-  WINDOW_OPENERS[id] = (x, y) => windows.open({ flow: current, x, y }, id);
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
   // A double-click (Enter) on a row: a flow becomes the flow of this window; a process or a model opens in a new tab
   const use = {

@@ -719,6 +719,35 @@ def test_create_and_delete_projects(project):
         editing.delete_project("toy")
 
 
+def test_the_impact_methods_of_a_project_and_those_it_is_built_with(project, tmp_path):
+    """*Impact methods* under a project in *Projects*: its methods as they are, ``built`` those of its project cache; the
+    biosphere database is told apart by its flows and no processes."""
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from lca_viewer import project_cache
+    from lca_viewer.server import create_server
+
+    client = TestClient(create_server(tmp_path / "data"))
+    folder = str(project)
+    databases = {d["name"]: (d["processes"], d["flows"])
+                 for d in client.get("/api/brightway", params={"folder": folder}).json()["projects"][0]["databases"]}
+    assert databases == {"bg": (3, 0), "bio": (0, 2)}
+
+    def methods():
+        return client.get("/api/brightway/project-methods", params={"folder": folder, "project": "toy"}).json()["methods"]
+
+    assert methods() == [{"name": ["toy", "gwp"], "unit": "kg CO2-eq", "built": False}]
+    cache = sources.project_cache_dir(tmp_path / "data", project.resolve(), "toy")
+    cache.mkdir(parents=True)
+    (cache / "project.json").write_text(json.dumps({"format": project_cache.FORMAT, "methods": [{"name": ["toy", "gwp"]}]}),
+                                        encoding="utf-8")
+    assert [m["built"] for m in methods()] == [True]
+    unknown = client.get("/api/brightway/project-methods", params={"folder": folder, "project": "nothing"})
+    assert unknown.status_code == 404
+
+
 @pytest.mark.slow
 def test_methods_chosen_for_the_build_and_added_later(project, tmp_path):
     """A database is built with the impact methods chosen; more are added to it once open (only their

@@ -7,7 +7,8 @@ import { html } from "./html.js";
 import { exchangesStamp, request } from "./api.js";
 import { count, fmt, fmtAmount, pct, unit } from "./format.js";
 import { dragProcess, EditorContext, PicksContext, TabUseContext, WindowsContext } from "./state.js";
-import { methodLabel, processCell, processLabel, processTitle } from "./names.js";
+import { methodLabel, processCell, processHeaderLine, processLabel, processTitle } from "./names.js";
+import { ProcessIcon } from "./icons.js";
 import { rowAmount } from "./rows.js";
 import { EmptyState } from "./overlays.js";
 import { Fold, PanelBar } from "./controls.js";
@@ -131,7 +132,8 @@ function DatasetWindow({ target, windowKey, win, onClose, onBack }) {
   return html`
     <${Window} target=${target} win=${win} label="Process" className=${`process-window dataset-window ${button.on ? "editing" : ""}`} edit=${button}
       menu=${menu} onClose=${onClose} onBack=${onBack} onKeyDown=${editKeys(button, windowKeys({ tabs: panels, shown: tab, setTab, body, onClose }))}
-      head=${{ name: form ? html`${form.process.name} <span class="loc-chip">${form.process.location}</span>` : "…",
+      head=${{ mark: html`<${ProcessIcon} size=${13} />`, name: form ? form.process.name : "…",
+        chips: form && html`<span class="loc-chip">${form.process.location}</span>`,
         subtitle: form && `${create ? "New process" : "Dataset"} · ${working.entry.database}` }}>
       <${PanelBar} panels=${panels} current=${tab} setCurrent=${setTab} label="Panels of the process" />
       <div class="info-body" ref=${body}>
@@ -154,7 +156,7 @@ function DatasetWindow({ target, windowKey, win, onClose, onBack }) {
 // the tab's tree adds: { characterisation: the multi indicator chart and table under the totals, contribution(node,
 // label): the Impacts panel, its first sub-panel *Multi indicator* the window's own (``node``), contributionTab: the
 // sub-panel shown }; ``onDown``: ↓ on the panel bar while *Explore* is shown (into the tree); ``explore``: a count that
-// shows *Explore* each time it changes (the tab's view options strip asked for: key v, the Tabs panel).
+// shows *Explore* each time it changes (the tab's view options strip asked for: key v).
 function ProcessWindow({ target, windowKey, win, model, method, methodInfo, rootImpact, rowsById = NO_ROWS, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, tree, onDown, treePanels, onDock, explore }) {
   // ``tree``: the window of a process with its tree (a tab, or a floating window of the workspace): the same panels
   // floating or docked; without it, an exchange (``target.exchange``)
@@ -364,12 +366,14 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
       menu=${info && !exchange ? datasetMenu(ctx, dataset, { editing, deleted: working?.deleted, locked }) : []}
       onKeyDown=${editKeys(full && shown === "explore" ? null : button, full ? dockedKeys : windowKeys({ tabs, shown, setTab, body, onClose, exchange }))}
       head=${{
-        name: html`${target.direct ? "Direct emissions of " : ""}${renamed || (info ? processTitle(info) : "…")}${" "}
-          ${info && html`<span class="loc-chip">${info.location}</span>`}
-          ${staged && html` <span class="chip staged" title="A change of this process is staged: the tree and the impacts are those of the last build">changes staged</span>`}
-          ${editing && locked && html` <span class="chip" title="Its database is locked">🔒 locked</span>`}`,
-        subtitle: info && (exchange ? `Exchange · ${info.reference_product} · ${unit(info.unit)}` : [info.activity_type, info.reference_product, unit(info.unit)].filter(Boolean).join(" · ")),
-        extra: info && renamed && html`<div class="window-subtitle muted">renamed in this view · ${info.name}</div>` }}>
+        mark: html`<${ProcessIcon} size=${13} />`,
+        name: `${target.direct ? "Direct emissions of " : ""}${renamed || (info ? processTitle(info) : "…")}`,
+        chips: html`${info && html`<span class="loc-chip">${info.location}</span>`}
+          ${staged && html`<span class="chip staged" title="A change of this process is staged: the tree and the impacts are those of the last build">changes staged</span>`}
+          ${editing && locked && html`<span class="chip" title="Its database is locked">🔒 locked</span>`}`,
+        // the header line (the name display, *Names*); of an exchange window, what its exchange is of
+        subtitle: info && (exchange ? `Exchange · ${info.reference_product} · ${unit(info.unit)}` : processHeaderLine(info, production)),
+        extra: info && renamed && html`<div class="window-subtitle muted clamped" title=${info.name}>renamed in this view · ${info.name}</div>` }}>
       ${error && html`<div class="error">${error}</div>`}
       ${(info || docked) && html`
         ${!exchange && html`<${PanelBar} panels=${tabs} current=${shown} setCurrent=${setTab} barRef=${tabsBar} label="Panels of the process"

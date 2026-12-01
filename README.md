@@ -26,7 +26,8 @@ your Brightway (v2.5) project folder.
 - Custom view, process contribution, flow contribution and rules contribution analyses; the method names in the
   results are yours to format.
 - Find alternative producers of the same product.
-- Open a whole project and search all its databases at once, with complex filters (location, CPC codes, etc., with helpers listing the values).
+- Open a whole project and search all its databases at once, its processes, elementary flows and impact models, with complex filters (location, CPC codes, compartments, etc., with helpers listing the values).
+- A process explorer, a biosphere and an impact model panel beside your tabs, to browse a product system or find a flow without leaving what you are reading.
 - Split screens and tabs to keep several process views side by side (a tab shows the panels of a process: its
   tree, who uses it, its alternatives, its description); save and load the views you like.
 - Manage Brightway projects and databases.

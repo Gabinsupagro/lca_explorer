@@ -30,7 +30,7 @@ def test_one_panel_bar():
     assert "<${PanelBar} vertical shown=${open}" in side and "if (id === tab && open) setOpen(false)" in side
     assert "<${ProjectSelector} loaded=${loaded} compact=${!open} onProjects=${onProjects} />" in side and "onClick=${onSettings}" in side
     assert "<${ProjectSelector}" not in body("App") and "sidebar-reopen left" not in APP
-    # the Projects dialog opens from the project selector only (no button of the top bar)
+    # the Projects dialog opens from the project selector only
     assert "onProjects=${(use) => setProjectsOpen(use ? { use } : true)}" in APP and ">Projects</button>" not in APP
     assert "run: () => onProjects()" in body("ProjectSelector") and 'label: "Browse projects…"' in body("ProjectSelector")
     assert "database-title" not in APP and 'label="Project"' in body("ProjectSelector")
@@ -79,7 +79,7 @@ def test_one_dialog():
 
 
 def test_notices_status_and_empty_states():
-    # U9: one notice (the foot of the page, above the tree), one status (the top bar), one empty state
+    # U9: one notice (the foot of the page, above the tree), one status (the status bar), one empty state
     assert 'class="toast' not in APP and "setToast" not in APP
     assert '<${Notice} place="page"' in body("App") and 'action="Undo"' in body("App")
     tree = body("TabTree")

@@ -34,7 +34,7 @@ def test_there_is_no_compare_mode_any_more():
     app = body("App")
     for gone in ["mode-switch", "comparing", "setMode", "setCompare", 'loadPreference("mode"', "<${ComparisonView}"]:
         assert gone not in app, gone
-    assert '<div class="top-right"></div>' in app
+    assert "top-bar" not in APP and "top-bar" not in CSS
     assert ".mode-switch" not in CSS and ".app.comparing" not in CSS
     assert "KeyedLabel" not in APP and "key-hint" not in CSS
     # a window does not take the keys away from the trees
@@ -56,24 +56,23 @@ def test_a_compare_window_is_a_window_floating_or_docked_with_no_tree():
     assert "MODEL_WINDOW_OPENERS[id] =" in body("CompareTab")
     window = body("CompareWindow")
     assert "<${Window} docked=${docked}" in window and 'className="compare-window"' in window and "onDock=${onDock}" in window
-    # *Compare with* above the panel bar and the panels of the former mode
-    assert window.index("<${CompareWith}") < window.index("<${ComparisonView}")
+    # what adds processes, the comparison list, then the panel bar and its panels
+    assert window.index("<${ComparisonAdd}") < window.index("<${ComparisonList}") < window.index("<${ComparisonView}")
     assert "<${PanelBar}" in body("ComparisonView")
     for label in ["Compare contributions", "Cascade", "Multi indicator matrix"]:
         assert f'"{label}"' in module("compare.js"), label
     # its frame, tab and focus field take its colour and name
     assert ".kind-compare, .compare-window { --kind: var(--kind-compare); }" in CSS
     assert 'title?.compare ? "compare"' in module("workspace.js") and "if (title.compare)" in body("focusLabel")
-    assert '"compare" : "process"' in body("TabsPanel")  # listed in the Tabs panel, with its icon
 
 
 def test_a_hidden_compare_tab_computes_nothing():
     view = body("ComparisonView")
     assert "if (!active || pending || body.entries.length < 2 || data?.key === key) return;" in view
-    assert "${!active ? null :" in view and "${active && html`<${CompareWith}" in body("CompareWindow")
+    assert "${!active ? null :" in view and "${active && html`<${ComparisonList}" in body("CompareWindow")
     assert "active=${visible}" in body("CompareTab")
-    # each compare window keeps its own selection, panel and options
-    assert "useState(() => initial?.state?.compare || initial?.compare || {})" in body("CompareTab")
+    # each compare window keeps its own list, selection, panel and options
+    assert "useState(() => comparisonOf(initial?.state?.compare || initial?.compare || {}, tabs))" in body("CompareTab")
 
 
 def test_the_compare_icon_is_beside_the_pencil_of_a_process_window_with_a_tree():
@@ -137,6 +136,115 @@ const read = (c) => { const s = compareSelection(tabs, c); return [s.chosen.map(
 console.log(JSON.stringify([read({ from: "b", baseline: "b" }), read({ from: "gone", baseline: "gone" })]));
 """
     assert run_node(script) == [[["a", "b", "c"], "b"], [["a", "b", "c"], "a"]]
+
+
+def test_a_new_comparison_starts_empty_from_the_panel_bar():
+    side = body("LeftSidebar")
+    assert 'tools=${html`<button class="sidebar-compare" onClick=${onCompare}' in side and "<${CompareIcon} />" in side
+    assert "onCompare=${() => floatCompare({ entries: [] })}" in body("App")
+    # no comparison until two processes are compared; the empty list says how to fill it
+    view = body("ComparisonView")
+    assert "usable.length < 2 ?" in view and "Add at least two processes to compare" in view
+    assert "chosen.length < 2 ?" in view and "Tick at least two processes to compare." in view
+
+
+def test_processes_are_added_from_open_windows_a_search_and_alternatives():
+    add = body("ComparisonAdd")
+    assert "<${MenuButton}" in add and "add(others.map(windowEntry))" in add
+    assert "<${ProcessSearch} root=${null}" in add and "onSelect=${addProcess}" in add
+    # Enter and Esc of the search do not dock or close the window
+    assert "e.stopPropagation()" in add and "onKeyDownCapture" in add
+    alternatives = body("ComparisonAlternatives")
+    assert "/alternatives?method=${method}" in alternatives and 'kind: "tick"' in alternatives
+    assert "processEntry(a, amount, info.layout)" in alternatives  # compared at the amount of the one listed
+    assert "removeEntries(c, [e.id])" in body("ComparisonList")
+
+
+# The functions of the comparison list, run by node with stand-ins for what they take from other modules
+LIST_STUBS = """
+const processTitleOf = (r) => ({ name: r.name, location: r.location, reference_product: r.reference_product,
+  database: r.database, index: r.index });
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
+const TREE_OPTIONS = ["groupByRules"];
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+let n = 0;
+const newId = (prefix) => `${prefix}${++n}`;
+const preferredView = () => ({ groupByRules: false, columns: [] });
+const preferredStart = () => ({ display: "list", cutoff: 5, cutoffBasis: "total" });
+const win = (id, index, more = {}) => ({ id, state: { root: { index, name: `p${index}`, location: "FR", database: "db",
+  code: `c${index}` }, amount: 1, expanded: [`${index}`], rules: [{ scope: "*", name: "shared" }, { scope: "1/2", name: "own" }],
+  layout: "A", method: 3, ...more } });
+"""
+
+
+def run_list(script: str):
+    return run_node(LIST_STUBS + body("entryState") + body("comparisonOf") + body("followWindows") + script)
+
+
+@needs_node
+def test_a_comparison_saved_in_the_former_format_opens_with_the_open_windows():
+    out = run_list("""
+const windows = [win("a", 1), win("b", 2), win("c", 3)];
+const old = comparisonOf({ from: "a", chosen: ["b", "a", "gone"], baseline: "b", panel: "difference" }, windows);
+const seeded = comparisonOf({ from: "b", baseline: "b" }, windows);
+const own = { entries: [] };
+const of = (c, id) => c.entries.find((e) => e.id === id)?.win;
+console.log(JSON.stringify([old.entries.map((e) => e.win), old.chosen.map((id) => of(old, id)), of(old, old.baseline), old.panel,
+  old.from, seeded.entries.length, "chosen" in seeded, of(seeded, seeded.baseline), comparisonOf(own, windows) === own,
+  old.entries[0].state.rules.map((r) => r.name), "method" in old.entries[0].state, old.entries[0].state.root.code]));
+""")
+    assert out == [["a", "b", "c"], ["b", "a"], "b", "difference", "a", 3, False, "b", True, ["own"], False, "c1"]
+
+
+@needs_node
+def test_closing_a_window_leaves_the_comparison_list_as_it_was():
+    out = run_list("""
+const windows = [win("a", 1), win("b", 2)];
+const { entries } = comparisonOf({}, windows);
+const changed = followWindows(entries, [win("a", 1, { amount: 7 }), windows[1]], "A");
+const closed = followWindows(changed, [], "A");
+const rebuilt = followWindows(changed, [win("a", 9, { layout: "old" })], "A");  // not restored yet: says nothing
+const back = followWindows(changed, [win("a", 4)], "A");  // reopened (Undo), then given another process
+console.log(JSON.stringify([followWindows(entries, windows, "A") === entries, changed.map((e) => e.state.amount),
+  closed === changed, rebuilt === changed, closed.length, back[0].state.root.index, back[1] === changed[1]]));
+""")
+    assert out == [True, [7, 1], True, True, 2, 4, True]
+
+
+@needs_node
+def test_entries_are_added_compared_and_removed():
+    out = run_list("""
+let c = { entries: [] };
+const [x, y, z] = [1, 2, 3].map((i) => processEntry({ index: i, name: `p${i}`, location: "FR" }, 2, "A"));
+c = addEntries(c, [x, y]);
+const all = c.chosen === undefined;  // all compared
+c = addEntries({ ...c, chosen: [x.id], baseline: x.id }, [z]);
+const added = c.chosen.length;
+c = removeEntries(c, [x.id]);
+console.log(JSON.stringify([all, added, c.entries.map((e) => e.state.root.index), c.chosen.length, c.baseline ?? null,
+  y.win, y.state.amount, y.state.expanded, y.state.cutoff, y.state.rules]));
+""")
+    assert out == [True, 2, [2, 3], 1, None, None, 2, ["2"], 5, []]
+
+
+@needs_node
+def test_a_process_of_the_list_is_found_again_after_a_build():
+    out = run_list("""
+const p = (index, code, product = "flour") => ({ index, code, name: "mill", location: "FR", database: "db",
+  reference_product: product });
+const built = [p(0, "bran", "bran"), p(1, "other"), p(2, "flour")];
+const request = async (url) => (url === "/api/search" ? { results: built } : built[Number(url.split("/").pop())]);
+const info = { layout: "B", activities: built.length };
+const state = { root: p(0, "flour"), amount: 3, expanded: ["0", "0/5"], pinned: ["0/5"], rules: [{ scope: "0" }], layout: "A" };
+(async () => {
+  const moved = await relocate(state, info);
+  const gone = await relocate({ ...state, root: p(0, "x", "semolina") }, info);
+  const kept = await relocate({ ...state, root: p(2, "flour"), layout: undefined }, info);
+  console.log(JSON.stringify([moved.root.index, moved.expanded, moved.pinned, moved.rules, moved.amount, moved.layout, gone,
+    kept.expanded]));
+})();
+""")
+    assert out == [2, ["2"], [], [], 3, "B", None, ["0", "0/5"]]
 
 
 def test_floating_windows_dock_by_an_icon_of_their_header():

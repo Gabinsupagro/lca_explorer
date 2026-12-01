@@ -32,8 +32,8 @@ function focusLabel(info, title) {
   return `${title.flow !== undefined ? "Flow" : "Process"} · ${main}${qual ? ` (${qual})` : ""}`;
 }
 
-// The focused window in the status bar: plain text, what the tab in focus shows (its window opens from its row of the
-// Tabs panel). A field of the bar: its kind as the field's label (Process, Flow, Model), then its name
+// The focused window in the status bar: plain text, what the tab in focus shows. A field of the bar: its kind as the
+// field's label (Process, Flow, Model), then its name
 function FocusField({ info, title }) {
   const label = focusLabel(info, title);
   if (!label) return null;
@@ -126,16 +126,22 @@ function showUndock(x, y) {
   if (hint) Object.assign(hint.style, undockStyle(undockedRect(x, y)));
 }
 
+// The tooltip of a text of a header: itself, when it is plain text
+const plainText = (text) => (typeof text === "string" ? text : undefined);
+
 // The window header, the same on every window, floating or docked: its title lines (``head``: { mark: the kind mark
-// (``FlowIcon``, ``ModelMark``; a process has none), name, nameClass?, subtitle, extra?: a line under them }) and its icons, each where it applies: ← (the window history,
+// (``ProcessIcon``, ``FlowIcon``, ``ModelIcon``), name, nameClass?, tip?: the name in full (of a name that is not plain
+// text), chips?: after the name, subtitle: the **header line**, extra?: a line under them }; a long name or header line
+// is cut after a few lines (``.clamped``), whole in its tooltip, and the icons keep their place) and its icons, each where it applies: ← (the window history,
 // ``onBack``), compare (``compare``), the pencil (``edit``), ⋯ (``menu``: [{ label, run, title, disabled }], not drawn
 // when empty), dock (``onDock``), × (``onClose``). A docked window has neither dock nor ×: that of its tab closes it.
 function WindowHeader({ head, compare, edit, menu = [], onBack, onDock, onClose, title }) {
   return html`
     <div class="window-header" title=${title}>
       <div class="window-title-lines">
-        <div class=${`window-name ${head.nameClass || ""}`}>${head.mark}${head.name}</div>
-        ${head.subtitle && html`<div class="window-subtitle muted">${head.subtitle}</div>`}
+        <div class=${`window-name ${head.nameClass || ""}`}>${head.mark}<span class="window-name-text clamped"
+          title=${head.tip ?? plainText(head.name)}><span>${head.name}</span></span>${head.chips}</div>
+        ${head.subtitle && html`<div class="window-subtitle muted clamped" title=${plainText(head.subtitle)}>${head.subtitle}</div>`}
         ${head.extra}
       </div>
       <span class="window-header-icons">
@@ -181,8 +187,7 @@ function FloatingWindow({ target, win, label, className = "", head, compare, edi
     top: Math.max(12, Math.min(target.y + 8, window.innerHeight - 320)), width: w, height: null,
   };
   const left = Math.max(80 - rect.width, Math.min(rect.left, window.innerWidth - 80));
-  const under = document.querySelector(".top-bar")?.offsetHeight ?? 0;  // its header never goes under the top bar
-  const top = Math.max(under, Math.min(rect.top, window.innerHeight - 40));
+  const top = Math.max(0, Math.min(rect.top, window.innerHeight - 40));  // its header stays on the page
 
   // mode: "move" (by the header) or the edges being dragged ("e", "nw", …)
   function begin(e, mode) {

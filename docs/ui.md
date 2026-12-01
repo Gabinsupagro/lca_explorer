@@ -26,7 +26,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 - **Projects** (it was *Load database*): the app starts with nothing open and shows this dialog as its start page;
   once a project is open, it is the last line, **Browse projects…**, of the project selector (2026-11-29: it was a
   button of the top bar). One list: the projects of the Brightway data folder (`BRIGHTWAY2_DIR`, else Brightway's
-  default folder; *Other folder…* types another), each with its databases and their process count. Decision
+  default folder; *Other folder…* types another; *Refresh* ends the folder's line, 2026-12-01: it reads that
+  folder again), each with its resources by type (below). Decision
   (2026-12-01): the app builds and opens a **project**, all its databases with processes together in one built
   database, so that the search, the trees and the rules cover them all; before, a database was the unit opened, and one
   searched only it and those it used. A project has one button: **Open** (*Shown* for the one on screen, *Switch to*
@@ -36,7 +37,22 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   of the app records, as the method factors on flows outside the model), *Rename…*, *Copy…*, *Databases graph…*,
   *Delete project…*. A database has its lock and **⋯**: *Rename…*, *Remove…* (the project closed first). A
   double-click (Enter) on a database does what its project's button does. The projects are listed with the open ones on
-  top, then the last one opened, their databases folded; a click on a project's arrow shows them; both are remembered.
+  top, then the last one opened, folded; a click on a project's arrow unfolds it; both are remembered. The list's
+  filter box and its toolbar are hidden until the funnel beside the *Projects* heading shows them (remembered);
+  hidden, they filter nothing.
+- **A project's resources by type** (2026-12-01; a first version had biosphere databases and impact methods in the
+  project's ⋯ menu instead): under a project, three subsections (nested sections of the list, `partSections`), each
+  with its count, folded or not as left. *Processes* (unfolded at first): its technosphere databases (an empty database
+  too), with their processes. *Flows*: its biosphere databases (flows and no processes), with their flows, apart from
+  the technosphere: they are neither searched nor opened on their own. *Impact methods*: a subsection per impact method
+  and a row per impact model with its unit, read when unfolded (`GET /api/brightway/project-methods`). A right-click,
+  Space, double-click or Enter on a model opens its impact model window, closing the dialog. The window needs the
+  project shown: else a notice under the row says so and offers to open, switch to or build it, then shows the window
+  there (a build has the model ticked); a model the build does not hold is said so, to be added in the *Methods* panel.
+  Impact methods are not edited or deleted there. **+** on *Processes* adds a database; on *Flows* and *Impact
+  methods*, the biosphere and impact methods of the repository. A folded project's header counts the three. The filter
+  box searches the projects, their databases and the impact models listed (those of the projects whose *Impact methods*
+  are unfolded): the others are not read.
   Models that no listed project explains (built from files, or from a project of another folder) are under *Other
   models*. A load runs on the server: the dialog shows
   its steps (*Details* for the build's output) and opens the project when it is
@@ -45,9 +61,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   next to the title, rather than databases mixed in one workspace: tabs,
   saved views and node ids are per model. An address of a database that is
   not loaded (after a restart) shows the start page with a note.
-  Next to *+ New project* (and *Refresh*), an icon (a database cylinder) opens **Storage**: what the project
-  caches and Brightway projects take on disk, and what can be deleted. Decision: it was a button of the top bar;
-  disk use is a matter of projects, so it sits with them, and the top bar keeps the search.
+  Next to *+ New project* and the funnel, an icon (a database cylinder) opens **Storage**: what the project
+  caches and Brightway projects take on disk, and what can be deleted. Decision: it was a button of the former top
+  bar; disk use is a matter of projects, so it sits with them.
   The dialog also changes projects: *+ New project* (empty, or
   from a backup: files.brightway.dev, e.g. BAFU, or a `.tar.gz`), *Delete project…* (typing the name to
   confirm), and on a database *Remove…* (after a confirmation; refused while another
@@ -81,23 +97,41 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   build form opens Settings over *Projects*.
 - **Process windows in Edit mode**: a process is edited in its window's *Exchanges* and *Information* panels; a new or
   templated one is made in the *New process* dialog and edited in a window with those two panels (see **Edit mode** below).
-- **Compare window** (the **compare icon**, a pair of scales, beside the pencil in the header of a process window,
-  docked or floating, with its tree; **c** for the process window in focus): a floating **compare window**
-  (`CompareWindow`, `js/compare.js`) with the processes of the open process windows side by side. A second ask for the
-  same window shows the compare window already opened from it, to the front (`openCompare`: `compare.from`). It is a
-  window like a flow's or a model's: it docks (the dock icon, dragged to a tab bar or a pane's edge, Ctrl/⌘+Enter),
-  undocks, is kept with the workspace (`CompareTab`, its state `{ compare: { from, chosen, baseline, panel, … } }`),
-  has the focus frame in its own colour (`--kind-compare`, indigo), is named in the focus field (*Compare · ‹process›*)
-  and listed in the *Tabs* panel. It has no tree and is not compared itself (`treeless`); the *Rules* panel shows the
-  process tab last in focus, the *Methods* panel opens impact model windows from it, and the search opens a process in
-  a new tab. Each compare window keeps its own selection, panel and options. A hidden compare tab computes and draws
-  nothing; the charts follow the width of the window.
-  - **Compare with**, a section above the panel bar: the process windows open (tabs first, then floating ones) with the
-    cycle mark: **✓** compared, **★** (orange) the **baseline**, the others being read against it; the box of the
-    header ticks them all. At first all are compared (also those opened later) against the process the window was
-    opened from. Processes are named by what tells them apart (the place when they share the product, which the
-    column's header then names). The impact methods and the group rules are those of the workspace (see **Methods and
-    Rules** below).
+- **Compare window** (`CompareWindow`, `js/compare.js`): processes side by side, from its own **comparison list**.
+  Two ways in. The **new comparison** icon, a pair of scales under the panels of the left sidebar's panel bar (an
+  action, not a panel), opens a floating window with an empty list (`floatCompare`). The **compare icon** beside the
+  pencil in the header of a process window (docked or floating, with its tree; **c** for the process window in focus)
+  opens one whose list starts with the open process windows, that one the baseline; asked again for the same window, it
+  shows the one already opened from it, to the front (`openCompare`: `compare.from`). It is a window like a flow's or a
+  model's: it docks (the dock icon, dragged to a tab bar or a pane's edge, Ctrl/⌘+Enter), undocks, is kept with the
+  workspace (`CompareTab`, its state `{ compare: { from, entries, chosen, baseline, panel, … } }`), has the focus frame
+  in its own colour (`--kind-compare`, indigo), is named after its baseline in the focus field (*Compare · ‹process›*)
+  and in *Open history* once closed. It has no tree and is not compared itself (`treeless`); the *Rules* panel shows the
+  process tab last in focus, the *Methods* panel opens impact model windows from it, and the search opens
+  a process in a new tab. Several can be open, each with its own list, selection, panel and options. A hidden compare
+  tab computes and draws nothing; the charts follow the width of the window.
+  - **Adding processes**, under the header: *Open windows ▾*, the process windows not in the list (and all of them), and
+    a search of all processes (a search box, `ProcessSearch`; Enter adds; a process the list has already
+    at that amount is ticked, not added twice).
+  - **Comparison list**, a section above the panel bar. Each row has the cycle mark: **✓** compared, **★** (orange) the
+    **baseline**, the others being read against it; the box of the header ticks them all; entries added are compared.
+    Its icons: **alternatives**, which lists above the section the other processes of its product in its unit (as the
+    *Alternatives* panel: lowest impact first, with the difference), a tick adding one to the list or taking it out,
+    at the amount of the entry; and **×**, which takes it out. A right-click (Space) opens the process's window.
+    Processes are named by what tells them apart (the place when they share the product, which the column's header then
+    names; the process name or the database when they would still read the same). Under two entries compared, the
+    panels say how to add or tick them.
+  - **What an entry keeps** (`entryState`): the process (its names and key), its amount, and what *Explore* compares of
+    its tree: the options, cut-off, expanded rows, own rules, pins, moved rows, merges, substitutions and names. The
+    rules of the workspace apply to every entry. An entry from a process window follows it while it is open (marked
+    *open window*): another process in that window replaces the entry's. Once the window is closed the entry keeps what
+    it showed last (and follows it again if the close is undone). An entry added by a search or from alternatives has
+    the view a new process tab starts with. After the database is built again, each entry is found again by its key,
+    else by name, location and product (`locateEntry`); where positions may have moved, its tree is back to the first
+    level, as a tab's. One that is not there any more stays in the list, marked *not in this database*, and is not
+    compared. A compare window saved in the former format (`{ from, chosen, baseline }`, ids of windows) opens with the
+    entries of the process windows open (`comparisonOf`).
+  - The impact methods and the group rules are those of the workspace (see **Methods and Rules** below).
   - Three panels, each with CSV export. The first two split the bars the same way, chosen with the switch
     *Breakdown* (shared by both):
     - *By rule*: the named rules of the workspace's rule set (process rules as groups, flow rules as flow groups, as in
@@ -106,12 +140,12 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
       left: the same rule set as in the tabs, so a change there is seen in them and the other way round. A compared
       process counts by its process and amount; its cut-off, expansion, merges and substitutions do not enter
       (`POST /api/compare` works on the matrices, each entry split exactly into the groups and *other*; the window warns
-      when a process has substitutions, or when the units differ).
-    - *Explore*: the tree each process window displays (`/api/rows` from its own view: expansion, groups, merges,
-      restored rows, substitutions, cut-off, at the comparison's method): its expanded rows are split, the others are
-      bars. Bars are lined up by process (wherever it is in the tree; its direct emissions, flows and others row go
-      with it); the process of each window is the same bar whatever process it is. A process expanded in one and
-      collapsed in another shows as its inputs on one side and as one bar on the other, so shape the trees alike.
+      when an entry has substitutions, or when the units differ).
+    - *Explore*: the tree of each entry (`/api/rows` from its state: expansion, groups, merges, restored rows,
+      substitutions, cut-off, at the comparison's method): its expanded rows are split, the others are bars. Bars are
+      lined up by process (wherever it is in the tree; its direct emissions, flows and others row go with it); the
+      process of each entry is the same bar whatever process it is. A process expanded in one and collapsed in another
+      shows as its inputs on one side and as one bar on the other, so shape the trees alike.
     - *By flow*: the elementary flows of the whole inventory (`basis: "flows"`), one per substance, the largest *n* over
       all processes and *other* for the rest. *Each content*: own emissions and each input of the first tier.
     A row a process does not have shows as – in the table.
@@ -126,17 +160,17 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     together; the family of the first method to begin with); the main model is the one of *Compare contributions* and
     *Cascade*. Each cell is the change against the baseline (the colour stops at ±100 %; values in the tooltip),
     optionally with the largest difference first.
-  Decision (2026-12-01, by the user): a window, opened from the process it is read against, and its selection in the
-  window. It was a **mode** of the whole page (*View / Compare*, a switch at the right of the top bar), which hid the
-  workspace, with the compared tabs marked in the *Tabs* panel; the page has no modes now, a comparison sits beside the
-  trees it compares, and several can be open. A window of its own, not a panel of a process window: a process window
-  shows one process, and a comparison needs several. Its entries are windows, not a new kind of object, so that a
-  comparison is made of what is already open. Groups instead of tree rows so that processes with different product
-  systems line up (`charts.md` has the same reasoning).
+  Decision (2026-12-01, by the user): a window with a list of its own. It was a **mode** of the whole page (*View /
+  Compare*, a switch at the right of the top bar), which hid the workspace, with the compared tabs marked in the *Tabs*
+  panel; then a window whose *Compare with* chose among the open process windows, so that closing one changed the
+  comparison and a process could not be compared without a window. Now the list is the comparison's own and the windows
+  are one of its three sources. A window of its own, not a panel of a process window: a process window shows one
+  process, and a comparison needs several. Groups instead of tree rows so that processes with different product systems
+  line up (`charts.md` has the same reasoning).
 - **Edit mode** is a window's own: the **pencil** of a process window's header (`editButton`, `EditButton`; **e**).
   `App` keeps the keys of the windows being edited (`editingWindows`: a docked window's tab id, a floating one's key),
   carried over when a window is docked or undocked, kept while a floating window follows a link, and not saved with
-  the workspace. A Brightway-built database is needed; a locked one disables the pencil. No sidebar panel, top bar
+  the workspace. A Brightway-built database is needed; a locked one disables the pencil. No sidebar panel,
   switch or badge turns it on. Decision (replaced): Edit as a mode of the whole app (the top bar's mode switch, then
   the left sidebar's *Edit* panel).
   - **Only the window being edited changes colour** (`.window.process-window.editing`, its tab and its pane's frame:
@@ -194,7 +228,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     exchanges), compared with the form it was staged from (`base`, kept in the staged change; read again for a change
     staged before). The text is made by the page: nothing is a text file or a git repository on disk. The left
     sidebar's *Changes* panel (`ChangesPanel`) lists them, with *Apply*; it only tracks changes.
-    While it is hidden the top bar counts them (`.staged-notice`: a button there moves nothing of the page).
+    While it is hidden the status bar counts them (`.staged-notice`: a button there moves nothing of the page).
   - **A new process** (`NewProcessDialog`: *+ New process* and *New from template…* in the *Changes* panel, or *New
     process from this one…* in a window's menu): a name, a location, a database and, optionally, a **template**, an
     existing process of the project it starts as a copy of (`formOf(read, true)`: no ids, no product codes). *Create*
@@ -210,10 +244,10 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     (replaced, with the *Alternatives* panel of edit mode): *use instead* there, which staged that replacement in the
     dataset(s) of the process(es) above.
 - **Rebuild required**: `/api/loaded` gives each Brightway-built project's `outdated` (what
-  changed in the project since: `sources.changes`); the top bar shows the button when it is set.
+  changed in the project since: `sources.changes`); the status bar shows the button, at its right, when it is set.
 - **Reading exchanges…**: a database opens once its impacts are computed, while its build still reads the
   exchanges' comments, uncertainty and pedigree (`/api/info`'s `pending`; see
-  [project-cache.md](project-cache.md#decision-opening-before-the-exchanges)). The top bar shows it with a spinner
+  [project-cache.md](project-cache.md#decision-opening-before-the-exchanges)). The status bar shows it with a spinner
   and asks `/api/info` again every 1.5 s; once read, the tabs ask their rows again and the Exchanges panel its
   exchanges (`exchangesStamp`). Until then the Exchanges panel and a flow's exchanges say they are being read, not
   that the model has none; *Exchanges not read* (the reason in its tooltip) when the build failed after opening.
@@ -228,8 +262,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   locked, which disables the pencil and Delete.
 - **Tabs and panes** (like a notes app such as Obsidian): each tab is one
   process with its own tree, method, cut-off, rules and merges. Tabs
-  sit on top of their pane: **+** opens an empty tab (the search box takes
-  the focus; method, cut-off and tree-wide rules come from the tab it was
+  sit on top of their pane: **+** opens an empty tab and the **search**, whose
+  result fills it (method, cut-off and tree-wide rules come from the tab it was
   opened from), × or middle-click closes, drag to reorder. Drag a tab onto
   another pane to move it there, or onto a pane's left, right, top or bottom
   quarter to split it (side by side or one above the other); the dividers
@@ -253,20 +287,32 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   first, in `processFocus`; else the first process tab open), under a muted line *Showing ‹process›, the last process
   in focus* (`PanelsFollow`); with no process tab open, a note that it follows a process tab. Decision: rather than
   a blank panel (a first version left it empty), or panels of their own for flow tabs, which have their window's.
-- **Top bar**: in the middle, the **search** of a process, like a command palette
-  (Ctrl/⌘ + K focuses it; Enter makes the result the process of the tab in
-  focus, Ctrl/⌘ + Enter opens it in a new tab). At the left, the title; the
-  database selector, in the left sidebar's foot, opens *Projects* (Storage is in the Projects dialog). No *Shut down* button: the app started on your own
-  computer stops when its last tab closes (`lifetime.py`; the browser asks first), which is how it is shut down.
-  Decision: one way to stop it, the one every browser user knows; a button did the same as closing the tab.
+- **No top bar** (2026-12-01, by the user): once its search was a search of everything, called when needed, the bar
+  held a title and, now and then, a notice; its room went to the workspace. The title and the version are at the right
+  of the status bar, with the notices of the project. No *Shut down* button: the app started on your own computer stops
+  when its last tab closes (`lifetime.py`; the browser asks first), which is how it is shut down. Decision: one way to
+  stop it, the one every browser user knows; a button did the same as closing the tab.
+- **Search** (`GlobalSearch`, `js/search.js`; Ctrl/⌘ + K, **s**, or the search icon on top of the left sidebar's
+  panel bar): a box over the page that finds **processes**, **elementary flows** and **impact models**, all kinds
+  together (a few of each, once words are typed) or one (*Show more*, or its button), with the filters of that kind's
+  fields. Enter or a click opens the result in a new tab of the pane in focus (an empty tab shown there takes it:
+  `openInTab`), a right-click in a floating window; Esc or a press beside it closes it. What was typed, the kind and the
+  filters are kept until the page is reloaded. Processes and flows are asked of `/api/search` (flows with
+  `target: "flows"`, `query.search_flows`: words of the name, compartment, synonyms, CAS number or formula; the most
+  exchanged first without words); impact models are searched in the page (`findModels`: all are in `/api/info`).
+  Decision (by the user): the search of the former top bar found processes only, and its result became the process of
+  the tab; choosing a tree's process is now the Process explorer's, and the search opens, so it never changes a tab.
 - **Status bar** (bottom of the page): at the left the **focus field**: the focused window, the active tab of the
   pane in focus or the floating window that has the focus (*Process · name (location)*, *Flow · name (compartment)*, *Model · method*; read from the
   tab's title, `focusLabel`, the name as the tab has it by the *Name display*, `tabTitleNames`; a long name ends in an ellipsis) as plain text (no click, no pointer), then the
-  main model and the rule set, each a grey field with its label, set apart by dividers (see *Look*); no icons at its right
-  any more: the Settings icon is in the left sidebar's foot, and the keys and the source code (`SOURCE_URL`, as the AGPL
-  asks) are in Settings (*Shortcuts*, *About*): the status bar had an icon for each.
+  main model and the rule set, each a grey field with its label, set apart by dividers (see *Look*), and **Open
+  history ▾** (the tabs closed, the last first: pick one to bring it back). At the right: the notices of the project
+  (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…* / *Exchanges not read*), then **LCA
+  Explorer** and its version (`info.version`; on the welcome page, `/api/version`, and the bar there holds the
+  *Settings* button). No icons: the Settings icon is in the left sidebar's foot, and the keys and the source code
+  (`SOURCE_URL`, as the AGPL asks) are in Settings (*Shortcuts*, *About*): the status bar had an icon for each.
   Decision: the focused window's name is a label, not a button (it opened the window's window): it says what the tab in
-  focus shows, and the window of a tab opens from its row of the *Tabs* panel (a right-click).
+  focus shows.
   The **view options** belong to each process tab: the **view options strip** at the top of its *Explore* panel
   (`ViewStrip`, `js/tree.js`), docked tab and floating process window alike. One line of icons, one per section and in
   this order: *Display* (its icon is the display shown: List / Graph / Sankey), *Cut-off* (with its value), *Organise
@@ -274,10 +320,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   is set to. A click on an icon shows that section's choices under the line (*Display*: List, Graph, Sankey), one
   section at a time; a click again or Esc hides them. *Reset* and *Save ▾* are icons at the end of the line (Save's
   arrow: Load, Copy, Default settings). The strip is always there: it had a button that collapsed it to a thin line
-  (removed 2026-11-29). The sliders icon of a process in the left sidebar's *Tabs* panel shows its
-  tab (as a click on its name), and key v **the tab in focus** (the one of the pane used last): either
-  shows *Explore* and puts the focus on the strip (`VIEW_OPTIONS_OPENERS[id]`). Flow tabs have no view
-  options. Decision: the options were the top of the right sidebar's first panel (those of the tab in focus only),
+  (removed 2026-11-29). Key **v** shows *Explore* and puts the focus on the strip of **the tab in focus** (the one of
+  the pane used last), or of the Process explorer while its tree has the keys (`lca:custom-view`). Flow tabs have no
+  view options. Decision: the options were the top of the right sidebar's first panel (those of the tab in focus only),
   then a tool window of their own (2026-11), which hid the tree it changed; in the strip they sit above the tree they
   change, and take one line. *Group by*: *Rules*, a switch that
   applies or not the rules of the Rules panel to the tree, which keep their place in the panel (adding a rule,
@@ -298,16 +343,16 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   sections at the left, as in an editor's settings, the settings of the one chosen at the right, each with one muted
   line saying what it does. *View options*: the default view of a new process tab (*Display*, *Cut-off*, *Organise
   by*, *Group by*, *Color by*, *Rows*; `defaultView`, `defaultStart` in `js/rows.js`), and whether a new tab starts
-  with it or with the last tab's; and the sections of the *Exchanges* panel. *Names*: the name display of processes and
-  flows and the name format of the impact models, **for every database, applied at once** (the only place they are set;
-  see *Name display*); *Methods*: the impact models (✓ shown together, ★ the main model, by name: the models of other databases are
+  with it or with the last tab's; and the sections of the *Exchanges* panel. (The name display has no section: it is
+  set in the panels of the left sidebar, see *Name display*; *Default settings (all)* resets it too.) *Methods*: the impact models (✓ shown together, ★ the main model, by name: the models of other databases are
   kept); *Rules*: the rule set (its name, and presets or the rules of a set copied there) — *Methods* and *Rules*
   are what a database opened with no picks yet starts with (`initPicks`, `defaultPicks` in `js/picks.js`, `defaultRuleSet` in `js/rules.js`), and
   what a tab's *Default settings* loads. *Take from this database* and *Apply to this database* go between these and
   the picks of the database open. *Colours*: the palette and the colours picked (of the database open). *Shortcuts*:
   the keys, read only (changing them is for later). *About*: the version (the server's `/api/info`), the licence, the
   source code. Kept in the browser (`loadSetting`, `saveSetting` in `js/prefs.js`), the same for every database;
-  *Default settings* at the top of a section resets it, *Default settings (all)* at the foot every section.
+  *Default settings* at the top of a section resets it, *Default settings (all)* at the foot every section and the
+  name display.
   Decision: one place for what was spread over the status bar's icons (colours, shortcuts, source) and for the
   defaults that were the built-in ones only (or the last tab's).
 - **First start** (nothing kept in the browser): the plain reading first, complexity when asked for. A tab is a list
@@ -316,33 +361,54 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   sidebar is 380 px, its panel bar included, until dragged. Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` (`js/rows.js`) and `FIRST_PANELS`
   (`app.js`). Decision: a preference is written when the user changes it, not at the first render, so a default never
   chosen can still change in a later version; *Default settings* (save menu) restores all of it, panels included.
-- **Left sidebar: Tabs, Methods, Rules and Changes**. Its **panel bar stands vertically** at its left edge (`PanelBar`
-  `vertical`), as VS Code's activity bar: one icon per panel (the name and what it shows in the tooltip), ↑ ↓ between
-  them; a click on an icon shows that panel beside the bar, a click on the icon of the panel shown hides the panel
-  (as Ctrl/⌘ + ←), the bar staying: the sidebar is then the bar alone (`leftOpen`, kept with the panel shown,
-  `leftTab`). The panel is resizable (the resizer sets the sidebar's width, the bar included), in every mode. The *Changes*
-  panel tracks what is staged (see **Edit mode** above): its icon counts the changes. Its **foot**, at the bottom (`.sidebar-foot`, as Obsidian's vault
-  switcher): the **project selector** (`ProjectSelector`: the name of the project open, a click lists every project of
-  its Brightway data folder, *not built* or *outdated* said beside it, those that cannot be opened greyed with the
-  reason, then what else is open; one open is switched to, another is opened, or its build asked for, in *Projects*;
-  then, after a separator, **Browse projects…**, that dialog; the menu upward) and the **Settings** icon (a cog: the Settings dialog); while the panel is
-  hidden, both are icons under the bar (`compact`: a project icon, its name in the tooltip). In a narrow window (under
-  900 px) the sidebar is above the workspace, its bar along its top and its foot on one line. Decision (2026-11-29):
-  the panels were a horizontal panel bar at the top of the sidebar, with a hide button, and a button at the edge of the
-  page reopened the hidden sidebar (`.sidebar-reopen.left`); the database selector was in the top bar and the Settings
-  icon (a palette) in the status bar. (2026-12-01: it chose a database loaded, with *Open new…* last.) Now the panels are always one click away, and the project and the settings, which
-  are the whole app's, sit together at the bottom left, where Obsidian puts the vault and its settings. *Tabs* lists the tabs open: the sliders icon of the view options of a process
-  tab (see *Status bar*) and a × that closes the tab. What each
-  does is in its tooltip, not in a text, and a right-click on a process opens its window (the tab is
-  shown in its pane first). The amount of a process is 1: it is no longer set in the panel. Decision (replaced): a
-  mark on each process for Compare mode (✓ compared, ★ the baseline), now in the compare window's *Compare with*.
-  A side pane that is opened takes the focus, on its panel's tab, where ← and → switch panel. The tabs are grouped
-  in a frame for each pane, the one used last in the accent colour, a click on a
-  name shows the tab in its pane. They can be **dragged**: to another pane, before another process, or
-  onto *Drop here: a new pane*; a **×** on a pane's header closes it with its tabs. A process dragged
+- **Left sidebar: Process explorer, Biosphere, Methods, Rules and Changes**. Its **panel bar stands vertically** at
+  its left edge (`PanelBar` `vertical`), as VS Code's activity bar: the **search** icon on top (`lead`), then one icon
+  per panel (the name and what it shows in the tooltip), ↑ ↓ between them; a click on an icon shows that panel beside
+  the bar, a click on the icon of the panel shown hides the panel (as Ctrl/⌘ + ←), the bar staying: the sidebar is then
+  the bar alone (`leftOpen`, kept with the panel shown, `leftTab`). The panel is resizable (the resizer sets the
+  sidebar's width, the bar included), in every mode. The *Changes* panel tracks what is staged (see **Edit mode**
+  above): its icon counts the changes. Its **foot**, at the bottom (`.sidebar-foot`, as Obsidian's vault switcher): the
+  **project selector** (`ProjectSelector`: the name of the project open, a click lists every project of its Brightway
+  data folder, *not built* or *outdated* said beside it, those that cannot be opened greyed with the reason, then what
+  else is open; one open is switched to, another is opened, or its build asked for, in *Projects*; then, after a
+  separator, **Browse projects…**, that dialog; the menu upward) and the **Settings** icon (a cog: the Settings
+  dialog); while the panel is hidden, both are icons under the bar (`compact`: a project icon, its name in the
+  tooltip). In a narrow window (under 900 px) the sidebar is above the workspace, its bar along its top and its foot on
+  one line. Decision (2026-11-29): the panels were a horizontal panel bar at the top of the sidebar, with a hide
+  button, and a button at the edge of the page reopened the hidden sidebar (`.sidebar-reopen.left`); the database
+  selector was in the top bar and the Settings icon (a palette) in the status bar. (2026-12-01: it chose a database
+  loaded, with *Open new…* last.) Now the panels are always one click away, and the project and the settings, which
+  are the whole app's, sit together at the bottom left, where Obsidian puts the vault and its settings.
+  **The three panels that search** (Process explorer, Biosphere, Methods) have the same head (`PanelSearch`): the box
+  of the words, **Names** (the name display of what the panel lists), and the filters, the query builder with one
+  condition shown. Their lists take the same gestures (*Row clicks*): a click selects, a double-click (Enter) opens in
+  a new tab, a right-click (Space) opens the floating window.
+  - **Process explorer** (`js/explorer.js`): the tree of one process, apart from the tabs. The search above it chooses
+    the **root**: while it has words or filters its results replace the tree, and a double-click (Enter) on one makes it
+    the root (Ctrl/⌘: opens it in a tab instead). Below, the tree of a process window's *Explore*, the same component
+    (`TabTree` with `explorer`: the tree alone, no window round it): view options strip, groups, merges, cut-off,
+    undo and breadcrumb, with its own state, kept with the workspace under the id `explorer` as a tab's is. Its view
+    options are its own (kept in that state, not those new tabs start with; *Share* the one column at first, narrower
+    columns, so that it fits the sidebar) and its *Save ▾* has no *Default settings*. A row used (double-click, Enter)
+    opens in a new tab, the tree keeping its root; right-click or Space opens the floating window. Its tree takes the
+    keys after a press in it (`keyboardOwner`; `t` and `w`, the tabs', do nothing there), and gives them back when a
+    window is pressed or the panel hidden; the *Rules* panel shows its rules (its slot `groups-explorer`, under a line
+    that says so) from a press in it until a window is pressed. *Explore* stays in the process windows, to be decided
+    later. Decision (by the user): it replaced the *Tabs* panel, the list of the tabs and floating windows by pane
+    (show, drag, close; a pane closed with its tabs), which repeated the tab bars; its *Open history* is in the status
+    bar. A double-click in the explorer opens a tab rather than changing its root, since the root is what its search is
+    for and the tree is there to be read.
+  - **Biosphere** (`js/biosphere.js`): the elementary flows of the project, the most exchanged first until words or
+    filters narrow them (`/api/search`, `target: "flows"`: filters on substance, compartment, subcompartment, unit and,
+    where known, the biosphere database, which the server reads from the Brightway project for caches that do not hold
+    it).
+  - **Methods**: the impact models, searched in the page (words of their name or unit; filters on impact method, model
+    name, indicator, unit), in one list with no section round it; the cycle chooses them (below). A double-click (Enter)
+    opens a model in a new tab (it made it the main model, which the mark box does). *Add impact methods…* under it.
+  A side pane that is opened takes the focus, on its panel's tab, where ← and → switch panel. A process dragged
   from a row of the explorer, of a panel or of a window (the list of *Used by*, the direct contributions,
-  the contributors of a rule or a flow) and dropped on the panel, on a tab bar or on a pane opens in a new
-  tab. Closing a tab or a pane shows a notice with *Undo*, and the panel has an *Open history* menu at the top (what was closed, the last first: pick one to bring it back). Decision: the impact
+  the contributors of a rule or a flow) and dropped on a tab bar or on a pane opens in a new
+  tab. Closing a tab shows a notice with *Undo*; *Open history* (status bar) keeps those closed. Decision: the impact
   methods and the group rules are chosen once for the workspace and **shared by all
   tabs**, not per tab and per panel as before (a method list in the header, another in the
   right sidebar's *Process* panel (now a window's *Impacts*) and a third in the former Compare mode; rules copied from tab to tab,
@@ -356,8 +422,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   one box, clicked in turn: **✓** shown together (the *Several methods* chart, the *Multi indicator
   matrix*; default: the family of the method), then **★** (orange) the **main model** (tree, charts,
   totals, comparison; the one before stays ✓), then unticked (the first other ticked method becomes the active
-  one; the main model alone cannot be unticked). A click on the name does the same; a right-click on a method opens
-  its impact model window, as the list icon at its right does; the family box ticks or
+  one; the main model alone cannot be unticked). A right-click on a method opens
+  its impact model window; the family box ticks or
   unticks the family but the main model. Decision: one control in place of a tick and a radio at
   the right of the row, as the main model is always one of those shown. *Rules* lists the **rule sets** (*New*, *Copy*, *Rename*,
   *Delete*); one is in use, and its rules are built below the list (the form that was in
@@ -368,20 +434,34 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   clears a tab's own groups, merges and names, not the shared set. Loading a view file
   applies its tree, not its method or its set of rules (a notice says so). The explorer
   inside a window takes the method of its tab, with rules of its own.
-  **Name display of processes and flows** (Settings › *Names*, since 2026-11-29; before, a fold at the top of the
-  *Tabs* panel, kept per database): one setting of the app, the same for every database (`settings.naming`, given to
+  **Name display** (`NameDisplay`, `js/picks.js`; *Names* by the search of a panel of the left sidebar: of the
+  processes in the Process explorer, of the flows in *Biosphere*, of the impact models in *Methods*; since 2026-12-01,
+  by the user, so that each is set beside what it names; before, Settings › *Names*, and before that a fold of the
+  former *Tabs* panel, kept per database): settings of the app, the same for every database (`settings.naming`, given to
   the picks as `naming`: `{ recipe }`), applied as it is typed, not per tab. The names a database had kept are moved
   to the setting once, by the first database opened (`migrateNames`). A builder
   (`RecipeEditor`), always shown: for **processes** a main part and a grey part made of the tokens `{product}`,
   `{name}`, `{location}`, `{unit}`, `{type}`, `{isic}`, `{cpc}`, `{database}`, for **flows** the same with
   `{substance}`, `{compartment}`, `{subcompartment}`; a token is inserted in the field last focused. An example line
-  (a sample flow); the section's *Default settings* (`DEFAULT_RECIPE`: `{product}` + `{location}`,
-  `{substance}` + `{compartment}, {subcompartment}`) resets it. Decision: the builder alone, no
+  (a sample flow, in *Biosphere*); *Default names* (`DEFAULT_RECIPE`: `{product}` + `{location}`,
+  `{substance}` + `{compartment}, {subcompartment}`) resets the kind.
+  **Header line** (2026-12-01): a third part of the builder for processes and for flows (`header`, `flowHeader`, in the
+  same recipe, so a name display saved before has the default ones), the line under the name of their windows
+  (`processHeaderLine`, `flowHeaderLine`; by default `{type} · {product} · {unit}` and `Flow · {kind} · {unit}`, what
+  the headers showed). Its tokens are every field the database records, listed by `/api/header-fields`: of a process
+  the fields of its row of the table, of its dataset (`details` of `/api/activity/{index}`) and of its reference
+  product exchange; of a flow those of the model and, read from its Brightway project, the other fields of its record
+  (`fields` of `/api/flow/{index}`). The recipe is split at ·: a part whose tokens are all empty is dropped with its
+  words, an empty token leaves no brackets or separator, and a field a process does not record is empty (no `{token}`
+  left as typed, since fields differ from one dataset to the next). An exchange window and a dataset window keep their
+  own line. Decision: a recipe, as the names, rather than an ordered list of fields: one editor, and words and units
+  can be written around the fields. Decision: the other fields of a flow are read from the project when asked for, not
+  kept in the build: the databases built before have them too. Decision: the builder alone, no
   preset buttons (*Product / Activity / Custom*, *Full / Substance / Custom*): the presets were recipes the builder
   writes in a few clicks, and two rows of buttons above it made one setting look like three; Default gives back the
   decided names. A lens saved with the buttons (`{ process, flow, recipe }`) takes their recipe (`namingOf`:
   *Product*, *Activity*, *Full*, *Substance* as their parts, *Custom* its own recipe). The tree, the Sankey, the charts, the windows, the members windows, the tab titles, the rows
-  of this panel and the labels of the compare windows follow it, and so do the titles of the process and flow window (the
+  of the panels and the labels of the compare windows follow it, and so do the titles of the process and flow window (the
   window or docked window's header, `processTitle`; `FlowHead`); a name given to a row (✎) still wins where it did.
   The tabs' views get it as `view.naming` / `view.recipe` (`viewNaming`: the recipe of activity names with full
   flows is the `full` naming of before, the rest a recipe), so the readers did not change. Decision: the names were a line of
@@ -389,8 +469,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   of tabs and windows did not follow; the product, more than the activity name, tells what a process makes. The old
   preference is read once: *Short* becomes the product with substance-only flows, *Custom* keeps its recipe, *Full*
   (the default then) takes the new default.
-  The name format of the impact models, in the same section of Settings (before, a *Name display* section of the
-  *Methods* panel), sets how a method is named in the titles, the files, the
+  The name format of the impact models (*Names* in *Methods*) sets how a method is named in the titles, the files, the
   several-methods chart and the matrix: parts (source, family, category, indicator, unit) or a
   custom format with the tokens `{source}`, `{family}`, `{category}`, `{indicator}` and `{unit}`. A method name is
   read as (family, category, indicator…), except the methods that come with an ecoinvent release, which have it first:
@@ -401,15 +480,12 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   Kept per database in `localStorage` (by method name, so a rebuilt model finds them);
   a workspace saved before takes the method and rules of its first tab; rules that other
   tabs had of their own are dropped.
-- **Search**: the box of the top bar is the value of the first **filter**, which starts
-  as *activity name* *contains* (what is typed fills it in, and editing it in the panel
-  changes the box; its field and operator can be changed), built with
-  the same query builder as grouping rules (location, product, the fields the
-  database records, …, with value suggestions), to which more filters are added. Filters alone browse the
-  database (e.g. everything located in `RER`). Decision: one way to search instead of free
-  words next to the filters; free words matched the name, the product or a location
-  code together (`electricity low voltage fr`), which is now a name filter and a
-  location filter. The **(i)** after the value of a
+- **Filters of a search**: the words, then conditions built with the same query builder as grouping rules (location,
+  product, the fields the database records, …, with value suggestions). Filters alone browse (e.g. everything located
+  in `RER`, in the Process explorer or the search's *Processes*). Words match the name, the product or a location code
+  of a process (`electricity low voltage fr`), ranked by `query.search`. Decision (replaced): the box of the former
+  top bar filled a first filter, *activity name contains*; a search of three kinds needs words of its own.
+  The **(i)** after the value of a
   condition (search filters and group rules alike, for processes and flows) opens the
   values of its field with how many activities have each (`GET /api/options/{field}`):
   for a *location*, the country or region of each code (`codes.py`: ISO 3166 countries,
@@ -422,7 +498,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   on a row fills the value in (added to the list of *is one of*; for ISIC and CPC
   the code with *starts with*, since the data reads `0111:Growing of cereals …`).
   The menu is drawn on the page itself, outside the filter panel, which stays open.
-  The filters are always shown under the search box while it is open (there is no
+  The filters are always shown under a panel's search box, and under the search's once one kind is chosen (there is no
   *Filters* button). The search of processes and flows of **editing**
   (adding an exchange, changing one, a new process's template) has the same filters, on the fields it can read without opening
   the datasets: location, reference product, name and database for processes;
@@ -488,7 +564,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   — whatever the kind: the activity window below for a process or direct
   emissions, the flow window for an elementary flow, and a **members window**
   for a bundle (others, group, merged; nothing opens on hover or on a plain
-  click, which only selects). Members windows follow the *Name display* (Settings › *Names*);
+  click, which only selects). Members windows follow the *Name display*;
   clicking or right-clicking a member opens its own window (← comes back).
   - *Others*: what the row contains and why (below cut-off / moved);
     ticking a member **restores** it: shown again in the tree and the chart
@@ -535,10 +611,10 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   themselves carry no key hints (what a sub-panel of *Impacts* shows is in a popover on its
   name). Four keys work anywhere (not while typing or in a
   dialog; **c** also in a floating window, the others not): **v** shows the view options strip of the tab in focus
-  (*Explore*, the strip expanded); **Ctrl/⌘ + ←** hides or shows the left sidebar's panel;
+  (or of the Process explorer while its tree has the keys); **Ctrl/⌘ + ←** hides or shows the left sidebar's panel;
   **e** turns the edit mode of the process window in focus on or off (a Brightway-built
-  database; the tree's **e** is below); **c** opens the compare window of the process window in focus; **s** goes to
-  the search of the top bar (as Ctrl/⌘ + K). The key of the
+  database; the tree's **e** is below); **c** opens the compare window of the process window in focus; **s** opens
+  the search (as Ctrl/⌘ + K). The key of the
   exchange window is **i** (info), which was **c** before.
 
   | Key | Action |
@@ -606,8 +682,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   rows, with the rows of an expanded one, and their boxes in the tree view and the Sankey, are left out; the chart keeps them), *Collapse singletons* (a process made of only one process, with no
   other input and no emissions of its own, such as a market of one supplier, shows as that process, and so on down
   the chain: the row is the last process, "via" the ones above it; same impacts, a shorter tree;
-  `collapse_singletons` in `/api/rows`, each such row lists them as `chain`); the names, from the *Name display*
-  of the Tabs panel, apply to the list, the tree view, the others panel and the chart; see
+  `collapse_singletons` in `/api/rows`, each such row lists them as `chain`); the names, from the *Name display*,
+  apply to the list, the tree view, the others panel and the chart; see
   [charts.md](charts.md); and the colours (*Color by*, see above). *Group by
   substance* and *Group by compartment* bundle the flows under direct emissions (they were quick
   groups of the Rules panel, which are gone); with *Color by Type* the colour bar at the left of a row names its type on hover.
@@ -659,7 +735,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   *Name display*, in the rows (the expanded ones too), the filter and the sort. The actions of the window (in edit mode,
   *Delete*) are in the **⋯** menu at the top right of the window, not at its foot, drawn only when it has entries; a
   floating window that can dock has the **dock icon** there too. In
-  a tab, once its process was changed (a double-click or Enter on a row, the search), **←** beside the pencil goes back
+  a tab, once its process was changed (a double-click or Enter on a row), **←** beside the pencil goes back
   to the process shown before, as it was (`goBack`, the tab's undo steps). The explorer of the
   *Explore* panel shows the plain tree, whatever the options of the view are: no options of its own,
   no cut-off, no grouping.
@@ -754,8 +830,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   ~56 px of a pane's edge opens it in a new pane on that side (a hint shows
   where it would go before you drop). Windows belong to their tab and are
   not kept in saved views.
-- **Impact model window** (the list icon at the right of a method in the *Methods* panel or a right-click on the method, with a process tab or a flow tab in
-  focus; a model of the flow window's *Characterisation*). Words: an LCIA **method** (EF v3.1)
+- **Impact model window** (a right-click on a model in the *Methods* panel or the search, with a process tab or a flow
+  tab in focus; a model of the flow window's *Characterisation*). Words: an LCIA **method** (EF v3.1)
   groups **models**, its impact categories (climate change…); the code calls a model a method (an index of
   `info.methods`) and its window `ModelWindow`. The impact model window is a model seen from its elementary flows, in the
   whole database. **Cycle**: process → flow (*Characterisation* of the process window) → model (*Characterisation* of
@@ -799,8 +875,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   flow opened from its rows opens its window there, then the flow's process, model… in one history, and the impact model window
   of the *Methods* panel opens there while it has the focus. A model double-clicked (or Enter) in its windows (a flow's
   *Characterisation*) replaces the model of the tab, its *Organize by* kept and no comparison; Ctrl/⌘ opens it in a new
-  tab. The *Tabs* panel lists model tabs with the model icon (models are not compared); the search of the top bar, Enter on a model
-  tab, opens the process in a new tab; a new tab (+) from a model tab starts with the default settings. A tab shows the
+  tab. Models are not compared. The search opens a process in a new tab; a new tab (+) from a model tab starts with the default settings. A tab shows the
   icon and an amber top border. A method no longer in the database (another database opened with the same workspace)
   leaves the tab with a note.
 - **Lists of the windows** (`ListView`): every list of a window or a flow tab — the process's *Characterisation*,
@@ -838,7 +913,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   comment, uncertainty, pedigree and formula. An **inventory flow** is a flow in a product system (B·s): not an object of
   its own, but a flow opened from a process tab, whose *Emitted by* panel then adds that product system's amounts (no
   line or chip says so: the columns do). Flows have an icon (a drop) in the one colour of flows (`--kind-flow`; the type in its tooltip) on their window
-  header, their tab and their row of the *Tabs* panel.
+  header and their tab.
 - **Keys on a flow row** (the tree, an others or group panel), as on a process row: **Space** opens the **flow window**,
   **i** its **exchange** only, in the dataset of the process emitting it: header *Exchange of ‹flow› in ‹process›* (the
   flow's name links to the flow), amount, comment, uncertainty, pedigree, formula; under a merged or grouped emitter, one
@@ -880,9 +955,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   pane, as a process window does. A flow tab shows the flow's panels, not a tree; it keeps the process it was opened from. A flow
   tab has windows of its own, as a process tab: a process, an exchange or a model opened from its panels opens its
   window there (a floating process window's dock icon makes it a tab; it has no *Use in this tab*), and the model
-  window of the *Methods* panel opens there while it has the focus. The *Tabs* panel lists flow tabs with their icon
-  (flows are not compared); the search of the top bar, Enter on a flow
-  tab, opens the process in a new tab. Decision: one shell for both kinds of tabs (a tab's saved state holds `root` for a
+  window of the *Methods* panel opens there while it has the focus. Flows are not compared; the search opens a process
+  in a new tab. Decision: one shell for both kinds of tabs (a tab's saved state holds `root` for a
   process, `flow` for a flow), so saving, closing, *Undo* and the open history work for both.
 - **Panels of a process window** (a process tab; there is no right sidebar any more): *Explore* (the tree),
   *Exchanges*, **Impacts**, *Used by*, *Alternatives*, *Information*. What the former right
@@ -1029,8 +1103,7 @@ alike. Where an earlier part of this file describes a component of its own, the 
   place (← comes back); a link inside a tab opens a floating window. An exchange window
   takes what its tree knows of the row (`target.context`: the processes it is an input of, its path, its name).
   A press in a floating window gives it the focus: the status bar, the keys, the search and the *Rules* panel act on
-  it, and a floating process window can be compared like a tab. The *Tabs* panel lists the floating windows after the
-  panes, in the group *Floating* (a click: the focus; ×: close). Floating windows are kept with the workspace.
+  it, and a floating process window can be compared like a tab. Floating windows are kept with the workspace.
   The tool windows stay with the tree they act on (`useWindowStack`), drawn on the page (`PagePortal`). Decision
   (2026-11-28): the floating process window of before had a small tree of its own (the *embedded* explorer of
   `TabTree`) and no *Impacts* sub-panels, and the windows were each tab's, hidden with it; one window, the same
@@ -1054,7 +1127,7 @@ alike. Where an earlier part of this file describes a component of its own, the 
   *Default settings (all)* of Settings removes every saved default. The toolbar shows with the box (more than 8 rows),
   and when a default is saved or conditions are in use. A list filtered by the server (the coverage lists) sends it
   the box's words only; the conditions narrow what it lists. Decision: the one flat list of conditions, whose first was
-  the box, could not say *a or b, but not c*, nor keep anything; the search of the top bar and the rules keep their
+  the box, could not say *a or b, but not c*, nor keep anything; the searches and the rules keep their
   flat builder (`QueryBuilder`).
 - **Group and Merge in the contribution lists** (2026-12-01; *By process* and *By flow*, `ContributionList`): two
   buttons beside **Filter** make one row of the rows the filter (box and conditions) matches; disabled, their tooltip
@@ -1075,16 +1148,24 @@ alike. Where an earlier part of this file describes a component of its own, the 
   or over a floating window) it is undocked: the same window, with its state, floats there, in focus; a
   *Float here* box shows where it goes. An empty tab moves rather than floats; a pane left empty closes. Decision: the
   split buttons of the tab bar left (splitting is a tab dragged to a pane's edge).
+- **Long names** (2026-12-01): a name never pushes a control out of reach. On a tab the title is cut first, then the
+  grey part (a short location stays whole); the focused tab wraps its title on three lines at most and leaves room for
+  the **+**; the icon and × keep their size. A tab bar with more tabs than it holds scrolls (wheel, thin scroll bar),
+  the **+** staying at its right and the active tab brought into view. In a pane under 160 px the tabs shrink and drop
+  their grey part. In a window header the name and the header line are cut after three lines (`.clamped`), whole in
+  their tooltips, the location and other chips outside what is cut; in a header too narrow for both, the icons go
+  below the name. Decision: the focused tab no longer shows a name of any length in full: an unbounded one pushed its ×
+  and the **+** off the pane.
 - **Multi indicator** (2026-11-29): the totals of the impact models shown, each named with its unit per unit of the
   product (`[kg CO2-Eq / kWh]`), no Direct, Unit or share columns, no text above the list. The sub-panels of *Impacts*:
   *Multi indicator*, *By process*, *By flow*, *By rule*, *Uncharacterised* (last: what the score leaves out). The
-  *Methods* panel's impact models are a section (`Fold` `impact-models`), as every section.
+  *Methods* panel's impact models are its list, under its search (no section round it).
 - **Lists** (`ListView`): every list of rows, with its filter box, sorting headers, sections and, where something is
   chosen, a **mark** column: a tick (on, off; – partly; a section header ticks all its rows) or a cycle (off, ✓, ★;
   key x). The impact models are one list (`ImpactModelList`), sections by impact method: the cycle in the *Methods*
-  panel (✓ shown together, ★ main; right-click or Space: the impact model window; double-click or Enter: the main
-  model), the tick in the pickers of a build, a copy or an addition. *Compare with* of a compare window has the cycle
-  too (✓ compared, ★ baseline; its header ticks them all). The *Tabs* panel lists the tabs by pane, without a mark. The storage tables are lists without selection or
+  panel (✓ shown together, ★ main; right-click or Space: the impact model window; double-click or Enter: a model
+  tab), the tick in the pickers of a build, a copy or an addition. *Compare with* of a compare window has the cycle
+  too (✓ compared, ★ baseline; its header ticks them all). The storage tables are lists without selection or
   row gestures. Decision: the list icon at the right of a model left: the row gestures say the same.
 - **Sections** (`Fold`, the sections of `ListView`): the projects of *Projects* and the unlinked flows of an impact
   model fold like any section (see *Look*). The folders of the methods library are a tree in a list (`FolderTree`):
@@ -1095,7 +1176,7 @@ alike. Where an earlier part of this file describes a component of its own, the 
   Projects) and the focus goes back where it was. The welcome page is the *Projects* dialog drawn as the page.
 - **Notices, status, empty state**: `Notice`, at the bottom of the page (a tab or a pane closed) or above the tree (a
   cut-off change, a *Reset view* that removed something, a supplier put back), with *Undo*; it goes away after 12 s
-  and waits while the pointer is on it. `Status`: the top bar's busy (*Reading exchanges…*) and failed states.
+  and waits while the pointer is on it. `Status`: the status bar's busy (*Reading exchanges…*) and failed states.
   `EmptyState`: what a panel or list shows when it has nothing, or while it is read.
 - **Exports** (`ExportMenu`): PNG and CSV on every chart and list; the tree's export draws its chart off the page.
 
@@ -1105,7 +1186,8 @@ alike. Where an earlier part of this file describes a component of its own, the 
   processes and products green, flows blue, methods and models (impact categories, impact model window) amber. A window's kind
   (`--kind`, set by `.kind-process` / `.kind-flow` / `.kind-model` and the window classes `flow-window`,
   `model-window`) colours the line on top of its tab (`kindOfTitle`), the top border of its window and its frame
-  while in focus; the flow icon (a drop) and the model mark take their kind's colour too.
+  while in focus; the process icon (a works, plum while its window is edited), the flow icon (a drop) and the model mark
+  take their kind's colour too, on tabs and window headers.
   `--category` is the kind of models. Decision: every flow has the one colour of flows, whatever its type (a
   resource or an emission is said in its subtitle and in the icon's tooltip), and the kinds keep their colour but for
   a process window being edited, which turns plum.
@@ -1120,7 +1202,7 @@ alike. Where an earlier part of this file describes a component of its own, the 
 - **The focused window** is framed in its kind's colour: the active tab of the window in focus (`window-focus` of
   `PaneView`: its tab outlined and the window under it framed), or the window that has the focus (`:focus-within`; a
   window takes the focus when it opens or is clicked), in which case the window's frame goes. The active tab of the
-  window in focus shows its title in full (it wraps rather than ending in an ellipsis; the other tabs shrink first).
+  window in focus wraps its title on up to three lines rather than ending in an ellipsis (the other tabs shrink first).
   Decision: the frame is the kind's colour rather than the accent, so that it also says what the focused window is.
 - **Status bar fields**: the focused window, the method and the rules are grey, each with its label (*Process* /
   *Flow* / *Model*, *Method*, *Rules*) and set apart by a divider (`status-field`, `status-label`).

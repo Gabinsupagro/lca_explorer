@@ -95,16 +95,8 @@ input, select {
 }
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 
-.app { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
-header {
-  display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
-  padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel);
-}
-header h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 600; }
-header label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-header .fu { position: relative; flex: 1 1 300px; min-width: 240px; }
-.fu-input { display: flex; gap: 4px; }
-.fu-input input { flex: 1; min-width: 0; }
+.app { display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
+/* The panel of results under a search box (the Process explorer's, a picker's) */
 .search-panel {
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 10; width: max(100%, min(680px, 92vw));
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
@@ -132,21 +124,26 @@ select.method { max-width: 300px; }
 
 
 /* Workspace: panes of tabs (split left/right or top/bottom) and the left sidebar */
-/* The top bar and the results of its search are above the floating windows (which rise as they are clicked), under the
-   menus and the dialogs */
-.top-bar { position: relative; z-index: 35000; }
-.top-bar { padding: 6px 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 560px) minmax(0, 1fr); gap: 12px; align-items: center; }
-.top-bar .spacer { flex: 1; }
-.top-left, .top-right { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; min-width: 0; }
-.top-right { justify-content: flex-end; }
-/* The search of a process, in the middle of the bar like a command palette, with the switch of the view options */
-.top-centre { display: flex; gap: 6px; align-items: center; min-width: 0; }
-.top-centre .fu { flex: 1; min-width: 0; position: relative; }
-.top-centre .search-panel { left: 50%; transform: translateX(-50%); width: min(680px, 92vw); z-index: 200; }
-@media (max-width: 1100px) {
-  .top-bar { grid-template-columns: minmax(0, 1fr) auto; }
-  .top-centre { order: 3; grid-column: 1 / -1; }
-}
+/* The search of the page: a box over it, above the floating windows (which rise as they are clicked), under the menus
+   and the dialogs; its results scroll */
+.search-backdrop { position: fixed; inset: 0; z-index: 38000; display: flex; justify-content: center; align-items: flex-start; padding: 8vh 12px 12px; background: rgba(0,0,0,.18); }
+.search-box { display: flex; flex-direction: column; width: min(720px, 100%); max-height: 100%; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: 0 16px 48px rgba(0,0,0,.28); overflow: hidden; }
+.search-line { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: var(--muted); }
+.search-line input { flex: 1; min-width: 0; font-size: 15px; color: var(--text); }
+.search-line button { border: none; background: none; color: var(--muted); font-size: 16px; padding: 0 4px; }
+.search-kinds { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 8px; border-bottom: 1px solid var(--border); }
+.search-box > .search-filters { flex: none; max-height: 30vh; overflow: auto; }
+.search-box > .search-meta, .search-box > .error { flex: none; }
+.search-box > .search-results { flex: 1 1 auto; min-height: 0; max-height: none; }
+.search-results > .search-group { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 12px; cursor: default;
+  position: sticky; top: 0; z-index: 1; background: var(--bg); color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.search-group button.link, .search-group span.muted { font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.search-results > .search-result { display: flex; align-items: center; gap: 8px; }
+.result-mark { flex: none; width: 14px; display: inline-flex; justify-content: center; }
+.result-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.result-unit { flex: none; font-size: 12px; }
+.search-keys { flex: none; padding: 5px 12px; border-top: 1px solid var(--border); font-size: 11px; }
 .body { display: flex; min-height: 0; min-width: 0; overflow-x: clip; }  /* the panels are fitted to the window (sideWidthFor): never wider than it */
 .workspace { flex: 1; min-width: 0; display: flex; }
 .layout-split { display: flex; flex: 1; min-width: 0; min-height: 0; }
@@ -159,37 +156,47 @@ select.method { max-width: 300px; }
 .pane { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .pane-tabs {
   display: flex; align-items: flex-end; gap: 2px; padding: 4px 8px 0; flex: none;
-  background: var(--bg); border-bottom: 1px solid var(--border); overflow: hidden;
+  background: var(--bg); border-bottom: 1px solid var(--border); overflow: auto hidden; scrollbar-width: thin;  /* more tabs than it holds: it scrolls */
+  container-type: inline-size;
 }
 .pane-tab {
-  display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 72px; max-width: 240px; padding: 5px 6px 5px 10px; cursor: pointer;
+  display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 104px; max-width: 240px; padding: 5px 6px 5px 10px; cursor: pointer;
   border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; color: var(--muted); user-select: none;
 }
 .pane-tab:hover { background: var(--hover); }
 .pane-tab.active { background: var(--panel); border-color: var(--border); color: var(--text); margin-bottom: -1px; padding-bottom: 6px; }
-.pane-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* A long name never pushes the × out of its tab: the title is cut first, then the grey part; the icon and × keep their size */
+.pane-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 1.5em; flex: 0 100 auto; }
+.pane-tab > svg { flex: none; }
 /* Every tab: a line of its kind's colour on top. The active tab of the window in focus: the focused window, framed in its
-   kind's colour (the tab and the window below it), its title in full (it wraps rather than ending in an ellipsis) */
+   kind's colour (the tab and the window below it), its title wrapped on up to three lines (the whole in its tooltip) */
 .pane-tab { box-shadow: inset 0 2px 0 var(--kind); }
 .pane-tab.drop-before { box-shadow: inset 2px 0 0 var(--accent), inset 0 2px 0 var(--kind); }
 .pane-tabs .pane-tab:not(.active) { flex-shrink: 4; }
-.pane.window-focus .pane-tab.active { flex-shrink: 0; max-width: 100%; border: 2px solid var(--kind); border-bottom: none; padding-bottom: 5px; margin-bottom: 0; box-shadow: none; }
-.pane.window-focus .pane-tab.active .pane-tab-title { white-space: normal; overflow-wrap: anywhere; overflow: visible; }
+.pane.window-focus .pane-tab.active { flex-shrink: 0; max-width: min(480px, calc(100% - 36px)); border: 2px solid var(--kind); border-bottom: none; padding-bottom: 5px; margin-bottom: 0; box-shadow: none; }
+.pane.window-focus .pane-tab.active .pane-tab-title { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 .pane.window-focus .pane-tabs { border-bottom-color: var(--kind); }
 .pane.window-focus > .pane-body::after { content: ""; position: absolute; inset: 0; z-index: 24; pointer-events: none; border: 2px solid var(--kind); border-top-width: 0; }
 /* A window in focus is the focused window: the window keeps a plain frame meanwhile (its tab still in full) */
 body:has(.floating-window:focus-within) .pane.window-focus > .pane-body::after { display: none; }
 body:has(.floating-window:focus-within) .pane.window-focus .pane-tabs { border-bottom-color: var(--border); }
 body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { border-color: var(--border); box-shadow: inset 0 2px 0 var(--kind); }
-.pane-tab .loc { color: var(--muted); font-size: 11px; flex: none; }
-.pane-tab .close { border: none; background: none; padding: 0 4px; line-height: 1; color: var(--muted); visibility: hidden; }
+.pane-tab .loc { color: var(--muted); font-size: 11px; flex: 0 1 auto; min-width: 2.2em; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-tab .close { flex: none; border: none; background: none; padding: 0 4px; line-height: 1; color: var(--muted); visibility: hidden; }
 .pane-tab:hover .close, .pane-tab.active .close { visibility: visible; }
 .pane-tab .close:hover { color: var(--bar-negative); }
 .pane-tabs .new-tab {
-  flex: none; border: none; background: none; padding: 4px 6px; margin-bottom: 2px; color: var(--muted); line-height: 1; display: inline-flex;
+  flex: none; border: none; background: var(--bg); padding: 4px 6px; margin-bottom: 2px; color: var(--muted); line-height: 1; display: inline-flex;
+  position: sticky; right: 0; z-index: 1;  /* in reach however many tabs there are */
 }
 .pane-tabs .new-tab { font-size: 16px; }
 .pane-tabs .new-tab:hover { color: var(--accent); }
+/* A very narrow pane: a tab no wider than its bar leaves it, without its grey part, so that its × stays in reach */
+@container (max-width: 160px) {
+  .pane-tabs .pane-tab, .pane.window-focus .pane-tabs .pane-tab.active { min-width: 0; max-width: calc(100cqw - 24px); padding-left: 4px; gap: 2px; }
+  .pane-tabs .pane-tab .loc { display: none; }
+  .pane-tabs .pane-tab .pane-tab-title { min-width: 0; }
+}
 .pane-body { position: relative; flex: 1; display: flex; min-height: 0; min-width: 0; }
 .drop-zone { position: absolute; z-index: 25; pointer-events: none; background: var(--accent); opacity: .18; border-radius: 4px; }
 .drop-zone.center { inset: 0; }
@@ -209,6 +216,40 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
   .left-sidebar { width: auto !important; height: 50vh; border-top: 1px solid var(--border); }
   .sidebar-resizer { display: none; }
 }
+/* The search of one process in a box (ProcessSearch): the box takes the width given to it, its results hang under it */
+.process-search { position: relative; }
+.process-search-input { width: 100%; }
+/* The Process explorer, the Biosphere and the Methods panels of the left sidebar: a column of their own, the search on top */
+.sidebar-column { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.explorer-panel, .biosphere-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.explorer-tree { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+/* The head of a panel's search (Process explorer, Biosphere, Methods): the box, the name display, the filters */
+.panel-search { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.panel-search-line { display: flex; align-items: center; gap: 6px; }
+.panel-search-line input { flex: 1; min-width: 0; }
+.panel-search .names-toggle { flex: none; padding: 4px 8px; color: var(--muted); }
+.panel-search .names-toggle.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.panel-search-names { max-height: 34vh; overflow: auto; padding: 4px 0 6px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.panel-search-names .recipe-kind { display: none; }  /* the panel says whose names */
+.panel-search-names .note { margin: 4px 0; }
+.panel-search .query-builder .row { margin: 2px 0; }
+.panel-search-clear { align-self: flex-start; }
+.found-count { flex: none; display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px 0; font-size: 12px; }
+/* The list of what a panel's search found: rows of two lines, the name over its secondary part */
+.sidebar-column .found-list { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 0 4px; font-size: 12px; }
+.found-list .list-body { flex: 1; min-height: 0; overflow: auto; }
+.found-list table.plist thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.found-list .name-text { display: flex; flex-direction: column; flex: 1; }
+.found-main, .found-qual { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.found-qual { font-size: 11px; }
+.explorer-panel .toolbar { flex-wrap: wrap; }
+.explorer-panel .toolbar .breadcrumb { flex-basis: 100%; order: 3; }
+.explorer-panel .explorer-tree .empty .error { padding: 0 0 8px; }
+/* A condition of the filters in a narrow place (the sidebar): its parts share the line, the value taking what is left */
+.sidebar-column .query-builder .condition { flex-wrap: nowrap; gap: 4px; }
+.sidebar-column .query-builder .condition select { min-width: 0; flex: 0 1 auto; padding-left: 4px; padding-right: 4px; }
+.sidebar-column .query-builder .condition select:first-child { width: 126px; }
+.sidebar-column .query-builder .condition input { flex: 1 1 60px; min-width: 0; }
 section { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
 .toolbar {
   display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px;
@@ -483,8 +524,17 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 .info-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .info-title { font-weight: 600; font-size: 14px; }
 .window-header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
-.window-title-lines { min-width: 0; }
-.window-name { font-weight: 600; font-size: 14px; }
+.window-title-lines { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }  /* narrower: the icons go below */
+/* The kind mark and the name (cut after a few lines), then its chips, which wrap under a long name */
+.window-name { display: flex; flex-wrap: wrap; align-items: baseline; font-weight: 600; font-size: 14px; }
+.window-name > svg { align-self: flex-start; margin: 3px 5px 0 0; }
+.window-name > .kind-mark { align-self: flex-start; }
+.window-name-text { min-width: 0; max-width: calc(100% - 28px); }
+.window-name-text:first-child { max-width: 100%; }
+.window-name > .chip { margin-left: 4px; font-size: 11px; font-weight: 400; }
+.window-name > .chip, .window-name > .loc-chip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+/* A long text of a header (name, header line): its first lines, the whole in its tooltip */
+.window-header .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .info-body { overflow: auto; padding: 4px 14px 10px; }
 .info-body section { margin-top: 10px; }
 .info-body h4 { margin: 0 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
@@ -518,7 +568,6 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 .recipe .example-main { color: var(--text); }
 .recipe .tokens { color: var(--muted); }
 .recipe .token { font-family: var(--mono); font-size: 12px; padding: 2px 6px; }
-header { gap: 10px; }
 .segmented.basis button { padding: 4px 8px; }
 
 /* Selection actions and merged rows */
@@ -584,9 +633,12 @@ header { gap: 10px; }
 .menu-field { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .rule-set-bar { margin: 10px 0 6px; }
 
-/* Impact methods and group rules: the menus of the top bar, and the chips of a tab's header that follow them */
+/* The menus of the left sidebar */
 .sidebar-menu .note { margin: 0 0 6px; }
-/* The left sidebar: Methods and Groups (the group rules of the tab in focus, put in a slot by the tab) */
+/* The left sidebar: the search icon on top of its panel bar; Rules (the rules of a tree, put in a slot by the tree) */
+.panel-bar.vertical .sidebar-search { display: flex; justify-content: center; align-items: center; margin: 0 0 4px; padding: 8px 0; border: none;
+  border-bottom: 1px solid var(--border); border-radius: 0; background: none; color: var(--muted); }
+.panel-bar.vertical .sidebar-search:hover { color: var(--accent); background: var(--hover); }
 .left-sidebar { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
 .left-sidebar.hidden { border-right: 1px solid var(--border); }
 .left-sidebar .sidebar-main { flex: 1; display: flex; min-width: 0; min-height: 0; }
@@ -621,6 +673,18 @@ header { gap: 10px; }
 .status-bar .status-field + .status-field { border-left: 1px solid var(--border); }
 .status-bar button.status-field:hover { color: var(--text); background: var(--hover); }
 .status-bar .status-label { flex: none; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
+.status-bar .menu-button { flex: none; border-left: 1px solid var(--border); }
+/* a field squeezed by the notices is cut, not drawn over the next one */
+.status-bar .status-field { overflow: hidden; white-space: nowrap; }
+.status-bar button.welcome-settings { align-items: center; }
+/* At the right: the notices of the project, then the app's name and version */
+.status-bar .status { flex: none; padding: 0 8px; }
+.status-bar button.status-notice { flex: none; margin: 1px 4px; padding: 1px 8px; border: 1px solid var(--border); color: var(--text); }
+.status-bar button.status-notice.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.status-bar button.status-notice.primary:disabled { opacity: .6; }
+.status-bar button.status-notice.staged-notice { background: var(--selected); }
+.status-bar .status-field.app-name { flex: none; white-space: nowrap; font-weight: 600; padding-right: 4px; }
+.status-bar .app-version { font-weight: 400; }
 /* Whole product system: what a group is made of, and "Go to in tree" */
 table.results tr.clickable { cursor: pointer; }
 table.results tr.clickable:hover td { background: var(--hover); }
@@ -791,7 +855,8 @@ table.results tr.muted td { color: var(--muted); }
 /* The window header's icons: back (after following a link), ⋯ and close. A floating window's header moves it */
 .floating-window > .window-header { cursor: move; user-select: none; }
 .window-header button, .window-header a { cursor: pointer; }
-.window-header-icons { display: flex; gap: 4px; flex: none; }
+.window-header { flex-wrap: wrap; }
+.window-header-icons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; flex: none; max-width: 100%; margin-left: auto; }
 .window-header-icons button.back { font-size: 14px; }
 .floating-window.moving { user-select: none; opacity: .92; }
 /* Edges and corners that resize a window */
@@ -865,6 +930,29 @@ table.load-table td.actions button + button { margin-left: 4px; }
 .lock-btn:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
 @media (hover: none) { .lock-btn { opacity: 1; } }
 table.load-table tr.muted td { color: var(--muted); }
+/* What a project holds, on its header while folded: its databases, apart from its biosphere databases and impact models */
+.project-contents { display: inline-flex; gap: 10px; margin-left: 8px; font-size: 12px; font-weight: 400; vertical-align: bottom; }
+.project-contents > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.projects-list table.plist .section-actions button { white-space: nowrap; }
+.projects-list table.plist td.num { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* long units */
+/* The subsections of a project, one per type of resource, its icon in the colour of the type */
+.project-part { display: inline-flex; align-items: center; gap: 5px; }
+.project-part .muted { margin-left: 4px; font-size: 12px; }
+.project-part.processes > svg { color: var(--kind-process); }
+.project-contents .biosphere > svg, .project-part.flows > svg { color: var(--kind-flow); }
+.project-contents .methods > svg, .project-part.methods > svg { color: var(--kind-model); }
+/* A narrow window: the counts go under the name rather than being squeezed */
+@media (max-width: 780px) {
+  .projects-list.list-view table.plist .section-head:has(.project-contents) { flex-wrap: wrap; }
+  .projects-list .section-count:has(.project-contents) { order: 1; flex-basis: 100%; margin-left: 0; }
+  .project-contents { display: flex; flex-wrap: wrap; gap: 0 10px; margin-left: 0; }
+}
+/* Under the row of an impact model whose project is not shown: what opens its window */
+.model-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 4px; padding: 6px 10px; border-radius: 6px;
+  background: var(--kind-model-soft); font-size: 13px; white-space: normal; }
+.model-notice > span { flex: 1 1 260px; }
+.load-head-tools .filter-toggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+.load-folder > .icon-plain { flex: none; }
 /* The folder, as an option of a panel: its label on the left; another folder typed below the list */
 .load-folder { margin: 10px 0 4px; }
 .load-folder select { flex: 1 1 260px; min-width: 0; max-width: 100%; }
@@ -992,15 +1080,31 @@ tr.form-row > td { padding: 0 0 4px; }
 .node-picker input { width: 100%; }
 .node-picker .search-panel { width: 100%; min-width: min(420px, 90vw); }
 .dataset-warnings { margin: 2px 0 6px; padding-left: 18px; color: var(--muted); font-size: 12px; }
-/* The compare window (js/compare.js): *Compare with* above its panel bar, then the panel chosen */
+/* The compare window (js/compare.js): what adds processes, the comparison list, its panel bar, then the panel chosen */
 .floating-window.compare-window { height: min(700px, calc(100vh - 80px)); }
 .window.compare-window > .info-body { flex: 1; min-height: 0; max-height: none; overflow: auto; }
 .window.compare-window > .info-body.compare-with { flex: none; max-height: 34%; padding-bottom: 0; border-bottom: 1px solid var(--border); }
 .window.compare-window > .info-body > .row { margin-bottom: 8px; }
 .compare-list table.plist tr.compare-row.off td.name { color: var(--muted); }
+.compare-add { display: flex; gap: 8px; align-items: center; flex: none; padding: 8px 14px 0; }
+.compare-add .fu { position: relative; flex: 1; min-width: 0; }
+.compare-add .search-panel { width: 100%; z-index: 200; }
+.compare-add .search-results { max-height: min(300px, 36vh); }
+/* The alternatives of an entry, above the list, which then keeps less room so that the panels still show */
+.window.compare-window > .info-body.compare-alternatives { flex: none; max-height: 30%; border-bottom: 1px solid var(--border); }
+.window.compare-window > .info-body.compare-alternatives ~ .info-body.compare-with { max-height: 22%; }
+.compare-alternatives-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-list button.row-alternatives, .compare-window button.remove-entry { display: inline-flex; align-items: center; border: none; background: none; padding: 0 4px; color: var(--muted); line-height: 1; vertical-align: middle; }
+.compare-window button.remove-entry { font-size: 15px; }
+.compare-list button.row-alternatives:hover, .compare-list button.row-alternatives.active { color: var(--accent); }
+.compare-window button.remove-entry:hover { color: var(--bar-negative); }
+.empty .panel-icon { display: inline-block; vertical-align: -3px; }
+/* New comparison: an action under the panels in the left sidebar's panel bar */
+.panel-bar.vertical .sidebar-compare { display: flex; justify-content: center; margin-top: 6px; padding: 9px 0; border: none; border-top: 1px solid var(--border); border-radius: 0; background: none; color: var(--muted); }
+.panel-bar.vertical .sidebar-compare:hover { color: var(--kind-compare); }
+.panel-bar.vertical .sidebar-compare svg { width: 18px; height: 18px; }
 .compare-info { font-size: 12px; margin-bottom: 4px; }
 .compare-info .warning { color: var(--bar-negative); margin: 0 0 6px; }
-.compare-common { margin-bottom: 6px; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; flex: none; }
 table.compare-table { margin-top: 12px; }
 /* Numbers right-aligned in their own columns, the totals in the same ones */
@@ -1160,9 +1264,6 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
   opacity: 0.4; filter: grayscale(1); }
 :is(.app, .window).stale .impact:hover { opacity: 0.4; }
 
-/* Changes staged in the project and not shown: a button of the top bar (it moves nothing) */
-.staged-notice { background: var(--selected); }
-
 /* SimaPro import: the user's own adapter files */
 .adapters h5 { margin: 10px 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 .adapters .adapter-file { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0; }
@@ -1207,22 +1308,6 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 
 /* Projects: a folded project shows a line */
 
-/* The Tabs panel: windows to drop into, a notice to undo a close */
-/* The Tabs panel: a list whose sections are the panes (the one used last in the accent colour) and whose rows are their
-   tabs (.tab-row): the mark of a process tab (✓ compared, ★ the baseline), its name, its view options and × */
-.tabs-list .list-tools { margin-top: 0; }
-.tabs-list table.plist tr.list-section.focused td { color: var(--accent); }
-.tabs-list table.plist tr.list-section.drop-here td { background: var(--accent-soft); }
-.tabs-list table.plist tr.tab-row.shown td.name { font-weight: 600; }
-.tabs-list table.plist tr.tab-row.drop-before td { box-shadow: inset 0 2px 0 var(--accent); }
-.tabs-list table.plist tr.tab-row[draggable="true"] { cursor: grab; }
-.tabs-list .name-text { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-.tabs-list .close-tab, .tabs-list .view-options-btn { border: none; background: none; padding: 0 4px; color: var(--muted); line-height: 1; display: inline-flex; align-items: center; }
-.tabs-list .close-tab { font-size: 15px; }
-.tabs-list .close-tab:hover { color: var(--bar-negative); }
-.tabs-list .view-options-btn:hover { color: var(--accent); }
-.pane-new { border: 2px dashed var(--border); border-radius: 8px; padding: 10px; text-align: center; color: var(--muted); margin-bottom: 10px; }
-.pane-new.drop-here { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .tree tr[draggable="true"] { cursor: default; }
 
 
@@ -1232,7 +1317,6 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 
 .palette-strip { display: inline-flex; gap: 2px; }
 .palette-strip i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-.history-row { margin-bottom: 6px; }
 
 /* A docked window (a tab): it fills its pane, its header and panel bar on top, its panel scrolling under them; the
    tree is the first panel of a process window */
@@ -1279,6 +1363,7 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 
 /* Method selection: the list takes the room down to the bottom of the pane */
 .left-sidebar .methods-panel { display: flex; flex-direction: column; min-height: 0; }
+.left-sidebar .methods-panel .sidebar-menu > .model-list, .left-sidebar .methods-panel .sidebar-menu > p { padding: 0 4px; }
 .left-sidebar .methods-panel .sidebar-menu { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 /* The impact model list (ImpactModelList): its rows scroll under the filter box and the headers; in the Methods panel it
    takes the room down to the bottom of the sidebar */
@@ -1359,6 +1444,9 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .flow-icon { color: var(--kind-flow); }
 .flow-title { border-left: 3px solid var(--kind-flow); padding-left: 6px; }
 .flow-title a { color: var(--accent); }
+/* Processes: their icon on tabs and window headers, in their colour (plum while edited) */
+.process-icon { flex: none; vertical-align: -1px; color: var(--kind-process); }
+.pane-tab.editing .process-icon, .window.editing > .window-header .process-icon { color: var(--edit); }
 /* Impact models: the amber of models (the list icon on its tab and row) */
 .model-mark { display: inline-flex; align-items: center; color: var(--kind-model); flex: none; }
 .compare-mark, .kind-mark.compare { display: inline-flex; align-items: center; color: var(--kind-compare); flex: none; }
@@ -1373,11 +1461,11 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .storage-bulk { margin: 4px 0 12px; }
 .graph-form .chart { border: 1px solid var(--border); border-radius: 4px; }
 
-/* Name display of processes and flows (Settings › Names): the recipe fields stack */
+/* Name display of processes and flows (*Names* in the sidebar's panels): the recipe fields stack */
 .name-display .recipe-field { min-width: 0; flex-basis: 100%; }
 .name-display .recipe .recipe-kind { width: auto; flex-basis: 100%; }
 .name-display .example-main { color: var(--text); }
-/* A status of the top bar (Status): under way (.busy: its exchanges being read) or failed (.failed: a rebuild) */
+/* A status of the status bar (Status): under way (.busy: its exchanges being read) or failed (.failed: a rebuild) */
 .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .status.failed { color: var(--bar-negative); }
 
@@ -1418,20 +1506,19 @@ section.fold.model-unlinked { margin-top: 10px; }
 .floating-layer { flex: none; width: 0; height: 0; }
 .floating-window > .docked-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .floating-window.process-window:has(> .docked-tree) { height: min(640px, calc(100vh - 80px)); }
-.tabs-list .floating-section > .section-head { font-style: italic; }
 
-/* The Methods panel: its impact models are a section that fills the panel (the list scrolls inside it) */
-.left-sidebar .methods-panel section.fold.impact-models { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.left-sidebar .methods-panel section.fold.impact-models > .fold-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
 /* A narrow window: the left sidebar above the workspace, its panel bar along its top, its foot one line (after the
    rules of the left sidebar, which these override) */
 @media (max-width: 900px) {
   .left-sidebar .sidebar-main { flex-direction: column; }
   .panel-bar.vertical { width: auto; padding: 0 6px; border-right: none; border-bottom: 1px solid var(--border); }
+  .panel-bar.vertical { flex-direction: row; }
+  .panel-bar.vertical .sidebar-search { margin: 0 4px 0 0; padding: 7px 10px; border-bottom: none; border-right: 1px solid var(--border); }
   .panel-bar.vertical .panel-bar-list { flex-direction: row; }
   .panel-bar.vertical .panel-bar-list button { padding: 7px 10px; border-left: none; border-bottom: 2px solid transparent; }
   .panel-bar.vertical .panel-bar-list button.active { border-bottom-color: var(--accent); }
+  .panel-bar.vertical .sidebar-compare { margin: 0 0 0 6px; padding: 7px 10px; border-top: none; border-left: 1px solid var(--border); }
   .left-sidebar.hidden { height: auto; flex-direction: row; border-right: none; }
   .left-sidebar.hidden .sidebar-main { flex: 1; }
   .left-sidebar.hidden .panel-bar.vertical { border-bottom: none; }

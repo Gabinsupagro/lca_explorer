@@ -9,10 +9,36 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **No top bar.** *LCA Explorer* and its version are at the right of the status bar, with the notices of the project
+  (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); the welcome page has the *Settings*
+  button there.
+- **Search everything** (Ctrl/⌘ + K, **s**, or the search icon of the left sidebar): processes, elementary flows and
+  impact models, all together or one kind with its filters. Enter or a click opens a result in a new tab, a right-click
+  in a floating window.
+- **Process explorer**, in the left sidebar: search a process to make it the root and read its product system there,
+  with the tree and view options of *Explore*, apart from the tabs. It replaces the *Tabs* panel (the tab bars remain;
+  *Open history* is in the status bar).
+- **Biosphere**, a new panel of the left sidebar: the elementary flows of the project, the most used first, searched by
+  name, compartment or CAS number and filtered by compartment, subcompartment, unit or biosphere database.
+- **Process explorer, Biosphere and Methods search alike**: words and filters on top, the same clicks in their lists (a
+  click selects, a double-click opens in a new tab, a right-click in a floating window). In *Methods*, a double-click
+  now opens the model (its box makes it the main model) and the *Impact models* section is gone.
+- **Names are set beside what they name**: *Names*, by the search of each of these panels, replaces *Settings › Names*.
+- **Header line of process and flow windows** (*Names*, in the Process explorer and *Biosphere*): choose what the line
+  under the name shows, from any field the database records (classifications, comment, production volume, CAS number,
+  synonyms…); empty ones are left out. By default it reads as before.
+- **Processes have an icon** on their tabs and window headers, as flows and impact models do.
+- **Fixed**: a very long process or flow name could push the × of its tab, the **+** or the icons of a window out of
+  reach. Names are now cut short (whole in the tooltip), and a tab bar with many tabs scrolls.
+- ***Projects* lists each project's resources by type**, in collapsible subsections: **Processes** (the databases with
+  processes), **Flows** (the biosphere databases, apart: their flows, lock, rename, remove) and **Impact methods** (the
+  project's impact models by impact method; each opens its impact model window, the project opened first if need be).
+  A folded project's header counts the three. **+** on a subsection adds a database, or the repository's biosphere and
+  impact methods.
+- *Projects*: *Refresh* is on the line of the Brightway data folder; the list's **filter box** is hidden until the
+  funnel beside *Projects* shows it, and filters nothing while hidden.
 - **Write the query of a rule by hand** (*Manual*, beside *Conditions*): `and`, `or`, `not` and brackets. Rules with
   nested queries, such as the *Infrastructure* quick rule, open there and can be edited: they could only be renamed.
-- The **search** of the top bar and its results are **above the floating windows**, however often those were clicked;
-  a floating window no longer goes under the top bar.
 - **Database graph**: the biosphere databases (diamonds) are alone in the bottom row, the technosphere databases
   (circles) above them; an arrow that passes a row bows aside instead of running through a database; the arrows have
   their heads again.
@@ -25,11 +51,13 @@ Changes on `dev`, not released yet.
   before.
 - The totals of the selected rows, at the foot of *Explore*, are shorter: *Selected (4): impact · amounts*.
 - **Fixed**: the members window of an *others*, group or merged row did not open.
-- **Compare is a window**, no longer a mode of the page: the **compare icon** beside the pencil of a process window
-  (key **c**) opens a compare window, floating or docked in a tab, kept with the workspace. *Compare with*, at its top,
-  chooses the processes (✓ compared, ★ the baseline) among the open process windows, floating ones too; its panels are
-  *Compare contributions*, *Cascade* and *Multi indicator matrix*. Several can be open, each with its own selection. The
-  *View / Compare* switch of the top bar is gone, as are the compare marks of the *Tabs* panel.
+- **Compare is a window**, no longer a mode of the page, floating or docked in a tab, kept with the workspace: a new,
+  empty one from the **scales icon** of the left sidebar, or from the **compare icon** beside the pencil of a process
+  window (key **c**), which starts it with the open processes. Each has its own **comparison list** (✓ compared, ★ the
+  baseline), added to from the open process windows, a search of all processes, or the **alternatives** of a process of
+  the list; **closing a process window does not change it**. Its panels are *Compare contributions*, *Cascade* and
+  *Multi indicator matrix*. Several can be open. The *View / Compare* switch is gone, as are
+  the compare marks of the list of tabs.
 - **Dock icon**: a floating process, flow, impact model or compare window docks into a tab with an icon of its header,
   which replaces *Open in new tab* in the ⋯ menu (Ctrl/⌘ + Enter on a row still opens in a new tab).
 - *Used by* and *Alternatives* name processes as the *Name display* says (rows, filter, sort).

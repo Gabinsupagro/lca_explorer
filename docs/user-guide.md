@@ -19,20 +19,35 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   row). Drag a tab onto the edge of a pane to compare side by side or one above the other, or use the split buttons
   at the right of the tab bar. A process window has its panels: *Explore* (the tree), *Exchanges*, *Impacts*,
   *Used by*, *Alternatives*, *Information*. The **dock icon** of a floating window's header makes it a tab.
-- **Compare** processes: the **compare icon** beside the pencil of a process window (or **c**) opens a compare window,
-  floating, which docks like any other. *Compare with*, at its top, lists the process windows open: click a process's
-  box in turn, ✓ compared, ★ the baseline, then unticked (at first all are compared with the one you started from).
-  Under it, *Compare contributions* (one bar per process, split by rule, flow, the tree you see, or each input),
-  *Cascade* (what makes the difference with the baseline, step by step) and *Multi indicator matrix* (every process in
-  every impact model shown together). The impact models and rules are those of the left sidebar.
-- **Search** a process at the top of the page (what you type fills a first filter, *activity name contains*;
-  add filters for the location, product or classification under the box; the **(i)** of a
-  filter lists its values and what codes stand for); ↑/↓ and Enter to choose.
-- Pick the **impact models** in the *Methods* panel of the left sidebar, where they are grouped by impact method
-  (click a model's box in turn: ✓ shown together, ★ the main model, then unticked), and the group rules in its *Rules*
-  panel (a rule set shared by all tabs). The *Tabs* panel lists the tabs open (right-click one for its window). The
-  **cut-off** and the other **view options** (the display, colours…) are the strip above the tree; the sliders icon of
-  a tab in the *Tabs* panel (or **v**) takes you there. **Ctrl/⌘ + ←** hides or shows the left sidebar's panel.
+  A long name is cut short on its tab and at the top of its window (point at it to read it whole); a pane with more
+  tabs than it holds scrolls them (the mouse wheel over the tab bar).
+- **Compare** processes: the **scales icon** under the panels of the left sidebar opens an empty compare window; the
+  one beside the pencil of a process window (or **c**) opens it with the open processes, that one as the baseline.
+  Each compare window has its own **comparison list**, which closing process windows does not change. Add to it from
+  *Open windows ▾*, from the search beside it, or from the **alternatives** (⇄) of a process of the list; × takes one
+  out. Click a process's box in turn: ✓ compared, ★ the baseline, then unticked. A process added from a window follows
+  it while it is open; one added by the search or from alternatives has the default view. Under the list, *Compare
+  contributions* (one bar per process, split by rule, flow, the tree, or each input), *Cascade* (what makes the
+  difference with the baseline, step by step) and *Multi indicator matrix* (every process in every impact model shown
+  together). The impact models and rules are those of the left sidebar. The window floats, docks like any other, and is
+  kept with the workspace.
+- **Search** (**Ctrl/⌘ + K**, **s**, or the magnifier at the top left): processes, elementary flows and impact models,
+  all together or one kind (*Processes*, *Elementary flows*, *Impact models*), which then offers filters on its fields
+  (the **(?)** of a filter lists its values and what codes stand for). Enter or a click opens a result in a new tab, a
+  right-click in a floating window.
+- The **left sidebar** has three panels that search alike (words on top, then filters; **Names** sets how what they
+  list is named). In their lists a click selects, a double-click (or Enter) opens in a new tab, a right-click (or
+  Space) opens a floating window.
+  - **Process explorer**: search a process and double-click it to make it the **root**: its product system unfolds
+    under the search, as in a tab's *Explore*, apart from your tabs (with its own view options, kept for next time).
+  - **Biosphere**: the elementary flows of the project, the most used first; search by name, compartment or CAS
+    number, filter by compartment, subcompartment, unit or biosphere database.
+  - **Methods**: the **impact models**, grouped by impact method; click a model's box in turn: ✓ shown together, ★ the
+    main model, then unticked.
+- The group rules are in the *Rules* panel (a rule set shared by all tabs; after a click in the Process explorer it
+  shows the rules of its tree). The **cut-off** and the other **view options** (the display, colours…) are the strip
+  above a tree; **v** takes you there. **Ctrl/⌘ + ←** hides or shows the left sidebar's panel. The tabs closed are in
+  **Open history**, in the status bar at the bottom.
 - The **display** of the tree (view options) is **List** (a table), **Graph** (nodes and links) or **Sankey**.
   Expand with ▸ or ±.
 - **Group / Merge**: Ctrl/⌘-click sibling rows, then *Group* (bundle them
@@ -62,10 +77,15 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   step by hand (ungroup, unmerge, the original name, regroup) removes it from the breadcrumb instead of adding one, and
   there is one cut-off step, which a new cut-off updates.
 - **Group by product** (view options) applies to the tree and the chart. How processes and flows are
-  named (*Name display*, in Settings › *Names*: a main part and a grey part for processes and for
-  flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; by default it names a process by
+  named (*Name display*: **Names** in the Process explorer, *Biosphere* and *Methods*; a main part and a grey part for
+  processes and for flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; by default it names a process by
   its reference product, the location in grey, and a flow by its substance, the compartments in grey) is one setting
   for every database, tab, window and chart.
+- **Header line**: also in **Names** (Process explorer, *Biosphere*), what the line under the name shows at the top of process and flow
+  windows. By default the activity type, reference product and unit of a process, and *Flow*, resource or emission, and
+  unit of a flow. Every field the database records has a token (classifications, comment, production volume, CAS number,
+  synonyms…), offered while the *Header line* field is the one last clicked. Separate the parts with ·: a part whose
+  fields are empty is not shown, with its words (`CAS {CAS number}`).
 - **Save ▾**: download the view as a file; the arrow menu loads a saved view
   back (or copies it as JSON).
 - The export (↓) at the foot of *Explore* saves the rows visible in the tree as CSV, or
@@ -115,15 +135,32 @@ sidebar) lists:
   its impact methods: the app builds the matrices it reads from each of its databases (about 15 s for ecoinvent or
   Agribalyse before it opens) and keeps them in `data/cache/`, so that it opens in a few seconds from then on. The
   project opens as soon as its impacts are computed; the comments and uncertainty of its exchanges come a few seconds
-  later (*Reading exchanges…* in the top bar until then). A project changed in Brightway since then (a database added,
+  later (*Reading exchanges…* in the status bar until then). A project changed in Brightway since then (a database added,
   changed or removed, or the impact methods) is offered as *Rebuild and open*: only what changed is read again. The app
   does not watch the projects: an open project stays as it was built until it is rebuilt.
+
+Unfold a project to list what it holds, by type:
+
+- **Processes**: its databases with processes (the technosphere), each with its number of processes.
+- **Flows**: its biosphere databases (elementary flows), each with its number of flows.
+- **Impact methods**: its impact models by impact method, each with its unit. Right-click or double-click a model to
+  open its impact model window. If the project is not the one shown, a notice under the row says so and offers to open,
+  switch to or build it, and then shows the window. A model the project was not built with is added in the *Methods*
+  panel of the open project (*Add impact methods…*). Methods cannot be edited or deleted there.
+
+Databases, technosphere or biosphere, have their lock and ⋯ (*Rename…*, *Remove…*). **+** on *Processes* adds a
+database; on *Flows* and *Impact methods*, the biosphere and impact methods of the Brightway repository. A folded
+project shows how many of each it holds.
+
+The funnel beside the *Projects* heading shows or hides a box that filters the list by project, database and the impact
+models listed (those of the projects whose *Impact methods* are unfolded); hidden, it filters nothing. The circle arrow
+on the *Folder* line reads the projects again, after changes made outside the app.
 
 Several projects can be open at once: switch with the project selector (each keeps its own tabs); it also lists the
 projects not open yet, which it opens, or builds first. **Close** (in the ⋯ menu of a project) the ones you no longer
 need, to free their memory.
 
-**Search results** show each process as *Settings › Names* names it, its secondary part on a second line. Processes of
+**Search results** show each process as its *Name display* names it, its secondary part on a second line. Processes of
 several databases can read the same: hover a result for its product, process, unit, activity type, location and
 database.
 
@@ -188,7 +225,7 @@ with its progress in the dialog.
 ### Your own impact methods: the methods library
 
 **Settings › Methods library** (the cog at the foot of the left sidebar, or
-*Settings* in the top bar when no project is open) keeps impact models of your
+*Settings* in the status bar when no project is open) keeps impact models of your
 own, with the names you give them, in the app's `data/methods` folder rather than
 in a Brightway project, so one model serves the databases of all your projects.
 
@@ -346,7 +383,7 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
   amount missing, percentages not adding up to 100) says why, at the foot of the panel and in the list. A change undone
   by hand (an amount typed back) leaves the list; **×** discards one, *Discard all* all of them. A click on a name opens
   its window. The staged changes are kept by the server (`data/staged`), so they survive a reload; the icon of the
-  panel counts them, and while the panel is hidden the top bar says how many there are.
+  panel counts them, and while the panel is hidden the status bar says how many there are.
 - **Apply** writes them all in one transaction. *Apply and rebuild* then builds the project again if the changes
   affect it (it keeps being served until the new one is ready) and shows it. A failed apply makes nothing: the error
   says which change, and they stay staged.
@@ -369,13 +406,13 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
   cannot be removed. A tab finds its process by name and location: after one of them is changed and applied, choose
   the process again.
 - **Impacts that may be wrong are greyed out**: in a window being edited once staged changes affect its database
-  (theirs, and the databases using them), and everywhere when the project changed since it was built. The top
+  (theirs, and the databases using them), and everywhere when the project changed since it was built. The status
   bar then shows **Rebuild required**, and *Projects* marks the project *outdated*.
   The tree and the impacts are those of the last build.
-- **Lock a database** (*Projects*, in the *Options* of each database): nothing in it can be edited, deleted or added
-  to, whichever database is open when one of its processes is reached. The lock is kept by the server
-  (`data/locks.json`) and enforced when changes are staged and again when they are applied. Copying from a locked
-  database is fine.
+- **Lock a database** (*Projects*, the padlock of its row): nothing in it can be edited, deleted or added to,
+  whichever database is open when one of its processes is reached.
+  The lock is kept by the server (`data/locks.json`) and enforced when changes are staged and again when they are
+  applied. Copying from a locked database is fine.
 
 ## Adding Agribalyse (or another SimaPro CSV database)
 

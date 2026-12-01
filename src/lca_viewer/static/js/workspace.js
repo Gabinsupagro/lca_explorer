@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The workspace (glossary 1.1): panes, splits, tabs (`PaneView`, `LayoutView`), saved workspace, `newId`.
-import { useContext, useRef } from "preact/hooks";
+import { useContext, useLayoutEffect, useRef } from "preact/hooks";
 import { html } from "./html.js";
 import { STORAGE_KEY } from "./api.js";
 import { EditorContext, processDrag, takeProcessDrag } from "./state.js";
 import { flowTitleNames, processLabel, processNames } from "./names.js";
 import { pick } from "./rows.js";
-import { CompareIcon, FlowIcon, ModelIcon } from "./icons.js";
+import { CompareIcon, FlowIcon, ModelIcon, ProcessIcon } from "./icons.js";
 import { showUndock } from "./windows.js";
 
 export {
@@ -87,7 +87,7 @@ const paneOfTab = (layout, tabId) => panesOf(layout).find((p) => p.tabs.includes
 const processTitleOf = (root) => ({ ...pick(root, ["reference_product", "unit", "activity_type", "isic", "cpc", "database",
   ...Object.keys(root).filter((k) => k.startsWith("classification."))]),
   name: root.name, location: root.location, index: root.index });
-// The title of a compare tab, named after a process (``root``; none: no process of it is open)
+// The title of a compare tab, named after its baseline (``root``; none: nothing is compared yet)
 const compareTitle = (root) => ({ compare: true, name: "Compare", process: root ? processTitleOf(root) : null });
 // A tab's title as the Name display has it: { main, qual } (process or flow tabs), the model tabs by their name, a
 // compare tab with its process in grey
@@ -101,6 +101,44 @@ function tabTitleNames(title) {
 // The kind of the object of a tab, from its title: its colour (--kind-process, --kind-flow, --kind-model, --kind-compare
 // of style.css)
 const kindOfTitle = (title) => (title?.compare ? "compare" : title?.model !== undefined ? "model" : title?.flow !== undefined ? "flow" : "process");
+// The tooltip of a tab: its object in full (a long name is cut short on the tab), after the name shown when that holds
+// parts the rest does not (the Name display)
+function tabTip(title) {
+  if (!title) return "New tab: choose a process";
+  if (title.compare) return `Compare window${title.process ? `, baseline: ${title.process.name} (${title.process.location})` : ""}`;
+  if (title.model !== undefined) return `Impact model: ${title.name}`;
+  const full = `${title.reference_product ? `${title.reference_product} | ` : ""}${title.name}${title.location ? ` (${title.location})` : ""}`;
+  const { main, qual } = tabTitleNames(title);
+  const shown = [main, qual].filter(Boolean);
+  return shown.some((part) => !full.includes(part)) ? `${shown.join(" · ")}\n${full}` : full;
+}
+// A tab bar with more tabs than it holds scrolls: the active tab, with its ×, is brought into view (left of the +, which
+// stays at the right) when one of ``changes`` does, or the bar is resized
+function useActiveTabInView(bar, changes) {
+  useLayoutEffect(() => {
+    const list = bar.current;
+    if (!list) return;
+    const show = () => {
+      const tab = list.querySelector(".pane-tab.active");
+      if (!tab) return;
+      const room = list.getBoundingClientRect(), at = tab.getBoundingClientRect();
+      const right = room.right - (list.querySelector(".new-tab")?.offsetWidth ?? 0) - 12;
+      if (at.left < room.left + 8) list.scrollLeft -= room.left + 8 - at.left;
+      else if (at.right > right) list.scrollLeft += Math.min(at.right - right, at.left - room.left - 8);
+    };
+    show();
+    const resized = new ResizeObserver(show);
+    resized.observe(list);
+    return () => resized.disconnect();
+  }, changes);
+}
+// The wheel over a tab bar scrolls its tabs
+function scrollTabs(e) {
+  const list = e.currentTarget;
+  if (list.scrollWidth <= list.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  list.scrollLeft += e.deltaY;
+}
 // A tab dragged (``dragging``) docks on a tab bar (there, before the tab under the pointer) or on a quarter at a pane's
 // edge (a new pane on that side); anywhere else in the pane, or at an edge of its own pane when it is that pane's only
 // tab (it would land back where it is), it is undocked: a floating window there (zone "float", ``actions.float``). An
@@ -132,21 +170,24 @@ function PaneView({ pane, focused, multiple, titles, dragging, drop, setDrop, ac
     else actions.move(dragging, pane.id, drop.zone, drop.before);
   };
   const title = (id) => tabTitleNames(titles[id]).main;
+  const bar = useRef(null);
+  useActiveTabInView(bar, [pane.active, pane.tabs.join(), focused, title(pane.active)]);
   // ``focused``: the pane in focus, whose active tab is the focused window: the focus frame, in its kind's colour, round
-  // its tab and its docked window, and its title in full (a floating window that has the focus takes the frame: see
+  // its tab and its docked window, and its title on up to three lines (a floating window that has the focus takes the frame: see
   // style.css)
   return html`
     <div class="pane ${focused && multiple ? "focused" : ""} ${focused ? "window-focus" : ""} ${isEditing(pane.active) ? "editing" : ""} kind-${kindOfTitle(titles[pane.active])}" onMouseDownCapture=${() => actions.focus(pane.id)}>
-      <div class="pane-tabs" role="tablist" data-pane=${pane.id} onDragOver=${over("center")} onDrop=${dropHere}>
+      <div class="pane-tabs" role="tablist" data-pane=${pane.id} ref=${bar} onWheel=${scrollTabs} onDragOver=${over("center")} onDrop=${dropHere}>
         ${pane.tabs.map((id) => html`
           <div key=${id} role="tab" aria-selected=${id === pane.active} draggable="true"
                class="pane-tab ${id === pane.active ? "active" : ""} ${isEditing(id) ? "editing" : ""} kind-${kindOfTitle(titles[id])} ${drop?.pane === pane.id && drop.before === id ? "drop-before" : ""}"
-               title=${titles[id]?.compare ? `Compare window${titles[id].process ? `: ${titles[id].process.name} (${titles[id].process.location}) and the other open processes` : ""}` : titles[id]?.model !== undefined ? `Impact model: ${titles[id].name}` : titles[id] ? `${titles[id].reference_product ? `${titles[id].reference_product} | ` : ""}${titles[id].name} (${titles[id].location})` : "New tab: choose a process"}
+               title=${tabTip(titles[id])}
                onClick=${() => actions.select(pane.id, id)}
                onAuxClick=${(e) => e.button === 1 && actions.close(id)}
                onDragStart=${(e) => { e.dataTransfer.setData("text/plain", id); e.dataTransfer.effectAllowed = "move"; actions.drag(id); }}
                onDragEnd=${() => actions.drag(null)}
                onDragOver=${over("center", id)}>
+            ${titles[id] && kindOfTitle(titles[id]) === "process" && html`<${ProcessIcon} />`}
             ${titles[id]?.flow !== undefined && html`<${FlowIcon} resource=${titles[id].resource} />`}
             ${titles[id]?.model !== undefined && html`<span class="model-mark"><${ModelIcon} /></span>`}
             ${titles[id]?.compare && html`<span class="compare-mark"><${CompareIcon} /></span>`}

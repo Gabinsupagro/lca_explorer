@@ -9,7 +9,7 @@ import { Popover, Status } from "./overlays.js";
 import { Chart } from "./controls.js";
 
 export {
-  DatabaseGraph
+  DatabaseGraph, isBiosphere
 };
 
 // ---------------------------------------------------------------- database graph

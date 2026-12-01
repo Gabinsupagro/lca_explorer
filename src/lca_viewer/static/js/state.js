@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Shared state of the workspace, written in one module and read in others: the contexts, the registries of the tabs (openers, setters), the tree that owns the keys, the process being dragged.
+// Shared state of the workspace, written in one module and read in others: the contexts, the registries of the tabs (openers, setters), the tree that owns the keys, the id of the Process explorer's tree, the process being dragged.
 import { createContext } from "preact";
 
 export {
-  dragProcess, EditorContext, keyboardOwner, MODEL_WINDOW_OPENERS, PicksContext, processDrag, ROOT_SETTERS,
-  SETTINGS, setKeyboardOwner, TAB_API, TabUseContext, takeProcessDrag, VIEW_OPTIONS_OPENERS, WINDOW_OPENERS, WindowsContext
+  dragProcess, EditorContext, EXPLORER, keyboardOwner, MODEL_WINDOW_OPENERS, PicksContext, processDrag, ROOT_SETTERS,
+  SETTINGS, setKeyboardOwner, TAB_API, TabUseContext, takeProcessDrag, WindowsContext
 };
 
 // ---------------------------------------------------------------- editing: shared pieces
@@ -29,16 +29,17 @@ const PicksContext = createContext(null);
 // The tree that takes keyboard navigation: the one clicked last (several can be visible in pane)
 let keyboardOwner = null;
 const setKeyboardOwner = (id) => { keyboardOwner = id; };
+// The id of the tree of the **Process explorer** (left sidebar): its ``TabTree`` is in no pane, but its view state is kept
+// with the workspace as a tab's, under this id, and it takes the keys as a tab's tree does
+const EXPLORER = "explorer";
 const TAB_API = {};  // tab id -> { view, setView } of the tab (set by ``TabTree``; no module reads it for now)
-const WINDOW_OPENERS = {};  // tab id -> the function that opens the window of the object of the tab (a process, a flow) at (x, y): the Tabs panel
 const MODEL_WINDOW_OPENERS = {};  // tab id (process, flow or model tab) -> the function that opens the impact model window of a method (the Methods panel)
-const ROOT_SETTERS = {};  // tab id -> the function that makes a process the process of the tab (the search in the top bar)
-const VIEW_OPTIONS_OPENERS = {};  // process tab id -> the function that opens the window of the tab's view options at (x, y): the Tabs panel, key v
+const ROOT_SETTERS = {};  // tab id -> the function that makes a process the process of the tab (an empty tab filled from the search, *Use in this tab*, the Process explorer's search)
 const SETTINGS = {};  // ``open(section)``: opens the Settings dialog at a section (App): the mapping files' menu, Projects
 // ---------------------------------------------------------------- dragging a process
-// The process being dragged from a row (an activity index), for the panes and the Tabs panel to take
+// The process being dragged from a row (an activity index), for the panes to take
 let processDrag = null;
-// The process dragged from the search, once: the drop takes it
+// The process dragged from a row, once: the drop takes it
 const takeProcessDrag = () => { const drag = processDrag; processDrag = null; return drag; };
 // Props that make a row draggable as a process (none without an index)
 const dragProcess = (index) => (index == null ? {} : {

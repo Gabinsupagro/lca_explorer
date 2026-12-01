@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The *Settings* dialog: the app's settings by section (view options, names, methods, methods library, rules, colours,
+// The *Settings* dialog: the app's settings by section (view options, methods, methods library, rules, colours,
 // shortcuts, about), `SHORTCUTS`.
 import { useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { SOURCE_URL } from "./api.js";
 import { clearDefaults, hasDefaults, loadSetting, saveSetting } from "./prefs.js";
-import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, flowTitleNames, RecipeEditor } from "./names.js";
+import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey } from "./names.js";
 import { COLOR_MODES, colorFor, colorHex, colorModeLabel } from "./colors.js";
 import {
   CUTOFF_MODES, DEFAULT_RULE_LABELS, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, groupingOf, ORGANIZE,
@@ -17,7 +17,7 @@ import { SourceIcon } from "./icons.js";
 import { Modal } from "./overlays.js";
 import { MenuSelect } from "./menus.js";
 import { NumberInput } from "./controls.js";
-import { ImpactModelList, methodNamed, modelCycle, ModelNameFormat } from "./picks.js";
+import { ImpactModelList, methodNamed, modelCycle } from "./picks.js";
 import { defaultRuleSet, PaletteSwitch, PRESETS, ruleKey } from "./rules.js";
 import { MethodsLibrary } from "./methods-library.js";
 
@@ -28,12 +28,12 @@ export {
 // Keys of the lists and windows, for Settings › Shortcuts: [keys, what they do]
 const SHORTCUTS = [
   ["Anywhere", [
-    ["Ctrl/⌘ + K", "Search a process in the top bar: Enter shows it in the tab, Ctrl/⌘ + Enter opens it in a new tab"],
-    ["v", "The view options strip of the tab in focus, at the top of Explore (as its sliders icon in the Tabs panel)"],
+    ["Ctrl/⌘ + K", "Search processes, elementary flows and impact models (also the search icon of the left sidebar): Enter or a click opens the result in a new tab, a right-click in a floating window"],
+    ["v", "The view options strip of the tree in focus: that of the tab, at the top of Explore, or that of the Process explorer after a click in it"],
     ["e", "Edit mode of the window in focus, on or off (its pencil; a Brightway-built database); on a process row of a tree, as below"],
     ["c", "The compare window of the process window in focus (as the compare icon of its header): opened, or shown if open"],
-    ["s", "Search a process in the top bar (as Ctrl/⌘ + K)"],
-    ["Ctrl/⌘ + ←", "Hide or show the left sidebar's panel (tabs, methods, rules, changes)"],
+    ["s", "Search (as Ctrl/⌘ + K)"],
+    ["Ctrl/⌘ + ←", "Hide or show the left sidebar's panel (Process explorer, Biosphere, methods, rules, changes)"],
   ]],
   ["Lists and trees (the one clicked last)", [
     ["↓ ↑", "Select the row below / above"],
@@ -43,9 +43,9 @@ const SHORTCUTS = [
     ["Tree view, root on top", "← → go across the processes (siblings), ↓ expands (then goes to the first child), ↑ collapses (then goes to the parent)"],
     ["Space", "Open (or close) the window of the process or flow (also a right-click)"],
     ["i", "Open (or close) the window of its exchange (info): comment and uncertainty"],
-    ["Enter", "Show the process in the tab; a flow opens in a flow tab (also a double-click)"],
+    ["Enter", "Show the process in the tab; a flow opens in a flow tab (also a double-click). In the Process explorer, both open in a new tab"],
     ["e", "Open the window of the selected process in edit mode, on its exchanges (the tab's own process: its edit mode on or off)"],
-    ["t / w", "A new tab like this one / close this tab"],
+    ["t / w", "A new tab like this one, and the search to fill it / close this tab (not in the Process explorer)"],
     ["Ctrl/⌘ + Enter", "Open the process in a new tab (also Ctrl/⌘ + double-click)"],
     ["r", "Rename the row in this view (the database is not changed)"],
     ["g", "Group the selected rows, or ungroup a group"],
@@ -69,7 +69,12 @@ const SHORTCUTS = [
     ["Right-click", "Its window (as Space)"],
     ["Double-click", "Use it in the tab (as Enter)"],
     ["Ctrl/⌘ + double-click", "Open it in a new tab (as Ctrl/⌘ + Enter)"],
-    ["Right-click a method", "In the Methods panel: its window (as the list icon at its right)"],
+    ["Left sidebar", "In the lists of Process explorer, Biosphere and Methods: a click selects; a right-click (Space) opens the floating window; a double-click (Enter) opens it in a new tab, a result of the Process explorer making it the root (Ctrl/⌘: in a new tab)"],
+  ]],
+  ["Search (Ctrl/⌘ + K)", [
+    ["↓ ↑  Enter", "Move through the results, open one in a new tab"],
+    ["Right-click", "Open the result in a floating window"],
+    ["Esc", "Close the search"],
   ]],
   ["Search fields", [
     ["↓ ↑  Enter", "Move through the results, choose one"],
@@ -81,9 +86,10 @@ const SHORTCUTS = [
 // ---------------------------------------------------------------- the dialog
 // The sections of Settings: [key, label]. ``SettingsDialog`` opens at ``section`` (a key; else the first): the Colours…
 // links open "colours".
-const SECTIONS = [["view", "View options"], ["names", "Names"], ["methods", "Methods"], ["library", "Methods library"],
+const SECTIONS = [["view", "View options"], ["methods", "Methods"], ["library", "Methods library"],
   ["rules", "Rules"], ["colours", "Colours"], ["shortcuts", "Shortcuts"], ["about", "About"]];
-// The settings each section keeps (prefs.js ``loadSetting``): its *Default settings* clears them
+// The settings each section keeps (prefs.js ``loadSetting``): its *Default settings* clears them. ``names``: the name
+// display, set in the panels of the left sidebar (no section here), which *Default settings (all)* clears too
 const SECTION_SETTINGS = { view: ["view", "newTab", "exchangeSections"], names: ["naming", "modelNames"], methods: ["methods"], rules: ["rules"] };
 const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
 
@@ -147,14 +153,15 @@ function SettingsDialog({ info, picks, section, onClose }) {
   };
   const changed = (key) => (SECTION_SETTINGS[key] || []).some((name) => settings[name][0] != null)
     || (key === "colours" && !!picks && (picks.palette !== "auto" || Object.keys(picks.ruleColors || {}).length > 0));
-  const anyChanged = SECTIONS.some(([key]) => changed(key));
+  const kept = [...SECTIONS.map(([key]) => key), "names"];
+  const anyChanged = kept.some(changed);
   const resetAll = () => {
-    if (!window.confirm("Back to the settings of a first start, in every section? The colours of the project open go back to the automatic palette. "
+    if (!window.confirm("Back to the settings of a first start, in every section, and the name display of the panels? The colours of the project open go back to the automatic palette. "
       + "The defaults saved for the lists (their filters, sorts and cut-offs, Default ▾) go back to the app's own.")) return;
-    SECTIONS.forEach(([key]) => resetSection(key));
+    kept.forEach(resetSection);
     clearDefaults();
   };
-  const pages = { view: ViewSettings, names: NameSettings, methods: MethodSettings, library: LibrarySettings, rules: RuleSettings,
+  const pages = { view: ViewSettings, methods: MethodSettings, library: LibrarySettings, rules: RuleSettings,
     colours: ColourSettings, shortcuts: ShortcutSettings, about: AboutSettings };
   const Page = pages[at];
   const footer = html`
@@ -253,30 +260,6 @@ function PicksButtons({ take, apply, what }) {
       <button onClick=${take} title=${`The ${what} of the project open become the defaults`}>Take from this project</button>
       <button onClick=${apply} title=${`The project open takes these ${what} now`}>Apply to this project</button>
     </div>`;
-}
-
-// ---------------------------------------------------------------- Names
-// The names of processes and flows, and the name format of the impact models, for every database (picks.js ``defaultNaming``,
-// ``defaultNameFormat``)
-// A flow of the example line under the recipe (its name shown by the recipe)
-const SAMPLE_FLOW = { name: "Carbon dioxide, fossil", compartment: "air", subcompartment: "urban air close to ground" };
-function NameSettings({ info, picks, settings, onReset, changed }) {
-  const [naming, setNaming] = settings.naming;
-  const [format, setFormat] = settings.modelNames;
-  const recipe = { ...DEFAULT_RECIPE, ...(naming || {}) };
-  const modelFormat = { ...DEFAULT_NAME_FORMAT, ...(format || {}) };
-  // The settings change, and the database open follows at once
-  const changeRecipe = (next) => { const merged = { ...recipe, ...next }; setNaming(merged); picks?.setNaming({ recipe: merged }); };
-  const changeFormat = (next) => { setFormat(next); picks?.setNameFormat(next); };
-  const sample = flowTitleNames(SAMPLE_FLOW, { recipe });
-  return html`
-    <${SectionHead} title="Names" note="How processes, flows and impact models are named everywhere, in every database."
-      onReset=${onReset} changed=${changed} />
-    <${Setting} name="Processes and flows" hint="A main part and a part in grey, made of tokens: click a token to insert it in the field last clicked." />
-    <div class="name-display"><${RecipeEditor} recipe=${recipe} setRecipe=${changeRecipe} fields=${info?.query_fields} /></div>
-    <p class="note">e.g. <span class="example-main">${sample.main}</span>${sample.qual && html` <span class="muted">${sample.qual}</span>`}</p>
-    <${Setting} name="Impact models" hint="The parts of a model's name in titles, headers, files and charts, or a format of your own." />
-    <div class="name-display"><${ModelNameFormat} format=${modelFormat} setFormat=${changeFormat} /></div>`;
 }
 
 // ---------------------------------------------------------------- Methods

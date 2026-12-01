@@ -1,28 +1,52 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The *Projects* dialog and the project selector: projects, their databases, imports, builds.
-import { useEffect, useRef, useState } from "preact/hooks";
+// The *Projects* dialog and the project selector: projects, their resources by type (processes, flows, impact methods), imports, builds.
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { goTo, openProject, PROJECT, serverRequest } from "./api.js";
 import { count, elapsed, plural } from "./format.js";
 import { loadPreference, savePreference } from "./prefs.js";
-import { GearIcon, LockIcon, PlusIcon, ProjectIcon, RefreshIcon, StorageIcon } from "./icons.js";
+import { BiosphereIcon, FilterIcon, GearIcon, LockIcon, ModelIcon, PlusIcon, ProjectIcon, RefreshIcon, StorageIcon } from "./icons.js";
 import { EmptyState, Modal, Popover } from "./overlays.js";
 import { MenuButton, MenuSelect } from "./menus.js";
-import { ListView } from "./list.js";
+import { ListColumnsContext, ListView } from "./list.js";
 import { ImpactModelList, LibraryCoverage, methodKey } from "./picks.js";
-import { DatabaseGraph } from "./database-graph.js";
+import { DatabaseGraph, isBiosphere } from "./database-graph.js";
 import { StorageDialog } from "./storage.js";
 import { MappingMenu } from "./mapping-files.js";
 import { SETTINGS } from "./state.js";
+import { familyKey, methodLabel, methodPath } from "./names.js";
 
 export {
-  PathInput, ProjectSelector, ProjectsDialog, uploadFile
+  PathInput, ProjectSelector, ProjectsDialog, takeModelToOpen, uploadFile
 };
 
 // What the app last listed of each Brightway data folder (and of /api/sources), shown at once when it is asked again
 // while it is read again (the server keeps the projects too: reading them takes seconds)
 const projectsCache = { sources: null, folders: {} };
+
+// A project lists its resources by type, each in a subsection: *Processes* (its technosphere databases: all but its
+// biosphere ones, ``isBiosphere``), *Flows* (its biosphere databases), *Impact methods* (its impact models, by method)
+const technosphereOf = (p) => p.databases.filter((d) => !isBiosphere(d));
+const biosphereOf = (p) => p.databases.filter(isBiosphere);
+// The key of a subsection of a project: its type, or an impact method under *Impact methods*
+const partKey = (...parts) => parts.join("\u001f");
+// A subsection folded until the user says otherwise: all but *Processes*
+const foldedPart = (key) => { const [, part, method] = key.split("\u001f"); return part !== "processes" || method !== undefined; };
+
+// An impact model asked for in a project the page goes to (*Impact methods*): kept for that page, which takes it once
+const MODEL_TO_OPEN = "lca_viewer.modelToOpen";
+const keepModelToOpen = (key, name) => {
+  try { sessionStorage.setItem(MODEL_TO_OPEN, JSON.stringify({ key, name })); } catch { /* storage unavailable */ }
+};
+function takeModelToOpen() {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(MODEL_TO_OPEN));
+    if (!kept || kept.key !== PROJECT) return null;
+    sessionStorage.removeItem(MODEL_TO_OPEN);
+    return kept.name;
+  } catch { return null; }
+}
 
 // Why a project cannot be opened (greyed out), or null
 const unopenable = (p) => (!p.twofive ? "A Brightway 2 project: upgrade it to Brightway 2.5 (Activity Browser 3) to open it"
@@ -232,7 +256,8 @@ function BuildForm({ form, databases, folder, onJob, actions }) {
     const q = new URLSearchParams({ folder, project: form.project, ...(mappings ? { mappings: mappings.join(",") } : {}) });
     serverRequest(`/api/brightway/methods?${q}`).then((r) => {
       setListing({ ...r, methods: [...r.methods, ...(r.library || [])] });  // the methods library's after the project's
-      if (first.current) setChosen(new Set((r.selected || r.default).map(methodKey)));
+      // (and the model whose window is asked for, ``form.include``)
+      if (first.current) setChosen(new Set([...(r.selected || r.default), ...(form.include ? [form.include] : [])].map(methodKey)));
       first.current = false;
     }).catch((e) => setError(e.message));
   }, [mappings?.join(","), stamp]);
@@ -267,7 +292,7 @@ function BuildForm({ form, databases, folder, onJob, actions }) {
 
 function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) {
   const project = projects?.projects.find((p) => p.name === form.project);
-  const flowDbs = (project?.databases || []).filter((d) => !d.processes).map((d) => d.name);
+  const flowDbs = (project?.databases || []).filter(isBiosphere).map((d) => d.name);
   const processDbs = (project?.databases || []).filter((d) => d.processes).map((d) => d.name);
   const [name, setName] = useState("");
   const [origin, setOrigin] = useState("empty");  // of a new project: "empty", "remote" or "file" (a backup)
@@ -361,7 +386,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
       <div class="source-choice" role="radiogroup" aria-label="Source of the database">
         ${DATABASE_SOURCES.map((s) => html`
           <button type="button" role="radio" aria-checked=${source === s.kind} class=${source === s.kind ? "selected" : ""} title=${s.hint}
-            onClick=${() => onForm({ kind: "add", project: form.project, source: s.kind })}>
+            onClick=${() => onForm({ kind: "add", project: form.project, source: s.kind, back: form.back })}>
             <b>${s.label}</b></button>`)}
       </div>
       ${source && !["repository", "bafu", "project"].includes(source) && html`
@@ -557,6 +582,48 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
   return null;
 }
 
+// What a project holds, on its header while folded: its databases, biosphere databases and impact models
+function ProjectContents({ project: p }) {
+  if (!p.databases.length && !p.methods) return html`<span class="muted project-contents">empty</span>`;
+  return html`<span class="muted project-contents" title="Its databases, biosphere databases and impact models: unfold the project to list them">
+    <span>${plural(technosphereOf(p).length, "database")}</span>
+    <span class="biosphere"><${BiosphereIcon} />${plural(biosphereOf(p).length, "biosphere database")}</span>
+    <span class="methods"><${ModelIcon} />${plural(p.methods, "impact model")}</span></span>`;
+}
+
+// The title of a subsection of a project: the icon and the name of the type, and how many it holds
+function PartLabel({ part, count: held }) {
+  const [Icon, name, noun] = part === "processes" ? [StorageIcon, "Processes", "database"]
+    : part === "flows" ? [BiosphereIcon, "Flows", "biosphere database"] : [ModelIcon, "Impact methods", "impact model"];
+  return html`<span class=${`project-part ${part}`}><${Icon} /> ${name} <span class="muted">${plural(held, noun)}</span></span>`;
+}
+
+// Under the row of an impact model whose window cannot be shown at once: why, and what opens it. ``shown``: its project
+// is the one on screen (``built``: false, its build does not hold the model). ``onOpen(model)``: open (switch to, build)
+// the project, then show ``model``'s window (null: the project alone)
+function ModelNotice({ project: p, model, shown, busy, onOpen, onClose }) {
+  const columns = useContext(ListColumnsContext);
+  const open = !!p.model?.key;
+  const why = !open && unopenable(p);
+  const build = !open && (!p.model || !!p.model.outdated);  // opened by a build, where the model asked for is ticked
+  const missing = !build && !model.built;  // not computed by the build the project opens with
+  const named = html`<b>${methodLabel(model)}</b>`;
+  const verb = open ? "Switch to the project" : !build ? "Open the project" : p.model ? "Rebuild" : "Build";
+  const action = build ? `${verb}, open and show it…` : missing ? verb : `${verb} and show it`;
+  return html`
+    <tr class="section-lead"><td colspan=${columns?.length || 3}><div class="model-notice" role="status">
+      <span>${why ? html`An impact model window needs its project open, and this one cannot be opened: ${why}.`
+        : shown ? html`${named} is not in the build of this project: add it in the <i>Methods</i> panel
+          (<i>Add impact methods…</i>), then open its window.`
+        : missing ? html`${named} is not in the build of this project: ${open ? "switch to" : "open"} it and add the model in
+          the <i>Methods</i> panel (<i>Add impact methods…</i>).`
+        : html`The impact model window of ${named} needs the project open${build ? " (the model will be ticked in the build)" : ""}.`}</span>
+      ${!why && !shown && html`<button type="button" class="primary" disabled=${busy && !open}
+        onClick=${() => onOpen(missing ? null : model)}>${action}</button>`}
+      <button type="button" class="icon-plain" onClick=${onClose} aria-label="Close" title="Close">×</button>
+    </div></td></tr>`;
+}
+
 // Projects: the projects already built open in seconds; a Brightway project is first built into its cache
 // (data/cache/project-<hash>: all its databases, each read once and again only when it changed). Loads run on the
 // server, the dialog follows them and opens the project when ready. The Brightway projects can also be changed here
@@ -569,7 +636,8 @@ function StorageButton({ onClick }) {
 
 // ``use``: { folder, project }, a project chosen in the project selector, opened (or built) as soon as it is listed.
 // ``onLoaded(list)``: what the server has open, after a project is closed; ``onChanged()``: the projects changed.
-function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks }) {
+// ``onModel(name)``: the impact model window of a model of the project shown (false: not in its build).
+function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks, onModel }) {
   const [sources, setSources] = useState(projectsCache.sources);
   const [error, setError] = useState(null);
   const [job, setJob] = useState(null);
@@ -582,8 +650,21 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks })
   const [showLog, setShowLog] = useState(false);
   const [form, setForm] = useState(null);  // { kind, project }: a ProjectForm open
   const [storageOpen, setStorageOpen] = useState(false);  // the Storage dialog, over this one
+  // The filter box of the list and its toolbar: hidden at first, shown or hidden by the funnel, then kept so
+  const [filterShown, setFilterShown] = useState(() => loadPreference("projectsFilter", "0") === "1");
+  const [query, setQuery] = useState("");  // the words of the filter box
+  const toggleFilter = () => {
+    setFilterShown(!filterShown);
+    savePreference("projectsFilter", filterShown ? "0" : "1");
+    if (!filterShown) setTimeout(() => document.querySelector(".projects-list > .list-tools .list-filter")?.focus(), 40);
+  };
+  const wanted = useRef(null);  // { project, name }: the impact model to show once its project is open
+  const [picked, setPicked] = useState(null);  // { project, key, shown }: the model whose window could not be shown at once
+  const [methodsOf, setMethodsOf] = useState({});  // project name → { stamp, list, error }: its impact models, listed
+  // The subsections of the projects folded or unfolded by hand (from ``foldedPart``)
+  const [flipped, setFlipped] = useState(() => { try { return new Set(JSON.parse(loadPreference("projectParts", "[]"))); } catch { return new Set(); } });
   const [jobAt, setJobAt] = useState(null);  // the project a job was started from: its progress shows there
-  // The projects opened, the last one first; the ones whose databases are shown (all folded at first)
+  // The projects opened, the last one first; the ones unfolded (all folded at first)
   const [recent, setRecent] = useState(() => { try { return JSON.parse(loadPreference("recentProjects", "[]")); } catch { return []; } });
   const [unfolded, setUnfolded] = useState(() => { try { return new Set(JSON.parse(loadPreference("unfoldedProjects", "[]"))); } catch { return new Set(); } });
   const noteProject = (name) => {
@@ -598,6 +679,16 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks })
     next.has(name) ? next.delete(name) : next.add(name);
     setUnfolded(next);
     savePreference("unfoldedProjects", JSON.stringify([...next]));
+  };
+  // A section of the list: a project (its name) or a subsection of one (``partKey``)
+  const isPart = (key) => key.includes("\u001f");
+  const isFolded = (key) => (isPart(key) ? foldedPart(key) !== flipped.has(key) : !unfolded.has(key));
+  const toggleFold = (key) => {
+    if (!isPart(key)) { toggleProject(key); return; }
+    const next = new Set(flipped);
+    next.has(key) ? next.delete(key) : next.add(key);
+    setFlipped(next);
+    savePreference("projectParts", JSON.stringify([...next]));
   };
 
   const refresh = () => serverRequest("/api/sources").then((s) => {
@@ -634,7 +725,7 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks })
     if (!job?.id || job.status !== "running") return;
     const timer = setTimeout(() => serverRequest(`/api/jobs/${job.id}`).then((j) => {
       setJob(j);
-      if ((j.status === "done" || j.ready) && j.key) openProject(j.key);  // ready: open while its exchanges are read
+      if ((j.status === "done" || j.ready) && j.key) go(jobAt, j.key);  // ready: open while its exchanges are read
       else if (j.status === "done") {  // a new empty project: add its first database
         setForm(j.project ? { kind: "add", project: j.project } : null);
         listProjects(folder);
@@ -679,14 +770,30 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks })
   const known = sources?.brightway || [];
   const isKnown = known.some((d) => d.path === folder);
   const loadBody = (p) => ({ brightway: projects.folder, project: p.name });
+  // The page goes to a project open: the impact model asked for in it goes along
+  const go = (project, key) => {
+    if (wanted.current?.project === project) keepModelToOpen(key, wanted.current.name);
+    openProject(key);
+  };
   // A project's button, a double-click (Enter) on one of its databases, a choice in the project selector: switch to it,
-  // open it, or choose what its build computes
-  const chooseProject = (p) => {
+  // open it, or choose what its build computes (``include``: an impact model ticked there too)
+  const chooseProject = (p, include) => {
     if (unopenable(p)) return;
-    if (p.model?.key) { noteProject(p.name); openProject(p.model.key); }
+    if (p.model?.key) { noteProject(p.name); go(p.name, p.model.key); }
     else if (busy) return;
     else if (p.model && !p.model.outdated) start(loadBody(p));
-    else { noteProject(p.name); setForm({ kind: "build", project: p.name, rebuild: !!p.model }); }
+    else { noteProject(p.name); setForm({ kind: "build", project: p.name, rebuild: !!p.model, include }); }
+  };
+  // From *Impact methods*: the project opened, then the window of ``model`` (null: the project alone)
+  const openForModel = (p, model) => {
+    wanted.current = model && { project: p.name, name: model.name };
+    chooseProject(p, model?.name);
+  };
+  // The row of an impact model used or opened: its window, which needs its project shown, else the notice under the row
+  const activate = (r) => {
+    const shown = !!onModel && !!r.p.model?.key && r.p.model.key === PROJECT;
+    if (shown && onModel(r.model.name)) return;
+    setPicked({ project: r.p.name, key: methodKey(r.model.name), shown });
   };
   const chosen = useRef(false);
   useEffect(() => {
@@ -757,27 +864,78 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks })
           </div>`}
       </div>`;
   // The projects table: a list whose sections are the projects (folded but those kept in ``unfoldedProjects``; open while
-  // a form or a job of the project is under its header), each opened by its button, and whose rows are their databases.
-  // A double-click (Enter) on a database opens its project, or builds it.
+  // a form or a job of the project is under its header), each opened by its button. Inside a project, a subsection per
+  // type of resource (``foldedPart``): its technosphere and biosphere databases, and its impact models, a subsection per
+  // impact method, read when *Impact methods* is unfolded. A double-click (Enter) on a database opens its project, or
+  // builds it; on an impact model, its window (as a right-click).
   const ranked = (projects?.projects || []).filter((q) => q.databases.length || q.twofive).sort((x, y) => rank(x) - rank(y));
-  const projectRows = ranked.flatMap((q) => q.databases.map((d) => ({ p: q, d })));
-  const projectSections = (shown) => ranked.map((q) => {
-    const databases = q.databases.filter((d) => d.processes).length;
-    return {
-      key: q.name, project: q, items: shown.filter((r) => r.p === q),
-      label: html`<b class="project-name">${q.name}</b>${!q.twofive && html`<span class="muted"> · Brightway 2 project: lca_viewer reads Brightway 2.5 projects only (upgrade it in Activity Browser 3 or Brightway 2.5)</span>`}
-        ${q.model?.key && html` <span class="tag-chip" title="The project is open">open</span>`}
-        ${q.model?.outdated && html` <span class="chip outdated" title=${`${q.model.outdated}${q.model.key ? ": rebuild it from the top bar, or close it" : ""}`}>outdated</span>`}`,
-      count: !q.twofive ? "" : q.databases.length ? `${plural(databases, "database")}, ${count(q.methods)} impact models` : "empty",
-      open: form?.project === q.name || jobAt === q.name,
-      lead: (form?.project === q.name || (jobAt === q.name && jobBox)) && html`${form?.project === q.name && projectForm}${jobAt === q.name && jobBox}`,
-      actions: html`${projectAction(q)}<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this project" items=${projectOptions(q)} />`,
-    };
-  }).filter((section) => section.items.length || section.open || (shown.length === projectRows.length && !section.project.databases.length));
+  const forced = (q) => form?.project === q.name || jobAt === q.name;
+  const listedMethods = ranked.filter((q) => q.twofive && (forced(q) || !isFolded(q.name)) && !isFolded(partKey(q.name, "methods")));
+  const methodsStamp = (q) => partKey(projects.folder, q.methods, q.methods_stamp, q.model?.key, q.model?.outdated);
+  useEffect(() => {
+    listedMethods.filter((q) => methodsOf[q.name]?.stamp !== methodsStamp(q)).forEach((q) => {
+      const stamp = methodsStamp(q);
+      const put = (found) => setMethodsOf((all) => (all[q.name]?.stamp === stamp ? { ...all, [q.name]: { stamp, ...found } } : all));
+      setMethodsOf((all) => ({ ...all, [q.name]: { stamp, list: all[q.name]?.list } }));  // those listed stay meanwhile
+      serverRequest(`/api/brightway/project-methods?${new URLSearchParams({ folder: projects.folder, project: q.name })}`)
+        .then((r) => put({ list: r.methods })).catch((e) => put({ error: e.message }));
+    });
+  }, [listedMethods.map((q) => partKey(q.name, methodsStamp(q))).join(), methodsOf]);
+  const projectRows = [
+    ...ranked.flatMap((q) => [...technosphereOf(q).map((d) => ({ p: q, d, part: "processes" })),
+      ...biosphereOf(q).map((d) => ({ p: q, d, part: "flows" }))]),
+    ...listedMethods.flatMap((q) => (methodsOf[q.name]?.list || []).map((model) => ({ p: q, model, part: "methods", method: familyKey(model) }))),
+  ];
+  const words = filterShown ? query.toLowerCase().split(/\s+/).filter(Boolean) : [];
+  const addButton = (title, next) => html`<button type="button" class="icon-plain" aria-label=${title} title=${title}
+    onClick=${() => setForm(next)}><${PlusIcon} /></button>`;
+  // The subsections of a project, with its rows among those the filter keeps (``mine``); while filtering, those with some
+  const partSections = (q, mine, filtering) => {
+    const part = (name, held, more) => ({ key: partKey(q.name, name), parent: q.name, depth: 1, count: "",
+      label: html`<${PartLabel} part=${name} count=${held} />`, items: mine.filter((r) => r.part === name && !r.model),
+      more: !filtering && more && html`<span class="muted small">${more}</span>` });
+    const repository = q.twofive && addButton("Add biosphere and impact methods…", { kind: "add", project: q.name, source: "repository" });
+    const processes = { ...part("processes", technosphereOf(q).length, !technosphereOf(q).length && "No database with processes yet."),
+      actions: q.twofive && addButton("Add database…", { kind: "add", project: q.name }) };
+    const flows = { ...part("flows", biosphereOf(q).length, !biosphereOf(q).length && "No biosphere database yet."), actions: repository };
+    const found = [processes, flows].filter((s) => (filtering ? s.items.length : q.twofive || s.items.length));
+    if (!q.twofive) return found;  // Brightway 2: its impact methods are not read
+    const listing = methodsOf[q.name];
+    const models = mine.filter((r) => r.model);
+    const methods = [...new Set((listing?.list || []).map(familyKey))].map((method) => ({ key: partKey(q.name, "methods", method),
+      parent: partKey(q.name, "methods"), depth: 2, label: method, items: models.filter((r) => r.method === method) }))
+      .filter((s) => s.items.length).map((s) => ({ ...s, count: plural(s.items.length, "impact model") }));
+    if (filtering && !methods.length) return found;
+    const note = listing?.error ? listing.error : !listing?.list ? "Reading the impact methods…" : !listing.list.length ? "No impact model yet." : null;
+    return [...found, { ...part("methods", q.methods, note), actions: repository }, ...methods];
+  };
+  const projectSection = (q) => ({
+    key: q.name, project: q, items: [],
+    label: html`<b class="project-name">${q.name}</b>${!q.twofive && html`<span class="muted"> · Brightway 2 project: lca_viewer reads Brightway 2.5 projects only (upgrade it in Activity Browser 3 or Brightway 2.5)</span>`}
+      ${q.model?.key && html` <span class="tag-chip" title="The project is open">open</span>`}
+      ${q.model?.outdated && html` <span class="chip outdated" title=${`${q.model.outdated}${q.model.key ? ": rebuild it from the status bar, or close it" : ""}`}>outdated</span>`}`,
+    count: q.twofive ? html`<${ProjectContents} project=${q} />` : "",
+    open: forced(q),
+    lead: (form?.project === q.name || (jobAt === q.name && jobBox)) && html`${form?.project === q.name && projectForm}${jobAt === q.name && jobBox}`,
+    actions: html`${projectAction(q)}<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this project" items=${projectOptions(q)} />`,
+  });
+  const projectSections = (shown) => {
+    const filtering = words.length > 0 || shown.length < projectRows.length;
+    return ranked.flatMap((q) => {
+      const mine = shown.filter((r) => r.p === q);
+      // while filtering: a project with a row kept, or named by the words, or with a form or a job under it
+      const named = words.length > 0 && words.every((w) => q.name.toLowerCase().includes(w));
+      if (filtering && !mine.length && !named && !forced(q)) return [];
+      return [projectSection(q), ...partSections(q, mine, filtering)];
+    });
+  };
+  // The name of an impact model under its impact method: its category, the indicator in grey
+  const modelName = (m) => { const path = methodPath(m); return html`${path.rest[1] ?? path.family}${path.indicator && html` <span class="muted">${path.indicator}</span>`}`; };
   // Forms on a project, and the jobs started from a project, open under its row (where it was clicked)
   const listed = (name) => !!name && !!projects?.projects.some((p) => p.name === name);
-  const projectForm = form && html`<${ProjectForm} key=${`${form.kind}:${form.project || ""}:${form.database || ""}`} form=${form} folder=${folder}
-    projects=${projects} busy=${busy} onJob=${startJob} onCancel=${() => setForm(null)} onForm=${setForm} />`;
+  const closeForm = () => { wanted.current = null; setForm(null); };
+  const projectForm = form && html`<${ProjectForm} key=${`${form.kind}:${form.project || ""}:${form.database || ""}:${form.source || ""}`} form=${form}
+    folder=${folder} projects=${projects} busy=${busy} onJob=${startJob} onCancel=${closeForm} onForm=${setForm} />`;
 
   const content = html`
     ${missing && html`<p class="load-missing">The project <b>${missing}</b> is not open (the server was restarted, or it was closed). Open it again below.</p>`}
@@ -791,6 +949,11 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks })
           ${known.map((d) => html`<option value=${d.path}>${d.label} — ${d.path}</option>`)}
           <option value="other">Other folder…</option>
         </select>
+        <button type="button" class="icon-plain" disabled=${reading || !folder} onClick=${() => { refresh(); listProjects(folder, true); setMethodsOf({}); onChanged?.(); }}
+          aria-label=${reading ? "Reading the projects" : "Refresh"}
+          title=${reading ? "Reading the projects…" : !folder ? "Refresh: list the projects of a folder first"
+            : "Refresh: read the projects and databases again, for changes made outside the app (Activity Browser, a script…). Only the projects written since are counted again."}>
+          ${reading ? html`<span class="spinner" aria-hidden="true"></span>` : html`<${RefreshIcon} />`}</button>
         ${!isKnown && html`
           <form class="load-other" onSubmit=${(e) => { e.preventDefault(); setFolder(typed.trim().replace(/^["']|["']$/g, "")); }}>
             <input value=${typed} placeholder="Another Brightway data folder (the one with projects.db)"
@@ -799,33 +962,42 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks })
           </form>`}
       </div>
       <section>
-        <h3 class="dialog-head">Projects <${Popover} text="Brightway 2.5 projects and their databases. Import into a project first (+, then Add database in the project's ⋯ menu), then open the project: its databases open together, and the search covers them all. Your own datasets: Edit mode." label="About projects" />
+        <h3 class="dialog-head">Projects <${Popover} text="Brightway 2.5 projects and what they hold, by type: processes (databases with processes), flows (biosphere databases) and impact methods. Import into a project first (+, then + on its Processes), then open the project: its databases open together, and the search covers them all. Your own datasets: Edit mode." label="About projects" />
           <span class="load-head-tools">
             ${folder && html`
               <button class="icon-plain" onClick=${() => setForm({ kind: "new" })} aria-label="New project"
                 title="New project: an empty one, to add databases to, or one from a Brightway backup (BAFU, …)"><${PlusIcon} /></button>`}
-            <${StorageButton} onClick=${() => setStorageOpen(true)} />
             ${folder && html`
-              <button class="icon-plain" disabled=${reading} onClick=${() => { refresh(); listProjects(folder, true); onChanged?.(); }}
-                aria-label=${reading ? "Reading the projects" : "Refresh"}
-                title=${reading ? "Reading the projects…" : "Refresh: read the projects and databases again, for changes made outside the app (Activity Browser, a script…). Only the projects written since are counted again."}>
-                ${reading ? html`<span class="spinner" aria-hidden="true"></span>` : html`<${RefreshIcon} />`}</button>`}
+              <button class="icon-plain filter-toggle" onClick=${toggleFilter} aria-label="Filter" aria-pressed=${filterShown}
+                title=${filterShown ? "Hide the filter box of the list: what it holds filters nothing while hidden" : "Show the filter box of the list: filter the projects and databases"}><${FilterIcon} /></button>`}
+            <${StorageButton} onClick=${() => setStorageOpen(true)} />
           </span></h3>
         ${!listed(form?.project) && projectForm}
         ${projectsError && html`<div class="error">${projectsError}</div>`}
         ${folder && !projects && !projectsError && html`<${EmptyState} busy>Reading the projects…<//>`}
         ${projects && html`
-          <${ListView} columnsKey="projectsColumns" className="projects-list" noun="database" rows=${projectRows} rowKey=${(r) => `${r.p.name}/${r.d.name}`} sections=${projectSections}
-            isFolded=${(name) => !unfolded.has(name)} onFold=${toggleProject} filterLabel="Filter the projects and databases"
-            match=${(r) => `${r.p.name} ${r.d.name}`} rowClass=${(r) => (greyed(r.p) ? "muted" : "")} rowProps=${(r) => ({ title: greyed(r.p) || undefined })}
-            onUse=${(r) => chooseProject(r.p)} hint="Double-click or Enter: open its project (or build it)" empty=""
+          <${ListView} columnsKey="projectsColumns" className="projects-list" noun="row" rows=${projectRows}
+            rowKey=${(r) => (r.model ? partKey(r.p.name, "methods", methodKey(r.model.name)) : partKey(r.p.name, r.d.name))} sections=${projectSections}
+            isFolded=${isFolded} onFold=${toggleFold} filterLabel="Filter the projects, databases and listed impact models"
+            filter=${true} filterOff=${!filterShown} query=${query} setQuery=${setQuery}
+            match=${(r) => (r.model ? `${r.model.name.join(" ")} ${r.model.unit}` : `${r.p.name} ${r.d.name}`)}
+            rowClass=${(r) => (greyed(r.p) ? "muted" : "")} rowProps=${(r) => ({ title: greyed(r.p) || undefined })}
+            onUse=${(r) => (r.model ? activate(r) : chooseProject(r.p))} onOpen=${(r) => r.model && activate(r)}
+            hint=${(r) => (r.model ? "Right-click, Space, double-click or Enter: its impact model window" : "Double-click or Enter: open its project (or build it)")}
+            below=${(r) => r.model && picked?.project === r.p.name && picked.key === methodKey(r.model.name) && html`
+              <${ModelNotice} project=${r.p} model=${picked.shown ? { ...r.model, built: false } : r.model} shown=${picked.shown} busy=${busy}
+                onOpen=${(model) => openForModel(r.p, model)} onClose=${() => setPicked(null)} />`}
+            empty=""
             columns=${[
-              { key: "name", label: "Database", value: (r) => r.d.name,
-                chip: (r) => r.p.twofive && lockButton(r.p, r.d) },
-              { key: "size", label: "Size", kind: "num", width: 120, title: "Processes of a database, elementary flows of a biosphere database",
-                value: (r) => r.d.processes || r.d.flows, cell: (r) => html`<span class="muted">${r.d.processes ? `${count(r.d.processes)} processes` : `${count(r.d.flows)} flows`}</span>` },
+              { key: "name", label: "Name", value: (r) => (r.model ? r.model.name.join(" | ") : r.d.name),
+                cell: (r) => (r.model ? modelName(r.model) : r.d.name), tip: (r) => r.model?.name.join(" | "),
+                chip: (r) => !r.model && r.p.twofive && lockButton(r.p, r.d) },
+              { key: "size", label: "Size", kind: "num", width: 120, title: "Processes of a database, flows of a biosphere database, unit of an impact model",
+                value: (r) => (r.model ? null : r.part === "flows" ? r.d.flows : r.d.processes), tip: (r) => r.model?.unit,
+                cell: (r) => html`<span class="muted">${r.model ? r.model.unit : r.part === "flows" ? plural(r.d.flows, "flow")
+                  : plural(r.d.processes, "process", "processes")}</span>` },
               { key: "actions", label: "", kind: "actions", sort: false, width: 60, value: () => "",
-                cell: (r) => r.p.twofive && html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this database" items=${dbOptions(r.p, r.d)} />` },
+                cell: (r) => !r.model && r.p.twofive && html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this database" items=${dbOptions(r.p, r.d)} />` },
             ]} />
           ${!projects.projects.length && html`<p class="muted">No project in this folder yet: create one with <b>+</b> above.</p>`}`}
       </section>

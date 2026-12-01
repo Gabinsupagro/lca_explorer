@@ -407,6 +407,14 @@ def _flows(path: Path) -> list[dict]:
     return flows
 
 
+def flow_databases(base, project: str) -> dict[int, str]:
+    """The database of every elementary flow of a project, by node id."""
+    path = project_dir(base, project) / "lci" / "databases.db"
+    with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
+        return dict(con.execute(f"SELECT id, database FROM activitydataset "
+                                f"WHERE type IN ({','.join('?' * len(FLOW_TYPES))})", sorted(FLOW_TYPES)).fetchall())
+
+
 def flow_record(base, project: str, node_id: int) -> dict:
     """The record of one elementary flow of a project by its node id (CAS number, synonyms, formula, location,
     comment: what the biosphere database has), {} when there is none."""
@@ -417,6 +425,30 @@ def flow_record(base, project: str, node_id: int) -> dict:
         return {}
     data = _project_data(row[1])
     return {**data, "location": data.get("location") or row[0]}
+
+
+# What a flow's record holds that the app shows under names of its own: the others are its other fields
+FLOW_CORE = {"name", "categories", "unit", "type", "code", "database", "id", "location", "CAS number", "formula",
+             "chemical formula", "synonyms", "comment", "exchanges", "lca_viewer"}
+
+
+def flow_fields(data: dict) -> dict:
+    """The other fields a biosphere database records of a flow, whatever they are, nested as stored."""
+    return {k: plain(v) for k, v in data.items() if k not in FLOW_CORE and not _empty(v)}
+
+
+def flow_field_names(base, project: str, node_ids) -> set[str]:
+    """The names of the other fields (``flow_fields``) the records of the flows ``node_ids`` of a project hold."""
+    path = project_dir(base, project) / "lci" / "databases.db"
+    ids = [int(i) for i in node_ids]
+    found: set[str] = set()
+    with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
+        for start in range(0, len(ids), 900):
+            chunk = ids[start:start + 900]
+            marks = ",".join("?" * len(chunk))
+            for blob, in con.execute(f"SELECT data FROM activitydataset WHERE id IN ({marks})", chunk):
+                found.update(flow_fields(_project_data(blob)))
+    return found
 
 
 _process_cache: dict[str, tuple[float, pd.DataFrame]] = {}
