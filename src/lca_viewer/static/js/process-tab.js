@@ -212,7 +212,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setUngrouped(new Set(same ? saved.ungrouped || [] : []));
     setSubstitutions(same ? saved.substitutions || {} : {});
     setLabels(same ? saved.labels || {} : {});
-    if (!same) setUndo({ message: "This database was rebuilt since the tab was saved: expansions, pins, moved rows, merges and names were not restored." });
+    if (!same) setUndo({ message: "The project was rebuilt since the tab was saved: expansions, pins, moved rows, merges and names were not restored." });
   }
 
   function startTab() {

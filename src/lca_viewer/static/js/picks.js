@@ -3,7 +3,7 @@
 // The picks of the left sidebar (impact models, rule set, names) and the *Methods* panel: `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `modelCycle`, `MethodMenu`, `ModelNameFormat`, `AddMethods`, the reference model.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { html } from "./html.js";
-import { DATABASE, serverRequest, STORAGE_KEY } from "./api.js";
+import { PROJECT, serverRequest, STORAGE_KEY } from "./api.js";
 import { count, plural, truncate } from "./format.js";
 import { loadOption, loadPreference, loadSetting, saveOption, savePreference, saveSetting } from "./prefs.js";
 import {
@@ -132,7 +132,7 @@ function ReferenceMenu({ info, value, onChange, choices, exclude }) {
 // Rules panel on the left). The options of the view (display, cut-off, colours, columns…) belong to each tab
 // (the view options window, from the tab's row in the Tabs panel or key v). Methods: the *active* method (tree, charts, totals) and the ones *shown together* (the several
 // methods chart, the heat map). Rules: named sets, one of them active; rules scoped to a row of one tree stay in
-// their tab. Kept per database in ``localStorage``, by method name (positions change when a model is rebuilt).
+// their tab. Kept per project in ``localStorage``, by method name (positions change when a model is rebuilt).
 const PICKS_KEY = `${STORAGE_KEY}.lens`;  // the key of the browser storage keeps its first name
 const RECIPE_PREFERENCES = { main: "recipeMain", secondary: "recipeSecondary", flowMain: "recipeFlowMain", flowSecondary: "recipeFlowSecondary" };
 // What a new tab starts with (Settings › View options, *A new tab starts with*): the default view (``defaultView``,
@@ -188,11 +188,26 @@ function defaultPicks(info) {
   return { ...defaultModels(info), set: name, rules, nameFormat: defaultNameFormat(), naming: defaultNaming() || { recipe: { ...DEFAULT_RECIPE } } };
 }
 
+// Before a project was opened whole, each of its databases had picks of its own (kept under "<project>-<database>"):
+// a project with none yet takes theirs, their rule sets together
+function formerPicks() {
+  let found = null;
+  try {
+    for (let i = 0; PROJECT && i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key.startsWith(`${STORAGE_KEY}-`) || !key.endsWith(".lens")) continue;
+      const picks = JSON.parse(localStorage.getItem(key));
+      found = found ? { ...found, sets: { ...picks.sets, ...found.sets } } : picks;
+    }
+  } catch { /* none that reads */ }
+  return found;
+}
 // The picks of the workspace: what was kept, else that of ``seed`` (the first tab of a workspace saved before the
 // picks), else the defaults of Settings (``defaultPicks``)
 function initPicks(info, seed) {
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem(PICKS_KEY) || "null"); } catch { /* none */ }
+  stored ||= formerPicks();
   migrateNames(stored);
   const sameLayout = seed?.layout === info.layout;
   const seeded = (name, k) => { const i = name ? methodNamed(info, name) : -1; return i >= 0 ? i : sameLayout && k < info.methods.length ? k : -1; };
@@ -348,18 +363,18 @@ function AddMethods({ info, origin, onAdded }) {
   const running = job?.status === "running";
   const add = () => {
     setJob({ status: "running", message: "Starting…" });
-    serverRequest("/api/methods/add", { key: DATABASE, methods: names, mappings: used }).then(setJob).catch((e) => setJob({ status: "failed", error: e.message }));
+    serverRequest("/api/methods/add", { key: PROJECT, methods: names, mappings: used }).then(setJob).catch((e) => setJob({ status: "failed", error: e.message }));
   };
   if (!open) return html`
     <p class="note"><button class="link" onClick=${() => setOpen(true)}
-      title=${`Methods of ${origin.project} and of the methods library that this database was not built with`}>Add impact methods…</button></p>`;
+      title=${`Methods of ${origin.project} and of the methods library that this project was not built with`}>Add impact methods…</button></p>`;
   return html`
     <h3 class="fold-head">Add impact methods
-      <${Popover} label="About adding methods" text=${`The methods of the project ${origin.project} and of the methods library (Settings › Methods library) that this database was not built with. Only their impacts are computed (the model is not built again): seconds, plus a few for each method on a large database. They are added for all the databases of the project.`} />
+      <${Popover} label="About adding methods" text=${`The methods of the project ${origin.project} and of the methods library (Settings › Methods library) that this project was not built with. Only their impacts are computed (the model is not built again): seconds, plus a few for each method on a large database. They are added for all the databases of the project.`} />
       <button class="link" onClick=${() => setOpen(false)} aria-label="Close">×</button></h3>
     ${error && html`<div class="error">${error}</div>`}
     ${!listing ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>`
-      : !listing.length ? html`<p class="muted small">The database has all the impact methods of ${origin.project} and of the methods library.</p>` : html`
+      : !listing.length ? html`<p class="muted small">The project has all the impact methods of ${origin.project} and of the methods library.</p>` : html`
         <${ImpactModelList} methods=${listing} chosen=${chosen} setChosen=${setChosen} />
         ${listing.some((m) => m.library) && html`<div class="row"><${MappingMenu} files=${mapping.files} chosen=${used}
           setChosen=${(ids) => setMapping((m) => ({ ...m, chosen: ids }))}

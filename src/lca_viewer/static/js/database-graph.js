@@ -76,7 +76,9 @@ function graphOption(project, links) {
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const nodes = dbs.map((d) => {
     const row = rows[rowOf[d.name]], i = row.indexOf(d.name), bio = biosphere.has(d.name);
-    const state = d.model ? (d.model.key ? "open" : d.model.outdated ? "outdated" : "built") : d.processes ? "not built" : "";
+    // A project is built and opened whole (``project.model``): its databases with processes share its state
+    const model = project.model;
+    const state = !d.processes ? "" : !model ? "not built" : model.key ? "open" : model.outdated ? "outdated" : "built";
     const together = size[comp[d.name]] > 1;
     const amount = d.processes ? `${d.processes.toLocaleString()} processes` : `${(d.flows || 0).toLocaleString()} flows`;
     return {
@@ -89,7 +91,7 @@ function graphOption(project, links) {
       label: { show: true, position: "right", color: d.processes ? text : muted, fontSize: 12,
         formatter: `${d.name}${d.locked ? " (locked)" : ""}\n{m|${amount}${state ? ` · ${state}` : ""}}`, rich: { m: { color: muted, fontSize: 11 } } },
       tip: [`<b>${esc(d.name)}</b>`, bio ? `biosphere: ${amount}` : `technosphere: ${amount}`,
-        state && `model: ${state}${d.model?.outdated ? ` (${esc(d.model.outdated)})` : ""}`, d.locked && "locked",
+        state && `project: ${state}${model?.outdated ? ` (${esc(model.outdated)})` : ""}`, d.locked && "locked",
         together && "uses databases that use it: built together with them",
         (uses[d.name] || []).length && `uses: ${uses[d.name].map(esc).join(", ")}`,
         usedBy(d.name).length && `used by (rebuilt when it changes): ${usedBy(d.name).map(esc).join(", ")}`].filter(Boolean).join("<br>"),
@@ -142,8 +144,8 @@ function DatabaseGraph({ folder, project, onClose }) {
       <p class="muted small">${!links && !error ? html`<span class="spinner" aria-hidden="true"></span> Counting the exchanges between databases (once; seconds for ecoinvent)… `
         : error ? html`<${Status} kind="failed">Exchanges not counted: ${error}<//> `
         : missing ? "Dashed: links found in the exchanges that the project's metadata does not list. " : "Numbers on the arrows: exchanges. "}
-        Diamonds: biosphere databases. Circles: technosphere databases, coloured open (accent), built, outdated (red) or not
-        built (grey); a red ring: built together. Scroll to zoom, drag to move.</p>
+        Diamonds: biosphere databases. Circles: technosphere databases, coloured as the project is: open (accent), built,
+        outdated (red) or not built (grey); a red ring: built together. Scroll to zoom, drag to move.</p>
       <${Chart} option=${option} height=${Math.max(220, levels * 110 + 60)} />
       <div><button type="button" onClick=${onClose}>Close</button></div>
     </div>`;

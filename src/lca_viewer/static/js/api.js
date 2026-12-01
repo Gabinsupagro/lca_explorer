@@ -1,22 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The server: the database shown (`DATABASE`, `API_BASE`), requests and their cache (`request`, `useRequest`, `useGet`), the exchanges stamp, the page's lifetime pings, going to another page (`goTo`, `openDatabase`).
+// The server: the project open (`PROJECT`, `API_BASE`), requests and their cache (`request`, `useRequest`, `useGet`), the exchanges stamp, the page's lifetime pings, going to another page (`goTo`, `openProject`).
 import { useEffect, useState } from "preact/hooks";
 
 export {
-  activityOf, bumpExchangesStamp, clearAnswers, DATABASE, exchangesStamp, goTo, openDatabase, request, serverRequest,
+  activityOf, bumpExchangesStamp, clearAnswers, exchangesStamp, goTo, openProject, PROJECT, request, serverRequest,
   SOURCE_URL, STORAGE_KEY, useGet, useRequest
 };
 
-// A server with several models serves each one under /db/<key>/ (see server.create_multi_app)
-const DATABASE = location.pathname.match(/^\/db\/([^/]+)/)?.[1] ?? null;
-const API_BASE = DATABASE ? `/db/${DATABASE}` : "";
-const STORAGE_KEY = DATABASE ? `lca_viewer.view.${DATABASE}` : "lca_viewer.view";
+// The server serves each project open (or model made from files) under /db/<key>/, its built database
+// (server.create_server)
+const PROJECT = location.pathname.match(/^\/db\/([^/]+)/)?.[1] ?? null;
+const API_BASE = PROJECT ? `/db/${PROJECT}` : "";
+const STORAGE_KEY = PROJECT ? `lca_viewer.view.${PROJECT}` : "lca_viewer.view";
 // Where the source of this version is (GNU AGPL, section 13): a modified version run for others must link to its own source
 const SOURCE_URL = "https://github.com/Phurga/lca_explorer";
 
 // ---------------------------------------------------------------- helpers
-// The API of the database shown (under /db/<key>/)
+// The API of the project open (under /db/<key>/)
 // The calculations that only read the model (the rows of a tree, the contributions, the comparison) keep their answer
 // for the same question: a panel opened again, or a comparison of what a tab already shows, does not calculate again.
 // ``clearAnswers`` when the model changes.
@@ -56,7 +57,7 @@ function useRequest(url, body) {
   return state;
 }
 
-// The server's own API (databases loaded, Projects)
+// The server's own API (projects open, Projects)
 async function serverRequest(url, body) {
   const options = body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -111,7 +112,7 @@ LIFETIME.then(({ stops_with_browser }) => {
   addEventListener("beforeunload", (e) => { if (!leaving && !unreachable) { e.preventDefault(); e.returnValue = ""; } });
 });
 
-const openDatabase = (key) => goTo(`/db/${encodeURIComponent(key)}/`);
+const openProject = (key) => goTo(`/db/${encodeURIComponent(key)}/`);
 const activityOf = (index, method) => request(`/api/activity/${index}?method=${method}`);
 
 // A GET of the server for a component, when ``enabled``: { data, error } (the last answer stays while the next comes)

@@ -69,7 +69,7 @@ function UnlinkedFlows({ unlinked, both, a, b, open, setOpen, words }) {
     : html`<span class="muted">–</span>`);
   return html`
     <${Fold} className="model-unlinked" title="Unlinked flows" shown=${open} setShown=${setOpen} count=${summary}
-      tip="Factors of the impact model on flows that no process of the database exchanges: the calculation drops them">
+      tip="Factors of the impact model on flows that no process of the project exchanges: the calculation drops them">
         <${ListView} columnsKey="unlinkedColumns" noun="factor" filter=${false} rows=${rows} rowKey=${(it) => `${it.side}:${it.name}:${it.compartment}`}
           empty="No factor on a flow outside the model."
           columns=${[
@@ -256,7 +256,7 @@ function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTa
   return html`
     <${TabUseContext.Provider} value=${use}>
     <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
-      ${!m ? html`<${EmptyState}>This model is not in this database.<//>` : html`
+      ${!m ? html`<${EmptyState}>This model is not in this project.<//>` : html`
         <${ModelWindow} docked=${!float} target=${{ category: method, ...(float ? float.target : {}) }} info=${model} initial=${kept.current}
           win=${float?.win} onClose=${float?.onClose} onBack=${float?.onBack} onOpenTab=${float ? (root, place) => float.onDock(place) : undefined}
           onState=${(state) => { kept.current = state; save(); }}

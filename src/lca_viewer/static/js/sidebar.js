@@ -13,7 +13,7 @@ import { MenuButton } from "./menus.js";
 import { PANEL_TIPS, PanelBar } from "./controls.js";
 import { ListView, pointOf } from "./list.js";
 import { MethodMenu } from "./picks.js";
-import { DatabaseSelect } from "./projects.js";
+import { ProjectSelector } from "./projects.js";
 import { ChangesPanel } from "./edit.js";
 import { compareLabels } from "./compare.js";
 
@@ -43,11 +43,11 @@ function PanelsFollow({ title }) {
 // **foot**, at the bottom (as Obsidian's vault switcher), holds the database selector and the Settings icon; while the
 // panel is hidden it is icons in the column. The rules shown are those of the tab in focus, which its own component
 // puts in its slot (``groups-<tab id>``). ``focusedTab``: the process tab whose rules are shown, ``follow``: the
-// line that says so when it is not the tab in focus. ``databases``: those loaded in the server (DatabaseSelect),
+// line that says so when it is not the tab in focus. ``loaded``: what the server has open (ProjectSelector),
 // ``onSettings``: opens the Settings dialog.
 const SIDEBAR_PANELS = [["processes", "Tabs", "tabs"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"], ["changes", "Changes", "changes"]];
 function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, focusedTab, follow, processTabs, flowTabs = [], paneApi, floatApi,
-  adder, onModel, databases, onSettings, onProjects }) {
+  adder, onModel, loaded, onSettings, onProjects }) {
   const methods = picks.method < info.methods.length;
   const editor = useContext(EditorContext);
   const choose = (id) => { if (id === tab && open) setOpen(false); else { setTab(id); setOpen(true); } };
@@ -72,7 +72,7 @@ function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, foc
       </div>
     </div>
     <div class="sidebar-foot">
-      <${DatabaseSelect} databases=${databases} compact=${!open} onProjects=${onProjects} />
+      <${ProjectSelector} loaded=${loaded} compact=${!open} onProjects=${onProjects} />
       <button class="sidebar-settings" onClick=${onSettings} aria-label="Settings" title="Settings"><${SettingsIcon} /></button>
     </div>`;
 }

@@ -116,12 +116,12 @@ function useContextMenu() {
   return { open, element };
 }
 // A menu that chooses one value (a native list stays only inside forms): its button shows the value chosen, the menu
-// ticks it. ``options``: { value, label, title, hint }; ``extra``: items after them (a separator, "Add…")
+// ticks it. ``options``: { value, label, title, hint, disabled }; ``extra``: items after them (a separator, "Add…")
 function MenuSelect({ value, options, onChange, label, title, className = "", placeholder = "Choose…", extra = [], display }) {
   const current = options.find((o) => o.value === value);
   const shown = display ?? current?.label ?? placeholder;
   return html`<${MenuButton} className=${`menu-select ${className}`} title=${title ?? label} ariaLabel=${`${label}: ${typeof shown === "string" ? shown : current?.value ?? ""}`}
     menuLabel=${label} label=${html`<span class="menu-select-value">${shown}</span><span class="menu-caret" aria-hidden="true">▾</span>`}
     items=${[...options.map((o) => ({ key: o.value, label: o.label, title: o.title, hint: o.hint, checked: o.value === value,
-      run: () => { if (o.value !== value) onChange(o.value); } })), ...extra]} />`;
+      disabled: o.disabled, run: () => { if (o.value !== value) onChange(o.value); } })), ...extra]} />`;
 }

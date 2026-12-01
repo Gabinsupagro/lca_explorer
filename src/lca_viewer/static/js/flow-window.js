@@ -84,7 +84,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
             rowKey=${(f) => f.method} rowClass=${(f) => (f.method === method ? "current" : "")}
             onOpen=${onModel ? (f, e) => onModel(f.method, e) : null} onUse=${use && ((f, inTab) => use.model(f.method, inTab))}
             columns=${[
-              { key: "method", label: "Model", title: "The impact categories of the methods of this database that characterise the flow: open one for all its flows",
+              { key: "method", label: "Model", title: "The impact categories of the methods of this project that characterise the flow: open one for all its flows",
                 value: (f) => f.label, tip: (f) => `${methods[f.method].name.join(" | ")} [${methods[f.method].unit}]: its impact model window` },
               { key: "cf", label: "Factor", kind: "num", value: (f) => f.cf },
               { key: "unit", label: "Unit", kind: "unit", width: 150, value: (f) => f.unit },
@@ -93,7 +93,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
       ${shown === "emitters" && html`
         <section>
           ${!emitters.data ? html`<${EmptyState} busy>Reading the exchanges…<//>` : html`
-            <${ListView} key=${`emitters-${index}`} columnsKey="emittersColumns" noun="process" empty="No process of the database has an exchange of this flow."
+            <${ListView} key=${`emitters-${index}`} columnsKey="emittersColumns" noun="process" empty="No process of the project has an exchange of this flow."
               rows=${emitters.data.emitters} rowKey=${(p) => p.index} drag=${(p) => dragProcess(p.index)}
               onOpen=${(p, e) => onActivity(p.index, e)} onInfo=${onExchange ? (p, e) => onExchange(index, p, e) : null}
               onUse=${use && ((p, inTab) => use.process(p.index, inTab))}

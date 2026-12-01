@@ -5,7 +5,7 @@ import { html } from "./html.js";
 import { FLOW_TYPES } from "./rows.js";
 
 export {
-  Chevron, CompareIcon, DatabaseIcon, DiskIcon, DockIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon,
+  Chevron, CompareIcon, DiskIcon, DockIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon, ProjectIcon,
   PanelIcon, PencilIcon, PlusIcon, RefreshIcon, ResetIcon, SettingsIcon, SlidersIcon, SourceIcon, StorageIcon, ViewIcon
 };
 
@@ -47,10 +47,10 @@ function SettingsIcon() {
     </svg>`;
 }
 // A database (a cylinder: the database selector of the left sidebar's foot, while the panel is hidden)
-function DatabaseIcon() {
+function ProjectIcon() {
   return html`
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
-      <ellipse cx="8" cy="3.8" rx="5.3" ry="2" /><path d="M2.7 3.8v8.4c0 1.1 2.4 2 5.3 2s5.3-.9 5.3-2V3.8M2.7 8c0 1.1 2.4 2 5.3 2s5.3-.9 5.3-2" />
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
+      <path d="M1.8 3.4h4.1l1.5 1.8h6.8v7.4H1.8z" />
     </svg>`;
 }
 function KeyboardIcon() {

@@ -73,7 +73,7 @@ const PRESETS = [
       + "|petrol, unleaded, burned in machinery)" } } },
 ];
 
-const NO_MATCH = "This preset matches no process of this database";
+const NO_MATCH = "This preset matches no process of this project";
 // The labels of the presets that match no process of the database open (a database may not record what they test)
 function useEmptyPresets() {
   const [empty, setEmpty] = useState([]);

@@ -31,6 +31,17 @@ Changes on `dev`, not released yet.
 - **Dock icon**: a floating process, flow, impact model or compare window docks into a tab with an icon of its header,
   which replaces *Open in new tab* in the ⋯ menu (Ctrl/⌘ + Enter on a row still opens in a new tab).
 - *Used by* and *Alternatives* name processes as the *Name display* says (rows, filter, sort).
+- **Projects are opened, not single databases.** A project is built and opened whole: all its databases together, so
+  the search, the trees, *Alternatives* and the rules cover them all.
+  - The selector at the foot of the left sidebar chooses a **project**: every project of the Brightway folder is listed
+    (*not built*, *outdated*), then **Browse projects…**. *Projects* has one button per project.
+  - A database added, changed or removed marks the project as to rebuild; only what changed is read again.
+    **If you opened databases one by one before**, the first opening of a project builds those not built yet. Rule sets
+    and impact model choices follow; the tabs of the former databases are not restored.
+  - **Search results** are named as *Settings › Names* says (main part, then the secondary part on a second line); hover
+    one for its product, process, unit, activity type, location and database. The same in the searches of Edit mode.
+  - `lca-viewer build --cache` builds the whole project (`--database`: one database and those it uses). The app's own
+    API: `/api/databases` is now `/api/loaded`, and `/api/load` takes a project.
 
 - **Any Brightway database, not only ecoinvent's conventions.** *Build a database again* to read the new fields.
   - A process with a separate product node shows its product's name and unit (it showed *None*, and *Alternatives*

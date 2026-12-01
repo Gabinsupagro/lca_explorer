@@ -6,7 +6,7 @@ import { h, render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./js/html.js";
 import {
-  bumpExchangesStamp, clearAnswers, DATABASE, openDatabase, request, serverRequest
+  bumpExchangesStamp, clearAnswers, openProject, PROJECT, request, serverRequest
 } from "./js/api.js";
 import { loadPreference, loadSaved, savePreference } from "./js/prefs.js";
 import {
@@ -61,7 +61,7 @@ function useChangeSaved(name, value) {
 
 function App() {
   const [info, setInfo] = useState(null);
-  // What the database open does not have yet (``info.pending``: its exchanges, read by its build), or why it will not
+  // What the project open does not have yet (``info.pending``: its exchanges, read by its build), or why it will not
   const [arriving, setArriving] = useState({ parts: [], error: null });
   useEffect(() => {
     if (!arriving.parts.length) return;
@@ -81,8 +81,10 @@ function App() {
   applyPalette(picks);
   useEffect(() => { if (picks && info) savePicks(info, picks); }, [picks]);
   const [error, setError] = useState(null);
-  // Databases loaded in the server; null: a server without the Projects dialog (one model, plain URLs)
-  const [databases, setDatabases] = useState(undefined);
+  // What the server has open (projects, models made from files); null: a server without the Projects dialog (one
+  // model, plain URLs)
+  const [loaded, setLoaded] = useState(undefined);
+  // The Projects dialog: false, true, or { use: { folder, project } } to open that project in it
   const [projectsOpen, setProjectsOpen] = useState(false);
   // The Settings dialog: false, true (its first section) or the key of the section it opens at
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -140,8 +142,8 @@ function App() {
   const [floating, setFloating] = useState([]);
   const [floatFocus, setFloatFocus] = useState(null);  // the key of the floating window in focus, else null (a pane's tab)
   current.current = { layout, focus, floating, floatFocus };
-  // Where the open database was built from (Brightway): the project that is edited
-  const origin = databases?.find((d) => d.key === DATABASE)?.brightway || null;
+  // Where the project open was built from (Brightway): the project that is edited
+  const origin = loaded?.find((d) => d.key === PROJECT)?.brightway || null;
   // Edit mode, window by window (their pencil): the keys of the windows being edited, a docked one its tab's id, a
   // floating one its own key
   const [editingWindows, setEditingWindows] = useState(() => new Set());
@@ -211,7 +213,7 @@ function App() {
   const [applied, setApplied] = useState(0);  // counts the changes written: the datasets are read again
   const [newProcess, setNewProcess] = useState(null);  // the New process dialog: { from?, pickTemplate? } (its template)
   const refreshEditor = () => origin && serverRequest(`/api/brightway/staged?${bwQuery(origin)}`).then(showStagedView).catch(() => { /* none */ });
-  const refreshDatabases = () => serverRequest("/api/databases").then(setDatabases).catch(() => { /* kept as it was */ });
+  const refreshLoaded = () => serverRequest("/api/loaded").then(setLoaded).catch(() => { /* kept as it was */ });
   useEffect(() => {
     showStagedView({ changes: [], affected: [], locked: [] });
     setNewProcess(null);
@@ -222,16 +224,16 @@ function App() {
   const unstageAll = () => serverRequest("/api/brightway/staged/remove", { folder: origin.folder, project: origin.project }).then(showStagedView);
   // What the open model shows may be wrong: the project changed since it was built (a rebuild is required). Its
   // impacts are greyed out.
-  const outdated = databases?.find((d) => d.key === DATABASE)?.outdated || null;
+  const outdated = loaded?.find((d) => d.key === PROJECT)?.outdated || null;
   const stale = !!outdated;  // a window being edited greys its own impacts once staged changes affect them
   const [rebuilding, setRebuilding] = useState(null);
-  const rebuild = () => serverRequest("/api/load", { brightway: origin.folder, project: origin.project, database: origin.database, rebuild: true, reopen: true })
+  const rebuild = () => serverRequest("/api/load", { brightway: origin.folder, project: origin.project, rebuild: true, reopen: true })
     .then(setRebuilding).catch((e) => setRebuilding({ status: "failed", error: e.message }));
   useEffect(() => {
     if (rebuilding?.status !== "running") return;
     const timer = setTimeout(() => serverRequest(`/api/jobs/${rebuilding.id}`).then((j) => {
       setRebuilding(j);
-      if ((j.status === "done" || j.ready) && j.key) openDatabase(j.key);
+      if ((j.status === "done" || j.ready) && j.key) openProject(j.key);
     }).catch((e) => setRebuilding({ status: "failed", error: e.message })), 700);
     return () => clearTimeout(timer);
   }, [rebuilding]);
@@ -251,7 +253,7 @@ function App() {
   }
   const editor = { origin, staged: stagedChanges, locked: stagedView.locked, affected: stagedView.affected, outdated, rebuild,
     stage, unstage, unstageAll, findStaged: (test) => stagedRef.current.find(test), applied,
-    onApplied: () => { setApplied((n) => n + 1); refreshEditor(); refreshDatabases(); },
+    onApplied: () => { setApplied((n) => n + 1); refreshEditor(); refreshLoaded(); },
     isEditing: (key) => editingWindows.has(key), setEditing, showChanges, openDataset,
     newProcess: (from, pickTemplate) => setNewProcess({ from, pickTemplate }) };
   // The floating windows with a state of their own are kept with the workspace, as the tabs
@@ -260,13 +262,13 @@ function App() {
   useEffect(persist, [layout, focus, floating]);
 
   useEffect(() => {
-    serverRequest("/api/databases").catch(() => null).then((list) => {
-      if (list?.length && !DATABASE) { openDatabase(list[0].key); return; }  // "/" opens the first one loaded
-      setDatabases(list);
-      if (!list || list.some((d) => d.key === DATABASE)) showDatabase();
+    serverRequest("/api/loaded").catch(() => null).then((list) => {
+      if (list?.length && !PROJECT) { openProject(list[0].key); return; }  // "/" opens the first one open
+      setLoaded(list);
+      if (!list || list.some((d) => d.key === PROJECT)) showProject();
     });
   }, []);
-  const showDatabase = () => {
+  const showProject = () => {
     clearAnswers();
     request("/api/info").then((i) => {
       const saved = loadWorkspace();
@@ -574,11 +576,11 @@ function App() {
     <header class="top-bar">
       <div class="top-left">
       <h1>LCA Explorer</h1>
-      ${databases && !databases.some((d) => d.key === DATABASE) && html`<button onClick=${() => setSettingsOpen(true)}
+      ${loaded && !loaded.some((d) => d.key === PROJECT) && html`<button onClick=${() => setSettingsOpen(true)}
         title="Settings: the app's settings, the methods library">Settings</button>`}
 
       ${outdated && html`<button class="primary" disabled=${rebuilding?.status === "running"} onClick=${rebuild}
-        title=${`${outdated}: the database has to be built again, and its impacts are greyed out until then`}>
+        title=${`${outdated}: the project has to be built again, and its impacts are greyed out until then`}>
         ${rebuilding?.status === "running" ? "Rebuilding…" : "Rebuild required"}</button>`}
       ${rebuilding?.status === "failed" && html`<${Status} kind="failed" title=${rebuilding.error}>Rebuild failed<//>`}
       ${!!origin && stagedChanges.length > 0 && !(leftOpen && leftTab === "changes") && html`<button class="staged-notice" onClick=${showChanges}
@@ -590,21 +592,22 @@ function App() {
       <div class="top-centre">${centre}</div>
       <div class="top-right"></div>
     </header>
-    ${projectsOpen &&html`<${ProjectsDialog} onClose=${() => setProjectsOpen(false)} onDatabases=${setDatabases} onLocks=${refreshEditor} />`}
+    ${projectsOpen && html`<${ProjectsDialog} use=${projectsOpen.use} onClose=${() => setProjectsOpen(false)} onLoaded=${setLoaded}
+      onChanged=${refreshLoaded} onLocks=${refreshEditor} />`}
     ${newProcess && origin && html`<${NewProcessDialog} from=${newProcess.from} pickTemplate=${newProcess.pickTemplate} onClose=${() => setNewProcess(null)} />`}`;
   // Settings, drawn after the page and its dialogs (over Projects when opened from there)
   const settingsDialog = settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen}
     onClose=${() => { setSettingsOpen(false); window.dispatchEvent(new CustomEvent("library-changed")); }} />`;
-  if (databases && !databases.some((d) => d.key === DATABASE)) {
-    // Nothing loaded yet, or the database of this address is not loaded any more
+  if (loaded && !loaded.some((d) => d.key === PROJECT)) {
+    // Nothing open yet, or the project of this address is not open any more
     return html`
       <div class="app">
         ${topBar(null)}
-        <div class="welcome"><${ProjectsDialog} missing=${DATABASE && decodeURIComponent(DATABASE)} /></div>
+        <div class="welcome"><${ProjectsDialog} missing=${PROJECT && decodeURIComponent(PROJECT)} /></div>
         ${settingsDialog}
       </div>`;
   }
-  if (!info || !layout || !picks) return error ? html`<${EmptyState}>${error}<//>` : html`<${EmptyState} busy>Opening the database…<//>`;
+  if (!info || !layout || !picks) return error ? html`<${EmptyState}>${error}<//>` : html`<${EmptyState} busy>Opening the project…<//>`;
   const allTabs = panesOf(layout).flatMap((p) => p.tabs);
   const focusedFloat = floating.find((w) => w.key === floatFocus) || null;
   const focusedTab = focusedFloat?.id ?? (focusedFloat ? null : activeTabOf(focus));
@@ -695,9 +698,9 @@ function App() {
       <div class="body">
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
           <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote}
-            databases=${databases} onSettings=${() => setSettingsOpen(true)} onProjects=${() => setProjectsOpen(true)}
+            loaded=${loaded} onSettings=${() => setSettingsOpen(true)} onProjects=${(use) => setProjectsOpen(use ? { use } : true)}
             processTabs=${processTabs} flowTabs=${flowTabs}
-            adder=${origin && DATABASE ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null}
+            adder=${origin && PROJECT ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null}
             onModel=${(category, x, y) => MODEL_WINDOW_OPENERS[focusedTab]?.(category, x, y)}
             floatApi=${{ windows: floating.map((w) => ({ key: w.key, id: w.id, target: w.target })), current: floatFocus,
               focus: (key) => setFloatFocus(key), close: closeWindow }}

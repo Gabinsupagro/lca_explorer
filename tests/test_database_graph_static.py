@@ -26,3 +26,9 @@ def test_the_top_bar_and_its_search_are_above_the_floating_windows():
     css = (STATIC / "style.css").read_text(encoding="utf-8")
     assert ".top-bar { position: relative; z-index: 35000; }" in css
     assert 'document.querySelector(".top-bar")?.offsetHeight' in body("FloatingWindow")
+
+
+def test_the_databases_take_the_state_of_their_project():
+    # a project is built and opened whole: the server gives its state, none per database
+    graph = body("graphOption")
+    assert "const model = project.model;" in graph and "d.model" not in graph

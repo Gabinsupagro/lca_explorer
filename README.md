@@ -15,7 +15,7 @@ your Brightway (v2.5) project folder.
 
 ## Features
 
-- A database is fully precalculated on all preloaded methods: contribution analysis of any dataset on any
+- A project is fully precalculated on all preloaded methods: contribution analysis of any dataset on any
   method is instant.
 - Explore the process trees in list view, tree view and Sankey view.
 - Understand contributions by grouping or merging processes into "abstract" processes, e.g. break down a
@@ -26,7 +26,7 @@ your Brightway (v2.5) project folder.
 - Custom view, process contribution, flow contribution and rules contribution analyses; the method names in the
   results are yours to format.
 - Find alternative producers of the same product.
-- Find processes with complex filters (location, CPC codes, etc., with helpers listing the values).
+- Open a whole project and search all its databases at once, with complex filters (location, CPC codes, etc., with helpers listing the values).
 - Split screens and tabs to keep several process views side by side (a tab shows the panels of a process: its
   tree, who uses it, its alternatives, its description); save and load the views you like.
 - Manage Brightway projects and databases.
@@ -60,7 +60,7 @@ your Brightway (v2.5) project folder.
 </tr>
 <tr>
 <td><a href="docs/img/gallery/11-compare-difference.png"><img src="docs/img/gallery/11-compare-difference.png" alt="Cascade"></a><br><b>Cascade</b>: what makes one process differ from another, step by step.</td>
-<td><a href="docs/img/gallery/12-load-database.png"><img src="docs/img/gallery/12-load-database.png" alt="Projects"></a><br><b>Projects</b>: the databases of your Brightway projects, most recent first.</td>
+<td><a href="docs/img/gallery/12-load-database.png"><img src="docs/img/gallery/12-load-database.png" alt="Projects"></a><br><b>Projects</b>: your Brightway projects and their databases, most recent first.</td>
 </tr>
 <tr>
 <td><a href="docs/img/gallery/13-add-database.png"><img src="docs/img/gallery/13-add-database.png" alt="Add a database"></a><br><b>Add a database</b> to a project: from ecoSpold2, SimaPro CSV, ecoinvent or the Brightway repository.</td>
@@ -114,7 +114,7 @@ can remove once you no longer need it. If you set `BRIGHTWAY2_DIR` inside that e
 set it for your user account instead. If you had chosen an environment of your own, give it again with
 `setup --python`.
 
-The app starts empty: **Projects** lists the databases of your Brightway 2.5 projects (it reads
+The app starts empty: **Projects** lists your Brightway 2.5 projects, each opened with all its databases (it reads
 `BRIGHTWAY2_DIR`, else Brightway's default folder) and lets you import ecoSpold2, SimaPro CSV or ecoinvent
 databases. More in the [user guide](docs/user-guide.md).
 

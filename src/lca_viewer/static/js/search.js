@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { request, serverRequest } from "./api.js";
 import { unit } from "./format.js";
+import { flowTitleNames, processNames } from "./names.js";
 import { pick } from "./rows.js";
 import { emptyQuery, newCondition, QueryBuilder, toPredicate } from "./query.js";
 
@@ -18,6 +19,16 @@ function Highlight({ text, words }) {
   const pattern = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "ig");
   return text.split(pattern).map((part, i) => (i % 2 ? html`<mark>${part}</mark>` : part));
 }
+
+// What tells results apart, in the tooltip of a result (a line each; what is not recorded left out)
+const tipLines = (lines) => lines.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join("\n");
+const processTip = (p) => tipLines([["Product", p.reference_product], ["Process", p.name], ["Unit", p.unit && unit(p.unit)],
+  ["Activity type", p.activity_type], ["Location", p.location], ["Database", p.database]]);
+const flowTip = (f) => tipLines([["Flow", f.name], ["Compartment", (f.categories || []).join(", ")], ["Unit", f.unit && unit(f.unit)],
+  ["Database", f.database]]);
+// A result of a search, named as the Name display says: the main part of its name, its secondary part on a second line
+const ResultName = ({ names, words = [] }) => html`<div><b><${Highlight} text=${names.main} words=${words} /></b></div>
+  ${names.qual && html`<small><${Highlight} text=${names.qual} words=${words} /></small>`}`;
 
 // The box of the top bar is the value of the first filter, which starts as "activity name contains …": what is typed
 // there fills it in (and the other way round); the other filters narrow the search
@@ -93,10 +104,9 @@ function ProcessSearch({ root, onSelect, fields }) {
               <div class="search-meta">${found.total} match${found.total === 1 ? "" : "es"}${found.total > found.results.length ? `, first ${found.results.length} shown` : ""} · ↑↓ Enter</div>
               <div class="search-results" role="listbox">
                 ${found.results.map((r, i) => html`
-                  <div role="option" aria-selected=${i === active} class=${i === active ? "active" : ""}
+                  <div role="option" aria-selected=${i === active} class=${i === active ? "active" : ""} title=${processTip(r)}
                        onMouseEnter=${() => setActive(i)} onMouseDown=${(e) => { e.preventDefault(); choose(r, e.ctrlKey || e.metaKey); }}>
-                    <div><b><${Highlight} text=${r.name} words=${words} /></b> <span class="loc-chip">${r.location}</span></div>
-                    <small><${Highlight} text=${r.reference_product} words=${words} /> · ${unit(r.unit)}</small>
+                    <${ResultName} names=${processNames(r)} words=${words} />
                   </div>`)}
               </div>`
             : html`<div class="search-meta">Type part of an activity name: it fills the first filter above (change its field or add filters: location, product, database…).</div>`}
@@ -182,9 +192,8 @@ function NodePicker({ folder, project, kind, placeholder, onPick, value, label, 
           <div class="search-results">
             ${(results || []).map((n, i) => html`
               <div key=${`${n.database}/${n.code}`} class=${i === active ? "active" : ""} onMouseEnter=${() => setActive(i)}
-                   onMouseDown=${(e) => { e.preventDefault(); pick(n); }}>
-                <div><b>${n.name}</b> <span class="loc-chip">${nodeLabel(n)}</span></div>
-                <small>${!flows && n.reference_product ? `${n.reference_product} · ` : ""}${unit(n.unit || "")} · ${n.database}</small>
+                   title=${flows ? flowTip(n) : processTip(n)} onMouseDown=${(e) => { e.preventDefault(); pick(n); }}>
+                <${ResultName} names=${flows ? flowTitleNames({ name: n.name, place: (n.categories || []).join(", ") }) : processNames(n)} />
               </div>`)}
           </div>
         </div>`}

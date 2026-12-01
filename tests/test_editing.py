@@ -745,16 +745,16 @@ def test_methods_chosen_for_the_build_and_added_later(project, tmp_path):
             job = client.get(f"/api/jobs/{job['id']}").json()
         raise AssertionError("job still running")
 
-    listed = client.get("/api/brightway/methods", params={"folder": folder, "project": "toy", "database": "bg"}).json()
+    listed = client.get("/api/brightway/methods", params={"folder": folder, "project": "toy"}).json()
     assert [m["name"] for m in listed["methods"]] == [["toy", "gwp"], ["toy", "co2 twice"], ["other", "water"]]
     assert listed["selected"] is None and listed["default"] == [["toy", "gwp"], ["toy", "co2 twice"]]
 
-    body = {"brightway": folder, "project": "toy", "database": "bg"}
+    body = {"brightway": folder, "project": "toy"}
     job = wait(client.post("/api/load", json={**body, "methods": [["toy", "gwp"]]}).json())
     assert job["status"] == "done", job
     key = job["key"]
     assert [m["name"] for m in client.get(f"/db/{key}/api/info").json()["methods"]] == [["toy", "gwp"]]
-    listed = client.get("/api/brightway/methods", params={"folder": folder, "project": "toy", "database": "bg"}).json()
+    listed = client.get("/api/brightway/methods", params={"folder": folder, "project": "toy"}).json()
     assert listed["selected"] == [["toy", "gwp"]]
 
     job = wait(client.post("/api/methods/add", json={"key": key, "methods": [["toy", "co2 twice"], ["toy", "gwp"]]}).json())
@@ -860,11 +860,11 @@ def test_edit_copy_and_delete_through_the_api(project, tmp_path):
     assert client.get("/api/brightway/dataset", params={**where, "database": "my datasets", "code": "nothing"}).status_code == 404
     assert client.get("/api/brightway/dataset", params={**where, "database": "bg", "code": "elec"}).json()["editable"] is True
 
-    opened = wait(client.post("/api/load", json={"brightway": folder, "project": "toy", "database": "my datasets"}).json())
+    opened = wait(client.post("/api/load", json={"brightway": folder, "project": "toy"}).json())
     assert opened["status"] == "done", opened
     key = opened["key"]
-    listed = client.get("/api/databases").json()
-    assert listed[0]["brightway"] == {"folder": folder, "project": "toy", "database": "my datasets"}
+    listed = client.get("/api/loaded").json()
+    assert listed[0]["brightway"] == {"folder": folder, "project": "toy"}
     def impact(product):
         """GWP per unit of a product of "my datasets", from the model served under ``key``."""
         found = client.post(f"/db/{key}/api/search", json={"predicate": {"all": [
@@ -886,9 +886,9 @@ def test_edit_copy_and_delete_through_the_api(project, tmp_path):
     saved = wait(client.post("/api/brightway/dataset", json={**where, "spec": edited}).json())
     assert saved["status"] == "done", saved
     assert len(saved["result"]["codes"]) == 2
-    refused = wait(client.post("/api/load", json={"brightway": folder, "project": "toy", "database": "my datasets", "rebuild": True}).json())
+    refused = wait(client.post("/api/load", json={"brightway": folder, "project": "toy", "rebuild": True}).json())
     assert refused["status"] == "failed" and "is open" in refused["error"]
-    again = wait(client.post("/api/load", json={"brightway": folder, "project": "toy", "database": "my datasets",
+    again = wait(client.post("/api/load", json={"brightway": folder, "project": "toy",
                                                 "rebuild": True, "reopen": True}).json())
     assert again["status"] == "done" and again["key"] == key, again
     saved_codes.extend(saved["result"]["codes"])
@@ -918,7 +918,7 @@ def test_staged_changes_through_the_api(project, tmp_path):
     folder, where = str(project), {"folder": str(project), "project": "toy"}
     first = wait(client.post("/api/brightway/dataset", json={**where, "spec": spec()}).json())
     assert first["status"] == "done", first
-    key = wait(client.post("/api/load", json={"brightway": folder, "project": "toy", "database": "my datasets"}).json())["key"]
+    key = wait(client.post("/api/load", json={"brightway": folder, "project": "toy"}).json())["key"]
 
     read = client.get("/api/brightway/dataset", params={**where, "database": "my datasets", "code": first["result"]["code"]}).json()
     edited = as_spec(read)
@@ -948,7 +948,7 @@ def test_staged_changes_through_the_api(project, tmp_path):
     assert [c["id"] for c in left] == ids[:1]
     client.post("/api/brightway/staged", json={**where, "change": new})
 
-    job = wait(client.post("/api/brightway/apply", json={**where, "database": "my datasets"}).json())
+    job = wait(client.post("/api/brightway/apply", json=where).json())
     assert job["status"] == "done" and job["applied"] == 2 and job["key"] == key, job
     assert client.get("/api/brightway/staged", params=where).json()["changes"] == []
     assert client.post("/api/brightway/apply", json=where).status_code == 400  # nothing staged any more
@@ -988,8 +988,8 @@ def test_locked_databases_and_the_rebuild_they_require(project, tmp_path):
     client = TestClient(create_server(tmp_path / "data"))
     folder, where = str(project), {"folder": str(project), "project": "toy"}
     first = wait(client.post("/api/brightway/dataset", json={**where, "spec": spec(products=[{"name": "milk", "amount": 1, "unit": "kilogram"}])}).json())
-    key = wait(client.post("/api/load", json={"brightway": folder, "project": "toy", "database": "my datasets"}).json())["key"]
-    assert client.get("/api/databases").json()[0]["outdated"] is None
+    key = wait(client.post("/api/load", json={"brightway": folder, "project": "toy"}).json())["key"]
+    assert client.get("/api/loaded").json()[0]["outdated"] is None
 
     def listed():
         databases = client.get("/api/brightway", params={"folder": folder}).json()["projects"]
@@ -1020,14 +1020,14 @@ def test_locked_databases_and_the_rebuild_they_require(project, tmp_path):
     client.post("/api/brightway/lock", json={**where, "database": "bg", "locked": False})
 
     # Applied without rebuilding: the open model is out of date, and the apply says so
-    done = wait(client.post("/api/brightway/apply", json={**where, "database": "my datasets", "rebuild": False}).json())
+    done = wait(client.post("/api/brightway/apply", json={**where, "rebuild": False}).json())
     assert done["status"] == "done" and done["affected"] == ["bg", "my datasets"] and "has to be built again" in done["message"], done
     assert "key" not in done
-    assert "changed since the model was built" in client.get("/api/databases").json()[0]["outdated"]
-    rebuilt = wait(client.post("/api/load", json={"brightway": folder, "project": "toy", "database": "my datasets",
+    assert "changed since the project was built" in client.get("/api/loaded").json()[0]["outdated"]
+    rebuilt = wait(client.post("/api/load", json={"brightway": folder, "project": "toy",
                                                   "rebuild": True, "reopen": True}).json())
     assert rebuilt["status"] == "done" and rebuilt["key"] == key
-    assert client.get("/api/databases").json()[0]["outdated"] is None
+    assert client.get("/api/loaded").json()[0]["outdated"] is None
 
 
 def test_import_without_the_default_biosphere(tmp_path, monkeypatch):

@@ -193,7 +193,7 @@ def test_a_build_with_a_mapping_file(project, client, tmp_path):
     listed = client.get("/api/brightway/methods", params={**params, "mappings": mapping["id"]}).json()
     assert (listed["library"][0]["matched"], listed["library"][0]["mapped"]) == (1, 1)
 
-    body = {"brightway": folder, "project": "toy", "database": "bg"}
+    body = {"brightway": folder, "project": "toy"}
     job = wait(client, client.post("/api/load", json={**body, "methods": [list(GWP), name], "mappings": [mapping["id"]]}).json())
     assert job["status"] == "done", job
 
@@ -204,7 +204,7 @@ def test_a_build_with_a_mapping_file(project, client, tmp_path):
 
     def state():
         projects = client.get("/api/brightway", params={"folder": folder, "refresh": True}).json()["projects"]
-        return next(d for d in next(p for p in projects if p["name"] == "toy")["databases"] if d["name"] == "bg")["model"]
+        return next(p for p in projects if p["name"] == "toy")["model"]
 
     assert np.isclose(impact(job["key"]), 1.0) and not state()["outdated"]
     # The project remembers the mapping files: offered again, and kept by a rebuild that names none

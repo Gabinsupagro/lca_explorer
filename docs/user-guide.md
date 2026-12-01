@@ -100,36 +100,39 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   the table of groups, and the list of a group's processes (all of them, not
   only those shown).
 
-## Loading a database, e.g. from your Brightway projects
+## Opening a project, e.g. one of your Brightway projects
 
-The app starts with no database loaded. **Projects** (the start page; later, **Open new…** in the database selector at
-the foot of the left sidebar) lists:
+The app opens whole projects: all the databases of a Brightway project together, searched together. It starts with
+none open. **Projects** (the start page; later, **Browse projects…** in the project selector at the foot of the left
+sidebar) lists:
 
-- **Built models**, ready in a few seconds: every database loaded from Brightway before.
 - **Brightway projects**: the projects of Brightway's data folder, the one
   Brightway 2.5 and Activity Browser use: `BRIGHTWAY2_DIR` if it is set,
   otherwise Brightway's default folder. The first time the app starts, it
   creates this folder with an empty `default` project if Brightway has never
   run on this computer, as Brightway itself would. *Other folder…* takes any
-  other Brightway data folder (the one with a `projects.db` file). Pick a database and click **Build and open**: the app
-  builds the matrices it reads from the database and every database it uses
-  (about 15 s for ecoinvent or Agribalyse before it opens), keeps them in `data/cache/` and adds
-  them to *Built models*. The database opens as soon as its impacts are computed; the comments and uncertainty
-  of its exchanges come a few seconds later (*Reading exchanges…* in the top bar until then). A database changed in Brightway since then (or a
-  database it links to, or the impact methods) is offered as *Rebuild and
-  open*; an open database is closed first. The app does not watch the
-  projects: an open database stays as it was built until it is rebuilt.
+  other Brightway data folder (the one with a `projects.db` file). Click **Build and open** next to a project, and choose
+  its impact methods: the app builds the matrices it reads from each of its databases (about 15 s for ecoinvent or
+  Agribalyse before it opens) and keeps them in `data/cache/`, so that it opens in a few seconds from then on. The
+  project opens as soon as its impacts are computed; the comments and uncertainty of its exchanges come a few seconds
+  later (*Reading exchanges…* in the top bar until then). A project changed in Brightway since then (a database added,
+  changed or removed, or the impact methods) is offered as *Rebuild and open*: only what changed is read again. The app
+  does not watch the projects: an open project stays as it was built until it is rebuilt.
 
-Several databases can be open at once: switch with the picker in the top bar
-(each keeps its own tabs), and **Close** the ones you no longer need to free
-their memory. Things to know:
+Several projects can be open at once: switch with the project selector (each keeps its own tabs); it also lists the
+projects not open yet, which it opens, or builds first. **Close** (in the ⋯ menu of a project) the ones you no longer
+need, to free their memory.
 
-- Loading a database only reads its project. Projects made with Brightway 2
+**Search results** show each process as *Settings › Names* names it, its secondary part on a second line. Processes of
+several databases can read the same: hover a result for its product, process, unit, activity type, location and
+database.
+
+- Opening a project only reads it. Projects made with Brightway 2
   (bw2data 3) are listed but can't be opened: upgrade them in Activity
   Browser 3 or Brightway 2.5 first.
 - The impact methods are those of the project, and those of your methods
-  library (see below). Foreground databases work as they are: their built database
-  includes the background databases they use.
+  library (see below). Foreground databases work as they are: they open with the
+  background databases of their project.
 
 ### Managing Brightway projects from the app
 
@@ -185,7 +188,7 @@ with its progress in the dialog.
 ### Your own impact methods: the methods library
 
 **Settings › Methods library** (the cog at the foot of the left sidebar, or
-*Settings* in the top bar when no database is open) keeps impact models of your
+*Settings* in the top bar when no project is open) keeps impact models of your
 own, with the names you give them, in the app's `data/methods` folder rather than
 in a Brightway project, so one model serves the databases of all your projects.
 
@@ -295,7 +298,7 @@ a method the older release lacks.
 ## Editing processes
 
 **Edit mode** belongs to a window: the **pencil** at the top right of a process window (a tab, or a floating window;
-**e**) turns it on and off, for the project the open database was built from. The window being edited turns plum; the
+**e**) turns it on and off, for the project open. The window being edited turns plum; the
 rest of the page stays as it is. The left sidebar's *Changes* panel only tracks what is staged.
 
 
@@ -344,7 +347,7 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
   by hand (an amount typed back) leaves the list; **×** discards one, *Discard all* all of them. A click on a name opens
   its window. The staged changes are kept by the server (`data/staged`), so they survive a reload; the icon of the
   panel counts them, and while the panel is hidden the top bar says how many there are.
-- **Apply** writes them all in one transaction. *Apply and rebuild* then builds the open database again if the changes
+- **Apply** writes them all in one transaction. *Apply and rebuild* then builds the project again if the changes
   affect it (it keeps being served until the new one is ready) and shows it. A failed apply makes nothing: the error
   says which change, and they stay staged.
 - **⋯** of a process window being edited: *Delete* (staged like any change; *Undo delete* takes it back, and the changes staged before on that process are gone). A process another one uses cannot be
@@ -365,9 +368,9 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
   products' identity, so the datasets using them stay linked and their results follow. A product another dataset uses
   cannot be removed. A tab finds its process by name and location: after one of them is changed and applied, choose
   the process again.
-- **Impacts that may be wrong are greyed out**: in a window being edited once staged changes affect the open database
-  (theirs, and the databases using them), and everywhere when the project changed since the database was built. The top
-  bar then shows **Rebuild required**, and the same goes for the other databases listed in *Projects* (*outdated*).
+- **Impacts that may be wrong are greyed out**: in a window being edited once staged changes affect its database
+  (theirs, and the databases using them), and everywhere when the project changed since it was built. The top
+  bar then shows **Rebuild required**, and *Projects* marks the project *outdated*.
   The tree and the impacts are those of the last build.
 - **Lock a database** (*Projects*, in the *Options* of each database): nothing in it can be edited, deleted or added
   to, whichever database is open when one of its processes is reached. The lock is kept by the server
@@ -418,15 +421,12 @@ flows of its biosphere. Details:
 [docs/data-import.md](data-import.md).
 
 **3. Open it** in the app: **Projects**, folder *lca_viewer*, project
-`lca_viewer_ei391`, then **Build and open** next to `agribalyse-3.2`. The
-built database includes the ecoinvent processes that Agribalyse uses. Without the
+`lca_viewer_ei391`, then **Build and open** next to the project: ecoinvent and Agribalyse open together. Without the
 app, `lca-viewer build --project lca_viewer_ei391 --database agribalyse-3.2
---output data/cache/agb32` builds the same database, and `lca-viewer serve
---model data/cache/agb32` serves it.
+--output data/cache/agb32` builds Agribalyse with the ecoinvent processes it uses into a model of its own, and
+`lca-viewer serve --model data/cache/agb32` serves it.
 
-Each open database takes its own memory (the built Agribalyse database also holds
-ecoinvent). If memory is short, close ecoinvent: the built Agribalyse database covers
-both databases.
+Each open project takes its own memory: close those you do not use.
 
 ## Using the explorer on the shared server (SSH)
 
