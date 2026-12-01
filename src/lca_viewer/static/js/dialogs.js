@@ -29,9 +29,9 @@ export {
 const SHORTCUTS = [
   ["Anywhere", [
     ["Ctrl/⌘ + K", "Search a process in the top bar: Enter shows it in the tab, Ctrl/⌘ + Enter opens it in a new tab"],
-    ["v", "View mode; when already in View mode, the view options strip of the tab in focus, at the top of Explore (as its sliders icon in the Tabs panel)"],
+    ["v", "The view options strip of the tab in focus, at the top of Explore (as its sliders icon in the Tabs panel)"],
     ["e", "Edit mode of the window in focus, on or off (its pencil; a Brightway-built database); on a process row of a tree, as below"],
-    ["c", "Compare mode"],
+    ["c", "The compare window of the process window in focus (as the compare icon of its header): opened, or shown if open"],
     ["s", "Search a process in the top bar (as Ctrl/⌘ + K)"],
     ["Ctrl/⌘ + ←", "Hide or show the left sidebar's panel (tabs, methods, rules, changes)"],
   ]],
@@ -61,6 +61,7 @@ const SHORTCUTS = [
     ["→ ←  Space", "Lists with sections (Exchanges: products, inputs, emissions…): the headers are rows too, → ← unfold and fold their section (→ on an unfolded one: its first row), Space or Enter toggles; ← on a row goes to its header"],
     ["Space  i  Enter  Ctrl/⌘ + Enter", "On a row of a list: as in the main list; Enter uses a process, flow or model in the tab where the tab can show it (a flow in a flow tab, a model in a model tab), else in a new tab"],
     ["Backspace", "Back to the previous object of the window"],
+    ["Ctrl/⌘ + Enter", "A flow, impact model or compare window, no row selected: dock it into a tab (as the dock icon of its header)"],
     ["Esc", "Close the floating window in focus"],
   ]],
   ["Mouse, on a row of a process, flow or model", [

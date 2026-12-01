@@ -204,8 +204,8 @@ function ModelView({ info, method, initial = {}, onState, onFlow, frame }) {
 // The **impact model window** (``ModelView`` in a window), floating (the Methods panel: the list icon of a model, or its
 // right-click; a model of the flow window's *Factors*) or ``docked`` (a model tab, ``ModelTab``, which keeps its state:
 // ``initial``, ``onState``). ``target.category``: the model (``compare``, ``organize``: how it starts). Floating,
-// ``onOpenTab(root, place)``: it docks (*Open in new tab*, Ctrl/⌘+Enter, or dragged by its header to a tab bar or the
-// edge of a pane), ``root``: { model: { method, compare, organize } }. ``onFlow(target, e)``: a flow of its list.
+// ``onOpenTab(root, place)``: it docks (the dock icon of its header, Ctrl/⌘+Enter, or dragged by its header to a tab bar
+// or the edge of a pane), ``root``: { model: { method, compare, organize } }. ``onFlow(target, e)``: a flow of its list.
 function ModelWindow({ target, win, docked, info, initial, onState, onClose, onBack, onFlow, onOpenTab }) {
   return html`<${ModelView} info=${info} method=${target.category} initial=${initial || { compare: target.compare, organize: target.organize }}
     onState=${onState} onFlow=${onFlow}
@@ -215,7 +215,7 @@ function ModelWindow({ target, win, docked, info, initial, onState, onClose, onB
       return html`
         <${Window} docked=${docked} target=${target} win=${win} label="Impact model" className="model-window" width=${780} onClose=${onClose} onBack=${onBack}
           onDock=${asTab}
-          menu=${[...(asTab ? [{ label: "Open in new tab", title: "Open the impact model in a new tab (or drag the window by its header to a tab bar or the edge of a pane)", run: () => asTab() }] : []), ...menu]}
+          menu=${menu}
           onKeyDown=${(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && asTab) { e.preventDefault(); e.stopPropagation(); asTab(); return; }
             keys(e);

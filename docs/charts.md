@@ -73,7 +73,7 @@ rich-text labels with `containLabel`).
 
 ## Next
 
-- Compare several processes: first version done as the *Compare* mode
+- Compare several processes: first version done as the *compare window*
   ([ui.md](ui.md)), by grouping rules rather than node ids. Still to do: the
   aligned tree diff, flow-level differences, uncertainty.
 - Regional chart / map: supply × direct impacts by location (phase 5).

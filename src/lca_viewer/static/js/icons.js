@@ -5,7 +5,7 @@ import { html } from "./html.js";
 import { FLOW_TYPES } from "./rows.js";
 
 export {
-  Chevron, DatabaseIcon, DiskIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon,
+  Chevron, CompareIcon, DatabaseIcon, DiskIcon, DockIcon, DownloadIcon, EyeIcon, FlowIcon, GearIcon, KeyboardIcon, LockIcon, ModelIcon, PaletteIcon,
   PanelIcon, PencilIcon, PlusIcon, RefreshIcon, ResetIcon, SettingsIcon, SlidersIcon, SourceIcon, StorageIcon, ViewIcon
 };
 
@@ -14,6 +14,20 @@ function PencilIcon() {
   return html`
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
       <path d="M2.8 13.2l.7-3 7.4-7.4a1.6 1.6 0 0 1 2.3 2.3l-7.4 7.4zM9.8 3.9l2.3 2.3" />
+    </svg>`;
+}
+// The compare window (the header of a process window, its tab, its row of the Tabs panel): a pair of scales
+function CompareIcon() {
+  return html`
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 2.5v11M5 13.5h6M3 4.5h10M3 4.8 1.3 9.3h3.4zM13 4.8l-1.7 4.5h3.4z" />
+    </svg>`;
+}
+// Dock a floating window into a tab: an arrow into a window with a tab
+function DockIcon() {
+  return html`
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 13.5v-11h5v3h6v8zM8 7v4.5M6 9.7l2 2 2-2" />
     </svg>`;
 }
 // The icon of the keyboard shortcuts in the status bar
