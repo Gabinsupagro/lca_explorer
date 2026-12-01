@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The cache of a Brightway project: one segment per database, or per group of databases that use each other.
 
-See ``docs/project-cache.md``. A segment holds its own columns of ``A`` and ``B`` and its rows of ``G``. Ordering
+See ``docs/project-cache.md``. The app builds and opens a whole project (``database`` None below): every database with
+processes. A segment holds its own columns of ``A`` and ``B`` and its rows of ``G``. Ordering
 the products with those of the segments it uses first (*u*), then its own (*s*), ``A`` is block triangular, so
 
     A_ss^T G_s = U_s^T - A_us^T G_u
 
-gives its rows of ``G`` from those of the segments it uses, which do not depend on it. Opening a database puts its
-segment and those it uses, directly or not, together into one :class:`BuiltDatabase`.
+gives its rows of ``G`` from those of the segments it uses, which do not depend on it. Opening a project puts all its
+segments together into one :class:`BuiltDatabase` (opening one database: its segment and those it uses, directly or
+not).
 
 Files (``data/cache/project-<hash>/``)::
 
@@ -140,6 +142,15 @@ def closure(info: dict, database: str) -> list[dict]:
     return ordered(info, found) if all(i in by_id for i in found) else []
 
 
+def selected(info: dict, database: str | None = None) -> list[dict]:
+    """The segments of ``database`` (:func:`closure`), or, with None, all those of the project, used first; [] when
+    there are none, or one uses a segment that is not there."""
+    if database is not None:
+        return closure(info, database)
+    ids = {r["id"] for r in info["segments"]}
+    return ordered(info) if all(u in ids for r in info["segments"] for u in r["uses"]) else []
+
+
 def _g_meta(cache, record: dict) -> dict | None:
     try:
         return json.loads((folder(cache, record) / "G.json").read_text(encoding="utf-8"))
@@ -162,16 +173,23 @@ def _g_ready(cache, info: dict, record: dict) -> bool:
             and set(tokens) <= set(meta.get("methods", ())))
 
 
-def status(cache, database: str, project: dict | None = None) -> dict:
-    """``{"built", "outdated", "solve", "exchanges"}`` of ``database`` in the project cache: whether its segment and
-    those it uses are there; what changed in the Brightway project since (``project`` as
-    :func:`sources.brightway_projects` lists it; None: not checked), or None; whether results are to be computed again
-    (no reading from Brightway); whether the exchanges of its segments are read (a build stopped before reading them
-    leaves a database that opens without them: the next build reads them alone)."""
+def status(cache, database: str | None = None, project: dict | None = None) -> dict:
+    """``{"built", "outdated", "solve", "exchanges"}`` of the project in its cache, or of one ``database``: whether
+    the segments are there (of the project: with ``project``, those of every database that has processes); what changed
+    in the Brightway project since (``project`` as :func:`sources.brightway_projects` lists it; None: not checked), or
+    None; whether results are to be computed again (no reading from Brightway); whether the exchanges of the segments
+    are read (a build stopped before reading them leaves a model that opens without them: the next build reads them
+    alone). Not built because databases are missing: ``outdated`` names them."""
     info = read_project(cache)
-    segments = closure(info, database) if info else []
+    segments = selected(info, database) if info else []
+    unbuilt = {"built": False, "outdated": None, "solve": False, "exchanges": False}
     if not segments or not all((folder(cache, r) / "A.npz").exists() for r in segments):
-        return {"built": False, "outdated": None, "solve": False, "exchanges": False}
+        return unbuilt
+    if database is None and project is not None:
+        have = {d for r in segments for d in r["databases"]}
+        missing = [d["name"] for d in project["databases"] if d.get("processes") and d["name"] not in have]
+        if missing:
+            return {**unbuilt, "outdated": f"{', '.join(missing)} not built yet"}
     outdated = None
     if project is not None:
         modified = {d["name"]: d.get("modified") for d in project["databases"]}
@@ -180,7 +198,8 @@ def status(cache, database: str, project: dict | None = None) -> dict:
                 if d not in modified:
                     outdated = f"{d} no longer in the project"
                 elif modified[d] != r["state"].get(d):
-                    outdated = ("changed since the model was built" if d == database
+                    outdated = (f"{d} changed since the project was built" if database is None
+                                else "changed since the model was built" if d == database
                                 else f"{d} (linked) changed since the model was built")
                 if outdated:
                     break
@@ -262,13 +281,15 @@ def _model_unlinked(project_flows: pd.DataFrame, methods: list[Method], unlinked
     return pd.concat([unlinked, extra], ignore_index=True)
 
 
-def load(cache, database: str) -> BuiltDatabase:
-    """The model of ``database``: its segment and those it uses, read into place (no copies of ``G``)."""
+def load(cache, database: str | None = None) -> BuiltDatabase:
+    """The model of the project (all its segments), or of one ``database`` (its segment and those it uses), read into
+    place (no copies of ``G``)."""
     cache = Path(cache)
     info = read_project(cache)
-    segments = closure(info, database) if info else []
+    segments = selected(info, database) if info else []
+    label = database or (info or {}).get("project") or "The project"
     if not segments:
-        raise ValueError(f"{database} is not built in {cache}: build it again")
+        raise ValueError(f"{label} is not built in {cache}: build it again")
     for r in segments:
         if not _g_ready(cache, info, r):
             raise ValueError(f"The results of {', '.join(r['databases'])} are to compute again: build it again")
@@ -278,7 +299,7 @@ def load(cache, database: str) -> BuiltDatabase:
     n = int(starts[-1])
     products = np.concatenate([p["products"] for p in parts]).astype(np.int64)
     if len(np.unique(products)) != n:
-        raise ValueError(f"{database}: products made by processes of several segments: build it again")
+        raise ValueError(f"{label}: products made by processes of several segments: build it again")
     position, _, _ = _lookup(products, np.arange(n, dtype=np.int64))
 
     rows, cols, data = [], [], []
@@ -289,7 +310,7 @@ def load(cache, database: str) -> BuiltDatabase:
         data.append(A.data)
         at, found = position(p["link_node"])
         if not found.all():
-            raise ValueError(f"{database}: inputs of products no longer in the databases it uses: build it again")
+            raise ValueError(f"{label}: inputs of products no longer in the databases it uses: build it again")
         rows.append(at)
         cols.append(p["link_col"].astype(np.int64) + start)
         data.append(p["link_value"])
@@ -299,7 +320,7 @@ def load(cache, database: str) -> BuiltDatabase:
     flow_position, _, _ = _lookup(project_flows["id"].to_numpy(np.int64), np.arange(len(project_flows), dtype=np.int64))
     used = [flow_position(p["flow"]) for p in parts]
     if not all(found.all() for _, found in used):
-        raise ValueError(f"{database}: elementary flows missing from the project cache: build it again")
+        raise ValueError(f"{label}: elementary flows missing from the project cache: build it again")
     kept = np.unique(np.concatenate([at for at, _ in used])) if used else np.zeros(0, np.int64)
     row_of = np.full(len(project_flows), -1, dtype=np.int64)
     row_of[kept] = np.arange(len(kept))
@@ -361,9 +382,9 @@ def method_columns(model: BuiltDatabase, names: list[list[str]]) -> tuple[list[M
     origin = model.project_cache
     cache = Path(origin["cache"])
     info = read_project(cache)
-    segments = closure(info, origin["database"]) if info else []
+    segments = ordered(info, list(origin["segments"])) if info else []  # in the order of the model's activities
     if {r["id"]: [r["version"], r.get("basis")] for r in segments} != origin["segments"]:
-        raise ValueError("The project cache was built again since this database was opened: open it again")
+        raise ValueError("The project cache was built again since this project was opened: open it again")
     project_flows, project_methods, project_unlinked = _project_files(cache)
     flow_position, _, _ = _lookup(project_flows["id"].to_numpy(np.int64), np.arange(len(project_flows), dtype=np.int64))
     kept, _ = flow_position(model.flows["id"].to_numpy(np.int64))
@@ -435,9 +456,9 @@ def drop_results(cache, ids) -> None:
 
 # ---------------------------------------------------------------- building (in the build process, with Brightway)
 
-def _database_graph(project_dir: Path, database: str, links: dict[str, set[str]]) -> dict[str, set[str]]:
-    """database -> the databases with processes it takes inputs from, for ``database`` and those it uses, directly or
-    not. ``links``: those found in the matrix of a database when its segment was built (and unchanged since);
+def _database_graph(project_dir: Path, database: str | None, links: dict[str, set[str]]) -> dict[str, set[str]]:
+    """database -> the databases with processes it takes inputs from, for ``database`` (None: every database of the
+    project that has processes) and those it uses, directly or not. ``links``: those found in the matrix of a database when its segment was built (and unchanged since);
     for the others, Brightway's ``depends``, checked against the matrix when it is read (a query of the exchanges
     here would take 20 s for Agribalyse's 5M)."""
     import sqlite3
@@ -462,7 +483,7 @@ def _database_graph(project_dir: Path, database: str, links: dict[str, set[str]]
             return known[d]
 
         uses: dict[str, set[str]] = {}
-        todo = [database]
+        todo = [database] if database is not None else [d for d in sorted(bd.databases) if with_processes(d)]
         while todo:
             d = todo.pop()
             if d in uses:
@@ -764,13 +785,15 @@ def _segments(info: dict, graph: dict[str, set[str]], log) -> list[dict]:
     return ordered(info, [r["id"] for r in needed])
 
 
-def build(project: str, database: str, methods: list | None, cache, rebuild: bool = False, log=None) -> dict:
-    """Build what ``database`` needs in the project cache ``cache``: the segments missing or whose databases changed
-    (read from Brightway), then the rows of ``G`` of every segment whose results changed (its own, or those of a
-    segment it uses), the others kept. ``methods``: the impact methods of the project cache (None: those it has,
-    else all the project's); ``rebuild``: read the segment of ``database`` again even if unchanged.
-    The results come first: once those of ``database`` are solved, the build logs :data:`READY` (the database can be
-    opened), then waits for the exchanges of the segments it read, read meanwhile by other processes.
+def build(project: str, database: str | None, methods: list | None, cache, rebuild: bool = False, log=None) -> dict:
+    """Build what the project (``database`` None: every database with processes), or one ``database``, needs in the
+    project cache ``cache``: the segments missing or whose databases changed (read from Brightway), then the rows of
+    ``G`` of every segment whose results changed (its own, or those of a segment it uses), the others kept. A build of
+    the project drops the segments of databases that are gone. ``methods``: the impact methods of the project cache
+    (None: those it has, else all the project's); ``rebuild``: read the segment of ``database`` (None: every segment)
+    again even if unchanged.
+    The results come first: once those asked for are solved, the build logs :data:`READY` (they can be opened), then
+    waits for the exchanges of the segments it read, read meanwhile by other processes.
     Returns ``project.json``."""
     import bw2data as bd
 
@@ -799,7 +822,7 @@ def build(project: str, database: str, methods: list | None, cache, rebuild: boo
                          f"bw2io's bw2setup or ecoinvent_interface)")
 
     # The segments database needs, from the matrices
-    if database not in bd.databases:
+    if database is not None and database not in bd.databases:
         raise ValueError(f"No database {database!r} in project {project!r}")
     modified = {d: (bd.databases[d] or {}).get("modified") for d in bd.databases}
     links = {d: set(used) for r in info["segments"] for d, used in (r.get("links") or {}).items()
@@ -820,7 +843,7 @@ def build(project: str, database: str, methods: list | None, cache, rebuild: boo
     return info
 
 
-def _build(cache: Path, info: dict, project_dir: Path, database: str, names: list, rebuild: bool, modified: dict,
+def _build(cache: Path, info: dict, project_dir: Path, database: str | None, names: list, rebuild: bool, modified: dict,
            links: dict, flows, known: set, new_flows: set, reader: _ExchangeReader, log) -> dict:
     """:func:`build`, the exchanges left to ``reader``."""
     import bw2data as bd
@@ -829,15 +852,23 @@ def _build(cache: Path, info: dict, project_dir: Path, database: str, names: lis
     from .methods_library import registered
     from .sources import _methods_stamp
 
-    for attempt in range(4):
+    read: set[str] = set()  # the versions of the segments read by this build (``rebuild`` reads each one once)
+    for attempt in range(4 + len(bd.databases)):  # each pass can find the links of one more database out of date
         graph = _database_graph(project_dir, database, links)
+        if not graph:
+            raise ValueError(f"Project {info['project']!r} has no database with processes")
         needed = _segments(info, graph, log)
+        if database is None:  # the whole project: segments of databases that are gone are dropped
+            kept = {r["id"] for r in needed}
+            info["retired"] += [r["folder"] for r in info["segments"] if r["id"] not in kept and r.get("folder")]
+            info["segments"] = [r for r in info["segments"] if r["id"] in kept]
         # Read from Brightway the segments missing or changed
         again = False
         for record in needed:
             state = {d: modified.get(d) for d in record["databases"]}
             if (record["version"] and record["state"] == state and (folder(cache, record) / "A.npz").exists()
-                    and not (rebuild and database in record["databases"])):
+                    and not (rebuild and record["version"] not in read
+                             and (database is None or database in record["databases"]))):
                 continue
             version = _token()
             name = f"{_slug(record['databases'][0])}-{version}"
@@ -866,11 +897,12 @@ def _build(cache: Path, info: dict, project_dir: Path, database: str, names: lis
                 record["version"] = None
                 again = True
                 break
+            read.add(version)
             reader.start(path)  # its exchanges, read while the build goes on
         if not again:
             break
     else:
-        raise ValueError(f"The links between the databases {database} uses keep changing: build it again")
+        raise ValueError(f"The links between the databases of {database or info['project']} keep changing: build it again")
     for record in needed:  # built before, their exchanges not read (a build stopped before it read them)
         path = folder(cache, record)
         if not reader.started(path) and exchange_parts(path, 0) is None and (path / "activities.pkl").exists():
@@ -931,6 +963,13 @@ def _build(cache: Path, info: dict, project_dir: Path, database: str, names: lis
     else:
         loaded = [old[n][0] for n in order]
     _write_json(cache / "project.json", info)
+    written = [json.dumps(info)]
+
+    def save() -> None:
+        # Only what changed: once the results are said ready, the app reads project.json while the build goes on
+        if json.dumps(info) != written[0]:
+            _write_json(cache / "project.json", info)
+            written[0] = json.dumps(info)
 
     # Results: every segment whose basis is still that of its databases, in order (those of ``database`` must be)
     position, _, _ = _lookup(flow_ids, np.arange(len(flow_ids), dtype=np.int64))
@@ -939,9 +978,10 @@ def _build(cache: Path, info: dict, project_dir: Path, database: str, names: lis
     ready = [False]
 
     def say_ready():
-        if not ready[0] and all(_g_ready(cache, info, r) for r in closure(info, database)):
+        if not ready[0] and all(_g_ready(cache, info, r) for r in selected(info, database)):
             ready[0] = True
-            log(f"{READY}: {database} can be opened" + (" (its exchanges are being read)" if reader.jobs else ""))
+            log(f"{READY}: {database or info['project']} can be opened"
+                + (" (its exchanges are being read)" if reader.jobs else ""))
 
     say_ready()
     for record in ordered(info):
@@ -963,13 +1003,13 @@ def _build(cache: Path, info: dict, project_dir: Path, database: str, names: lis
                 continue
             raise ValueError(f"{', '.join(record['databases'])} takes inputs of products that are no longer in "
                              f"the databases it uses: build it again") from None
-        _write_json(cache / "project.json", info)
+        save()
         say_ready()
     return info
 
 
-def add_methods(project: str, database: str, cache, names: list, log=None) -> dict:
-    """Add impact methods to the project cache (built for ``database``): their factors are read, and only their
+def add_methods(project: str, database: str | None, cache, names: list, log=None) -> dict:
+    """Add impact methods to the project cache (built for the project, or for ``database``): their factors are read, and only their
     columns of ``G`` solved, in every segment."""
     have = method_names(cache)
     if not have:

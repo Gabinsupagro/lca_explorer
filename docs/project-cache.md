@@ -43,6 +43,12 @@ once. Building a new database adds its segment and reuses those it depends on. O
 segment and the segments it uses, directly or not, together into one `BuiltDatabase`. The tree, views, analyses and
 API do not change.
 
+Since 2026-12-01 the app builds and opens the **whole project** (`database` None in `project_cache`): the segments of
+every database with processes, put together the same way. A build of the project reads the segments missing or
+changed and drops those of databases that are gone; its status names the databases not built yet. A cache built
+database by database before is completed at its next opening. Opening one database and those it uses remains in the
+build command (`--database`) and in the storage dialog's *Rebuild* of a segment.
+
 ### Why it is exact
 
 Order the products with those of the databases a segment uses first (*u*), then its own (*s*). No database in
@@ -160,7 +166,8 @@ Decided while building it:
 
 ## Building
 
-`lca-viewer build --project P --database X` (separate process, as today):
+`lca-viewer build --project P --cache C` (separate process; `--database X`: X and those it uses, instead of every
+database):
 
 1. Read the graph of the databases X uses. Group the loops. A database whose segment is unchanged since its build
    gives the links its exchanges had then; the others start from Brightway's `depends`, which is checked against

@@ -113,7 +113,7 @@ header .fu { position: relative; flex: 1 1 300px; min-width: 240px; }
 .search-results { max-height: 420px; overflow: auto; }
 .search-results > div { padding: 6px 12px; cursor: pointer; border-bottom: 1px solid var(--border); }
 .search-results > div.active { background: var(--hover); }
-.search-results small { color: var(--muted); }
+.search-results small { display: block; color: var(--muted); }
 .search-results mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
 /* The secondary field of a name (a location, a compartment: the Name display): grey text after it */
 .loc-chip { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 4px; }
@@ -592,15 +592,15 @@ header { gap: 10px; }
    column while the panel is hidden */
 .sidebar-foot { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 4px 6px; border-top: 1px solid var(--border); }
 .sidebar-foot .menu-button { flex: 1; min-width: 0; }
-.sidebar-foot .menu-select.database { flex: 1; max-width: none; justify-content: space-between; font-weight: 600; border-color: transparent; background: none; }
-.sidebar-foot .menu-select.database:hover { background: var(--hover); }
+.sidebar-foot .menu-select.project { flex: 1; max-width: none; justify-content: space-between; font-weight: 600; border-color: transparent; background: none; }
+.sidebar-foot .menu-select.project:hover { background: var(--hover); }
 .sidebar-foot .sidebar-settings { flex: none; display: inline-flex; align-items: center; border: none; background: none; color: var(--muted); padding: 5px 6px; border-radius: 4px; }
 .sidebar-foot .sidebar-settings:hover { color: var(--text); background: var(--hover); }
 .left-sidebar.hidden .sidebar-foot { flex-direction: column; width: 40px; padding: 4px 0; gap: 2px; }
 .left-sidebar.hidden .sidebar-foot .menu-button { flex: none; }
-.sidebar-foot .menu-select.database.compact { flex: none; display: inline-flex; padding: 5px 6px; color: var(--muted); }
-.sidebar-foot .menu-select.database.compact .menu-caret { display: none; }
-.sidebar-foot .menu-select.database.compact:hover { color: var(--text); }
+.sidebar-foot .menu-select.project.compact { flex: none; display: inline-flex; padding: 5px 6px; color: var(--muted); }
+.sidebar-foot .menu-select.project.compact .menu-caret { display: none; }
+.sidebar-foot .menu-select.project.compact:hover { color: var(--text); }
 /* The status bar: the panel and its summary at the left, the options of the views and the shortcuts at the right */
 .status-bar { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 1px 8px; border-top: 1px solid var(--border); background: var(--panel); font-size: 12px; }
 .status-bar .spacer { flex: 1; }
@@ -853,7 +853,7 @@ table.load-table td.actions button + button { margin-left: 4px; }
 /* The lock of a database: shown when locked, else on the row's hover */
 /* The projects table of Projects: a list whose sections are the projects; the buttons of a database at the right */
 .projects-list .chip.outdated { font-size: 11px; padding: 0 6px; border-radius: 9px; color: var(--bar-negative); border: 1px solid currentColor; background: none; }
-.projects-list table.plist td.actions button { padding: 1px 8px; }
+.projects-list table.plist td.actions button, .projects-list table.plist .section-actions button { padding: 1px 8px; }
 .lock-btn { border: none; background: none; padding: 2px 4px; color: var(--muted); display: inline-flex; align-items: center; border-radius: 5px; cursor: pointer; opacity: 0; }
 .lock-btn.locked, tr:hover .lock-btn, .lock-btn:focus-visible { opacity: 1; }
 .lock-btn.locked { color: var(--text); }

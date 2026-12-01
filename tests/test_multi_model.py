@@ -35,7 +35,7 @@ def wait(client, job):
 
 def test_each_model_has_its_own_api(two_models, tmp_path):
     client = TestClient(app_for(two_models, tmp_path))
-    assert client.get("/api/databases").json() == [
+    assert client.get("/api/loaded").json() == [
         {"key": "bread", "title": "Bread", "activities": 3, "brightway": None, "outdated": None},
         {"key": "energy-system", "title": "Energy", "activities": 2, "brightway": None, "outdated": None},
     ]
@@ -57,7 +57,7 @@ def test_starts_empty_then_loads_and_unloads(two_models, tmp_path):
     data = tmp_path / "data"
     register(data, two_models[1]["path"], "Energy", "coal|world")  # outside data/: kept as a relative path
     client = TestClient(create_server(data))
-    assert client.get("/api/databases").json() == []
+    assert client.get("/api/loaded").json() == []
     assert client.get("/", follow_redirects=False).status_code == 200  # the page asks which database to load
     assert client.get("/db/energy-system/").status_code == 200  # an address of a database not loaded: same page
     assert client.get("/db/energy-system/api/info").status_code == 404
@@ -121,14 +121,14 @@ def test_brightway_projects_are_listed_without_brightway(tmp_path):
 
     client = TestClient(create_server(tmp_path / "data"))
     listed = client.get("/api/brightway", params={"folder": str(tmp_path / "bw")}).json()
-    assert [d["model"] for d in listed["projects"][0]["databases"]] == [None, None, None]
+    assert [p["model"] for p in listed["projects"]] == [None, None]
     assert client.get("/api/brightway", params={"folder": str(tmp_path)}).json()["projects"] == []  # no project yet
     assert client.get("/api/brightway", params={"folder": str(tmp_path / "nothing")}).status_code == 404
     # What cannot be loaded is said before building
-    for project, database, message in [("old", "db", "Brightway 2"), ("my project", "biosphere3", "no processes"),
-                                       ("my project", "nope", "No database")]:
-        job = wait(client, client.post("/api/load", json={"brightway": str(tmp_path / "bw"), "project": project,
-                                                           "database": database}).json())
+    for body, message in [({"project": "old"}, "Brightway 2"), ({"project": "nope"}, "No project"),
+                          ({"project": "my project", "database": "biosphere3", "open": False}, "no processes"),
+                          ({"project": "my project", "database": "nope", "open": False}, "No database")]:
+        job = wait(client, client.post("/api/load", json={"brightway": str(tmp_path / "bw"), **body}).json())
         assert job["status"] == "failed" and message in job["error"]
 
 
@@ -175,35 +175,44 @@ def test_brightway_builds_are_kept_per_folder_and_tell_what_changed(tmp_path, li
                                 methods_stamp=stamp)
     client = TestClient(create_server(data))
 
-    def models(folder="bw", refresh=False):
+    def built(folder="bw", refresh=False):
         listed = client.get("/api/brightway", params={"folder": str(tmp_path / folder), "refresh": refresh}).json()
-        return {d["name"]: d["model"] for d in listed["projects"][0]["databases"]}
+        return listed["projects"][0]["model"]
 
-    assert models() == {"agb": {"key": None, "outdated": None}, "bio": None, "ei": {"key": None, "outdated": None}}
-    assert models("other") == {"agb": None, "bio": None, "ei": None}  # not built from that folder
+    assert built() == {"key": None, "built": True, "outdated": None}
+    assert built("other") is None  # not built from that folder
     edit("databases.json", lambda m: m["ei"].update(modified="2026-02-01T00:00:00"))  # a database it uses
-    assert models()["agb"]["outdated"] is None  # changed outside the app: the projects read before are kept…
-    assert models(refresh=True)["agb"]["outdated"] == "ei (linked) changed since the model was built"  # …until read again
+    assert built()["outdated"] is None  # changed outside the app: the projects read before are kept…
+    assert built(refresh=True)["outdated"] == "ei changed since the project was built"  # …until read again
     edit("databases.json", lambda m: m["ei"].update(modified="2026-01-01T00:00:00"))
     edit("methods.json", lambda m: m.update({"('IPCC', 'GWP20')": {}}))
-    assert models(refresh=True)["agb"]["outdated"] == "impact methods changed since the model was built"
+    assert built(refresh=True)["outdated"] == "impact methods changed since the model was built"
     edit("databases.json", lambda m: m["agb"].update(modified="2026-03-01T00:00:00"))
-    assert models(refresh=True)["agb"]["outdated"] == "changed since the model was built"
+    assert built(refresh=True)["outdated"] == "agb changed since the project was built"
 
-    # Out of date, the build made before is still opened when asked (no rebuild unless asked), its segment and the
-    # one it uses put together: the model of agb and all it uses
-    body = {"brightway": str(tmp_path / "bw"), "project": "p", "database": "agb"}
+    # Out of date, the build made before is still opened when asked (no rebuild unless asked), all its segments put
+    # together: the project, every database in it, searched together
+    body = {"brightway": str(tmp_path / "bw"), "project": "p"}
     job = wait(client, client.post("/api/load", json=body).json())
-    assert job["status"] == "done" and job["key"] == "p-agb"
-    assert models()["agb"] == {"key": "p-agb", "outdated": "changed since the model was built"}
-    info = client.get("/db/p-agb/api/info").json()
-    assert info["activities"] == 3
-    scores = client.get("/db/p-agb/api/activity/2", params={"method": 0}).json()
+    assert job["status"] == "done" and job["key"] == "p"
+    assert built() == {"key": "p", "built": True, "outdated": "agb changed since the project was built"}
+    info = client.get("/db/p/api/info").json()
+    assert info["activities"] == 3 and info["title"] == "p"
+    found = client.post("/db/p/api/search", json={"text": ""}).json()
+    assert {r["database"] for r in found["results"]} == {"ei", "agb"}
+    assert {"name", "reference_product", "location", "unit", "database", "activity_type"} <= set(found["results"][0])
+    scores = client.get("/db/p/api/activity/2", params={"method": 0}).json()
     assert scores["cumulative_per_unit"] == pytest.approx(float(linear_chain_model.G[2, 0]))
     # Open, it is not rebuilt: it reads the files of its segments
     job = wait(client, client.post("/api/load", json={**body, "rebuild": True}).json())
     assert job["status"] == "failed" and "is open" in job["error"]
     assert (cache / "project.json").exists()
+    # A database added since: the project is not built whole any more
+    edit("databases.json", lambda m: m.update(new={"depends": [], "modified": "2026-04-01T00:00:00"}))
+    with sqlite3.connect(project / "lci" / "databases.db") as lci:
+        lci.execute("INSERT INTO activitydataset (data, code, database, type) VALUES (x'', 'n', 'new', 'process')")
+    assert built(refresh=True) == {"key": "p", "built": False, "outdated": "new not built yet"}
+    assert client.get("/api/loaded").json()[0]["outdated"] == "new not built yet"
 
 
 def test_layout_tells_whether_positions_moved(linear_chain_model, loop_model):

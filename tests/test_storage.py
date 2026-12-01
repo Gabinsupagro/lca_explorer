@@ -115,7 +115,7 @@ def test_storage_lists_and_deletes(library):
 
 def test_an_open_segment_is_closed_first(library):
     client, data, model, cache = library
-    job = client.post("/api/load", json={"path": str(sources.cached_database(cache, "p", "fg"))}).json()
+    job = client.post("/api/load", json={"path": str(sources.cached_project(cache, "p"))}).json()
     for _ in range(100):
         if job["status"] != "running":
             break

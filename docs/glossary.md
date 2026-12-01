@@ -27,7 +27,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 |---|---|
 | **Top bar** | The strip at the top: the title, the search, the mode switch. |
 | **Status bar** | The strip at the bottom: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*), the active impact model, the rule set. |
-| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods*, *Rules* and *Changes* (what is staged). Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **database selector** (the name of the database shown; a click chooses another one loaded, or **Open new…**: the *Projects* dialog) and the Settings icon; icons only while the panel is hidden. |
+| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels *Tabs* (the tabs of each pane, then the floating windows, in the group *Floating*), *Methods*, *Rules* and *Changes* (what is staged). Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar): a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **project selector** (the name of the project open; a click lists all the projects, to choose one, or **Browse projects…**: the *Projects* dialog) and the Settings icon; icons only while the panel is hidden. |
 | **Workspace** | The space between the sidebars. It is cut into panes by splits. |
 | **Pane** | A part of the workspace with a **tab bar** and its docked windows. A **split** puts panes side by side or one above the other (a tab dragged to a pane's edge); the **divider** between them is dragged. |
 
@@ -79,7 +79,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Search** | The box of the top bar, with its filters below it: finds a process to show in the tab in focus (Enter) or in a new tab (Ctrl/⌘ + Enter). A **picker** is a search that adds a process or a flow to a form. A filter box (above a list) only narrows the list. |
+| **Search** | The box of the top bar, with its filters below it: finds a process, in every database of the project, to show in the tab in focus (Enter) or in a new tab (Ctrl/⌘ + Enter). A result is the process's name (*Name display*: main, then secondary on a second line), its tooltip the product, process, unit, activity type, location and database. A **picker** is a search that adds a process or a flow to a form. A filter box (above a list) only narrows the list. |
 | **View options** | The settings of one process tab: *Display*, *Cut-off*, *Organise by*, *Group by*, *Color by*, *Rows*. They are the **view options strip** at the top of *Explore*: one line of icons, one per section, a click showing that section's choices under it. The sliders icon of the tab in the *Tabs* panel, or v, shows it. |
 | **Chip** | A small tag next to a name: a kind, a path, the *merge* action of a group. A location or compartment is no chip: it is the grey **secondary** part of a name (see *Name display*). The **kind mark** is the icon of a window's kind (a drop for flows, the model mark). |
 | **Mode** | *View* (explore) and *Compare* (the compared tabs side by side: *Compare contributions*, *Cascade*, *Multi indicator matrix*, split *By rule*, *By tree* or *By flow*), chosen by the **mode switch** at the right of the top bar. **Edit mode** is not one of them: a process window's own, turned on by the **pencil** of its header (e). Its *Exchanges* and *Information* panels keep their rows and take fields, and it turns plum. |
@@ -104,6 +104,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | Metadata (flow panel) | Information | As the process window's. |
 | Process, Flow, Rules (sub-panels); Rules, Flows (Compare's split) | By process, By flow, By rule | The same choice, named the same in both places. |
 | toast | notice | One object, two places. |
+| database selector, *Open new…* | project selector, *Browse projects…* | What is opened is a project, with all its databases. |
 | fold, fold caret | section | |
 | share bar | share gauge | A *bar* is a strip of controls. |
 | others pop-up, bundle pop-up | members (tool window) | |
@@ -226,8 +227,8 @@ built apart before is in the git history (merge of `glossary-unify`).
 | Term | What it is |
 |---|---|
 | **Brightway data folder** | The folder of the Brightway projects (`BRIGHTWAY2_DIR`, else Brightway's default). |
-| **Project** | A Brightway project: its databases, its elementary flows and its impact methods. Managed in *Projects*. |
-| **Database** | One collection of datasets of a project (ecoinvent, Agribalyse, a foreground database): what the app opens. **Foreground** (the user's, small) and **background** (the one it uses, ecoinvent). |
+| **Project** | A Brightway project: its databases, its elementary flows and its impact methods. What the app builds and opens. Managed in *Projects*. |
+| **Database** | One collection of datasets of a project (ecoinvent, Agribalyse, a foreground database). The app opens them together, as their project. **Foreground** (the user's, small) and **background** (the one it uses, ecoinvent). |
 | **Biosphere database** | The database of the elementary flows; it has no processes. |
 | **Dataset** | The full record of one process: its exchanges, documentation and products. |
 | **Key** | The identity of a node: `(database, code)`. |
@@ -247,13 +248,13 @@ built apart before is in the git history (merge of `glossary-unify`).
 
 | Term | What it is |
 |---|---|
-| **Build** | Reading a database and every database it uses into matrices, and solving `G`, in a process of its own. |
+| **Build** | Reading every database of a project into matrices, and solving `G`, in a process of its own. A database unchanged since the last build is not read again. |
 | **Built database** | What a build makes: `A`, `B`, the factors and the metadata (`BuiltDatabase`). It does not depend on Brightway. |
-| **Rebuild**, **outdated** | A database changed since its build has to be built again (*Rebuild required*). The **methods stamp** of a project marks its databases outdated when its impact methods change. |
-| **Project cache** | The cache of one project, made of **segments**: the matrices and `G` rows of one database, or of databases that use each other. Opening a database joins its segment with those it uses. |
+| **Rebuild**, **outdated** | A project with a database added, changed or removed since its build has to be built again (*Rebuild required*). Its **methods stamp** marks it outdated when its impact methods change. |
+| **Project cache** | The cache of one project, made of **segments**: the matrices and `G` rows of one database, or of databases that use each other. Opening the project joins them all. |
 | **Database graph** | Which database uses which, read from the exchanges. |
 | **`A`, `B`, `CF`, `U`, `G`, `s`** | Technosphere matrix (links), biosphere matrix, factors, direct impacts (`CF·B`), cumulative impacts per unit of product (`(Aᵀ)⁻¹Uᵀ`), supply vector. |
-| **Reading exchanges** | The end of a build, which reads comments, uncertainty and pedigree; a database opens before it ends. |
+| **Reading exchanges** | The end of a build, which reads comments, uncertainty and pedigree; the project opens before it ends. |
 | **Storage** | The disk the caches and projects take, and the dialog that clears it. |
 
 ### 4.4 App data
@@ -261,7 +262,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | Term | What it is |
 |---|---|
 | **App data folder** | `data/`: the catalog (`catalog.json`), `cache/`, `uploads/`, `methods/`, `mappings/`, `locks.json`. |
-| **Catalog** | The list of built databases the app knows. |
+| **Catalog** | The list of models made from files; the built projects are those of the project caches. |
 | **Methods library** | The app's impact models with curated names, one JSON file each in `data/methods/`, chosen at a build next to the project's. Managed in *Settings*. A library model has a **source** and **former names**; the **matcher** finds its flows in a project. Its **folders** are the parts of the models' names. |
 | **Coverage on a database** | Of a model on one database: the factors that find an elementary flow of its project, and the **flows used**, those the database exchanges that get a factor. |
 | **Database flows** | The panel of the methods library for an impact method on a database, all its models together: the elementary flows the database exchanges that are **captured** (at least one of the models has a factor) or **missed**. |
@@ -307,7 +308,8 @@ glossary:
 
 ## 6. Decided questions
 
-**O1. A built database** (decided 2026-11-28). *Model* is the impact model. What a build makes is a **built
+**O1. A built database** (decided 2026-11-28; since 2026-12-01 it is that of a whole project, which is what the page
+names). *Model* is the impact model. What a build makes is a **built
 database**: the page says *database* (*Opening the database…*, *the database has to be built again*), the code
 `BuiltDatabase`, and its list is `data/catalog.json`.
 

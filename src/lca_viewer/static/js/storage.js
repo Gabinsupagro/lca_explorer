@@ -35,7 +35,7 @@ function StorageDialog({ onClose }) {
   const rebuild = async (s) => {
     setBusy(true); setError(null); setRunning(`Building ${s.title} again`);
     try {
-      let job = await serverRequest("/api/load", { brightway: s.folder, project: s.project, database: s.databases[0], rebuild: true, open: false });
+      let job = await serverRequest("/api/load", { brightway: s.folder, project: s.project, database: s.databases[0], rebuild: true, reread: true, open: false });
       while (job.status === "running") {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         job = await serverRequest(`/api/jobs/${job.id}`);
@@ -68,7 +68,7 @@ function StorageDialog({ onClose }) {
     label: html`<b title=${p.path}>${p.title}</b> <span class="muted small">· ${p.methods} impact methods · project files ${fmtBytes(p.files)}</span>${p.orphan && html` <span class="small">· ${p.orphan}</span>`}`,
     className: p.orphan ? "muted" : "",
     cells: { size: html`<td class="num">${fmtBytes(p.size)}</td>`, actions: html`<td class="actions" onClick=${(e) => e.stopPropagation()}>
-      <button class="link danger" disabled=${busy || p.open} title=${p.open ? "Close its databases first" : "Delete the cache of the project: its databases are built again when next opened"}
+      <button class="link danger" disabled=${busy || p.open} title=${p.open ? "Close the project first" : "Delete the cache of the project: it is built again when next opened"}
         onClick=${() => ask("project", p.path, `Delete the cache of ${p.title} (${fmtBytes(p.size)})?`)}>Delete</button>
       ${confirmRow("project", p.path)}</td>` },
   })).filter((section) => section.items.length || shown.length === segmentRows.length);
@@ -79,7 +79,7 @@ function StorageDialog({ onClose }) {
       ${!listing ? (!error && html`<${EmptyState} busy>Measuring the folders…<//>`) : html`
         <p class="muted small">LCA Explorer: <b>${fmtBytes(listing.total)}</b> in <code>${listing.data}</code> and the download caches ·
           Brightway: <b>${fmtBytes(listing.brightway_total)}</b> in <code>${listing.brightway}</code>
-          <${Popover} label="About storage" text="Each Brightway project has one cache, made of segments: one per database (databases that use each other are built together). A background database (ecoinvent) is stored once, and opening a database puts its segment and those it uses together. Results (G) are the cumulative impacts: dropped, they are solved again at the next build. A segment rebuilt is read again from its project, and the results of the segments that use it are solved again. Open databases must be closed first." /></p>
+          <${Popover} label="About storage" text="Each Brightway project has one cache, made of segments: one per database (databases that use each other are built together). A background database (ecoinvent) is stored once, and opening a project puts its segment and those it uses together. Results (G) are the cumulative impacts: dropped, they are solved again at the next build. A segment rebuilt is read again from its project, and the results of the segments that use it are solved again. An open project must be closed first." /></p>
         <h3 class="dialog-head">Project caches <span class="muted small">${fmtBytes(sum(projects))}</span></h3>
         ${list({ columnsKey: "storageSegmentColumns", noun: "segment", rows: segmentRows, rowKey: (seg) => seg.path, sections: projectSections, empty: "No project cache.",
           rowClass: (seg) => (seg.orphan ? "muted" : ""), filterLabel: "Filter the caches",
@@ -90,11 +90,11 @@ function StorageDialog({ onClose }) {
             size("size", "Size", (seg) => seg.size),
             size("results", "Results", (seg) => seg.results || null, "Its results (G): the cumulative impacts"),
             { key: "actions", label: "", kind: "actions", sort: false, width: 220, value: () => "", cell: (seg) => html`
-              <button class="link" disabled=${busy || seg.open || !!seg.orphan} title=${seg.open ? "Close it first" : "Read it again from its project; the results of the databases that use it are solved again"}
+              <button class="link" disabled=${busy || seg.open || !!seg.orphan} title=${seg.open ? "Close the project first" : "Read it again from its project; the results of the databases that use it are solved again"}
                 onClick=${() => rebuild(seg)}>Rebuild</button>
               <button class="link" disabled=${busy || !seg.results} title="Delete its results (G): solved again at its next build"
                 onClick=${() => ask("results", seg.path, `Drop the results of ${seg.title} (${fmtBytes(seg.results)})?`)}>Drop results</button>
-              <button class="link danger" disabled=${busy || seg.open} title=${seg.open ? "Close it first" : "Delete it: built again when a database that needs it is next opened"}
+              <button class="link danger" disabled=${busy || seg.open} title=${seg.open ? "Close the project first" : "Delete it: built again when its project is next opened"}
                 onClick=${() => ask("segment", seg.path, `Delete ${seg.title} (${fmtBytes(seg.size)})?${seg.users.length ? ` The databases that use it are deleted too: ${seg.users.join("; ")}.` : ""}`)}>Delete</button>
               ${confirmRow("results", seg.path)}${confirmRow("segment", seg.path)}` },
           ] })}
@@ -140,7 +140,7 @@ function StorageDialog({ onClose }) {
             onClick=${() => ask("leftovers", null, `Delete what unfinished builds and rebuilds left (${fmtBytes(sum(leftovers.filter((l) => l.bulk)))})?`)}>Delete what builds left</button>
             ${confirmRow("leftovers", null)}</div>`}`}
         ${(projects.length > 0 || models.length > 0 || obsolete.length > 0) && html`<div class="storage-bulk">
-          <button class="link danger" disabled=${busy || anyOpen} title=${anyOpen ? "Close the open databases first" : "Delete every cache and model: each database is built again when next opened"}
+          <button class="link danger" disabled=${busy || anyOpen} title=${anyOpen ? "Close what is open first" : "Delete every cache and model: each project is built again when next opened"}
             onClick=${() => ask("all", null, `Delete all the caches and models (${fmtBytes(sum([...projects, ...models, ...obsolete, ...leftovers.filter((l) => l.bulk)]))})?`)}>Clear all app caches…</button>
           ${confirmRow("all", null)}</div>`}
         ${downloads.length > 0 && html`

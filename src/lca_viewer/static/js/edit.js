@@ -3,7 +3,7 @@
 // Editing (glossary 4.4 staged change): the working copies of datasets (`useWorking`, staged as they are edited), their diff, the fields of the windows being edited (`Field`, `EditState`, `AddExchange`), the *New process* dialog, the *Changes* panel of the left sidebar.
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
-import { openDatabase, serverRequest } from "./api.js";
+import { openProject, serverRequest } from "./api.js";
 import { unit } from "./format.js";
 import { EditorContext } from "./state.js";
 import { Chevron } from "./icons.js";
@@ -619,24 +619,23 @@ function ChangesPanel() {
     if (!job || job.status !== "running") return;
     const timer = setTimeout(() => serverRequest(`/api/jobs/${job.id}`).then((j) => {
       setJob(j);
-      if ((j.status === "done" || j.ready) && j.key) openDatabase(j.key);  // the results of what was written
+      if ((j.status === "done" || j.ready) && j.key) openProject(j.key);  // the results of what was written
       else if (j.status !== "running") ctx.onApplied();  // made, not rebuilt: what is out of date now shows
     }).catch((e) => setJob({ ...job, status: "failed", error: e.message })), 700);
     return () => clearTimeout(timer);
   }, [job]);
   const origin = ctx.origin;
-  if (!origin) return html`<${EmptyState}>Open a database of a Brightway project (<em>Projects</em>) to edit its processes: their changes show here.<//>`;
+  if (!origin) return html`<${EmptyState}>Open a Brightway project (<em>Browse projects…</em>) to edit its processes: their changes show here.<//>`;
   const changes = changesOf(ctx, all);
   const blocked = changes.filter((c) => c.draft && (c.draft.error || problemsOf(c.draft.form, c.draft.base).length));
   const running = job?.status === "running";
-  const hit = ctx.affected.includes(origin.database);
   async function apply(rebuild) {
     setError(null);
     setShowLog(false);
     for (const c of changes.filter((x) => x.draft)) await flushDraft(c.key);
     await staging;
     if (changesOf(ctx, drafts).some((c) => c.draft)) { setError("Finish or discard the changes that are not staged first."); return; }
-    serverRequest("/api/brightway/apply", { folder: origin.folder, project: origin.project, database: origin.database, rebuild })
+    serverRequest("/api/brightway/apply", { folder: origin.folder, project: origin.project, rebuild })
       .then(setJob).catch((e) => setJob({ status: "failed", error: e.message, log: [] }));
   }
   async function discardAll() {
@@ -666,7 +665,7 @@ function ChangesPanel() {
       </div>
       ${changes.length === 0 && html`<p class="muted small">No change. Edit a process in its window: the pencil at its top right, then its <i>Exchanges</i> or <i>Information</i> panel (e on a row of a tree).</p>`}
       <ul class="change-list">${changes.map((c) => html`<${Change} key=${c.key} item=${c} />`)}</ul>
-      ${ctx.affected.length > 0 && html`<p class="muted small">Databases to build again once these are applied: ${ctx.affected.join(", ")}.${hit ? "" : ` ${origin.database} is not one of them.`}</p>`}
+      ${ctx.affected.length > 0 && html`<p class="muted small">Databases to build again once these are applied: ${ctx.affected.join(", ")}.</p>`}
       <div class="edit-apply">
         ${job && html`
           <div class=${`load-job ${job.status}`}>
@@ -679,9 +678,9 @@ function ChangesPanel() {
           </div>`}
         <div class="form-actions">
           <button disabled=${!changes.length || !!blocked.length || running} onClick=${() => apply(false)}
-            title="Write the staged changes into the project. The databases they affect are then out of date: build them again when you want to see the new results">Apply</button>
+            title="Write the staged changes into the project. It is then out of date: build it again when you want to see the new results">Apply</button>
           <button class="primary" disabled=${!changes.length || !!blocked.length || running} onClick=${() => apply(true)}
-            title=${`Write the staged changes into the project in one go, then build ${origin.database} again if they affect it (about a minute for ecoinvent) and show it`}>
+            title="Write the staged changes into the project in one go, then build it again (the databases they affect) and show it">
             Apply ${changes.length || ""} and rebuild</button>
         </div>
       </div>

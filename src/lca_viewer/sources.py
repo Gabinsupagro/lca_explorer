@@ -138,13 +138,10 @@ def project_cache_dir(data, folder, project: str) -> Path:
     return Path(data) / "cache" / f"project-{hashlib.sha1(origin.encode('utf-8')).hexdigest()[:10]}"
 
 
-def cached_database(cache, project: str, database: str) -> Path:
-    """The name of a database in a project cache, as the catalog and the open databases know it (not a folder): its
-    key in the page is that name, "<project>-<database>"; a hash tells apart names that differ in punctuation only."""
-    name = f"{slug(project)}-{slug(database)}"
-    if slug(database) != database:
-        name += "-" + hashlib.sha1(database.encode("utf-8")).hexdigest()[:6]
-    return Path(cache) / "databases" / name
+def cached_project(cache, project: str) -> Path:
+    """The name of a project's cache as the open projects know it (not a folder): its key in the page is the last part,
+    the project's name."""
+    return Path(cache) / "open" / slug(project)
 
 
 # ---------------------------------------------------------------- Brightway
@@ -390,7 +387,8 @@ def _node(row) -> dict:
     database, code, name, product, location, kind, blob = row
     data = _project_data(blob)
     return {"database": database, "code": code, "name": name, "reference_product": product, "location": location,
-            "unit": data.get("unit"), "categories": list(data.get("categories") or ()), "type": kind}
+            "unit": data.get("unit"), "categories": list(data.get("categories") or ()), "type": kind,
+            "activity_type": data.get("activity type")}
 
 
 def _flows(path: Path) -> list[dict]:
