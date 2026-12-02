@@ -38,14 +38,15 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
 - The **left sidebar** has three panels that search alike (words on top, then filters; **Names** sets how what they
   list is named). In their lists a click selects, a double-click (or Enter) opens in a new tab, a right-click (or
   Space) opens a floating window.
-  - **Process explorer**: search a process and double-click it to make it the **root**: its product system unfolds
-    under the search, as in a tab's *Explore*, apart from your tabs (with its own view options, kept for next time).
+  - **Processes**: all the processes of the project, by name; search by name, product or location, and filter. Open
+    one to read its product system in its *Explore*.
   - **Biosphere**: the elementary flows of the project, the most used first; search by name, compartment or CAS
-    number, filter by compartment, subcompartment, unit or biosphere database.
+    number, filter by compartment, subcompartment, unit, biosphere database, the databases that use the flow or the
+    impact methods that characterise it. The column at the right says where each flow comes from (choose which above
+    the list).
   - **Methods**: the **impact models**, grouped by impact method; click a model's box in turn: ✓ shown together, ★ the
     main model, then unticked.
-- The group rules are in the *Rules* panel (a rule set shared by all tabs; after a click in the Process explorer it
-  shows the rules of its tree). The **cut-off** and the other **view options** (the display, colours…) are the strip
+- The group rules are in the *Rules* panel (a rule set shared by all tabs). The **cut-off** and the other **view options** (the display, colours…) are the strip
   above a tree; **v** takes you there. **Ctrl/⌘ + ←** hides or shows the left sidebar's panel. The tabs closed are in
   **Open history**, in the status bar at the bottom.
 - The **display** of the tree (view options) is **List** (a table), **Graph** (nodes and links) or **Sankey**.
@@ -77,11 +78,11 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   step by hand (ungroup, unmerge, the original name, regroup) removes it from the breadcrumb instead of adding one, and
   there is one cut-off step, which a new cut-off updates.
 - **Group by product** (view options) applies to the tree and the chart. How processes and flows are
-  named (*Name display*: **Names** in the Process explorer, *Biosphere* and *Methods*; a main part and a grey part for
+  named (*Name display*: **Names** in *Processes*, *Biosphere* and *Methods*; a main part and a grey part for
   processes and for flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; by default it names a process by
   its reference product, the location in grey, and a flow by its substance, the compartments in grey) is one setting
   for every database, tab, window and chart.
-- **Header line**: also in **Names** (Process explorer, *Biosphere*), what the line under the name shows at the top of process and flow
+- **Header line**: also in **Names** (*Processes*, *Biosphere*), what the line under the name shows at the top of process and flow
   windows. By default the activity type, reference product and unit of a process, and *Flow*, resource or emission, and
   unit of a flow. Every field the database records has a token (classifications, comment, production volume, CAS number,
   synonyms…), offered while the *Header line* field is the one last clicked. Separate the parts with ·: a part whose

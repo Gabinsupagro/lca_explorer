@@ -26,7 +26,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | Term | What it is |
 |---|---|
 | **Status bar** | The strip at the bottom. At its left: the **focus field** (the focused window: *Process · name*, *Flow · name*, *Model · name*, *Compare · name*), the active impact model, the rule set, **Open history** (the tabs closed, the last first: bring one back). At its right: the notices of the project (*Rebuild required*, the staged changes, *Reading exchanges…*), then the app's name and version. |
-| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels **Process explorer** (see 1.3), **Biosphere** (the search of the elementary flows), *Methods* (the search of the impact models, which are chosen there), *Rules* and *Changes* (what is staged). Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar), under the **search** icon: a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **project selector** (the name of the project open; a click lists all the projects, to choose one, or **Browse projects…**: the *Projects* dialog) and the Settings icon; icons only while the panel is hidden. |
+| **Sidebar** | A region at the edge of the page that you show, hide and resize. The **left sidebar** has the panels **Processes** (see 1.3), **Biosphere** (the search of the elementary flows), *Methods* (the search of the impact models, which are chosen there), *Rules* and *Changes* (what is staged). Its panel bar stands vertically at its left edge, as icons (as VS Code's activity bar), under the **search** icon: a click on an icon shows that panel, a click on the icon of the panel shown hides the panel, the bar staying. Its **foot**, at the bottom (as Obsidian's vault switcher), holds the **project selector** (the name of the project open; a click lists all the projects, to choose one, or **Browse projects…**: the *Projects* dialog) and the Settings icon; icons only while the panel is hidden. |
 | **Workspace** | The space between the sidebars. It is cut into panes by splits. |
 | **Pane** | A part of the workspace with a **tab bar** and its docked windows. A **split** puts panes side by side or one above the other (a tab dragged to a pane's edge); the **divider** between them is dragged. |
 
@@ -43,14 +43,14 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | **Focused window** | The window the keys act on: the floating window pressed last, else the active tab of the pane used last. It is framed in its kind's colour, named in the focus field, and the *Rules* panel and the search act on it. |
 | **Window history** | The objects opened one from another in the same floating window (process → flow → model …): a link inside a floating window replaces it in place, ← goes back. A link inside a tab opens a floating window. |
 | **Window header** | A window's title lines: its kind mark, its name, its **header line**, and its icons (←, compare, the pencil, ⋯ when it has entries, the **dock icon** of a floating window that can dock, ×). A long name or header line is cut after three lines (whole in its tooltip). |
-| **Header line** | The line under the name in a window header. Of a process window and a flow window, it is a part of the **name display** (*Names*, in the Process explorer and *Biosphere*): any fields the database records, separated by ·, those left empty not shown; by default the activity type, reference product and unit of a process, and *Flow*, resource or emission, and unit of a flow. |
+| **Header line** | The line under the name in a window header. Of a process window and a flow window, it is a part of the **name display** (*Names*, in *Processes* and *Biosphere*): any fields the database records, separated by ·, those left empty not shown; by default the activity type, reference product and unit of a process, and *Flow*, resource or emission, and unit of a flow. |
 
 ### 1.3 Inside a window or a sidebar
 
 | Term | What it is |
 |---|---|
 | **Panel** | One named section of a window or of a sidebar. The **panel bar** switches between them; when it is too narrow it shows icons. |
-| **Process explorer** | The panel of the left sidebar with the tree of one process, apart from the tabs: a panel search chooses its **root**, and below it is the tree of *Explore* (the same one), with its own view options and state, kept with the workspace. |
+| **Processes** (panel) | The panel of the left sidebar that lists all the processes of the project, by name, until words or filters narrow them: a panel search over the list, as *Biosphere* for the flows. It reads nothing itself: a process is read in the tab (*Explore*) or floating window opened from it. |
 | **Sub-panel** | A section of a panel, with its own panel bar (the sub-panels of *Impacts*). |
 | **Panels of a process window** | *Explore* (the tree), *Exchanges*, *Impacts*, *Used by* / *Treats*, *Alternatives*, *Information*. *Impacts* has the sub-panels *Multi indicator* (the total of each impact model shown, the unit in its name), *By process*, *By flow*, *By rule*, *Uncharacterised*; the same floating or docked. |
 | **Panels of a flow window** | *Factors*, *Emitted by* / *Taken by*, *Same substance*, *Information*. |
@@ -61,7 +61,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | Term | What it is |
 |---|---|
 | **List** | Rows under column headers, the same everywhere: a **filter box** above it (more than 8 rows) with its toolbar: **Filter** (**conditions** on the columns, in groups matching all, any or none), **Sort** (the sort keys), **Columns**, **Default ▾** (save what is shown as the list's **default**); headers that sort (click) and choose the **columns** shown (right-click: the columns menu, kept per list); numbers at the right with their unit, shares as gauges, sections, an empty state, *Show all*. |
-| **Row** | One line of a list or of the tree. Its gestures are the same everywhere: click selects; right-click or Space opens its window; double-click or Enter uses it in the tab; Ctrl/⌘ + double-click or Ctrl/⌘ + Enter opens it in a new tab. In a panel of the left sidebar, which is no tab, *use* opens it in a new tab (a result of the Process explorer's search: makes it the root). A row of *Exchanges* in Edit mode: right-click or Space opens its window, double-click or Enter swaps it (⇄). Kinds: **process row**, **direct emissions row**, **flow row**, **group row**, **merged row**, **others row**, **heading**. |
+| **Row** | One line of a list or of the tree. Its gestures are the same everywhere: click selects; right-click or Space opens its window; double-click or Enter uses it in the tab; Ctrl/⌘ + double-click or Ctrl/⌘ + Enter opens it in a new tab. In a panel of the left sidebar, which is no tab, *use* opens it in a new tab. A row of *Exchanges* in Edit mode: right-click or Space opens its window, double-click or Enter swaps it (⇄). Kinds: **process row**, **direct emissions row**, **flow row**, **group row**, **merged row**, **others row**, **heading**. |
 | **Section** | A part of a list or a panel that folds: a header bar, its title, then a chevron (down: open), its count while folded, its content in a box joined to the bar. In a list, its header is a row for ↑/↓, → unfolds, ← folds. |
 | **Mark** | The box at the left of a row that chooses it. **Tick**: on or off, and on a section header ticks all its rows (partly ticked: –). **Cycle**: off → ✓ → ★ → off (the impact models: ✓ shown together, ★ main; the processes of a compare window: ✓ compared, ★ baseline). |
 | **Tree** | The product system of a tab's process, unfolded from it. Its **displays** are **List** (indented rows), **Graph** (the tree drawn as a graph) and **Sankey**. |
@@ -71,7 +71,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Dialog** | A window that blocks the page until it is closed (Esc, ×, a click beside it): *Projects*, *New process*, *Storage*, *Settings*, the attribution help. |
+| **Dialog** | A window that blocks the page until it is closed (Esc, ×, a click beside it): *Projects*, *New process*, *Storage*, *Settings*, *Add impact methods*, the attribution help. |
 | **Menu** | A list of actions that opens from a button (▾, ⋯) or a right-click. |
 | **Popover** | A small box anchored to a control that explains it or lists its values: the **(i)**, the values of a search field. A **tooltip** is the browser's own hint on hover. |
 | **Step** | One change of a tab's tree (a merge, a group or rule, rows moved to others or pinned, a cut-off, a replaced input, a rename, group by product, a reset), named by what it did. Ctrl/⌘+Z undoes the last step (and the other changes of the tab: impact model, view options); a step undone stays **ahead** until the next change. A change that undoes a step (ungroup, unmerge, original name, regroup) **cancels** it; there is one cut-off step, updated by a new cut-off. |
@@ -82,8 +82,8 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Search** | The box over the page (Ctrl/⌘ + K, s, the search icon of the left sidebar): finds processes, elementary flows and impact models of the project, all kinds or one, with the filters of that kind. Enter or a click opens a result in a new tab (an empty tab shown takes it), a right-click in a floating window. A result is named by the *Name display*, its tooltip saying what tells it apart. A **panel search** is the head of a panel of the left sidebar (*Process explorer*, *Biosphere*, *Methods*): words, **Names** (the name display of what it lists) and filters, the results in the panel, with the gestures of a **row** (in the Process explorer, *use* makes it the root). A **picker** is a search that adds a process or a flow to a form. A filter box (above a list) only narrows the list. |
-| **View options** | The settings of one tree (a process tab, a floating process window, the Process explorer): *Display*, *Cut-off*, *Organise by*, *Group by*, *Color by*, *Rows*. They are the **view options strip** at the top of *Explore*: one line of icons, one per section, a click showing that section's choices under it. v shows it. |
+| **Search** | The box over the page (Ctrl/⌘ + K, s, the search icon of the left sidebar): finds processes, elementary flows and impact models of the project, all kinds or one, with the filters of that kind. Enter or a click opens a result in a new tab (an empty tab shown takes it), a right-click in a floating window. A result is named by the *Name display*, its tooltip saying what tells it apart. A **panel search** is the head of a panel of the left sidebar (*Processes*, *Biosphere*, *Methods*): words, **Names** (the name display of what it lists) and filters (its first condition on *contains*), the results in the panel, with the gestures of a **row**. In *Biosphere*, the **source** of the flows is a column (*Used by* the databases that exchange the flow, its **biosphere database**, or the impact methods it is **characterised by**) and a filter field. A **picker** is a search that adds a process or a flow to a form. A filter box (above a list) only narrows the list. |
+| **View options** | The settings of one tree (a process tab, a floating process window): *Display*, *Cut-off*, *Organise by*, *Group by*, *Color by*, *Rows*. They are the **view options strip** at the top of *Explore*: one line of icons, one per section, a click showing that section's choices under it. v shows it. |
 | **Chip** | A small tag next to a name: a kind, a path, the *merge* action of a group. A location or compartment is no chip: it is the grey **secondary** part of a name (see *Name display*). The **kind mark** is the icon of a window's kind (a works for processes, a drop for flows, the model mark, the scales of a compare window). |
 | **Edit mode** | A process window's own, turned on by the **pencil** of its header (e). Its *Exchanges* and *Information* panels keep their rows and take fields, and it turns plum. It is the only mode: the page has none. |
 
@@ -102,7 +102,8 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 | *Open in new tab* (in a window's ⋯) | dock icon | The one thing it did, as an icon; Ctrl/⌘ + Enter on a row still opens in a new tab. |
 | right sidebar, right panel, process form, *Edit* panel | a process window in edit mode; the *Changes* panel | Edit mode has no sidebar or dialog of its own. |
 | tab (for a panel), tabs of a panel | panel, panel bar | *Tab* is a docked window only. |
-| *Processes* panel, *Tabs* panel | Process explorer; the tab bars; *Open history* | The list of tabs repeated the tab bars; its place is the Process explorer's. |
+| *Tabs* panel (once also called *Processes*) | the tab bars; *Open history* | The list of tabs repeated the tab bars. |
+| Process explorer | the *Processes* panel; a tab's *Explore* | The panel lists the processes; a process is explored in its tab or window. |
 | top bar | status bar (title, notices); search | The page has no top bar. |
 | Settings › *Names* | name display, in the panels of the left sidebar | Each is set beside what it names. |
 | Tree (display), tree view, tree graph | Graph | *Tree* is the object; its displays are List, Graph, Sankey. |
@@ -178,7 +179,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Unlinked flows** | The flows an impact model has a factor for but that no process of the database exchanges: their factors are dropped without a word. | Different from an *unlinked exchange* (4.2). |
 | **Uncharacterised flows** | The flows of an inventory that the impact model has no factor for. | |
 | **Library model** | An impact model of the methods library (4.4). | |
-| **Name display** | Which parts of the name are shown, for impact models, processes and flows, everywhere, in every database; for processes and flows, a **main** part, a **secondary** (grey) part and the **header line** of their windows. Set in the panel of the left sidebar that lists the kind (*Names* by its search): Process explorer, *Biosphere*, *Methods*. | |
+| **Name display** | Which parts of the name are shown, for impact models, processes and flows, everywhere, in every database; for processes and flows, a **main** part, a **secondary** (grey) part and the **header line** of their windows. Set in the panel of the left sidebar that lists the kind (*Names* by its search): *Processes*, *Biosphere*, *Methods*. | |
 
 ### 3.3 Results
 
@@ -295,7 +296,7 @@ glossary:
 | Windows | `FloatingWindow`, `WindowFrame`, `ObjectWindow`, `ProcessWindow`, `FlowWindow`, `ModelWindow`, `ModelView`, `FlowExchangeWindow`, `OthersWindow`, `MembersWindow`, `useWindowStack`, `windowKeys`; classes `.process-window`, `.flow-window`, `.model-window`, `.others-window`, `.window-dock`, `.window-resize`, `.window-focus` |
 | Focus | `FocusField`, `focusLabel`, `.focus-field` |
 | Panes | `.pane-head` |
-| Sidebar | `LeftSidebar`, `ProcessExplorer`, `BiospherePanel`, `MethodMenu`, `ChangesPanel`; `leftOpen` (the left sidebar's panel shown, else its panel bar alone); classes `.left-sidebar` (`.hidden`: its panel hidden), `.sidebar-resizer`, `.sidebar-menu`, `.changes-panel`, `.explorer-panel`, `.biosphere-panel` |
+| Sidebar | `LeftSidebar`, `ProcessesPanel`, `BiospherePanel`, `MethodMenu`, `ChangesPanel`; `leftOpen` (the left sidebar's panel shown, else its panel bar alone); classes `.left-sidebar` (`.hidden`: its panel hidden), `.sidebar-resizer`, `.sidebar-menu`, `.changes-panel`, `.processes-panel`, `.biosphere-panel` |
 | The left sidebar's panel bar and foot | `PanelBar` with `vertical` (`.panel-bar.vertical`); `.sidebar-foot` (its foot), `DatabaseSelect` (`compact`: the icon alone), `DatabaseIcon`, `SettingsIcon` (a cog; `GearIcon` is the ⋯ of a menu) |
 | What the left sidebar chooses for every tab | `picks`, `setPicks`, `picksApi`, `PicksContext` (it was `lens`) |
 | Panels | `IMPACTS_PANELS`, `ImpactsPanels`, `FlowPanelBar`, `flowPanelsOf`, `.panel-bar`, `.sub-panel-bar`, `.impacts-panel`, `.multi-indicator` |

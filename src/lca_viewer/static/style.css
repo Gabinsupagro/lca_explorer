@@ -96,7 +96,7 @@ input, select {
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 .app { display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
-/* The panel of results under a search box (the Process explorer's, a picker's) */
+/* The panel of results under a search box (a picker's) */
 .search-panel {
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 10; width: max(100%, min(680px, 92vw));
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
@@ -219,11 +219,10 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 /* The search of one process in a box (ProcessSearch): the box takes the width given to it, its results hang under it */
 .process-search { position: relative; }
 .process-search-input { width: 100%; }
-/* The Process explorer, the Biosphere and the Methods panels of the left sidebar: a column of their own, the search on top */
+/* The Processes, Biosphere and Methods panels of the left sidebar: a column of their own, the search on top */
 .sidebar-column { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.explorer-panel, .biosphere-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.explorer-tree { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-/* The head of a panel's search (Process explorer, Biosphere, Methods): the box, the name display, the filters */
+.processes-panel, .biosphere-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+/* The head of a panel's search (Processes, Biosphere, Methods): the box, the name display, the filters */
 .panel-search { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .panel-search-line { display: flex; align-items: center; gap: 6px; }
 .panel-search-line input { flex: 1; min-width: 0; }
@@ -242,9 +241,25 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .found-list .name-text { display: flex; flex-direction: column; flex: 1; }
 .found-main, .found-qual { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .found-qual { font-size: 11px; }
-.explorer-panel .toolbar { flex-wrap: wrap; }
-.explorer-panel .toolbar .breadcrumb { flex-basis: 100%; order: 3; }
-.explorer-panel .explorer-tree .empty .error { padding: 0 0 8px; }
+/* The source column of the flows, and its choice on the line above the list */
+.found-count { align-items: center; }
+.found-tools { display: inline-flex; gap: 8px; align-items: center; }
+.source-select { font-size: 11px; padding: 0 4px; color: var(--muted); }
+.source-cell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The layouts of *Names* to choose between (search.js, ``NAMES_LAYOUT``): under the line above the list (a), a section
+   at the foot of the panel (b), a title row over the panel and a dialog (c) */
+.found-count + .panel-search-names { flex: none; margin: 4px 8px 0; }
+.names-foot { flex: none; border-top: 1px solid var(--border); }
+.names-foot-head { display: flex; justify-content: space-between; align-items: center; width: 100%; border: none; border-radius: 0; background: var(--bg); padding: 5px 8px; }
+.names-foot > .panel-search-names { border-bottom: none; padding: 4px 8px 6px; }
+.panel-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; }
+.panel-title button { font-weight: 400; font-size: 12px; }
+.dialog.names-dialog { width: min(480px, calc(100vw - 32px)); }
+.names-dialog .recipe-kind { display: none; }
+.dialog.add-methods-dialog { width: min(640px, calc(100vw - 32px)); height: min(680px, 88vh); }
+.add-methods-dialog .dialog-body { flex: 1; min-height: 0; }
+.add-methods-dialog .dialog-footer { max-height: 40%; overflow: auto; }
+.panel-action { flex: none; margin: 6px 0; }
 /* A condition of the filters in a narrow place (the sidebar): its parts share the line, the value taking what is left */
 .sidebar-column .query-builder .condition { flex-wrap: nowrap; gap: 4px; }
 .sidebar-column .query-builder .condition select { min-width: 0; flex: 0 1 auto; padding-left: 4px; padding-right: 4px; }

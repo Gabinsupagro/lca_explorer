@@ -69,7 +69,7 @@ def test_the_search_endpoint_gives_what_a_flow_row_needs():
     client = TestClient(create_app(flows_model()))
     got = client.post("/api/search", json={"target": "flows", "text": "dioxide", "limit": 1}).json()
     assert got["total"] == 2
-    assert got["results"] == [{"index": 1, "name": "Carbon dioxide, fossil", "location": "air, urban air close to ground",
+    assert got["results"] == [{"index": 1, "used_by": ["db"], "characterised_by": ["climate change"], "name": "Carbon dioxide, fossil", "location": "air, urban air close to ground",
                                "compartment": "air", "subcompartment": "urban air close to ground", "unit": "kilogram",
                                "database": None, "resource": False, "uses": 3}]
     filtered = client.post("/api/search", json={"target": "flows", "predicate": {"field": "compartment", "op": "eq", "value": "natural resource"}}).json()
@@ -92,3 +92,31 @@ def test_the_database_of_a_flow_is_a_filter_where_it_is_known():
 def test_the_server_says_its_version_with_no_database_open(tmp_path):
     client = TestClient(create_server(tmp_path / "data"))
     assert client.get("/api/version").json() == {"version": APP_VERSION}
+
+
+def test_the_sources_of_the_flows_are_fields_of_their_search():
+    model = flows_model()
+    model.activities["database"] = ["background", "background", "foreground"]
+    cfs = np.zeros(len(FLOWS))
+    cfs[[1, 4]] = 1.0
+    model.methods.append(Method(("ecoinvent-3.10.1", "EF v3.1", "water use", "deprivation"), "m3", cfs))
+    client = TestClient(create_app(model))
+    info = client.get("/api/info").json()
+    assert info["flow_search_fields"][-2:] == ["used_by", "characterised_by"]
+    # the groups of the rules do not offer them
+    assert not {"used_by", "characterised_by"} & set(info["flow_query_fields"])
+
+    def search(field, op, value):
+        got = client.post("/api/search", json={"target": "flows", "predicate": {"field": field, "op": op, "value": value}})
+        return sorted(r["index"] for r in got.json()["results"])
+
+    # flows 1, 3 are exchanged by all three processes; flow 4 by none
+    assert search("used_by", "contains", "fore") == [1, 3]
+    assert search("used_by", "eq", "background") == [0, 1, 2, 3, 5]
+    assert search("used_by", "ne", "foreground") == [0, 2, 4, 5]
+    assert search("characterised_by", "contains", "ef v3") == [1, 4]
+    assert search("characterised_by", "eq", "EF v3.1 · ecoinvent-3.10.1") == [1, 4]
+    values = client.get("/api/options/used_by?target=flows").json()
+    assert [(v["value"], v["count"]) for v in values["items"]] == [("background", 5), ("foreground", 2)]
+    assert client.get("/api/values/characterised_by?target=flows&q=clim").json() == ["climate change"]
+

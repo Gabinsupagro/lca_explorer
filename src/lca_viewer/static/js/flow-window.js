@@ -6,7 +6,7 @@ import { html } from "./html.js";
 import { activityOf, request, useGet } from "./api.js";
 import { count, fmt, fmtAmount, unit } from "./format.js";
 import {
-  dragProcess, EditorContext, MODEL_WINDOW_OPENERS, PicksContext, TabUseContext, WindowsContext
+  dragProcess, EditorContext, PicksContext, TabUseContext, WindowsContext
 } from "./state.js";
 import { flowHeaderLine, flowTitleNames, methodLabel, methodTitle } from "./names.js";
 import { FlowIcon } from "./icons.js";
@@ -216,9 +216,6 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
     onSave(id, { flow });
     onTitle(id, { name: info.name, location: info.place, flow: current, resource: info.resource });
   }, [info, scoped, tab]);
-  // The Methods panel opens the impact model window of the tab in focus: a flow tab answers it (the impact model window
-  // could not open while a flow tab had the focus)
-  MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
   // A double-click (Enter) on a row: a flow becomes the flow of this window; a process or a model opens in a new tab
   const use = {

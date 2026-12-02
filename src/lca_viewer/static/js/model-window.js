@@ -5,7 +5,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { activityOf, useRequest } from "./api.js";
 import { count, downloadCsv, fmt, unit } from "./format.js";
-import { MODEL_WINDOW_OPENERS, PicksContext, TabUseContext, WindowsContext } from "./state.js";
+import { PicksContext, TabUseContext, WindowsContext } from "./state.js";
 import { familyKey, methodLabel, methodPath, methodTitle } from "./names.js";
 import { ModelIcon } from "./icons.js";
 import { EmptyState, Popover } from "./overlays.js";
@@ -251,7 +251,6 @@ function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTa
       else if (next !== method) { kept.current = { ...kept.current, compare: null }; setMethod(next); save(next); }
     },
   };
-  MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
   return html`
     <${TabUseContext.Provider} value=${use}>

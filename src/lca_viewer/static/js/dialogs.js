@@ -29,11 +29,11 @@ export {
 const SHORTCUTS = [
   ["Anywhere", [
     ["Ctrl/⌘ + K", "Search processes, elementary flows and impact models (also the search icon of the left sidebar): Enter or a click opens the result in a new tab, a right-click in a floating window"],
-    ["v", "The view options strip of the tree in focus: that of the tab, at the top of Explore, or that of the Process explorer after a click in it"],
+    ["v", "The view options strip of the tree in focus: that of the tab, at the top of Explore"],
     ["e", "Edit mode of the window in focus, on or off (its pencil; a Brightway-built database); on a process row of a tree, as below"],
     ["c", "The compare window of the process window in focus (as the compare icon of its header): opened, or shown if open"],
     ["s", "Search (as Ctrl/⌘ + K)"],
-    ["Ctrl/⌘ + ←", "Hide or show the left sidebar's panel (Process explorer, Biosphere, methods, rules, changes)"],
+    ["Ctrl/⌘ + ←", "Hide or show the left sidebar's panel (Processes, Biosphere, methods, rules, changes)"],
   ]],
   ["Lists and trees (the one clicked last)", [
     ["↓ ↑", "Select the row below / above"],
@@ -43,9 +43,9 @@ const SHORTCUTS = [
     ["Tree view, root on top", "← → go across the processes (siblings), ↓ expands (then goes to the first child), ↑ collapses (then goes to the parent)"],
     ["Space", "Open (or close) the window of the process or flow (also a right-click)"],
     ["i", "Open (or close) the window of its exchange (info): comment and uncertainty"],
-    ["Enter", "Show the process in the tab; a flow opens in a flow tab (also a double-click). In the Process explorer, both open in a new tab"],
+    ["Enter", "Show the process in the tab; a flow opens in a flow tab (also a double-click)"],
     ["e", "Open the window of the selected process in edit mode, on its exchanges (the tab's own process: its edit mode on or off)"],
-    ["t / w", "A new tab like this one, and the search to fill it / close this tab (not in the Process explorer)"],
+    ["t / w", "A new tab like this one, and the search to fill it / close this tab"],
     ["Ctrl/⌘ + Enter", "Open the process in a new tab (also Ctrl/⌘ + double-click)"],
     ["r", "Rename the row in this view (the database is not changed)"],
     ["g", "Group the selected rows, or ungroup a group"],
@@ -69,7 +69,7 @@ const SHORTCUTS = [
     ["Right-click", "Its window (as Space)"],
     ["Double-click", "Use it in the tab (as Enter)"],
     ["Ctrl/⌘ + double-click", "Open it in a new tab (as Ctrl/⌘ + Enter)"],
-    ["Left sidebar", "In the lists of Process explorer, Biosphere and Methods: a click selects; a right-click (Space) opens the floating window; a double-click (Enter) opens it in a new tab, a result of the Process explorer making it the root (Ctrl/⌘: in a new tab)"],
+    ["Left sidebar", "In the lists of Processes, Biosphere and Methods: a click selects; a right-click (Space) opens the floating window; a double-click (Enter) opens it in a new tab (an empty tab shown takes it)"],
   ]],
   ["Search (Ctrl/⌘ + K)", [
     ["↓ ↑  Enter", "Move through the results, open one in a new tab"],
@@ -388,7 +388,7 @@ function AboutSettings({ info }) {
   return html`
     <${SectionHead} title="About" />
     <p class="settings-app">LCA Explorer${info?.version && html` <span class="muted">version ${info.version}</span>`}</p>
-    <p class="setting-hint">Process explorer and contribution analysis for life cycle assessment results.</p>
+    <p class="setting-hint">Process exploration and contribution analysis for life cycle assessment results.</p>
     <${Setting} name="Licence" hint="Free software: you may use, study, share and change it.">
       <a href=${LICENCE_URL} target="_blank" rel="noopener noreferrer">GNU AGPL 3.0 or later</a>
     <//>

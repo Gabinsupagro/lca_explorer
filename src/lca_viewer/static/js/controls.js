@@ -92,7 +92,7 @@ const PANEL_TIPS = {
   flows: "Which substances drive the score, and which processes emit them.",
   missing: "The flows of the inventory that the main model has no factor for: what the score leaves out, and which another model characterises.",
   groups: "Group processes by your own criteria, beyond how individual flow or process contribute.",
-  explorer: "The product system of one process, chosen with the search of the panel: a tree of its own, apart from the tabs.",
+  processes: "The processes of the project: search them, open one in a tab (double-click) or in a floating window (right-click).",
   biosphere: "The elementary flows of the project: search them, open one in a tab (double-click) or in a floating window (right-click).",
   methods: "The indicator of the tree and charts, and the ones to show together.",
   changes: "The changes staged in the project: review and apply them.",

@@ -354,6 +354,14 @@ def _flow_databases(model: BuiltDatabase) -> np.ndarray | None:
     return np.array([found.get(int(i), "") for i in model.flows["id"]], dtype=object)
 
 
+def _values_by_row(rows: np.ndarray, values: np.ndarray, n: int) -> list[tuple]:
+    """For each of ``n`` rows, the distinct ``values`` paired with it (``rows[k]``, ``values[k]``), sorted."""
+    found = [set() for _ in range(n)]
+    for row, value in pd.DataFrame({"row": rows, "value": values}).drop_duplicates().itertuples(index=False):
+        found[row].add(value)
+    return [tuple(sorted(v)) for v in found]
+
+
 def create_app(model: BuiltDatabase, title: str = "", default_root: str | None = None) -> FastAPI:
     """``default_root`` is ``"activity name|location"``."""
     app = FastAPI(title="lca_viewer")
@@ -376,6 +384,31 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
     # How many processes exchange each flow: what the flow search ranks by
     exchanged = model.B.tocoo()
     flow_uses = np.bincount(exchanged.row[exchanged.data != 0], minlength=len(flows))
+    # Where the flows come from, for the *Biosphere* panel: their biosphere database (``database``, above), the
+    # technosphere databases whose processes exchange them (``used_by``) and the impact methods with a factor for them
+    # (``characterised_by``; read again when methods are added)
+    used = exchanged.data != 0
+    of_processes = activities["database"].astype(str).to_numpy() if "database" in activities else None
+    used_by = (_values_by_row(exchanged.row[used], of_processes[exchanged.col[used]], len(flows))
+               if of_processes is not None else [()] * len(flows))
+    flow_tables: dict[int, pd.DataFrame] = {}  # by number of methods
+
+    def flow_table() -> pd.DataFrame:
+        """``flows`` with the fields ``used_by`` and ``characterised_by``: what the flow search reads."""
+        n = len(model.methods)
+        if n not in flow_tables:
+            factors = model.CF.tocoo()
+            kept = factors.data != 0
+            # the impact method of each model, as the page groups them (``familyKey``: the family, and its source)
+            families = np.array([f"{family} · {source}" if source else family
+                                 for source, family in (_method_family(m.name) for m in model.methods)], dtype=object)
+            flow_tables[n] = flows.assign(
+                used_by=pd.Series(used_by, index=flows.index, dtype=object),
+                characterised_by=pd.Series(_values_by_row(factors.col[kept], families[factors.row[kept]], len(flows)),
+                                           index=flows.index, dtype=object))
+        return flow_tables[n]
+
+    flow_search_fields = [*flow_fields, *(["used_by"] if any(used_by) else []), "characterised_by"]
     root = _find(activities, *default_root.split("|", 1)) if default_root else None
     default_method = _default_method(model)
     layouts = {}  # by number of methods: methods added to the model change it
@@ -435,8 +468,9 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
 
     def flow_result(i: int) -> dict:
         """A flow as a result of the search: what its name display, its tooltip, its row and its tab use."""
-        f = flows.iloc[i]
-        return {"index": int(i), "name": f["name"], "location": f["place"], "compartment": f["compartment"],
+        f = flow_table().iloc[i]
+        return {"index": int(i), "used_by": list(f["used_by"]), "characterised_by": list(f["characterised_by"]),
+                "name": f["name"], "location": f["place"], "compartment": f["compartment"],
                 "subcompartment": f["subcompartment"], "unit": f["unit"], "database": f.get("database") or None,
                 "resource": bool(f["resource"]), "uses": int(flow_uses[i])}
 
@@ -455,6 +489,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             "query_fields": query_fields,
             "group_by_fields": group_by_fields,
             "flow_query_fields": flow_fields,
+            "flow_search_fields": flow_search_fields,  # of the *Biosphere* panel: where the flows come from too
             "rule_query_fields": [*query_fields, *EXCHANGE_FIELDS],
             "rule_flow_query_fields": RULE_FLOW_FIELDS,
             "default_root": describe(root) if root is not None else None,
@@ -507,7 +542,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         predicate = without_exchange(req.predicate)  # a rule's preview: what may match, whatever the exchange
         try:
             if req.target == "flows":
-                found = search_flows(flows, req.text, predicate, flow_uses)
+                found = search_flows(flow_table(), req.text, predicate, flow_uses)
                 return {"total": int(len(found)), "results": [flow_result(i) for i in found[: req.limit]]}
             found = search(activities, req.text, predicate)
         except (KeyError, ValueError) as e:
@@ -520,9 +555,9 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         if field in EXCHANGE_FIELDS:
             return [t for t in (FLOW_EXCHANGE_TYPES if target == "flows" else EXCHANGE_TYPES)
                     if field == "exchange_type" and q.lower() in t]
-        if field not in (flow_fields if target == "flows" else [*QUERY_FIELDS, *classifications]):
+        if field not in (flow_search_fields if target == "flows" else [*QUERY_FIELDS, *classifications]):
             raise HTTPException(404, f"Unknown field {field}")
-        return suggest_values(flows if target == "flows" else activities, field, q, limit)
+        return suggest_values(flow_table() if target == "flows" else activities, field, q, limit)
 
     @app.get("/api/options/{field}")
     def options(field: str, q: str = "", limit: int = 200, target: str | None = None):
@@ -532,9 +567,9 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             types = (FLOW_EXCHANGE_TYPES if target == "flows" else EXCHANGE_TYPES) if field == "exchange_type" else ()
             items = [{"value": t, "count": ""} for t in types if q.lower() in t]
             return {"items": items, "named": False, "total": len(items)}
-        if field not in (flow_fields if target == "flows" else [*QUERY_FIELDS, *classifications]):
+        if field not in (flow_search_fields if target == "flows" else [*QUERY_FIELDS, *classifications]):
             raise HTTPException(404, f"Unknown field {field}")
-        return field_options(flows if target == "flows" else activities, field, q, limit)
+        return field_options(flow_table() if target == "flows" else activities, field, q, limit)
 
     @app.post("/api/rows")
     def rows(state: ViewState):

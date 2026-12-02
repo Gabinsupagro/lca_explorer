@@ -5,7 +5,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { request, useGet } from "./api.js";
 import { downloadCsv, fmt, fmtAmount, fmtAxis, pct, truncate, unit } from "./format.js";
-import { MODEL_WINDOW_OPENERS, PicksContext, WindowsContext } from "./state.js";
+import { PicksContext, WindowsContext } from "./state.js";
 import { methodLabel, methodRow, nameStamp, processCell, processLabel, processNames } from "./names.js";
 import { colorOf, cssVar, PALETTE, paletteStamp } from "./colors.js";
 import { cutoffValue, flowRulesOf, frontier, pick, TREE_OPTIONS, withLabels } from "./rows.js";
@@ -736,7 +736,6 @@ function CompareTab({ id, info, initial, visible, onSave, onTitle, tabs, float }
   const of = compareSelection(entries.filter((e) => !missing.has(e.id)), compare).baseline?.state.root || null;
   const title = compareTitle(of);
   useEffect(() => onTitle(id, title), [JSON.stringify(title)]);
-  MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);
   return html`
     <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
       <${CompareWindow} id=${id} docked=${!float} target=${float ? float.target : {}} win=${float?.win} onClose=${float?.onClose} onBack=${float?.onBack}

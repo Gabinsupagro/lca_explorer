@@ -7,10 +7,11 @@ import { request, serverRequest } from "./api.js";
 import { count, unit } from "./format.js";
 import { familyKey, flowTitleNames, methodLabel, methodPath, methodTitle, processNames } from "./names.js";
 import { emptyQuery, newCondition, OPS, QueryBuilder, toPredicate } from "./query.js";
-import { FlowIcon, ModelIcon, ProcessIcon, SearchIcon } from "./icons.js";
+import { Chevron, FlowIcon, ModelIcon, ProcessIcon, SearchIcon } from "./icons.js";
+import { Modal } from "./overlays.js";
 
 export {
-  findModels, FoundName, flowQuery, flowTip, GlobalSearch, MODEL_SEARCH, modelQuery, modelSource, nodeLabel, NodePicker,
+  CountLine, findModels, NAMES_LAYOUT, NamesFoot, FoundName, flowQuery, flowTip, GlobalSearch, MODEL_SEARCH, modelQuery, modelSource, nodeLabel, NodePicker,
   PanelSearch, processQuery, ProcessSearch, processTip, useFound
 };
 
@@ -53,9 +54,9 @@ function useFound(asked) {
 const FoundName = ({ names }) => html`<span class="found-main">${names.main}</span><span class="found-qual muted">${names.qual}</span>`;
 
 // The filters of a search of processes, of elementary flows and of impact models, as they start: one condition, empty
-const processQuery = () => emptyQuery("location", "eq");
-const flowQuery = () => emptyQuery("compartment", "eq");
-const modelQuery = () => emptyQuery("method", "eq");
+const processQuery = () => emptyQuery("location", "contains");
+const flowQuery = () => emptyQuery("compartment", "contains");
+const modelQuery = () => emptyQuery("method", "contains");
 const inUse = (filters) => filters.conditions.filter((c) => c.value.trim()).length;
 
 // ---------------------------------------------------------------- the search of impact models
@@ -66,7 +67,7 @@ const modelValues = (m) => ({ method: familyKey(m), name: m.name.join(" | "), in
 const MODEL_SEARCH = {
   fields: Object.keys(MODEL_FIELDS),
   schema: { label: (f) => MODEL_FIELDS[f] || f, ops: () => OPS, number: () => false, short: (f) => f === "unit", classes: () => false,
-    help: () => true, next: () => newCondition("method", "eq") },
+    help: () => true, next: () => newCondition("method", "contains") },
 };
 // The values of a field among the models, with how many have each: the (?) and the suggestions of a condition
 const modelSource = (methods) => ({
@@ -104,24 +105,76 @@ function findModels(methods, text, predicate) {
 }
 
 // ---------------------------------------------------------------- the head of a panel's search
-// The top of a panel of the left sidebar that searches (Process explorer, Biosphere, Methods): the box of the words, then
+// Where the *Names* control (the name display) of the panels of the left sidebar stands: layouts to choose between,
+// asked for by the address (``?names=a``, ``b``, ``c``; ``?names=current``) and kept for the browser tab. "": a button
+// by the search box; "a": at the end of the line above the list; "b": a section at the foot of the panel; "c": a button
+// on a title row over the panel, opening a dialog
+function namesLayout() {
+  try {
+    const asked = new URLSearchParams(location.search).get("names");
+    if (asked) sessionStorage.setItem("namesLayout", asked);
+    const kept = asked || sessionStorage.getItem("namesLayout");
+    return ["a", "b", "c"].includes(kept) ? kept : "";
+  } catch { return ""; }
+}
+const NAMES_LAYOUT = namesLayout();
+const NAMES_TITLE = "Name display: how they are named everywhere, in every database";
+const NamesBody = ({ names }) => html`<div class="panel-search-names name-display">${names}</div>`;
+
+// The top of a panel of the left sidebar that searches (Processes, Biosphere, Methods): the box of the words, then
 // the filters, one condition shown from the start. ``query`` / ``setQuery`` (``empty()``: the filters as they start),
 // ``fields``, ``flows``, ``schema``, ``source``: as ``QueryBuilder``'s. ``names``: the **name display** of what the panel
-// lists, shown under the box by *Names*; ``extra``: after it
-function PanelSearch({ text, setText, label, placeholder, title, onKeyDown, onFocus, query, setQuery, empty, fields, flows, schema, source, names, extra }) {
+// lists (``heading``: what it lists), shown by *Names* (``NAMES_LAYOUT``); ``extra``: after it
+function PanelSearch({ text, setText, label, placeholder, title, onKeyDown, onFocus, query, setQuery, empty, fields, flows, schema, source, names, extra, heading }) {
   const [naming, setNaming] = useState(false);
+  const layout = names ? NAMES_LAYOUT : null;
   return html`
     <div class="panel-search">
+      ${layout === "c" && html`<div class="panel-title">
+        <span>${heading}</span>
+        <button class="names-toggle" onClick=${() => setNaming(true)} title=${NAMES_TITLE} aria-haspopup="dialog">Name display…</button>
+      </div>`}
       <div class="panel-search-line">
         <input type="search" value=${text} placeholder=${placeholder} title=${title} aria-label=${label} onFocus=${onFocus}
           onInput=${(e) => setText(e.target.value)} onKeyDown=${onKeyDown} />
-        ${names && html`<button class=${`names-toggle ${naming ? "on" : ""}`} aria-expanded=${naming} onClick=${() => setNaming((on) => !on)}
-          title="Name display: how they are named everywhere, in every database">Names</button>`}
+        ${layout === "" && html`<button class=${`names-toggle ${naming ? "on" : ""}`} aria-expanded=${naming} onClick=${() => setNaming((on) => !on)}
+          title=${NAMES_TITLE}>Names</button>`}
         ${extra}
       </div>
-      ${naming && html`<div class="panel-search-names name-display">${names}</div>`}
+      ${naming && layout === "" && html`<${NamesBody} names=${names} />`}
+      ${naming && layout === "c" && html`<${Modal} title=${`Name display: ${heading}`} className="names-dialog" onClose=${() => setNaming(false)}>
+        <div class="name-display">${names}</div>
+      <//>`}
       <${QueryBuilder} query=${query} setQuery=${setQuery} fields=${fields} flows=${flows} schema=${schema} source=${source} />
       ${inUse(query) > 0 && html`<button class="panel-search-clear" onClick=${() => setQuery(empty())}>Clear filters</button>`}
+    </div>`;
+}
+
+// The line above a panel's list: how many there are (``children``), then ``tools``; in layout "a", *Names* at its end,
+// the name display opening under the line
+function CountLine({ children, tools, names }) {
+  const [naming, setNaming] = useState(false);
+  const here = NAMES_LAYOUT === "a" && names;
+  return html`
+    <div class="found-count muted">
+      <span>${children}</span>
+      <span class="found-tools">${tools}
+        ${here && html`<button class="link" aria-expanded=${naming} onClick=${() => setNaming((on) => !on)}
+          title=${NAMES_TITLE}>Names ${naming ? "▴" : "▾"}</button>`}
+      </span>
+    </div>
+    ${here && naming && html`<${NamesBody} names=${names} />`}`;
+}
+
+// Layout "b": the name display as a section at the foot of the panel
+function NamesFoot({ names }) {
+  const [naming, setNaming] = useState(false);
+  if (NAMES_LAYOUT !== "b") return null;
+  return html`
+    <div class="names-foot">
+      <button class="names-foot-head" aria-expanded=${naming} onClick=${() => setNaming((on) => !on)} title=${NAMES_TITLE}>
+        <span>Name display</span><${Chevron} open=${naming} /></button>
+      ${naming && html`<${NamesBody} names=${names} />`}
     </div>`;
 }
 
@@ -349,7 +402,7 @@ function NodePicker({ folder, project, kind, placeholder, onPick, value, label, 
   const field = value !== undefined;
   const [text, setText] = useState("");
   const [dirty, setDirty] = useState(false);  // typed in since it took the focus
-  const [filters, setFilters] = useState(() => startingFilters || emptyQuery(flows ? "compartment" : "location", "eq"));
+  const [filters, setFilters] = useState(() => startingFilters || emptyQuery(flows ? "compartment" : "location", "contains"));
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState(null);
   const [active, setActive] = useState(0);
@@ -403,7 +456,7 @@ function NodePicker({ folder, project, kind, placeholder, onPick, value, label, 
         <div class="search-panel">
           <div class="search-filters">
             <${QueryBuilder} query=${filters} setQuery=${setFilters} fields=${NODE_FILTER_FIELDS[flows ? "flow" : "process"]} flows=${flows} source=${source} />
-            ${activeFilters > 0 && html`<button onClick=${() => setFilters(emptyQuery(flows ? "compartment" : "location", "eq"))}>Clear filters</button>`}
+            ${activeFilters > 0 && html`<button onClick=${() => setFilters(emptyQuery(flows ? "compartment" : "location", "contains"))}>Clear filters</button>`}
           </div>
           <div class="search-meta">${!searching ? "Type words, or use the filters above."
             : !results ? "…" : results.length ? `${results.length}${results.length === 40 ? "+" : ""} found · ↑↓ Enter` : "Nothing found"}</div>

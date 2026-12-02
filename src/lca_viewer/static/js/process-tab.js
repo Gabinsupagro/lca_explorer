@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A process tab (`TabTree`): its view state, the tree, its keys, its floating windows. The same component draws the tree of the Process explorer.
+// A process tab (`TabTree`): its view state, the tree, its keys, its floating windows.
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { activityOf, goTo, request } from "./api.js";
 import { count, download, fmt } from "./format.js";
 import { loadPreference } from "./prefs.js";
 import {
-  EditorContext, keyboardOwner, MODEL_WINDOW_OPENERS, PicksContext, ROOT_SETTERS, setKeyboardOwner, TAB_API,
+  EditorContext, keyboardOwner, PicksContext, ROOT_SETTERS, setKeyboardOwner, TAB_API,
   TabUseContext, WindowsContext
 } from "./state.js";
 import {
@@ -41,20 +41,11 @@ export {
   TabTree
 };
 
-// The columns a tree of the Process explorer starts with: what fits the sidebar
-const EXPLORER_COLUMNS = ["share"];
-const explorerView = () => ({ ...defaultView(), columns: EXPLORER_COLUMNS });
-// What a row's gestures do in the explorer, which is no tab
-const EXPLORER_HINT = "Right-click or Space: its window · Double-click or Enter: open it in a new tab";
-
 // ``initial``: { state } a saved view, { inherit, root? } settings taken from another tab,
 // or { defaultRoot: true } (first start: the model's default process)
 // ``float``: a floating window of the workspace (App: { win, target, onClose, onBack, onDock, follow, useInTab, … }),
-// else a tab: the same process window, with the same tree and panels. ``explorer``: the tree of the **Process explorer**
-// (left sidebar): the tree alone, with no window round it, starting with no process (its search gives it one:
-// ``ROOT_SETTERS``); its view options are its own, kept with its state (not those new tabs start with), and what a
-// row is used for opens in a tab (``onOpenTab``), the tree keeping its root.
-function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewTab, onCloseTab, float, explorer = false }) {
+// else a tab: the same process window, with the same tree and panels.
+function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewTab, onCloseTab, float }) {
   const windows = useContext(WindowsContext);
   const editor = useContext(EditorContext);  // the edit mode of its window, and e on its rows
   const box = useRef(null);
@@ -94,17 +85,17 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const cutoffNumber = (v) => (Number.isFinite(+v) && +v > 0 ? +v : 0);
   const setCutoff = (v) => setCutoffState(cutoffNumber(v));
   const [cutoffBasis, setCutoffBasis] = useState(() => preferredStart().cutoffBasis);
-  const [ownView, setView] = useState(() => (explorer ? { ...explorerView(), ...initial?.state?.view } : preferredView(!!initial?.state)));
+  const [ownView, setView] = useState(() => preferredView(!!initial?.state));
   // The names follow the names of the app (the name display), not the tab: ``view.naming`` and
   // ``view.recipe`` come from the picks, for every reader of the view
   const view = useMemo(() => ({ ...ownView, ...viewNaming(picks?.naming || DEFAULT_NAMING) }), [ownView, picks?.naming]);
-  const [display, setDisplay] = useState(() => (explorer && initial?.state?.display) || preferredStart(!explorer && !!initial?.state).display);
-  const [orientation, setOrientation] = useState(() => (explorer && initial?.state?.orientation) || loadPreference("orientation", "horizontal"));
+  const [display, setDisplay] = useState(() => preferredStart(!!initial?.state).display);
+  const [orientation, setOrientation] = useState(() => loadPreference("orientation", "horizontal"));
   // kept once changed, not at the first render (the defaults of a first start are not written: see DEFAULT_VIEW_COLUMNS)
   const viewChanged = useRef(false);
   useEffect(() => {
     if (!viewChanged.current) { viewChanged.current = true; return; }
-    if (!explorer) saveViewPreferences({ view, display, orientation });
+    saveViewPreferences({ view, display, orientation });
   }, [view, display, orientation]);
   const [undo, setUndo] = useState(null);
   // The members of its others, merged and group rows: tool windows of its own (``useWindowStack``); the objects (a
@@ -238,7 +229,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
 
   {
     ROOT_SETTERS[id] = (r) => { setKeyboardOwner(id); setError(null); selectRoot(r); };
-    MODEL_WINDOW_OPENERS[id] = (category, x, y) => openInfo({ category, x, y });
     TAB_API[id] = { view, setView };
   }
   function selectRoot(r) {
@@ -417,11 +407,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   useEffect(() => {
     if (!root || !info) return;
     onSave(id, { root, amount, method, cutoff, cutoffBasis, expanded: [...expanded], rules, chartMethods, ...pick(view, TREE_OPTIONS), pinned: [...pinned], others: [...others], merges, ungrouped: [...ungrouped], substitutions, labels,
-      layout: info.layout, methodName: info.methods[method]?.name, chartMethodNames: chartMethods.map((k) => info.methods[k]?.name),
-      // the explorer's view options are its own: kept whole with its state
-      ...(explorer ? { view: ownView, display, orientation } : {}) });
-  }, [root, amount, method, cutoff, cutoffBasis, expanded, rules, chartMethods, ...TREE_OPTIONS.map((k) => view[k]), pinned, others, merges, ungrouped, substitutions, labels, info,
-    explorer && ownView, explorer && display, explorer && orientation]);
+      layout: info.layout, methodName: info.methods[method]?.name, chartMethodNames: chartMethods.map((k) => info.methods[k]?.name) });
+  }, [root, amount, method, cutoff, cutoffBasis, expanded, rules, chartMethods, ...TREE_OPTIONS.map((k) => view[k]), pinned, others, merges, ungrouped, substitutions, labels, info]);
   function startRename(row) {
     if (!labelKey(row)) return;
     // The tree and Sankey views have no inline editor: ask
@@ -685,7 +672,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   }
   // The settings of a first start (the view of this tab, and the method, the rules and the names of the workspace)
   function loadDefaults() {
-    setView({ ...defaultView(), recipe: { ...DEFAULT_RECIPE } });  // (a tab's: the explorer's menu has no *Default settings*)
+    setView({ ...defaultView(), recipe: { ...DEFAULT_RECIPE } });
     setDisplay(defaultStart().display);
     setCutoff(defaultStart().cutoff);
     setCutoffBasis(defaultStart().cutoffBasis);
@@ -738,11 +725,10 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   }
 
   // Enter or a double-click on a row of the tree (Ctrl/⌘: in a new tab): a process becomes the process of the tab, a flow
-  // opens in a flow tab (a process tab cannot show it); a bundle has nothing to use. In the explorer, which is no tab,
-  // a process opens in a new tab too. True when it was used
+  // opens in a flow tab (a process tab cannot show it); a bundle has nothing to use. True when it was used
   function useRow(row, inTab = false) {
     if (row.kind === "process" && row.meta) {
-      if (inTab || explorer) onOpenTab(id, row.meta);
+      if (inTab) onOpenTab(id, row.meta);
       else if (row.meta.index !== root?.index) selectRoot(row.meta);
       return true;
     }
@@ -764,8 +750,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     const key = !vertical ? typed
       : across ? (typed === "ArrowRight" ? "ArrowDown" : "ArrowUp")
         : typed === "ArrowDown" ? "ArrowRight" : typed === "ArrowUp" ? "ArrowLeft" : typed;
-    // t: a new tab like this one; w: close this tab (the tabs of the workspace, not the windows'; the explorer is none)
-    if ((key === "t" || key === "w") && !e.shiftKey && !explorer) {
+    // t: a new tab like this one; w: close this tab (the tabs of the workspace, not the windows')
+    if ((key === "t" || key === "w") && !e.shiftKey) {
       if (key === "t") onNewTab(id); else onCloseTab(id);
       return true;
     }
@@ -774,12 +760,10 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     // e: on the row of another process, its window in edit mode, on its exchanges; else this window's edit mode
     if (key === "e" && !e.shiftKey) {
       if (!editor.origin) return false;
-      // (the explorer has no window of its own to edit: its root row opens one too, and without a row e is the page's)
       const other = found >= 0 && selection.size === 1 && treeSection.current?.offsetParent && row.kind === "process" && row.meta
-        && (explorer || row.meta.index !== root?.index);
+        && row.meta.index !== root?.index;
       const own = float ? float.key : id;
       if (other) openInfo({ index: row.meta.index, row, panel: "exchanges", edit: true });
-      else if (explorer) return false;
       else editor.setEditing(own, !editor.isEditing(own));
       return true;
     }
@@ -919,7 +903,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // model opens in a new tab (a process tab cannot show it), with this tab's process as the flow's scope
   const tabUse = {
     process: (index, inTab) => activityOf(index, method).then((found) => {
-      if (inTab || explorer) onOpenTab(id, found);
+      if (inTab) onOpenTab(id, found);
       else if (found.index !== root?.index) selectRoot(found);
     }).catch((e) => setError(e.message)),
     flow: (target) => {
@@ -974,7 +958,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       onPick: picks.pickColor, onColours: picks.showColours }}
     actions=${html`
       <button class="icon-plain" disabled=${!root} onClick=${resetView} aria-label="Reset the view" title="Reset: the process alone, undoable"><${ResetIcon} /></button>
-      <${SaveMenu} icon disabled=${!root} onSave=${exportView} onLoad=${loadView} onCopy=${copyView} onDefaults=${explorer ? undefined : loadDefaults} />`} />`;
+      <${SaveMenu} icon disabled=${!root} onSave=${exportView} onLoad=${loadView} onCopy=${copyView} onDefaults=${loadDefaults} />`} />`;
   // The tree, the first panel of the process of the tab (its window's panels are the others)
   const treeNode = html`
     ${viewStrip}
@@ -986,7 +970,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
             ? html`<${Tree} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
                 renaming=${renaming} onStartRename=${startRename} onRename=${rename}
                 onUngroup=${ungroup} onRegroup=${regroup} ungroupable=${ungroupable} groupLocked=${groupLocked} onMergeGroup=${(r) => mergeRows([r])} onUnpin=${unpin} onPin=${pinSelected} onMoveToOthers=${moveSelectedToOthers} onInfo=${showInfo} onUse=${useRow} onUnmerge=${unmerge} onRevert=${revertInput} view=${view} focus=${focus}
-                onColumns=${(columns) => setView({ ...view, columns })} compact=${explorer} hint=${explorer ? EXPLORER_HINT : undefined} />`
+                onColumns=${(columns) => setView({ ...view, columns })} />`
             : html`<${GraphDisplay} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
                 onUngroup=${ungroup} onRegroup=${regroup} ungroupable=${ungroupable} groupLocked=${groupLocked} onMergeGroup=${(r) => mergeRows([r])} onUnpin=${unpin} onPin=${pinSelected} onMoveToOthers=${moveSelectedToOthers} onInfo=${showInfo} onUse=${useRow} onUnmerge=${unmerge} view=${view}
                 orientation=${orientation} setOrientation=${setOrientation} sankey=${display === "sankey"} focus=${focus} />`}
@@ -1037,9 +1021,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   return html`
     <${TabUseContext.Provider} value=${tabUse}>
     <div class="fu-view" ref=${box} style=${{ display: visible ? "" : "none" }}>
-      ${explorer
-        ? (root ? treeNode : html`<${EmptyState}>${error ? html`<p class="error">${error}</p>` : null}Search a process above: its product system unfolds here.<//>`)
-        : root
+      ${root
         ? html`<${ProcessWindow} windowKey=${float ? float.key : id} docked=${!float} active=${visible} tree=${treeNode} target=${{ index: root.index, row: null, ...(float ? float.target : {}) }}
             win=${float ? float.win : {}} model=${info} onDock=${float ? float.onDock : undefined}
             method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${float ? float.onClose : () => {}} onBack=${goBack || (float ? float.onBack : null)}

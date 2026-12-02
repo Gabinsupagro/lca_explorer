@@ -9,6 +9,17 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **The *Processes* panel** of the left sidebar lists all the processes of the project, as *Biosphere* lists the flows;
+  words and filters narrow it. A double-click (Enter) opens a process in a new tab, on *Explore*; a right-click (Space)
+  in a floating window. It replaces the *Process explorer* below: the sidebar has no tree of its own any more.
+- **Searches start on *contains***, not *is*.
+- **Impact models are opened as flows are**: a right-click in *Methods* always opens a floating window (it replaced the
+  content of a floating window in focus).
+- ***Add impact methods…*** opens a dialog, instead of a section under the *Methods* list.
+- ***Biosphere* says where each flow comes from**: a column of the databases that use it (or its biosphere database, or
+  the impact methods that characterise it), and the filters *used by database* and *characterised by*. A draft.
+- **Name display**: other places for *Names* in the panels, to try with `?names=a`, `b` or `c` in the address. A draft:
+  one will be kept.
 - **No top bar.** *LCA Explorer* and its version are at the right of the status bar, with the notices of the project
   (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); the welcome page has the *Settings*
   button there.

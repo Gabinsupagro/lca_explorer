@@ -50,7 +50,7 @@ def test_the_defaults_of_settings_start_new_tabs_and_databases():
     # a new tab's view and its reset follow Settings › View options
     assert ": defaultView());" in APP[APP.index("const preferredView = "):]  # unless Settings says: the last tab's
     tab = body("TabTree")
-    assert "preferredStart(!explorer && !!initial?.state).display" in tab and "useState(() => preferredStart().cutoff)" in tab
+    assert "preferredStart(!!initial?.state).display" in tab and "useState(() => preferredStart().cutoff)" in tab
     assert "setView({ ...defaultView(), recipe:" in tab and "...DEFAULT_VIEW, recipe" not in tab
     assert "loadSetting(\"view\", {})" in body("defaultView")
     # a database opened with no picks yet starts with the models, rule set and names of Settings

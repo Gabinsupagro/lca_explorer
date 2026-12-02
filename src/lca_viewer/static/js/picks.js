@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The picks of the left sidebar (impact models, rule set, names) and the *Methods* panel: `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `modelCycle`, `MethodMenu`, the name display (`NameDisplay`, `ModelNameFormat`), `AddMethods`, the reference model.
+// The picks of the left sidebar (impact models, rule set, names) and the *Methods* panel: `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `modelCycle`, `MethodMenu`, the name display (`NameDisplay`, `ModelNameFormat`), `AddMethodsDialog`, the reference model.
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { PROJECT, serverRequest, STORAGE_KEY, useGet } from "./api.js";
@@ -13,16 +13,16 @@ import {
 import { RULE_PALETTES } from "./colors.js";
 import { DEFAULT_VIEW, defaultStart, defaultView, oneGrouping, withOrganize } from "./rows.js";
 import { currentRule, defaultRuleSet } from "./rules.js";
-import { EmptyState, Popover } from "./overlays.js";
+import { EmptyState, Modal, Popover } from "./overlays.js";
 import { MenuButton } from "./menus.js";
 import { ListView, pointOf } from "./list.js";
 import { MappingMenu } from "./mapping-files.js";
 import { EditorContext, PicksContext, SETTINGS } from "./state.js";
-import { findModels, MODEL_SEARCH, modelQuery, modelSource, PanelSearch } from "./search.js";
+import { CountLine, findModels, MODEL_SEARCH, modelQuery, modelSource, NAMES_LAYOUT, NamesFoot, PanelSearch } from "./search.js";
 import { toPredicate } from "./query.js";
 
 export {
-  defaultNameFormat, defaultNaming, defaultPicks, familyOf, ImpactModelList, initPicks, LibraryCoverage, methodKey, MethodMenu,
+  AddMethodsDialog, defaultNameFormat, defaultNaming, defaultPicks, familyOf, ImpactModelList, initPicks, LibraryCoverage, methodKey, MethodMenu,
   methodNamed, methodSummary, modelCycle, ModelNameFormat, NameDisplay, preferredStart, preferredView, RECIPE_PREFERENCES, ReferenceMenu, sameJson,
   savePicks, saveViewPreferences, useReferenceMethod
 };
@@ -243,7 +243,7 @@ function savePicks(info, picks) {
 }
 
 // A method as the Brightway name (family, category, indicator…) shown in parts: the category as the main text, the indicator
-// and what follows in grey, as the products of the explorer
+// and what follows in grey, as the products of the processes
 const methodParts = (m) => { const p = methodPath(m); return { family: familyKey(m), main: p.rest[1] ?? p.family, qual: p.indicator }; };
 // ``Methods`` summary: the main model, and how many more are shown together
 const methodSummary = (info, method, chartMethods) => {
@@ -286,8 +286,8 @@ function modelCycle({ main, setMain, selected, setSelected }) {
 // The Methods panel of the left sidebar: a search of the impact models (words and filters, as the other panels'), then
 // their list (the cycle: ✓ shown together, ★ the main model). A click selects a model; a right-click (Space) opens its
 // floating window, ``onModel(i, x, y)``; a double-click (Enter) opens it in a new tab, ``onModelTab(i)``. *Names*: their
-// name display; *Add impact methods*. ``note``: what a change here applies to.
-function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, note, adder, onModel, onModelTab }) {
+// name display; *Add impact methods…*: their dialog (``onAdd``). ``note``: what a change here applies to.
+function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, note, onAdd, onModel, onModelTab }) {
   const [text, setText] = useState("");
   const [filters, setFilters] = useState(modelQuery);
   const predicate = useMemo(() => toPredicate(filters), [filters]);
@@ -296,6 +296,7 @@ function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, no
   const rows = useMemo(() => findModels(info.methods, text, predicate).map((i) => ({ key: i, model: info.methods[i] })), [info, text, predicate]);
   const { mark } = modelCycle({ main: method, setMain: setMethod, selected: chartMethods, setSelected: setChartMethods });
   const open = onModel && ((r, e) => { const [x, y] = pointOf(e); onModel(r.key, x, y); });
+  const names = html`<${NameDisplay} kind="model" info=${info} />`;
   return html`
     <div class="sidebar-menu">
       ${note && html`<p class="note">${note}</p>`}
@@ -303,13 +304,16 @@ function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, no
         title="Words of an impact model's name or unit. Enter opens the first one in a new tab"
         onKeyDown=${(e) => { if (e.key === "Enter" && searching && rows[0]) onModelTab?.(rows[0].key); else if (e.key === "Escape") setText(""); }}
         query=${filters} setQuery=${setFilters} empty=${modelQuery} fields=${MODEL_SEARCH.fields} schema=${MODEL_SEARCH.schema} source=${source}
-        names=${html`<${NameDisplay} kind="model" info=${info} />`}
+        heading="Impact models" names=${names}
         extra=${html`<${Popover} text="Click a model's box in turn (or x): ✓ shown together, in the multi indicator charts and the matrix; ★ the main model, for the single indicator, the tree and the charts (the one before stays ticked); again to untick it (the first other ticked model becomes the main one). A double-click (or Enter) opens a model in a new tab; a right-click (or Space) opens its floating window. The box of an impact method ticks or unticks all its models." label="Legend of the impact models" />`} />
+      ${NAMES_LAYOUT === "a" && html`<${CountLine} names=${names}>${plural(rows.length, "impact model")}<//>`}
       <${ImpactModelList} rows=${rows} mark=${mark} rowClass=${(r) => (r.key === method ? "current" : "")} filter=${false} unfolded=${searching}
         columnsKey="modelPanelColumns" empty=${searching ? "No impact model matches." : "No impact model."}
         foldedAtFirst=${(family) => family !== familyKey(info.methods[method])} onUse=${onModelTab && ((r) => onModelTab(r.key))} onOpen=${open}
         hint="Right-click or Space: its floating window · Double-click or Enter: open it in a new tab · Its box: shown together ✓, the main model ★" />
-      ${adder && html`<${AddMethods} info=${info} ...${adder} />`}
+      ${onAdd && html`<p class="panel-action"><button onClick=${onAdd} aria-haspopup="dialog"
+        title="Methods of the project and of the methods library that this project was not built with">Add impact methods…</button></p>`}
+      <${NamesFoot} names=${names} />
     </div>`;
 }
 
@@ -322,7 +326,7 @@ const SAMPLE_PROCESS = { name: "market for electricity, high voltage", reference
 // The **name display** of one kind, ``kind``: "process", "flow" or "model" (docs/glossary.md): how it is named
 // everywhere. An app setting, the same for every database (kept in the browser: ``defaultNaming``, ``defaultNameFormat``),
 // which the project open follows at once. In the panel of the left sidebar that lists the kind (*Names* by its search):
-// the recipe of the processes (Process explorer) or of the flows (Biosphere), the name format of the models (Methods)
+// the recipe of the processes (Processes) or of the flows (Biosphere), the name format of the models (Methods)
 function NameDisplay({ kind, info }) {
   const picks = useContext(PicksContext);
   // Every field the database open records (those of its flows read from its project too, if it has one): the tokens of
@@ -382,10 +386,11 @@ function ModelNameFormat({ format, setFormat, sources = true }) {
       </div>`}`;
 }
 
-// More impact methods for the open database, from its Brightway project: their factors are read and only their impacts
-// computed (the model is not built again). ``onAdded``: the server's model has them, the page reads its info again.
-function AddMethods({ info, origin, onAdded }) {
-  const [open, setOpen] = useState(false);
+// The *Add impact methods* dialog (*Methods* panel): more impact methods for the open database, from its Brightway
+// project: their factors are read and only their impacts computed (the model is not built again). It stays mounted
+// while closed, so that an addition running is followed. ``onAdded``: the server's model has them, the page reads its
+// info again.
+function AddMethodsDialog({ info, origin, onAdded, open, onClose }) {
   const [listing, setListing] = useState(null);
   const [error, setError] = useState(null);
   const [chosen, setChosen] = useState(() => new Set());
@@ -422,26 +427,25 @@ function AddMethods({ info, origin, onAdded }) {
     setJob({ status: "running", message: "Starting…" });
     serverRequest("/api/methods/add", { key: PROJECT, methods: names, mappings: used }).then(setJob).catch((e) => setJob({ status: "failed", error: e.message }));
   };
-  if (!open) return html`
-    <p class="note"><button class="link" onClick=${() => setOpen(true)}
-      title=${`Methods of ${origin.project} and of the methods library that this project was not built with`}>Add impact methods…</button></p>`;
+  if (!open) return null;
+  const footer = listing?.length ? html`
+    <${LibraryCoverage} methods=${listing} chosen=${chosen} biosphere=${biosphere} />
+    <div class="row">
+      <button class="primary" disabled=${!names.length || running} onClick=${add}>
+        ${running ? "Adding…" : `Add ${names.length || ""} ${names.length === 1 ? "method" : "methods"}`}</button>
+      ${running && html`<span class="spinner" aria-hidden="true"></span><span class="muted small">${job.message}</span>`}
+      ${job?.status === "done" && html`<span class="muted small">${job.message}</span>`}
+    </div>` : null;
   return html`
-    <h3 class="fold-head">Add impact methods
-      <${Popover} label="About adding methods" text=${`The methods of the project ${origin.project} and of the methods library (Settings › Methods library) that this project was not built with. Only their impacts are computed (the model is not built again): seconds, plus a few for each method on a large database. They are added for all the databases of the project.`} />
-      <button class="link" onClick=${() => setOpen(false)} aria-label="Close">×</button></h3>
+    <${Modal} title="Add impact methods" className="add-methods-dialog" onClose=${onClose} footer=${footer}>
+    <p class="muted small">The methods of the project ${origin.project} and of the methods library (Settings › Methods library) that this project was not built with. Only their impacts are computed (the model is not built again): seconds, plus a few for each method on a large database. They are added for all the databases of the project.</p>
     ${error && html`<div class="error">${error}</div>`}
     ${!listing ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>`
       : !listing.length ? html`<p class="muted small">The project has all the impact methods of ${origin.project} and of the methods library.</p>` : html`
         <${ImpactModelList} methods=${listing} chosen=${chosen} setChosen=${setChosen} />
         ${listing.some((m) => m.library) && html`<div class="row"><${MappingMenu} files=${mapping.files} chosen=${used}
           setChosen=${(ids) => setMapping((m) => ({ ...m, chosen: ids }))}
-          onManage=${() => { savePreference("libraryPanel", "mappings"); SETTINGS.open?.("library"); }} /></div>`}
-        <${LibraryCoverage} methods=${listing} chosen=${chosen} biosphere=${biosphere} />
-        <div class="row">
-          <button class="primary" disabled=${!names.length || running} onClick=${add}>
-            ${running ? "Adding…" : `Add ${names.length || ""} ${names.length === 1 ? "method" : "methods"}`}</button>
-          ${running && html`<span class="spinner" aria-hidden="true"></span><span class="muted small">${job.message}</span>`}
-          ${job?.status === "done" && html`<span class="muted small">${job.message}</span>`}
-        </div>`}
-    ${job?.status === "failed" && html`<div class="error">${job.error}</div>`}`;
+          onManage=${() => { savePreference("libraryPanel", "mappings"); SETTINGS.open?.("library"); }} /></div>`}`}
+    ${job?.status === "failed" && html`<div class="error">${job.error}</div>`}
+    <//>`;
 }
