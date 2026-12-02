@@ -149,11 +149,19 @@ Unfold a project to list what it holds, by type:
 - **Impact methods**: its impact models by impact method, each with its unit. Right-click or double-click a model to
   open its impact model window. If the project is not the one shown, a notice under the row says so and offers to open,
   switch to or build it, and then shows the window. A model the project was not built with is added in the *Methods*
-  panel of the open project (*Manage methods…*, where they are also renamed, edited and removed).
+  panel of the open project (*Manage methods…*, where they are also renamed, edited and removed). The ⋯ of an impact
+  method or model here renames or removes it too (the project closed first). This changes the Brightway project, for
+  Activity Browser too, and a removal cannot be undone. Factors are not edited there.
 
 Databases, technosphere or biosphere, have their lock and ⋯ (*Rename…*, *Remove…*). **+** on *Processes* adds a
 database; on *Flows* and *Impact methods*, the biosphere and impact methods of the Brightway repository. A folded
-project shows how many of each it holds.
+project shows how many technosphere databases, biosphere databases and impact methods it holds.
+
+*Databases graph…* (a project's ⋯) shows which database uses which, and the project's impact methods on the biosphere
+databases their factors are on, with their **linked** (a factor, exchanged by processes), **unlinked** (a factor, no
+process exchanges them) and **uncharacterised** flows (exchanged, no factor). Click an impact method to unfold its
+models. The table under the graph counts them by impact model: its filter chooses what the graph draws, and a number of
+*No factor* lists those flows.
 
 The funnel beside the *Projects* heading shows or hides a box that filters the list by project, database and the impact
 models listed (those of the projects whose *Impact methods* are unfolded); hidden, it filters nothing. The circle arrow

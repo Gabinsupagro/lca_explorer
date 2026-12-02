@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import time
 from pathlib import Path
 
@@ -299,6 +300,14 @@ def database(args) -> None:
         editing.copy_database(args.project, args.name, args.to, args.from_project)
 
 
+def method(args) -> None:
+    """Delete or rename impact methods of a Brightway project, listed in a JSON file."""
+    from . import editing
+
+    listed = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    (editing.delete_methods if args.action == "delete" else editing.rename_methods)(args.project, listed)
+
+
 def defaults(args) -> None:
     """Install the biosphere and impact methods of an ecoinvent version in a project."""
     from .importing import install_defaults
@@ -478,6 +487,13 @@ def main(argv=None) -> None:
     p.add_argument("--to", help="With rename or copy: the new name")
     p.add_argument("--from-project", help="With copy: the project of the database to copy (default: --project)")
     p.set_defaults(func=database)
+
+    p = sub.add_parser("method", help="Delete or rename impact methods of a Brightway project (in BRIGHTWAY2_DIR)")
+    p.add_argument("action", choices=["delete", "rename"])
+    p.add_argument("--project", required=True)
+    p.add_argument("--file", required=True, help="JSON: for delete, a list of method names (each a list of parts); for "
+                                                 "rename, a list of [old name, new name]")
+    p.set_defaults(func=method)
 
     p = sub.add_parser("defaults", help="Install the default biosphere and impact methods of an ecoinvent version "
                                         "from files.brightway.dev into a project (in BRIGHTWAY2_DIR)")

@@ -60,7 +60,7 @@ def test_a_project_lists_its_resources_by_type_in_subsections():
     # nested under their project, the impact models under their impact method
     assert "parent: q.name, depth: 1" in dialog and 'parent: partKey(q.name, "methods"), depth: 2' in dialog
     label = body("PartLabel")
-    for words in ('"Processes", "database"', '"Flows", "biosphere database"', '"Impact methods", "impact model"'):
+    for words in ('"Processes", "technosphere database"', '"Flows", "biosphere database"', '"Impact methods", "impact model"'):
         assert words in label, words
     # in place of the entries of the project's menu
     for gone in ('label: "Biosphere databases…"', 'label: "Impact methods…"', "<${BiosphereView}", "<${MethodsView}"):
@@ -83,8 +83,10 @@ def test_a_project_with_no_row_is_listed_all_the_same():
     assert "if (filtering && !mine.length && !named && !forced(q)) return [];" in dialog
     assert "count: q.twofive ? html`<${ProjectContents} project=${q} />`" in dialog
     contents = body("ProjectContents")
-    for words in ('"database"', '"biosphere database"', '"impact model"'):
+    for words in ('ProcessIcon, technosphereOf(p).length, "technosphere database"', '"biosphere database"', 'p.impact_methods, "impact method"'):
         assert words in contents, words
+    # icons and numbers only: the words are in the tooltip
+    assert "title=${plural(held, noun)}" in contents and "<${Icon} />${count(held)}</span>" in contents
 
 
 def test_the_subsections_add_and_manage_their_resources():

@@ -161,6 +161,76 @@ def rename_database(project: str, name: str, new_name: str) -> None:
     print(f"Renamed database {name} to {new_name} in project {project}", flush=True)
 
 
+def _methods_in(project: str, names: list) -> list[tuple]:
+    """``names`` as the impact methods of the project (the current one afterwards), all there."""
+    import bw2data as bd
+
+    if project not in bd.projects:
+        raise SystemExit(f"No project {project!r}")
+    bd.projects.set_current(project)
+    found = [tuple(name) for name in names]
+    missing = [name for name in found if name not in bd.methods]
+    if missing:
+        raise SystemExit(f"No impact method {' | '.join(missing[0])!r} in project {project!r}")
+    return found
+
+
+def delete_methods(project: str, names: list) -> None:
+    """Delete impact models from a project (their names, Brightway's "methods")."""
+    import bw2data as bd
+
+    found = _methods_in(project, names)
+    for name in found:
+        bd.Method(name).deregister()
+    print(f"Deleted {len(found)} impact models from project {project}", flush=True)
+
+
+def _copy_method(old: tuple, new: tuple, flows: set) -> None:
+    """An impact model copied under a new name, with every factor. ``flows``: the ids of the project's flows."""
+    import bw2data as bd
+
+    data = bd.Method(old).load()
+    method = bd.Method(new)
+    method.register(**bd.methods[old])
+    # Brightway cannot compute with a factor on a deleted flow, and a copy that tries leaves a broken file: computed
+    # without those factors, then every one written
+    kept = [row for row in data if not isinstance(row[0], int) or row[0] in flows]
+    method.write(kept)
+    if len(kept) < len(data):
+        method.write(data, process=False)
+
+
+def rename_methods(project: str, renames: list) -> None:
+    """Rename impact models of a project: ``renames``, ``[old name, new name]`` pairs. Brightway has no rename: each is
+    copied under its new name, then deleted. Nothing is changed unless every new name is free."""
+    import bw2data as bd
+
+    olds = _methods_in(project, [old for old, _ in renames])
+    news = [tuple(str(part).strip() for part in new) for _, new in renames]
+    if not all(news) or not all(all(new) for new in news):
+        raise SystemExit("An impact model needs a name, with no part left empty")
+    taken = [new for k, new in enumerate(news) if new in bd.methods or new in news[:k]]
+    if taken:
+        raise SystemExit(f"Project {project!r} already has an impact method {' | '.join(taken[0])!r}")
+    from bw2data.backends.schema import ActivityDataset
+
+    flows = {i for (i,) in ActivityDataset.select(ActivityDataset.id).tuples()}
+    done = []
+    try:
+        for old, new in zip(olds, news):
+            done.append(new)
+            _copy_method(old, new, flows)
+            print(f"Copied {' | '.join(old)} to {' | '.join(new)}", flush=True)
+    except BaseException:
+        for new in done:
+            if new in bd.methods:
+                bd.Method(new).deregister()
+        raise
+    for old in olds:
+        bd.Method(old).deregister()
+    print(f"Renamed {len(olds)} impact models in project {project}", flush=True)
+
+
 def copy_database(project: str, name: str, new_name: str, from_project: str | None = None) -> None:
     """A copy of a database as ``new_name`` in ``project``: of one of the same project, or of one of ``from_project``.
     From another project the databases it links to (its biosphere, its background) must be in ``project`` by the same

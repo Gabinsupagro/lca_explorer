@@ -12,6 +12,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+import tempfile
 from pathlib import Path
 from typing import Literal
 
@@ -1408,6 +1409,20 @@ class RenameDatabaseRequest(DeleteDatabaseRequest):
     new_name: str
 
 
+class DeleteMethodsRequest(BaseModel):
+    folder: str
+    project: str
+    methods: list[list[str]]
+    """Impact models of the project, by their names."""
+
+
+class RenameMethodsRequest(BaseModel):
+    folder: str
+    project: str
+    renames: list[tuple[list[str], list[str]]]
+    """``[old name, new name]`` of impact models of the project."""
+
+
 class CopyDatabaseRequest(BaseModel):
     folder: str
     project: str
@@ -1576,6 +1591,10 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                 counts_file.write_text(json.dumps(node_counts), encoding="utf-8")
             except OSError:
                 pass  # counted again at the next start
+        for p in projects:
+            # "methods" counts the impact models; the impact methods are their families, the subsections of *Projects*
+            names = sources.project_methods(folder, p["name"]) if p["twofive"] else []
+            p["impact_methods"] = len({_method_family(m["name"]) for m in names})
         return projects
 
     def entries() -> list[dict]:
@@ -2003,6 +2022,74 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             except OSError:
                 pass
         return {"links": found}
+
+    @app.get("/api/brightway/method-links")
+    def brightway_method_links(folder: str, project: str):
+        """The impact methods of a project in its database graph: their linked and unlinked flows, by database of the
+        flows (:func:`method_inventory.method_graph`)."""
+        folder = folder_of(folder)
+        try:
+            p = next((p for p in projects_in(folder) if p["name"] == project), None)
+            if p is None or not p["twofive"]:
+                raise HTTPException(404, f"No Brightway 2.5 project {project!r} in {folder}")
+            return method_inventory.method_graph(folder, p, _method_family)
+        except (ValueError, OSError, sqlite3.Error) as e:
+            raise HTTPException(404, str(e))
+
+    @app.get("/api/brightway/method-uncharacterised")
+    def brightway_method_uncharacterised(folder: str, project: str, method: str | None = None,
+                                         model: str | None = None):
+        """The biosphere flows an impact method (``method``: its name in the database graph) or an impact model
+        (``model``: its name, as JSON) has no factor for (:func:`method_inventory.uncharacterised_flows`)."""
+        folder = folder_of(folder)
+        try:
+            p = twofive_project(folder, project)
+            return method_inventory.uncharacterised_flows(folder, p, _method_family, method,
+                                                          json.loads(model) if model else None)
+        except (ValueError, OSError, sqlite3.Error) as e:
+            raise HTTPException(404, str(e))
+
+    def change_methods(folder: str, project: str, action: str, names: list, listed: list) -> dict:
+        """The job that deletes or renames impact models of a project (``names``: those changed, ``listed``: what the
+        command reads), unless the project is open."""
+        p = twofive_project(folder, project)
+        have = {tuple(m["name"]) for m in sources.project_methods(folder, p["name"])}
+        if not names:
+            raise HTTPException(400, "Choose the impact models")
+        unknown = [name for name in names if tuple(name) not in have]
+        if unknown:
+            raise HTTPException(404, f"No impact method {' | '.join(unknown[0])!r} in project {project!r}")
+        if is_open(folder, project):
+            raise HTTPException(400, f"{project} is open: close it first (Close, in the options of the project)")
+
+        def work(job):
+            with tempfile.TemporaryDirectory() as tmp:  # a file: hundreds of names do not fit a command line
+                file = Path(tmp) / "methods.json"
+                file.write_text(json.dumps(listed), encoding="utf-8")
+                cli(job, folder, ["method", action, "--project", project, "--file", str(file)], ours)
+            done = "removed from" if action == "delete" else "renamed in"
+            return {"message": f"{len(names)} impact model{'s' if len(names) > 1 else ''} {done} {project}"}
+
+        return start(f"impact methods ({project})", (f"{action}-methods", folder, project, json.dumps(listed)), work)
+
+    @app.post("/api/brightway/methods/delete")
+    def delete_methods(req: DeleteMethodsRequest):
+        """Delete impact models from a project; follow it with ``/api/jobs/<id>``."""
+        return change_methods(folder_of(req.folder), req.project, "delete", req.methods, req.methods)
+
+    @app.post("/api/brightway/methods/rename")
+    def rename_methods(req: RenameMethodsRequest):
+        """Rename impact models of a project; follow it with ``/api/jobs/<id>``."""
+        folder = folder_of(req.folder)
+        news = [tuple(part.strip() for part in new) for _, new in req.renames]
+        if any(not new or not all(new) for new in news):
+            raise HTTPException(400, "An impact model needs a name, with no part left empty")
+        have = {tuple(m["name"]) for m in sources.project_methods(folder, twofive_project(folder, req.project)["name"])}
+        taken = [new for k, new in enumerate(news) if new in have or new in news[:k]]
+        if taken:
+            raise HTTPException(400, f"Project {req.project!r} already has an impact method {' | '.join(taken[0])!r}")
+        return change_methods(folder, req.project, "rename", [old for old, _ in req.renames],
+                              [[old, list(new)] for (old, _), new in zip(req.renames, news)])
 
     # ------------------------------------------------ Storage: what the app and Brightway take on disk
 
