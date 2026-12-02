@@ -1459,7 +1459,11 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .storage-list table.plist tr.list-section.muted td { color: var(--muted); }
 .storage-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
 .storage-bulk { margin: 4px 0 12px; }
-.graph-form .chart { border: 1px solid var(--border); border-radius: 4px; }
+.graph-form .chart { flex: none; border: 1px solid var(--border); border-radius: 4px; }
+.graph-form p { margin: 0; }
+.graph-methods .flow-split { display: inline-block; width: 70px; height: 8px; border-radius: 2px; overflow: hidden;
+  background: var(--border); vertical-align: middle; }
+.graph-methods .flow-split i { display: block; height: 100%; background: var(--kind-model); }
 
 /* Name display of processes and flows (*Names* in the sidebar's panels): the recipe fields stack */
 .name-display .recipe-field { min-width: 0; flex-basis: 100%; }

@@ -34,9 +34,9 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/picks.js` | The picks (impact models, rule set, names), the *Methods* panel and the name display | `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `MethodMenu`, `NameDisplay`, `ModelNameFormat`, `methodKey`, `useReferenceMethod` |
 | `js/rules.js` | The *Rules* panel: presets, rules, rule sets, palette switch; the default rule set | `GroupPanel`, `PRESETS`, `PaletteSwitch`, `namedGroups`, `defaultRuleSet` |
 | `js/projects.js` | The *Projects* dialog and project selector: projects, their resources by type (processes, flows, impact methods), imports, builds | `ProjectsDialog`, `ProjectSelector`, `takeModelToOpen` |
-| `js/database-graph.js` | The database graph of a project | `DatabaseGraph` |
 | `js/storage.js` | The *Storage* dialog | `StorageDialog` |
 | `js/folder-tree.js` | The folder tree of impact models (by the parts of their names), in a list | `FolderTree`, `folderTree` |
+| `js/database-graph.js` | The database graph of a project, with its impact methods (two layouts) | `DatabaseGraph` |
 | `js/mapping-files.js` | Mapping files: their panel and the menu that chooses them | `MappingFiles`, `MappingMenu`, `useMappingFiles` |
 | `js/methods-library.js` | *Settings › Methods library*: the library, the models of the projects, coverage, *Database flows* | `MethodsLibrary` |
 | `js/markdown.js` | Markdown, for descriptions, read and typed | `Markdown`, `MarkdownField` |

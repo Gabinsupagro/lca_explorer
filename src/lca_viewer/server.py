@@ -1961,6 +1961,19 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                 pass
         return {"links": found}
 
+    @app.get("/api/brightway/method-links")
+    def brightway_method_links(folder: str, project: str):
+        """The impact methods of a project in its database graph: their linked and unlinked flows, by database of the
+        flows (:func:`method_inventory.method_graph`)."""
+        folder = folder_of(folder)
+        try:
+            p = next((p for p in projects_in(folder) if p["name"] == project), None)
+            if p is None or not p["twofive"]:
+                raise HTTPException(404, f"No Brightway 2.5 project {project!r} in {folder}")
+            return method_inventory.method_graph(folder, p, _method_family)
+        except (ValueError, OSError, sqlite3.Error) as e:
+            raise HTTPException(404, str(e))
+
     # ------------------------------------------------ Storage: what the app and Brightway take on disk
 
     def storage_items() -> dict[str, dict]:

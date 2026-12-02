@@ -33,3 +33,13 @@ def test_the_databases_take_the_state_of_their_project():
     # a project is built and opened whole: the server gives its state, none per database
     graph = body("graphOption")
     assert "const model = project.model;" in graph and "d.model" not in graph
+
+
+def test_the_impact_methods_have_two_layouts_and_load_after_the_graph():
+    graph = body("DatabaseGraph")
+    assert "/api/brightway/method-links" in graph and "/api/brightway/links" in graph
+    assert 'layout === "A" ? methodsInGraph(found, open) : methodsAsOne(found)' in graph
+    assert 'layout === "B" && any && html`<${MethodsTable}' in graph
+    assert '["A", "Proposal A: in the graph"' in APP and '["B", "Proposal B: graph and table"' in APP
+    # the words are those of the glossary: unlinked flows have a factor but no process exchanges them
+    assert "<b>Unlinked</b> flows: a factor, but no" in graph

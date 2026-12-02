@@ -40,6 +40,17 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   top, then the last one opened, folded; a click on a project's arrow unfolds it; both are remembered. The list's
   filter box and its toolbar are hidden until the funnel beside the *Projects* heading shows them (remembered);
   hidden, they filter nothing.
+- **Impact methods in the database graph** (2026-12-02), in two layouts to choose between (*Proposal A* / *Proposal B*,
+  the choice remembered). Both connect the impact methods to the databases that hold the flows their factors are on,
+  with the numbers of **linked flows** (a factor, and processes of the project exchange them) and **unlinked flows** (a
+  factor, but no process exchanges them: in the project or not, apart in the tooltip), each flow counted once; the
+  graph shows first, then they are counted (`/api/brightway/method-links`, a few seconds the first time). The project's
+  own impact methods, not those of the methods library.
+  - *A, in the graph*: each impact method a node, in a column under the biosphere databases, its numbers under its
+    name; a click unfolds its impact models. Drag to move (the wheel scrolls the dialog).
+  - *B, graph and table*: one node *Impact methods*, its numbers on its arrows, and under the graph a folder tree of
+    the impact methods unfolding to their impact models: *Found* in the project, *Linked*, *Unlinked*, *Not in project*
+    (when some), the linked share, or linked + unlinked per database when there are several.
 - **A project's resources by type** (2026-12-01; a first version had biosphere databases and impact methods in the
   project's ⋯ menu instead): under a project, three subsections (nested sections of the list, `partSections`), each
   with its count, folded or not as left. *Processes* (unfolded at first): its technosphere databases (an empty database

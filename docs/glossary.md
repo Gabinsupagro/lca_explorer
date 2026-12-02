@@ -175,6 +175,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Models shown together** | The impact models ticked ✓: the columns of *Multi indicator* and of the *Multi indicator matrix*. | |
 | **Characterisation factor** (**factor**) | The impact of one unit of a flow in one impact model. | |
 | **Coverage** | For an impact model, its factors on flows of the database, and its unlinked flows. | |
+| **Linked flows** | The flows an impact model has a factor for and that a process of the database exchanges: only they change a result. |
 | **Unlinked flows** | The flows an impact model has a factor for but that no process of the database exchanges: their factors are dropped without a word. | Different from an *unlinked exchange* (4.2). |
 | **Uncharacterised flows** | The flows of an inventory that the impact model has no factor for. | |
 | **Library model** | An impact model of the methods library (4.4). | |
@@ -262,7 +263,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Built database** | What a build makes: `A`, `B`, the factors and the metadata (`BuiltDatabase`). It does not depend on Brightway. |
 | **Rebuild**, **outdated** | A project with a database added, changed or removed since its build has to be built again (*Rebuild required*). Its **methods stamp** marks it outdated when its impact methods change. |
 | **Project cache** | The cache of one project, made of **segments**: the matrices and `G` rows of one database, or of databases that use each other. Opening the project joins them all. |
-| **Database graph** | Which database uses which, read from the exchanges. |
+| **Database graph** | Which database uses which, read from the exchanges; it also shows the impact methods of the project on the databases of their flows, with their linked and unlinked flows. |
 | **`A`, `B`, `CF`, `U`, `G`, `s`** | Technosphere matrix (links), biosphere matrix, factors, direct impacts (`CF·B`), cumulative impacts per unit of product (`(Aᵀ)⁻¹Uᵀ`), supply vector. |
 | **Reading exchanges** | The end of a build, which reads comments, uncertainty and pedigree; the project opens before it ends. |
 | **Storage** | The disk the caches and projects take, and the dialog that clears it. |

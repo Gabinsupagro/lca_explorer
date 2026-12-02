@@ -27,6 +27,9 @@ Changes on `dev`, not released yet.
 - **Header line of process and flow windows** (*Names*, in the Process explorer and *Biosphere*): choose what the line
   under the name shows, from any field the database records (classifications, comment, production volume, CAS number,
   synonyms…); empty ones are left out. By default it reads as before.
+- **Impact methods in the databases graph** (*Projects*, a project's ⋯, *Databases graph…*): each connected to the
+  biosphere databases its factors are on, with its linked and unlinked flows, unfolding to its impact models. Two
+  layouts to try, *Proposal A* (in the graph) and *Proposal B* (graph and table).
 - **Processes have an icon** on their tabs and window headers, as flows and impact models do.
 - **Fixed**: a very long process or flow name could push the × of its tab, the **+** or the icons of a window out of
   reach. Names are now cut short (whole in the tooltip), and a tab bar with many tabs scrolls.
