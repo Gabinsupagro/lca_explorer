@@ -140,7 +140,9 @@ const FIELD_LABELS = {
 };
 // flow_type: "product" or "waste" (the sign of what the process produces), not a type of elementary flow
 FIELD_LABELS.flow_type = "product / waste";
-const FLOW_FIELD_LABELS = { name: "substance", compartment: "compartment", subcompartment: "subcompartment", unit: "unit", database: "database",
+// used_by, characterised_by: of the flows of the *Biosphere* panel only
+const FLOW_FIELD_LABELS = { name: "substance", compartment: "compartment", subcompartment: "subcompartment", unit: "unit", database: "biosphere database",
+  used_by: "used by database", characterised_by: "characterised by",
   exchange_type: "exchange type", exchange_amount: "exchange amount" };
 // A classification a database records besides ISIC and CPC is a field under its own name (``query.classification_field``)
 const CLASSIFICATION = "classification.";
@@ -164,7 +166,7 @@ function useValues(field, text, flows, source) {
   return values;
 }
 
-const SHORT_FIELDS = new Set(["unit", "activity_type", "flow_type", "database", "compartment", "exchange_type"]);
+const SHORT_FIELDS = new Set(["unit", "activity_type", "flow_type", "database", "compartment", "exchange_type", "used_by", "characterised_by"]);
 // ISIC and CPC classes are written "code:name" in the data, so a code is matched on the start of it
 const CLASS_FIELDS = new Set(["isic", "cpc"]);
 
@@ -175,7 +177,7 @@ const CLASS_FIELDS = new Set(["isic", "cpc"]);
 // placeholder?(field, op) }
 const databaseSchema = (flows) => ({
   label: (f) => fieldLabel(f, flows), ops: opsOf, number: (f) => NUMBER_FIELDS.has(f), short: (f) => SHORT_FIELDS.has(f),
-  classes: (f) => CLASS_FIELDS.has(f), help: (f) => !NUMBER_FIELDS.has(f), next: () => newCondition(flows ? "compartment" : "location", "eq"),
+  classes: (f) => CLASS_FIELDS.has(f), help: (f) => !NUMBER_FIELDS.has(f), next: () => newCondition(flows ? "compartment" : "location", "contains"),
 });
 
 function FieldHelp({ condition, flows, source, onPick, schema = databaseSchema(flows) }) {

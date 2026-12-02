@@ -95,8 +95,8 @@ input, select {
 }
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 
-.app { display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
-/* The panel of results under a search box (the Process explorer's, a picker's) */
+.app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
+/* The panel of results under a search box (a picker's) */
 .search-panel {
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 10; width: max(100%, min(680px, 92vw));
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
@@ -123,10 +123,27 @@ select.method { max-width: 300px; }
 .cutoff { width: 64px; }
 
 
+/* The title bar, across the top (36px: windows.js keeps floating windows under it): the app's name; in the middle back,
+   forward, the closed tabs and the search field */
+.title-bar { display: grid; grid-template-columns: 1fr minmax(0, 640px) 1fr; align-items: center; column-gap: 8px; box-sizing: border-box; height: 36px; min-width: 0;
+  padding: 0 8px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 12px; user-select: none; }
+.title-bar .app-name { grid-column: 1; justify-self: start; min-width: 0; overflow: hidden; white-space: nowrap; font-weight: 600; }
+.title-center { grid-column: 2; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.title-center button { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 26px; padding: 0 6px; border: none; border-radius: 4px; background: none; color: var(--muted); }
+.title-center button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.title-center button:disabled { opacity: .35; cursor: default; }
+.title-center .menu-button { display: inline-flex; flex: none; }
+.title-center button.title-search { flex: 1; min-width: 0; gap: 6px; margin-left: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.title-center button.title-search:hover { border-color: var(--accent); }
+.title-search-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.title-search-keys { flex: none; font-size: 11px; opacity: .7; }
+@media (max-width: 900px) { .title-bar { grid-template-columns: auto minmax(0, 1fr); } }
+@media (max-width: 560px) { .title-search-keys { display: none; } }
+
 /* Workspace: panes of tabs (split left/right or top/bottom) and the left sidebar */
-/* The search of the page: a box over it, above the floating windows (which rise as they are clicked), under the menus
+/* The search of the page: a box over it, hanging over the search field of the title bar, above the floating windows (which rise as they are clicked), under the menus
    and the dialogs; its results scroll */
-.search-backdrop { position: fixed; inset: 0; z-index: 38000; display: flex; justify-content: center; align-items: flex-start; padding: 8vh 12px 12px; background: rgba(0,0,0,.18); }
+.search-backdrop { position: fixed; inset: 0; z-index: 38000; display: flex; justify-content: center; align-items: flex-start; padding: 4px 12px 12px; background: rgba(0,0,0,.18); }
 .search-box { display: flex; flex-direction: column; width: min(720px, 100%); max-height: 100%; background: var(--panel); border: 1px solid var(--border);
   border-radius: 10px; box-shadow: 0 16px 48px rgba(0,0,0,.28); overflow: hidden; }
 .search-line { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: var(--muted); }
@@ -219,22 +236,16 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 /* The search of one process in a box (ProcessSearch): the box takes the width given to it, its results hang under it */
 .process-search { position: relative; }
 .process-search-input { width: 100%; }
-/* The Process explorer, the Biosphere and the Methods panels of the left sidebar: a column of their own, the search on top */
+/* The Processes, Biosphere and Methods panels of the left sidebar: a column of their own, the search on top */
 .sidebar-column { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.explorer-panel, .biosphere-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.explorer-tree { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-/* The head of a panel's search (Process explorer, Biosphere, Methods): the box, the name display, the filters */
+.processes-panel, .biosphere-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+/* The head of a panel's search (Processes, Biosphere, Methods): the title, the box, the filters */
 .panel-search { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .panel-search-line { display: flex; align-items: center; gap: 6px; }
 .panel-search-line input { flex: 1; min-width: 0; }
-.panel-search .names-toggle { flex: none; padding: 4px 8px; color: var(--muted); }
-.panel-search .names-toggle.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-.panel-search-names { max-height: 34vh; overflow: auto; padding: 4px 0 6px; border-bottom: 1px solid var(--border); font-size: 12px; }
-.panel-search-names .recipe-kind { display: none; }  /* the panel says whose names */
-.panel-search-names .note { margin: 4px 0; }
 .panel-search .query-builder .row { margin: 2px 0; }
 .panel-search-clear { align-self: flex-start; }
-.found-count { flex: none; display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px 0; font-size: 12px; }
+.found-count { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px 0; font-size: 12px; }
 /* The list of what a panel's search found: rows of two lines, the name over its secondary part */
 .sidebar-column .found-list { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 0 4px; font-size: 12px; }
 .found-list .list-body { flex: 1; min-height: 0; overflow: auto; }
@@ -242,9 +253,17 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .found-list .name-text { display: flex; flex-direction: column; flex: 1; }
 .found-main, .found-qual { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .found-qual { font-size: 11px; }
-.explorer-panel .toolbar { flex-wrap: wrap; }
-.explorer-panel .toolbar .breadcrumb { flex-basis: 100%; order: 3; }
-.explorer-panel .explorer-tree .empty .error { padding: 0 0 8px; }
+.panel-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; }
+.panel-title button { font-weight: 400; font-size: 12px; }
+.dialog.names-dialog { width: min(480px, calc(100vw - 32px)); }
+.names-dialog .recipe-kind { display: none; }
+.dialog.manage-dialog { width: min(860px, calc(100vw - 32px)); height: min(720px, 88vh); }
+.manage-dialog .dialog-body { flex: 1; min-height: 0; overflow: auto; }
+.manage-pick { max-height: 280px; overflow: auto; }
+.manage-pick-name input { vertical-align: middle; margin: 0 6px 0 0; }
+.manage-pick-name .found-qual { margin-left: 8px; }
+.manage-dialog button.link:disabled { opacity: .45; cursor: default; text-decoration: none; }
+.panel-action { flex: none; margin: 6px 0; }
 /* A condition of the filters in a narrow place (the sidebar): its parts share the line, the value taking what is left */
 .sidebar-column .query-builder .condition { flex-wrap: nowrap; gap: 4px; }
 .sidebar-column .query-builder .condition select { min-width: 0; flex: 0 1 auto; padding-left: 4px; padding-right: 4px; }
@@ -635,10 +654,7 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 
 /* The menus of the left sidebar */
 .sidebar-menu .note { margin: 0 0 6px; }
-/* The left sidebar: the search icon on top of its panel bar; Rules (the rules of a tree, put in a slot by the tree) */
-.panel-bar.vertical .sidebar-search { display: flex; justify-content: center; align-items: center; margin: 0 0 4px; padding: 8px 0; border: none;
-  border-bottom: 1px solid var(--border); border-radius: 0; background: none; color: var(--muted); }
-.panel-bar.vertical .sidebar-search:hover { color: var(--accent); background: var(--hover); }
+/* The left sidebar; Rules (the rules of a tree, put in a slot by the tree) */
 .left-sidebar { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
 .left-sidebar.hidden { border-right: 1px solid var(--border); }
 .left-sidebar .sidebar-main { flex: 1; display: flex; min-width: 0; min-height: 0; }
@@ -673,18 +689,15 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 .status-bar .status-field + .status-field { border-left: 1px solid var(--border); }
 .status-bar button.status-field:hover { color: var(--text); background: var(--hover); }
 .status-bar .status-label { flex: none; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
-.status-bar .menu-button { flex: none; border-left: 1px solid var(--border); }
 /* a field squeezed by the notices is cut, not drawn over the next one */
 .status-bar .status-field { overflow: hidden; white-space: nowrap; }
 .status-bar button.welcome-settings { align-items: center; }
-/* At the right: the notices of the project, then the app's name and version */
+/* At the right: the notices of the project */
 .status-bar .status { flex: none; padding: 0 8px; }
 .status-bar button.status-notice { flex: none; margin: 1px 4px; padding: 1px 8px; border: 1px solid var(--border); color: var(--text); }
 .status-bar button.status-notice.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
 .status-bar button.status-notice.primary:disabled { opacity: .6; }
 .status-bar button.status-notice.staged-notice { background: var(--selected); }
-.status-bar .status-field.app-name { flex: none; white-space: nowrap; font-weight: 600; padding-right: 4px; }
-.status-bar .app-version { font-weight: 400; }
 /* Whole product system: what a group is made of, and "Go to in tree" */
 table.results tr.clickable { cursor: pointer; }
 table.results tr.clickable:hover td { background: var(--hover); }
@@ -939,6 +952,7 @@ table.load-table tr.muted td { color: var(--muted); }
 .project-part { display: inline-flex; align-items: center; gap: 5px; }
 .project-part .muted { margin-left: 4px; font-size: 12px; }
 .project-part.processes > svg { color: var(--kind-process); }
+.project-contents .processes > svg { color: var(--kind-process); }
 .project-contents .biosphere > svg, .project-part.flows > svg { color: var(--kind-flow); }
 .project-contents .methods > svg, .project-part.methods > svg { color: var(--kind-model); }
 /* A narrow window: the counts go under the name rather than being squeezed */
@@ -1399,6 +1413,7 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .setting-name { font-weight: 600; }
 .setting-control { flex: none; max-width: 60%; display: flex; justify-content: flex-end; }
 .setting-row { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.setting-columns { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .setting-switch { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .setting .cutoff-input { width: 64px; }
 .setting-input { width: 180px; }
@@ -1419,6 +1434,7 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
   .settings-nav { width: auto; flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--border); }
   .setting { flex-direction: column; gap: 6px; }
   .setting-control { max-width: none; justify-content: flex-start; }
+  .setting-columns { align-items: flex-start; }
 }
 .rule-colours { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .rule-colours li { display: flex; align-items: center; gap: 8px; }
@@ -1428,7 +1444,6 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .kind-mark.model { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 6px;
   border-radius: 5px; background: var(--kind-model-soft); color: var(--kind-model); vertical-align: -4px; }
 .model-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
-.model-controls .compare-with select { max-width: 260px; }
 /* ref. (the method of the window) and comp. (the one it is compared with): tags beside their names, units under the
    factor columns; a unit that differs from the reference's is flagged */
 .role-tag { display: inline-block; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 500; vertical-align: 2px;
@@ -1459,7 +1474,21 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .storage-list table.plist tr.list-section.muted td { color: var(--muted); }
 .storage-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
 .storage-bulk { margin: 4px 0 12px; }
-.graph-form .chart { border: 1px solid var(--border); border-radius: 4px; }
+.graph-form .chart { flex: none; }
+/* the graph in a box of its own height, so that the table under it stays within reach however tall the graph is */
+.graph-scroll { flex: none; max-height: 52vh; overflow: auto; border: 1px solid var(--border); border-radius: 4px; }
+.graph-head { display: flex; align-items: center; gap: 10px; }
+.graph-head h4, .graph-head h5 { margin: 0; }
+.graph-head button:last-child { margin-left: auto; }
+.graph-flows { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
+.graph-flows label.check { flex-direction: row; align-items: center; gap: 6px; }
+/* the names keep their room: with a column per database of flows, the table scrolls sideways */
+.graph-methods { overflow-x: auto; }
+.graph-methods table.plist col:first-child { width: 270px; }
+.graph-methods table.plist td.num, .graph-flows table.plist td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.graph-methods .flow-split { display: inline-block; width: 70px; height: 8px; border-radius: 2px; overflow: hidden;
+  background: var(--border); vertical-align: middle; }
+.graph-methods .flow-split i { display: block; height: 100%; background: var(--kind-model); }
 
 /* Name display of processes and flows (*Names* in the sidebar's panels): the recipe fields stack */
 .name-display .recipe-field { min-width: 0; flex-basis: 100%; }
@@ -1514,7 +1543,6 @@ section.fold.model-unlinked { margin-top: 10px; }
   .left-sidebar .sidebar-main { flex-direction: column; }
   .panel-bar.vertical { width: auto; padding: 0 6px; border-right: none; border-bottom: 1px solid var(--border); }
   .panel-bar.vertical { flex-direction: row; }
-  .panel-bar.vertical .sidebar-search { margin: 0 4px 0 0; padding: 7px 10px; border-bottom: none; border-right: 1px solid var(--border); }
   .panel-bar.vertical .panel-bar-list { flex-direction: row; }
   .panel-bar.vertical .panel-bar-list button { padding: 7px 10px; border-left: none; border-bottom: 2px solid transparent; }
   .panel-bar.vertical .panel-bar-list button.active { border-bottom-color: var(--accent); }
@@ -1526,15 +1554,31 @@ section.fold.model-unlinked { margin-top: 10px; }
 }
 
 /* ------------------------------------------------------------------ Edit mode (a window's pencil)
-   Only the process window being edited changes colour: its tab, header line, frame and accent. */
-.window.process-window.editing, .pane.editing, .pane-tab.editing { --kind: var(--edit); }
-.window.process-window.editing { --accent: var(--edit); --accent-soft: var(--edit-soft); --bar: var(--edit-bar); }
-.window.process-window.editing > .window-header, .pane-tab.editing { background: var(--edit-soft); }
+   Only the window being edited changes colour: its tab, header line, frame and accent. */
+.window.editing, .pane.editing, .pane-tab.editing { --kind: var(--edit); }
+.window.editing { --accent: var(--edit); --accent-soft: var(--edit-soft); --bar: var(--edit-bar); }
+.window.editing > .window-header, .pane-tab.editing { background: var(--edit-soft); }
 .window-header-icons button.edit-btn, .window-header-icons button.compare-btn, .window-header-icons button.dock-btn { display: inline-flex; align-items: center; color: var(--muted); }
 .window-header-icons button.compare-btn:hover, .window-header-icons button.dock-btn:hover { color: var(--text); }
 .window-header-icons button.edit-btn.active { color: var(--edit); border-color: var(--edit); background: var(--panel); }
 .info-body table.exchange-editor td textarea.field.text-field { height: auto; min-height: 40px; line-height: 1.45; }
 .info-body .recorded table.kv th { white-space: nowrap; padding-right: 12px; }  /* a field name in full */
+
+/* Flow and impact model windows being edited: factors typed in their rows, what was added above the table */
+.factor-edit { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.factor-edit input.field.short { width: 88px; text-align: right; }
+.factor-edit.changed input.field { border-color: var(--edit); background: var(--edit-soft); }
+.factor-edit button.factor-act { border: none; background: none; padding: 0 2px; color: var(--muted); line-height: 1; }
+.factor-edit button.factor-act:hover { color: var(--bar-negative); }
+.model-edit { margin-bottom: 10px; }
+.model-edit table.kv td .field, .info-body section > table.kv td input.field { width: 100%; box-sizing: border-box; }
+.model-edit table.kv td .factor-edit input.field.short { width: 88px; }
+.model-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.model-add > :last-child { flex: 1; min-width: 220px; }
+.info-body table.model-added th { width: auto; padding-right: 12px; }
+/* The compare window of flows: a line that differs from one flow to another */
+.compare-information tbody th { font-weight: 400; }
+.compare-information tbody tr.differs > th, .compare-information tbody tr.differs > td { font-weight: 600; }
 
 /* Impacts lists (*By process*, *By flow*): a group or merged row (its chevron, its actions, its name being typed) and the
    rows of a group unfolded */
@@ -1545,3 +1589,19 @@ section.fold.model-unlinked { margin-top: 10px; }
 .contribution-list .name-text:has(> input.rename) { flex: 1; display: flex; gap: 4px; }
 .contribution-list .name-text input.rename { flex: 1; min-width: 0; height: 20px; padding: 0 4px; font: inherit; }
 .contribution-list table.plist tr.member .name-text { color: var(--muted); }
+
+/* The panels of the left sidebar: a title line with the funnel of the filters and *Name display…* */
+.panel-title-tools { display: inline-flex; align-items: center; gap: 4px; }
+.panel-title .filter-toggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+/* A row selected in the sidebar shows all its text */
+.cell-full { display: none; }
+.sidebar-column .list-view table.plist tr.exchange.selected > td { height: auto; padding-top: 3px; padding-bottom: 3px; vertical-align: top; }
+.sidebar-column .list-view table.plist tr.exchange.selected > td, .sidebar-column .list-view table.plist tr.exchange.selected > td :not(button) {
+  white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.sidebar-column .list-view tr.selected .cell-short { display: none; }
+.sidebar-column .list-view tr.selected .cell-full { display: flex; flex-direction: column; }
+.settings-names h4 { margin: 14px 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
+.settings-names .recipe-kind { display: none; }
+/* Columns resized by dragging the edge of a header (js/column-resize.js) */
+thead.col-edge, thead.col-edge * { cursor: col-resize !important; user-select: none; }
+:where(table.resized) :where(td, th) { overflow: hidden; text-overflow: ellipsis; }

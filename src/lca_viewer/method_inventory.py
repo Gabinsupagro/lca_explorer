@@ -296,6 +296,158 @@ def _without(base, project: str, exchanged: dict, characterised: set, substances
     return sorted(out, key=lambda f: (not f["elsewhere"], -f["exchanges"], f["name"].lower()))
 
 
+# ---------------------------------------------------------------- the impact methods in the database graph
+
+_graphs: dict[str, tuple[tuple, dict, dict]] = {}
+_graph_lock = threading.Lock()
+
+
+def _taken_flows(base, project: str, flows: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """Of ``flows`` (keys), those that are the input of an exchange: the flows processes exchange, as
+    :func:`exchanged_flows` finds them over all the databases, but from the index of the exchanges alone (under a second
+    where that reads every exchange, 15 to 30 s with ecoinvent)."""
+    path = sources.project_dir(base, project) / "lci" / "databases.db"
+    databases = sorted({d for d, _ in flows})
+    if not databases:
+        return set()
+    with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
+        return flows & set(con.execute("SELECT DISTINCT input_database, input_code FROM exchangedataset "
+                                       f"WHERE input_database IN ({','.join('?' * len(databases))})", databases))
+
+
+def method_graph(base, project: dict, family) -> dict:
+    """The impact methods of a project against its elementary flows, for the database graph. ``project``: as
+    :func:`sources.brightway_projects` lists it; ``family(name)``: the (source, family) of an impact model's name,
+    which makes its impact method. Read from the project's files (a few seconds the first time), then kept until its
+    exchanges or its impact methods are written again.
+
+    Flows are counted once each, factors of 0 left out. **Linked** flows: those with a factor that processes of the
+    project exchange (only they change a result). **Unlinked flows** (glossary 3.2): those with a factor that no
+    process exchanges, either in a database of the project or not in the project at all (**missing**).
+
+    ``{"biospheres": [{"database", "exchanged"}], "all": counts, "unread": impact models whose factors cannot be read,
+    "methods": [{"name", "models": [{"name", "unit", "error"?, ...counts}], ...counts}]}``, counts: ``{"linked",
+    "unlinked", "missing", "uncharacterised", "links": {database: {"linked", "unlinked"}}}`` (``unlinked`` includes
+    ``missing``; ``uncharacterised``: see :func:`uncharacterised_flows`, those processes exchange). An impact method
+    counts each flow once over its impact models, ``all`` over all of them."""
+    return _graph(base, project, family)[0]
+
+
+def _graph(base, project: dict, family) -> tuple[dict, dict]:
+    """:func:`method_graph`, and the flows that have a factor, by ``("method", name)``, ``("model", name)`` and
+    ``("all",)``."""
+    directory = sources.project_dir(base, project["name"])
+    stamp = (sources._file_stamp(directory / "lci" / "databases.db"), project.get("methods_stamp"))
+    with _graph_lock:
+        cached = _graphs.get(str(directory))
+        if cached and cached[0] == stamp:
+            return cached[1], cached[2]
+        out, factors = _method_graph(base, project, family)
+        _graphs[str(directory)] = (stamp, out, factors)
+        return out, factors
+
+
+def _databases_of(found: set, project_databases) -> set[str]:
+    """The databases whose flows are compared with the factors of an impact method or model: those that hold some of
+    them (an impact method of one release of a biosphere says nothing of another); all, when none does."""
+    return {database for database, _ in found} or set(project_databases)
+
+
+def uncharacterised_flows(base, project: dict, family, method: str | None = None, model=None) -> dict:
+    """The biosphere flows that an impact method (``method``: its name in :func:`method_graph`; none of its impact
+    models) or one impact model (``model``: its name) has no factor for, in the databases that hold flows of its
+    factors: ``{"flows": [{"database", "name", "compartment", "unit", "exchanged"}]}``, those processes exchange first.
+    Without either: those no impact model of the project has a factor for."""
+    out, factors = _graph(base, project, family)
+    key = ("model", tuple(model)) if model else ("method", method) if method else ("all",)
+    if key not in factors:
+        raise ValueError(f"No such impact {'model' if model else 'method'} in project {project['name']!r}")
+    name = project["name"]
+    flows = methods_library.project_flows(base, name)
+    exchanged = _taken_flows(base, name, {(f["database"], f["code"]) for f in flows})
+    found = factors[key]
+    databases = _databases_of(found, (b["database"] for b in out["biospheres"]))
+    rows = [{"database": f["database"], "name": f["name"], "compartment": ", ".join(f["categories"]),
+             "unit": f["unit"], "exchanged": (f["database"], f["code"]) in exchanged}
+            for f in flows if f["database"] in databases and (f["database"], f["code"]) not in found]
+    return {"flows": sorted(rows, key=lambda r: (not r["exchanged"], r["name"].lower(), r["compartment"]))}
+
+
+def _method_graph(base, project: dict, family) -> tuple[dict, dict]:
+    name = project["name"]
+    flows = methods_library.project_flows(base, name)
+    by_id = {f["id"]: (f["database"], f["code"]) for f in flows}
+    known = set(by_id.values())
+    exchanged = _taken_flows(base, name, known)
+    taken: dict[str, set] = {}  # the flows processes exchange, by database
+    for flow in exchanged:
+        taken.setdefault(flow[0], set()).add(flow)
+    biosphere_names = {d["name"] for d in project["databases"] if not d["processes"] and d["flows"]}
+    factors: dict[tuple, set] = {}
+
+    def counts(found: set, missing: set) -> dict:
+        links: dict[str, dict] = {}
+        for flow in found:
+            row = links.setdefault(flow[0], {"linked": 0, "unlinked": 0})
+            row["linked" if flow in exchanged else "unlinked"] += 1
+        return {"linked": sum(r["linked"] for r in links.values()),
+                "unlinked": sum(r["unlinked"] for r in links.values()) + len(missing),
+                "missing": len(missing), "links": links,
+                "uncharacterised": sum(len(taken.get(d, set()) - found) for d in _databases_of(found, biosphere_names))}
+
+    try:
+        listed = methods_library.project_methods(base, name)
+    except ValueError:  # a project with no impact method
+        listed = []
+    methods: dict[str, dict] = {}
+    every, every_missing, unread = set(), set(), 0
+    for model, meta in listed:
+        source, group = family(model)
+        method = methods.setdefault(f"{group} · {source}" if source else group,
+                                    {"found": set(), "missing": set(), "models": []})
+        row = {"name": model, "unit": meta.get("unit", "")}
+        method["models"].append(row)
+        try:
+            data = methods_library.method_rows(base, name, model, meta)
+        except ValueError as e:
+            row["error"] = str(e)
+            unread += 1
+            continue
+        found, missing = set(), set()
+        for factor in data:
+            if not isinstance(factor, (list, tuple)) or len(factor) < 2:
+                continue
+            ref, cf = factor[0], factor[1]
+            if (cf.get("amount", 0.0) if isinstance(cf, dict) else cf) == 0:
+                continue
+            if isinstance(ref, (list, tuple)):  # a key
+                (found if tuple(ref) in known else missing).add(tuple(ref))
+            elif int(ref) in by_id:  # a node id
+                found.add(by_id[int(ref)])
+            else:
+                missing.add(int(ref))
+        row.update(counts(found, missing))
+        factors[("model", tuple(model))] = found
+        method["found"] |= found
+        method["missing"] |= missing
+        every |= found
+        every_missing |= missing
+
+    # Every biosphere database of the project (one no factor is on too), and any other that holds factors' flows
+    biospheres = {d: 0 for d in biosphere_names}
+    for database, _ in every:
+        biospheres.setdefault(database, 0)
+    for database, _ in exchanged:
+        if database in biospheres:
+            biospheres[database] += 1
+    factors[("all",)] = every
+    factors.update({("method", label): m["found"] for label, m in methods.items()})
+    return {"biospheres": [{"database": d, "exchanged": n} for d, n in sorted(biospheres.items())],
+            "all": counts(every, every_missing), "unread": unread,
+            "methods": [{"name": label, **counts(m["found"], m["missing"]), "models": m["models"]}
+                        for label, m in sorted(methods.items(), key=lambda kv: kv[0].lower())]}, factors
+
+
 # ---------------------------------------------------------------- API (/api/library/inventory, /api/library/coverage…)
 
 from pydantic import BaseModel  # noqa: E402  (the requests of the API; FastAPI reads them at module level)

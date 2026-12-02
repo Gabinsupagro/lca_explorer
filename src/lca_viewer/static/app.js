@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The page: `App` (the left sidebar, the workspace, the status bar, the search, the dialogs) and its render.
+// The page: `App` (the title bar, the left sidebar, the workspace, the status bar, the search, the dialogs) and its render.
 // The modules of the page are in js/; which module holds what: CLAUDE.md, next to this file.
 import { h, render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -10,22 +10,22 @@ import {
 } from "./js/api.js";
 import { loadPreference, loadSaved, savePreference } from "./js/prefs.js";
 import {
-  EditorContext, EXPLORER, keyboardOwner, MODEL_WINDOW_OPENERS, PicksContext, ROOT_SETTERS, SETTINGS, setKeyboardOwner,
-  WindowsContext
+  EditorContext, PicksContext, ROOT_SETTERS, SETTINGS, WindowsContext
 } from "./js/state.js";
 import { applyNaming, methodLabel, nameFormat } from "./js/names.js";
 import { applyPalette, RULE_PALETTES } from "./js/colors.js";
 import { truncate } from "./js/format.js";
 import { SettingsIcon } from "./js/icons.js";
 import { EmptyState, Notice, Status } from "./js/overlays.js";
-import { MenuButton } from "./js/menus.js";
 import { FocusField, showUndock, undockedRect, undockPoint, undockStyle } from "./js/windows.js";
 import { GlobalSearch } from "./js/search.js";
 import { defaultPicks, initPicks, methodNamed, methodSummary, savePicks } from "./js/picks.js";
+import { ManageMethodsDialog, ManageNodesDialog } from "./js/manage.js";
 import { ProjectsDialog, takeModelToOpen } from "./js/projects.js";
 import { bwQuery, NewProcessDialog } from "./js/edit.js";
 import { ExchangeWindow } from "./js/exchanges.js";
 import { FlowTab } from "./js/flow-window.js";
+import { ObjectCompareTab, objectCompareTitle } from "./js/object-compare.js";
 import { ModelTab, modelTitle } from "./js/model-window.js";
 import { TabTree } from "./js/process-tab.js";
 import { DatasetWindow } from "./js/process-window.js";
@@ -33,11 +33,12 @@ import { CompareTab } from "./js/compare.js";
 import { LeftSidebar, PanelsFollow } from "./js/sidebar.js";
 import {
   compareTitle, insertTab, LayoutView, loadWorkspace, mapPanes, newId, paneOfTab, panesOf, PaneView, processTitleOf,
-  removeFromPane, resizeSplit, saveWorkspace
+  removeFromPane, resizeSplit, saveWorkspace, tabTitleNames
 } from "./js/workspace.js";
+import { TitleBar, trailStep, visitTrail, windowOf } from "./js/titlebar.js";
 import { SettingsDialog } from "./js/dialogs.js";
 
-// The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left sidebar's panel (Process explorer,
+// The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left sidebar's panel (Processes,
 // Biosphere, methods, rules, changes) is hidden, its column of icons shown: the panel opens with an icon, the method or
 // rule set of the status bar, or Ctrl/⌘ + ←. Until the sidebar is resized by hand it has its first width; a width dragged is kept, and fitted
 // to a smaller window.
@@ -121,8 +122,9 @@ function App() {
   // (hidden, the sidebar is its column of icons), ``leftTab``: the panel shown
   const [leftOpen, setLeftOpen] = useState(() => loadPreference("leftOpen", FIRST_PANELS.leftOpen ? "1" : "0") === "1");
   const [leftWidth, setLeftWidth] = useState(() => keptWidth("leftWidth"));
-  // (the panels of former versions: *Tabs* was "processes", then "compare" and "view"; "edit")
-  const [leftTab, setLeftTab] = useState(() => { const t = loadPreference("leftTab", "explorer"); return ["processes", "compare", "view"].includes(t) ? "explorer" : t === "edit" ? "changes" : t; });
+  // (the panels of former versions: "explorer", "compare" and "view" are now *Processes*; "edit")
+  const [leftTab, setLeftTab] = useState(() => { const t = loadPreference("leftTab", "processes"); return ["explorer", "compare", "view"].includes(t) ? "processes" : t === "edit" ? "changes" : t; });
+  const [managing, setManaging] = useState(null);  // the manage dialog open: "methods", "processes" or "flows"
   useChangeSaved("leftOpen", leftOpen ? "1" : "0");
   useChangeSaved("leftWidth", leftWidth ? String(leftWidth) : "");
   useEffect(() => savePreference("leftTab", leftTab), [leftTab]);
@@ -140,8 +142,6 @@ function App() {
     if (was.mounted && leftOpen && !was.left) setTimeout(() => document.querySelector(".left-sidebar .panel-bar-list button.active")?.focus({ preventScroll: true }), 40);
   }, [leftOpen]);
   const processFocus = useRef([]);  // the process tabs, last in focus first (what the side and Rules panels show for a flow or model tab)
-  // The Process explorer was used last, after the windows: the Rules panel shows the rules of its tree
-  const [explorerLast, setExplorerLast] = useState(false);
   const states = useRef({});  // tab id → its saved view (what a remounted tab starts from)
   const starts = useRef({});  // tab id → how a tab without a saved view starts
   const current = useRef({});
@@ -151,8 +151,28 @@ function App() {
   // ``restored``: kept with the workspace. Each stays open until it is closed (×, Esc).
   const [floating, setFloating] = useState([]);
   const [floatFocus, setFloatFocus] = useState(null);  // the key of the floating window in focus, else null (a pane's tab)
-  const explorerShown = leftOpen && leftTab === "explorer";
-  current.current = { layout, focus, floating, floatFocus, explorerShown };
+  current.current = { layout, focus, floating, floatFocus };
+  // ---- the focus history: what back and forward of the title bar go through (js/titlebar.js)
+  const [trail, setTrail] = useState({ list: [], at: -1 });
+  const openIn = (entry) => windowOf(entry, current.current.floating,
+    current.current.layout ? panesOf(current.current.layout).flatMap((p) => p.tabs) : []);
+  const focusedEntry = () => {
+    const { layout: shown, focus: pane, floating: windows, floatFocus: float } = current.current;
+    const w = float && windows.find((x) => x.key === float);
+    if (float) return w ? w.id ?? w.key : null;
+    return shown ? panesOf(shown).find((p) => p.id === pane)?.active ?? null : null;
+  };
+  // Taken once the pointer is up: a press on a tab of another pane focuses the pane, its former tab shown, until the click
+  const pressed = useRef(false);
+  const visit = () => { if (!pressed.current && current.current.layout) setTrail((t) => visitTrail(t, focusedEntry(), openIn)); };
+  useEffect(() => { visit(); }, [layout, focus, floating, floatFocus]);
+  useEffect(() => {
+    const down = () => { pressed.current = true; };
+    const up = () => { pressed.current = false; setTimeout(visit); };
+    const events = [["pointerdown", down], ["pointerup", up], ["pointercancel", up], ["dragend", up]];
+    events.forEach(([name, run]) => window.addEventListener(name, run, true));
+    return () => events.forEach(([name, run]) => window.removeEventListener(name, run, true));
+  }, []);
   const welcome = !!loaded && !loaded.some((d) => d.key === PROJECT);  // nothing open, or not the project of the address
   useEffect(() => {
     if (welcome) serverRequest("/api/version").then((v) => setAppVersion(v.version)).catch(() => { /* not said */ });
@@ -172,9 +192,9 @@ function App() {
   });
   // The left sidebar's panel that tracks the changes
   const showChanges = () => { setLeftTab("changes"); setLeftOpen(true); };
-  // v: the view options of the tab in focus (its view options strip), or of the Process explorer while its tree has the
-  // keys; e: Edit mode of the process tab in focus, on or off (unless its tree takes the key: on another process's row, it
-  // opens that one to edit); c: the compare window of the process window in focus (also from a floating window); s: the
+  // v: the view options of the tab in focus (its view options strip); e: Edit mode of the tab in focus, on or off
+  // (unless a tree takes the key: on another process's row, it opens that one to edit); c: the compare window of the
+  // window in focus, of its kind (also from a floating window); s: the
   // search. Not while typing, in a dialog or (c aside) in a floating window.
   const compareKey = useRef(null);  // set at each render: ``openCompare`` reads the windows of now
   useEffect(() => {
@@ -183,21 +203,22 @@ function App() {
       if (e.target.closest?.("input, textarea, select, [contenteditable]") || document.querySelector(".modal-backdrop")) return;
       if (e.key !== "c" && e.target.closest?.(".floating-window")) return;
       if (e.key === "v") {
-        const { layout: shown, focus: pane, explorerShown: explorer } = current.current;
-        const id = keyboardOwner === EXPLORER && explorer ? EXPLORER
-          : shown ? panesOf(shown).find((p) => p.id === pane)?.active : null;
+        const { layout: shown, focus: pane } = current.current;
+        const id = shown ? panesOf(shown).find((p) => p.id === pane)?.active : null;
         document.dispatchEvent(new CustomEvent("lca:custom-view", { detail: { id } }));
       } else if (e.key === "e") {
         // after the tree's own keys, whichever listens first
         setTimeout(() => {
           const { layout: shown, focus: pane } = current.current;
           const id = shown ? panesOf(shown).find((p) => p.id === pane)?.active : null;
-          if (e.defaultPrevented || !origin || !id || !states.current[id]?.root) return;
-          setEditing(id, !editingRef.current.has(id));
+          if (e.defaultPrevented || !origin || !id) return;
+          // a flow or impact model tab says itself whether it can be edited
+          if (states.current[id]?.flow || states.current[id]?.model) document.dispatchEvent(new CustomEvent("lca:edit", { detail: { id } }));
+          else if (states.current[id]?.root) setEditing(id, !editingRef.current.has(id));
         });
         return;
       } else if (e.key === "c") {
-        if (!compareKey.current?.()) return;  // no process in focus
+        if (!compareKey.current?.()) return;  // nothing to compare in focus
       } else if (e.key === "s") {
         if (!openSearch()) return;
       } else return;
@@ -261,8 +282,17 @@ function App() {
     setFloating((list) => [...list, { key, target: { dataset }, back: [], rect: null, at }]);
     setFloatFocus(key);
   }
-  const editor = { origin, staged: stagedChanges, locked: stagedView.locked, affected: stagedView.affected, outdated, rebuild,
-    stage, unstage, unstageAll, findStaged: (test) => stagedRef.current.find(test), applied,
+  // The model of the page read again (a method added to the build), and a flow or impact model of the Changes panel
+  const refreshInfo = () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); return i; });
+  const openObject = (where, e, of = info) => {
+    if (!where) return;
+    const category = where.model ? methodNamed(of, where.model) : -1;
+    if (where.model && category < 0) return;
+    const target = where.model ? { category } : { flow: where.flow, tab: "metadata" };
+    windowsApi.open({ ...target, edit: true, ...(e?.clientY ? { x: sidebarEdge() + 16, y: Math.max(60, e.clientY - 80) } : {}) });
+  };
+  const editor = { origin, refreshInfo, openObject, staged: stagedChanges, locked: stagedView.locked, affected: stagedView.affected, outdated, rebuild,
+    stage, unstage, unstageAll, findStaged: (test) => stagedRef.current.find(test), applied, refreshOutdated: refreshLoaded,
     onApplied: () => { setApplied((n) => n + 1); refreshEditor(); refreshLoaded(); },
     isEditing: (key) => editingWindows.has(key), setEditing, showChanges, openDataset,
     newProcess: (from, pickTemplate) => setNewProcess({ from, pickTemplate }) };
@@ -284,13 +314,14 @@ function App() {
       const saved = loadWorkspace();
       let seed = null;  // a workspace saved before the picks: its first tab gives the method and the rules
       if (saved?.layout && panesOf(saved.layout).some((p) => p.tabs.length)) {
-        states.current = saved.tabs || {};
+        const { explorer: _former, ...tabs } = saved.tabs || {};  // the tree of the former *Process explorer*
+        states.current = tabs;
         const first = panesOf(saved.layout)[0];
         seed = states.current[first.active] || states.current[first.tabs[0]] || null;
         setTitles(Object.fromEntries(Object.entries(states.current).map(([id, s]) => [id, s?.root ? processTitleOf(s.root)
           : s?.flow ? { name: s.flow.name, location: s.flow.place, flow: s.flow.flow, resource: s.flow.resource }
           : s?.model ? modelTitle(i, s.model.method)
-          : s?.compare ? compareTitle(saved.tabs[s.compare.from]?.root) : null])));
+          : s?.compare ? (s.compare.kind ? objectCompareTitle(s.compare.kind) : compareTitle(saved.tabs[s.compare.from]?.root)) : null])));
         setLayout(saved.layout);
         setFocus(panesOf(saved.layout).some((p) => p.id === saved.focus) ? saved.focus : panesOf(saved.layout)[0].id);
         setFloating((saved.floating || []).filter((w) => states.current[w.id])
@@ -360,11 +391,12 @@ function App() {
   }
   const forget = (content) => { if (content?.id) { delete states.current[content.id]; delete starts.current[content.id]; } };
   const forgetWindow = (w) => { forget(w); w.back.forEach(forget); };
-  // The compare window of process window ``from`` (its tab id): the one opened from it, shown and brought to the front,
-  // else a new floating one, whose comparison list starts with the open process windows, ``from`` the baseline. False
-  // when ``from`` is no process window
+  // The compare window of window ``from`` (its tab id): the one opened from it, shown and brought to the front, else a
+  // new floating one, whose comparison list starts with the open windows of its kind (processes, flows or impact
+  // models), ``from`` the baseline. False when ``from`` is none of these
   function openCompare(from) {
-    if (!states.current[from]?.root) return false;
+    const kind = states.current[from]?.root ? null : flowOf(from) ? "flow" : modelOf(from) ? "model" : undefined;
+    if (kind === undefined) return false;
     const { layout: shown, floating: windows } = current.current;
     const same = (id) => compareOf(id)?.from === from;
     const open = windows.find((w) => w.id && same(w.id));
@@ -380,7 +412,7 @@ function App() {
       setFloatFocus(null);
       return true;
     }
-    floatCompare({ from, baseline: from });
+    floatCompare({ ...(kind ? { kind } : {}), from, baseline: from });
     return true;
   }
   // A new floating compare window with the state ``compare`` ({ entries: [] }: an empty comparison list), each a little
@@ -392,7 +424,7 @@ function App() {
     setFloating((list) => [...list, { key, id, back: [], rect: null, at: { x: Math.max(240, sidebarEdge() + 40) + off, y: 110 + off } }]);
     setFloatFocus(key);
   }
-  // The process window in focus (a floating one, else the active tab of the pane in focus): its id
+  // The window in focus (a floating one, else the active tab of the pane in focus): its id
   function focusedWindow() {
     const { layout: shown, focus: pane, floating: windows, floatFocus: float } = current.current;
     if (float) return windows.find((w) => w.key === float)?.id ?? null;
@@ -400,7 +432,7 @@ function App() {
   }
   compareKey.current = () => openCompare(focusedWindow());
   const windowsApi = {
-    // The compare icon of a process window (``windowKey``: its tab's id, or a floating window's key)
+    // The compare icon of a window (``windowKey``: its tab's id, or a floating window's key)
     compare: (windowKey) => openCompare(current.current.floating.find((w) => w.key === windowKey)?.id ?? windowKey),
     open: async (target, from) => {
       let content;
@@ -454,7 +486,7 @@ function App() {
     const w = current.current.floating.find((x) => x.key === key);
     if (!w?.id) return;
     w.back.forEach(forget);
-    if (!treeless(w.id)) setEditing(w.id, editingRef.current.has(key));  // docked or floating, it is edited or not
+    if (!compareOf(w.id)) setEditing(w.id, editingRef.current.has(key));  // docked or floating, it is edited or not
     setFloating((list) => list.filter((x) => x.key !== key));
     setFloatFocus((f) => (f === key ? null : f));
     setLayout((l) => {
@@ -465,7 +497,7 @@ function App() {
       return next;
     });
   }
-  // What was closed, the last first: a notice offers to bring it back, and *Open history* (status bar) while any is kept
+  // What was closed, the last first: a notice offers to bring it back, as do the closed tabs of the title bar
   const closedStack = useRef([]);
   const [notice, setNotice] = useState(null);  // the notice at the bottom of the page: { message }
   const [closedCount, setClosedCount] = useState(0);
@@ -510,25 +542,13 @@ function App() {
     setFocus(empty.id);
     return empty;
   }
-  // The keys and the Rules panel go to the tree of the Process explorer when it is pressed, and leave it for a window
-  // pressed (``id``: the tab or floating window whose tree takes the keys then)
-  const focusExplorer = () => { setKeyboardOwner(EXPLORER); setExplorerLast(true); };
-  const leaveExplorer = (id) => {
-    setExplorerLast(false);
-    if (keyboardOwner === EXPLORER) setKeyboardOwner(id);
-  };
-  // A tree out of sight takes no key: those of the explorer go back to the tab in focus when its panel is hidden
-  useEffect(() => {
-    if (!explorerShown && keyboardOwner === EXPLORER) setKeyboardOwner(activeTabOf(current.current.focus) ?? null);
-  }, [explorerShown]);
   const actions = {
-    focus: (paneId) => { setFloatFocus(null); leaveExplorer(activeTabOf(paneId)); if (paneId !== focus) setFocus(paneId); },
+    focus: (paneId) => { setFloatFocus(null); if (paneId !== focus) setFocus(paneId); },
     select: (paneId, id) => setLayout((l) => mapPanes(l, (p) => (p.id === paneId ? { ...p, active: id } : p))),
     // A new tab, empty, and the search to fill it
     add: (paneId) => {
       openTab(paneId, { inherit: treeless(activeTabOf(paneId)) ? null : states.current[activeTabOf(paneId)] });
       setFloatFocus(null);
-      leaveExplorer(null);
       openSearch();
     },
     close: (id) => {
@@ -578,21 +598,19 @@ function App() {
   const isEmptyTab = (id) => !treeless(id) && !states.current[id]?.root && !starts.current[id]?.root
     && !starts.current[id]?.state?.root && !(starts.current[id]?.defaultRoot && info.default_root);
   // ``root`` (a process, a flow, a model: what ``startFrom`` takes) in a new tab of the pane in focus; an empty tab
-  // shown there takes it instead. ``from``: where it comes from, whose settings a new process tab takes (the Process
-  // explorer keeps the keys and the Rules panel: ``explorer``)
-  function openInTab(root, { from, explorer = false } = {}) {
+  // shown there takes it instead. A new process tab takes the settings of that tab
+  function openInTab(root) {
     const pane = panesOf(layout).find((p) => p.id === focus), tab = pane.active;
     setFloatFocus(null);
-    if (!explorer) leaveExplorer(tab);
-    if (!isEmptyTab(tab)) { openTab(pane.id, startFrom(from ?? tab, root)); return; }
+    if (!isEmptyTab(tab)) { openTab(pane.id, startFrom(tab, root)); return; }
     if (root.index !== undefined && ROOT_SETTERS[tab]) { ROOT_SETTERS[tab](root); return; }
     const id = newId("t");
-    starts.current[id] = startFrom(from ?? tab, root);
+    starts.current[id] = startFrom(tab, root);
     delete states.current[tab];
     delete starts.current[tab];
     setLayout((l) => removeFromPane(insertTab(l, pane.id, id, "center", tab), pane.id, tab));
   }
-  // A result of the search (``kind``: "process", "flow" with ``item`` as ``/api/search`` gives them, "model" with its
+  // A result of the search, or a row of the left sidebar (``kind``: "process", "flow" with ``item`` as ``/api/search`` gives them, "model" with its
   // index): in a tab, or in a floating window at the click ``e``
   const openFound = (kind, item) => openInTab(kind === "process" ? item : kind === "model" ? { model: { method: item } }
     : { flow: item.index, name: item.name, place: item.location, unit: item.unit, resource: item.resource });
@@ -635,7 +653,7 @@ function App() {
     showColours: () => setSettingsOpen("colours"),
   };
   // The status bar: ``fields`` at its left; at its right, the notices of the project (rebuild, staged changes, reading
-  // exchanges), then the app's name and version
+  // exchanges)
   const version = info?.version || appVersion;
   const statusBar = (fields) => html`
     <footer class="status-bar">
@@ -650,8 +668,9 @@ function App() {
       ${arriving.parts.length ? html`<${Status} kind="busy"
         title="The tree and the impacts are ready. The build is still reading the exchanges of the processes (their comments, uncertainty and pedigree): they show in the tree and the windows once read.">Reading exchanges…<//>`
         : arriving.error && html`<${Status} kind="failed" title=${arriving.error}>Exchanges not read<//>`}
-      <span class="status-field app-name">LCA Explorer${version && html` <span class="app-version">v${version}</span>`}</span>
     </footer>`;
+  // Impact methods added to the project open: the page reads its info again
+  const adder = origin && PROJECT ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null;
   // Settings, drawn after the page and its dialogs (over Projects when opened from there)
   const settingsDialog = settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen}
     onClose=${() => { setSettingsOpen(false); window.dispatchEvent(new CustomEvent("library-changed")); }} />`;
@@ -659,6 +678,7 @@ function App() {
     // Nothing open yet, or the project of this address is not open any more
     return html`
       <div class="app">
+        <${TitleBar} version=${version} />
         <div class="welcome"><${ProjectsDialog} missing=${PROJECT && decodeURIComponent(PROJECT)} /></div>
         ${settingsDialog}
         <div class="bottom">${statusBar(html`<button class="status-field welcome-settings" onClick=${() => setSettingsOpen(true)}
@@ -675,18 +695,23 @@ function App() {
   // The process windows: what the compare windows compare
   const processTabs = windowIds.filter((id) => states.current[id]?.root)
     .map((id) => ({ id, state: states.current[id], title: titles[id], floating: floatIds.includes(id) }));
+  // …and the flow and impact model windows: what theirs compare
+  const windowsOfKind = (kind) => windowIds.filter((id) => states.current[id]?.[kind])
+    .map((id) => ({ id, state: states.current[id][kind], floating: floatIds.includes(id) }));
+  // A compare window: of processes, or (``kind``) of flows or impact models
+  const compareTab = (id, props) => {
+    const kind = compareOf(id).kind;
+    return kind ? h(ObjectCompareTab, { ...props, windows: windowsOfKind(kind) }) : h(CompareTab, { ...props, tabs: processTabs });
+  };
   const leftShown = leftWidthFor(leftWidth);
   watchStates.current = windowIds.some(compareOf);
   // The Rules panel is filled by process tabs (their slots groups-<id>): with a flow, model or compare window in focus it
-  // shows the process tab last in focus (else the first open one); after a press in the Process explorer, the rules of
-  // its tree. It says so (PanelsFollow)
+  // shows the process tab last in focus (else the first open one). It says so (PanelsFollow)
   const panelsFollow = !!focusedTab && treeless(focusedTab);
   if (focusedTab && !panelsFollow) processFocus.current = [focusedTab, ...processFocus.current.filter((id) => id !== focusedTab)];
   processFocus.current = processFocus.current.filter((id) => windowIds.includes(id));
-  const explorerRules = explorerLast && !!titles[EXPLORER];
-  const panelTab = explorerRules ? EXPLORER : !panelsFollow ? focusedTab : processFocus.current[0] ?? windowIds.find((id) => !treeless(id)) ?? null;
-  const followNote = explorerRules ? html`<${PanelsFollow} explorer title=${titles[EXPLORER]} />`
-    : panelsFollow && html`<${PanelsFollow} title=${panelTab ? titles[panelTab] ?? null : undefined} />`;
+  const panelTab = !panelsFollow ? focusedTab : processFocus.current[0] ?? windowIds.find((id) => !treeless(id)) ?? null;
+  const followNote = panelsFollow && html`<${PanelsFollow} title=${panelTab ? titles[panelTab] ?? null : undefined} />`;
   function startLeftResize(e) {
     e.preventDefault();
     const start = e.clientX, width = leftShown;
@@ -701,7 +726,7 @@ function App() {
   // floating), or an exchange
   function renderFloating(w) {
     const win = { rect: w.rect, restored: w.restored, raised: w.raised, onRect: (rect) => moveWindow(w.key, rect),
-      onFocus: () => { setFloatFocus(w.key); leaveExplorer(w.id ?? null); } };
+      onFocus: () => setFloatFocus(w.key) };
     const float = { key: w.key, win, target: w.at, onClose: () => closeWindow(w.key), onBack: w.back.length ? () => backWindow(w.key) : null,
       onDock: w.id ? (place) => dockWindow(w.key, place) : null, follow: (next) => followWindow(w.key, next),
       openTab: (found) => openTab(focus, startFrom(null, found)),
@@ -713,7 +738,7 @@ function App() {
     if (!w.id) return html`<${ExchangeWindow} key=${w.key} target=${w.target} info=${info} method=${picks.method} float=${float} />`;
     const id = w.id;
     const props = { key: id, id, info, initial: initialOf(id), visible: true, onSave, onTitle, float, onOpenTab: openTabFrom };
-    return flowOf(id) ? h(FlowTab, props) : modelOf(id) ? h(ModelTab, props) : compareOf(id) ? h(CompareTab, { ...props, tabs: processTabs })
+    return flowOf(id) ? h(FlowTab, props) : modelOf(id) ? h(ModelTab, props) : compareOf(id) ? compareTab(id, props)
       : h(TabTree, { ...props, onNewTab: () => actions.add(focus), onCloseTab: () => closeWindow(w.key) });
   }
   // A tab dragged over a floating window is undocked there when dropped (see PaneView; not an empty tab)
@@ -735,21 +760,52 @@ function App() {
         <${FlowTab} key=${id} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active} onSave=${onSave} onTitle=${onTitle}
           onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />` : modelOf(id) ? html`
         <${ModelTab} key=${id} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active} onSave=${onSave} onTitle=${onTitle}
-          onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />` : compareOf(id) ? html`
-        <${CompareTab} key=${id} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active} onSave=${onSave} onTitle=${onTitle}
-          tabs=${processTabs} />` : html`
+          onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />` : compareOf(id)
+        ? compareTab(id, { key: id, id, info, initial: initialOf(id), visible: id === pane.active, onSave, onTitle }) : html`
         <${TabTree} key=${id} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active}
           onSave=${onSave} onTitle=${onTitle}
           onNewTab=${(from) => actions.add(paneOfTab(layout, from).id)} onCloseTab=${(from) => actions.close(from)}
           onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />`)}
     <//>`;
-  // What was closed, the last first (*Open history*)
-  const history = closedStack.current.map((list, at) => {
+  // What was closed, the last first (the closed tabs of the title bar)
+  const closed = closedStack.current.map((list, at) => {
     const roots = list.map((snap) => snap.state?.root || (snap.state?.flow && { name: snap.state.flow.name, location: snap.state.flow.place })
       || (snap.state?.model && { name: modelTitle(info, snap.state.model.method).name, location: "model" })
       || (snap.state?.compare && { name: "Compare", location: "window" })).filter(Boolean);
     return { at, label: list.length > 1 ? `${list.length} tabs: ${roots.map((r) => r.name).join(", ")}` : roots[0] ? `${roots[0].name} (${roots[0].location})` : "An empty tab" };
   }).reverse();
+  // Back and forward: the window each goes to, by its name
+  const windowName = (entry) => {
+    const win = openIn(entry);
+    const float = floating.find((w) => w.key === win);
+    if (float && !float.id) return float.target.dataset ? "a dataset window" : "an exchange window";
+    const { main, qual } = tabTitleNames(titles[float ? float.id : win]);
+    return qual ? `${main} (${qual})` : main;
+  };
+  const backAt = trailStep(trail, -1, openIn), forwardAt = trailStep(trail, 1, openIn);
+  function goTrail(at) {
+    if (at === null) return;
+    const win = openIn(trail.list[at]);
+    setTrail({ ...trail, at });
+    if (document.activeElement?.closest?.(".floating-window")) document.activeElement.blur();
+    const float = floating.find((w) => w.key === win);
+    if (float) {  // to the front, with the keyboard
+      setFloating((list) => list.map((x) => (x.key === win ? { ...x, raised: (x.raised || 0) + 1 } : x)));
+      setFloatFocus(win);
+    } else {
+      const pane = paneOfTab(layout, win);
+      actions.select(pane.id, win);
+      setFocus(pane.id);
+      setFloatFocus(null);
+    }
+  }
+  const nav = {
+    back: backAt === null ? null : windowName(trail.list[backAt]), onBack: () => goTrail(backAt),
+    forward: forwardAt === null ? null : windowName(trail.list[forwardAt]), onForward: () => goTrail(forwardAt),
+    closed: closed.length ? closed.map((c) => ({ key: `h${c.at}`, label: truncate(c.label, 48), title: c.label, run: () => reopenClosed(c.at) }))
+      : [{ label: "Nothing closed yet", disabled: true, run: () => {} }],
+    onSearch: openSearch,
+  };
   return html`
     <${EditorContext.Provider} value=${editor}>
     <${PicksContext.Provider} value=${picksApi}>
@@ -759,18 +815,20 @@ function App() {
         onChanged=${refreshLoaded} onLocks=${refreshEditor} onModel=${openModelByName} />`}
       ${newProcess && origin && html`<${NewProcessDialog} from=${newProcess.from} pickTemplate=${newProcess.pickTemplate} onClose=${() => setNewProcess(null)} />`}
       <${GlobalSearch} open=${searching} info=${info} onClose=${() => setSearching(0)} onOpen=${openFound} onWindow=${floatFound} />
+      ${adder && html`<${ManageMethodsDialog} ...${adder} onWritten=${refreshLoaded} open=${managing === "methods"} onClose=${() => setManaging(null)} />`}
+      ${origin && ["processes", "flows"].map((what) => html`<${ManageNodesDialog} key=${what} flows=${what === "flows"} info=${info} origin=${origin}
+        open=${managing === what} onClose=${() => setManaging(null)} onShowChanges=${showChanges} />`)}
       ${settingsDialog}
+      <${TitleBar} version=${version} nav=${nav} />
       <div class="body">
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
           <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote}
             loaded=${loaded} onSettings=${() => setSettingsOpen(true)} onProjects=${(use) => setProjectsOpen(use ? { use } : true)}
             onCompare=${() => floatCompare({ entries: [] })}
-            onSearch=${openSearch}
-            explorer=${{ initial: initialOf(EXPLORER), root: titles[EXPLORER], onSave, onTitle, onFocus: focusExplorer,
-              onOpenTab: (from, root) => openInTab(root, { from, explorer: true }), onWindow: (r, e) => floatFound("process", r, e) }}
+            processes=${{ onOpenTab: (p) => openFound("process", p), onWindow: (p, e) => floatFound("process", p, e) }}
             biosphere=${{ onOpenTab: (f) => openFound("flow", f), onWindow: (f, e) => floatFound("flow", f, e) }}
-            adder=${origin && PROJECT ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null}
-            onModel=${(category, x, y) => MODEL_WINDOW_OPENERS[focusedTab]?.(category, x, y)}
+            onManage=${adder && setManaging}
+            onModel=${(category, x, y) => floatFound("model", category, { clientX: x, clientY: y })}
             onModelTab=${(category) => openFound("model", category)} />
         </aside>
         ${leftOpen && html`<div class="sidebar-resizer" onPointerDown=${startLeftResize} title="Drag to resize"></div>`}
@@ -786,10 +844,7 @@ function App() {
         <button class="status-field" onClick=${() => picksApi.show("methods")} title=${methodLabel(info.methods[picks.method])}>
           <span class="status-label">Model</span><span class="status-text">${methodSummary(info, picks.method, picks.chartMethods)}</span></button>
         <button class="status-field" onClick=${() => picksApi.show("groups")} title="The rule set shared by all tabs">
-          <span class="status-label">Rules</span><span class="status-text">${picks.set} · ${picksApi.rules.filter((r) => !r.disabled).length}</span></button>
-        <${MenuButton} label="Open history ▾" className="status-field history-field" title="Tabs closed, the last first: bring one back"
-          items=${history.length ? history.map((h) => ({ key: `h${h.at}`, label: truncate(h.label, 48), title: h.label, run: () => reopenClosed(h.at) }))
-            : [{ label: "Nothing closed yet", disabled: true, run: () => {} }]} />`)}
+          <span class="status-label">Rules</span><span class="status-text">${picks.set} · ${picksApi.rules.filter((r) => !r.disabled).length}</span></button>`)}
       </div>
     </div>
     <//>

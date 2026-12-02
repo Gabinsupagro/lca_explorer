@@ -19,7 +19,7 @@ import { MappingFiles, MappingMenu, useMappingFiles } from "./mapping-files.js";
 import { FolderTree } from "./folder-tree.js";
 
 export {
-  MethodsLibrary
+  cleanParts, FactorInput, MethodsLibrary, NameParts, PathsInput, UnmatchedRows
 };
 
 // ---------------------------------------------------------------- methods library
@@ -689,7 +689,7 @@ function LibraryPanel({ folder, projects, files, target, mappings, bar, inventor
           { label: "Import CSV files…", title: "Factors by flow name, compartment, subcompartment, unit, matched to the flows of a project; one model per file, or several in a file with a method column", run: () => show("import") }]} />
         ${methods?.length > 0 && html`<button class=${curating ? "selected" : ""} aria-pressed=${curating} onClick=${() => (curating ? setCurating(false) : curate())}
           title="The names of all the library's models as a table of their parts: edit them, several at once, and see how the lists will read them">Curate names</button>`}
-        <${Popover} label="About the methods library" text="Impact models of your own, kept by the app (in data/methods), not by a project: copy models of a project to edit their factors, make one, or import CSV files of factors. Building a database (Build and open, Rebuild and open) offers them next to the project's, under the source 'library' (or 'library/<source>'), and Add impact methods in the Methods panel too. Their factors are found in the project of the build by flow (database and code), else by code, else by name and compartments, else through the mapping files chosen. The folders are the parts of their names." />
+        <${Popover} label="About the methods library" text="Impact models of your own, kept by the app (in data/methods), not by a project: copy models of a project to edit their factors, make one, or import CSV files of factors. Building a database (Build and open, Rebuild and open) offers them next to the project's, under the source 'library' (or 'library/<source>'), and Manage methods in the Methods panel adds them to a project. Their factors are found in the project of the build by flow (database and code), else by code, else by name and compartments, else through the mapping files chosen. The folders are the parts of their names." />
       </div>
       ${!curating && html`<${CoverageBar} ...${bar} coverage=${coverage} />`}
       ${form && !["duplicate", "delete"].includes(form.kind) && html`<${LibraryForm} key=${form.kind} form=${form} ...${props} />`}

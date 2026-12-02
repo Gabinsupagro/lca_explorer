@@ -214,6 +214,12 @@ def search_flows(flows: pd.DataFrame, text: str = "", predicate: dict | None = N
     return found[np.lexsort(keys)]
 
 
+# Fields of the search of the elementary flows with several values a row (a tuple): the technosphere databases whose
+# processes exchange the flow, and the impact methods with a factor for it. A condition holds when one of the values
+# matches it; ``ne``: when none is the value
+LIST_FIELDS = ("used_by", "characterised_by")
+
+
 def evaluate(predicate: dict, activities: pd.DataFrame) -> np.ndarray:
     """Boolean mask over activities (= products) matching ``predicate``."""
     if "all" in predicate:
@@ -242,6 +248,12 @@ def evaluate(predicate: dict, activities: pd.DataFrame) -> np.ndarray:
     else:
         column = activities[field]
     op, value = predicate["op"], predicate["value"]
+    if field in LIST_FIELDS:
+        each = column.reset_index(drop=True).explode().fillna("")
+        hit = evaluate({"field": "value", "op": "eq" if op == "ne" else op, "value": value}, pd.DataFrame({"value": each.to_numpy()}))
+        mask = np.zeros(len(column), dtype=bool)
+        mask[each.index.to_numpy()[hit]] = True
+        return ~mask if op == "ne" else mask
     numeric = pd.api.types.is_numeric_dtype(column)
     if op in NUMERIC_OPERATORS or (numeric and op in ("eq", "ne")):
         try:
@@ -332,7 +344,8 @@ def field_options(frame: pd.DataFrame, field: str, text: str = "", limit: int = 
     the name), ``items`` the first ``limit``."""
     from .codes import CPC_SECTIONS, ISIC_DIVISIONS, location_name
 
-    counts = frame[field].dropna().astype(str).value_counts()
+    column = frame[field].explode() if field in LIST_FIELDS else frame[field]
+    counts = column.dropna().astype(str).value_counts()
     counts = counts[counts.index.str.strip() != ""]  # activities without a classification have a blank division
     items = []
     for value, n in counts.items():
@@ -359,7 +372,8 @@ def field_options(frame: pd.DataFrame, field: str, text: str = "", limit: int = 
 
 def suggest_values(activities: pd.DataFrame, field: str, text: str = "", limit: int = 100) -> list[str]:
     """Distinct values of ``field`` containing ``text``, prefix matches first."""
-    values = pd.Series(activities[field].dropna().astype(str).unique())
+    column = activities[field].explode() if field in LIST_FIELDS else activities[field]
+    values = pd.Series(column.dropna().astype(str).unique())
     if text:
         lower = values.str.lower()
         t = text.lower()

@@ -205,6 +205,9 @@ def status(cache, database: str | None = None, project: dict | None = None) -> d
                     break
             if outdated:
                 break
+        if outdated is None and database is None:  # an elementary flow edited (caches built before keep no state)
+            outdated = next((f"{d} changed since the project was built" for d, was in (info.get("flows_state") or {}).items()
+                             if d in modified and modified[d] != was), None)
         if outdated is None and project.get("methods_stamp") and project["methods_stamp"] != info.get("methods_stamp"):
             outdated = "impact methods changed since the model was built"
     solve = not all(_g_ready(cache, info, r) for r in segments)
@@ -915,6 +918,20 @@ def _build(cache: Path, info: dict, project_dir: Path, database: str | None, nam
         with open(cache / "methods.pkl", "rb") as f:
             old = {tuple(m.name): (m, t["token"]) for m, t in zip(pickle.load(f), info["methods"])}
     old_digests = {tuple(t["name"]): t.get("library") for t in info["methods"]}
+    # The flows read before, read again: they may have been edited in their database
+    if flows is not None and len(flows):
+        try:
+            fresh = flow_frame(flows["id"].to_numpy(np.int64))
+        except KeyError:  # one was deleted: kept as they were read
+            fresh = None
+        if fresh is not None:
+            text = lambda frame: frame.fillna("").astype(str).to_numpy().tolist()
+            if not set(fresh.columns) <= set(flows.columns) or text(fresh) != text(flows[list(fresh.columns)]):
+                for column in flows.columns:
+                    if column not in fresh:
+                        fresh[column] = flows[column].to_numpy()
+                flows = fresh
+                _replace_pickle(cache / "flows.pkl", flows)
     if new_flows:
         log(f"Reading {len(new_flows)} elementary flows")
         added = flow_frame(np.array(sorted(new_flows), dtype=np.int64))
@@ -922,6 +939,12 @@ def _build(cache: Path, info: dict, project_dir: Path, database: str | None, nam
     if flows is None:
         flows = flow_frame(np.zeros(0, dtype=np.int64))
     flow_ids = flows["id"].to_numpy(np.int64)
+    # When the databases of the flows were last changed, to tell a project out of date after a flow is edited
+    from bw2data.backends import ActivityDataset as AD
+
+    flow_databases = {ds.database for at in range(0, len(flow_ids), 500)
+                      for ds in AD.select(AD.database).where(AD.id.in_(flow_ids[at:at + 500].tolist())).distinct()}
+    info["flows_state"] = {d: modified.get(d) for d in sorted(flow_databases)}
     changed = stamp != info["methods_stamp"]
     # Kept in the order they had, those added after: the columns of the methods already there do not move
     order = [n for n in old if n in names] + [n for n in names if n not in old]

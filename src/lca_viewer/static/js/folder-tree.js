@@ -51,14 +51,17 @@ function folderTree(items, pathOf) {
 // it holds. ``columns``: { key, label, kind?, width?, title?, cell(item), folder?(items) }; ``itemKey``; ``pathOf``;
 // ``openKey``: where the browser keeps the folders open; ``match(item)``: what the filter box searches; ``below(item)``
 // and ``folderBelow(path)``: a row drawn under a model or a folder (a form, an editor); ``onVisible(items)``: told the
-// models shown; ``tools``: beside the filter box
-function FolderTree({ items, pathOf, itemKey, openKey, columns, match, below, folderBelow, onUse, onVisible, tip, hint, tools, empty = "No impact model.", className = "" }) {
+// models shown; ``onFiltered(items)``: told those the filter keeps; ``tools``: beside the filter box
+function FolderTree({ items, pathOf, itemKey, openKey, columns, match, below, folderBelow, onUse, onVisible, onFiltered, tip, hint, tools, empty = "No impact model.", className = "" }) {
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState(null);
   const [open, setOpen] = useState(() => { try { return new Set(JSON.parse(loadPreference(openKey, "[]"))); } catch { return new Set(); } });
   const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = words.length ? items.filter((m) => { const t = match(m).toLowerCase(); return words.every((w) => t.includes(w)); }) : items;
   const tree = useMemo(() => folderTree(shown, pathOf), [items, filter]);
+  // The models the filter keeps, in folders open or not, told to ``onFiltered`` when they change
+  const kept = onFiltered ? shown.map(itemKey).join(SEPARATOR) : "";
+  useEffect(() => { onFiltered?.(shown); }, [kept]);
   const toggle = (key, on) => {
     if (on !== undefined && open.has(key) === on) return;
     const next = toggled(open, key);

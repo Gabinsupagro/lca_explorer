@@ -12,11 +12,13 @@ import {
   storedGroup, storedSort, useDefault
 } from "./filters.js";
 import { Chevron } from "./icons.js";
+import { resizable } from "./column-resize.js";
 import { PagePortal } from "./overlays.js";
 import { ColumnMenu } from "./tree.js";
 
 export {
-  dblUse, listCell, ListColumnsContext, ListView, NameCell, pointOf, rowHint, ShareGauge, toggled
+  chooseColumns, columnShown, dblUse, listCell, ListColumnsContext, ListView, NameCell, NO_CHOICE, pointOf, readColumnChoice,
+  rowHint, saveColumnChoice, ShareGauge, toggled
 };
 
 // The gestures of a row (the same in the tree, its graph and the lists of the windows): a click selects, a right-click
@@ -161,6 +163,12 @@ const chooseColumns = (choice, options, keys) => {
   const others = (list) => (list || []).filter((k) => !all.includes(k));
   return { shown: [...others(choice.shown), ...keys], hidden: [...others(choice.hidden), ...all.filter((k) => !keys.includes(k))] };
 };
+// A choice kept for a list, from its columns menu or from Settings › View options: the lists drawn under that key follow
+const COLUMNS_EVENT = "lca:list-columns";
+function saveColumnChoice(key, choice) {
+  savePreference(key, JSON.stringify(choice));
+  window.dispatchEvent(new CustomEvent(COLUMNS_EVENT, { detail: key }));
+}
 // The columns a list draws, after its choice: ``ProcessRow`` draws its cells with them
 const ListColumnsContext = createContext(null);
 
@@ -272,7 +280,13 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
   const visible = given.filter((c, i) => !choosable(c, i) || columnShown(choice, c));
   const columns = visible.filter((c) => c.kind !== "chip");  // the table's columns; the chips go after the name
   const chips = visible.filter((c) => c.kind === "chip");
-  const choose = (next) => { setChoice(next); if (columnsKey) savePreference(columnsKey, JSON.stringify(next)); };
+  const choose = (next) => { setChoice(next); if (columnsKey) saveColumnChoice(columnsKey, next); };
+  useEffect(() => {
+    if (!columnsKey) return;
+    const follow = (e) => { if (e.detail === columnsKey) setChoice(readColumnChoice(columnsKey)); };
+    window.addEventListener(COLUMNS_EVENT, follow);
+    return () => window.removeEventListener(COLUMNS_EVENT, follow);
+  }, [columnsKey]);
   // The filter: the box (the words, in the text columns; ``query``/``setQuery``: its words, when the owner needs them too,
   // a filter made by the server), and the conditions of the builder
   const [text, setTextState] = useState(() => query ?? "");
@@ -542,12 +556,12 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
           : html`<${SortEditor} sort=${sort} setSort=${setSort} columns=${fields.map((c) => ({ key: c.key, label: columnName(c) }))} />`}</div>`}
       ${rows.length === 0 && !groups?.length ? (empty && html`<p class="list-empty">${empty}</p>`) : html`
         <div class="list-body">
-        <table ref=${table} class=${`plist ${groups ? "sectioned" : ""} ${mark ? "marked" : ""}`}
+        <table ref=${(el) => { table.current = el; resizable(columnsKey && `list.${columnsKey}`)(el); }} class=${`plist ${groups ? "sectioned" : ""} ${mark ? "marked" : ""}`}
           style=${{ minWidth: `${rest.reduce((n, c) => n + (c.width ?? LIST_WIDTHS[c.kind] ?? 110), 0) + nameWidth + (mark ? 26 : 0)}px` }}>
           <colgroup>${mark && html`<col class="mark-cell" style=${{ width: "26px" }} />`}<col />${rest.map((c) => html`<col key=${c.key} style=${{ width: `${c.width ?? LIST_WIDTHS[c.kind] ?? 110}px` }} />`)}</colgroup>
           <thead onContextMenu=${headerMenu}>
             <tr>${mark && html`<th class="mark-cell">${!groups && tickAll(shown, "the rows shown")}</th>`}${columns.map((c) => html`
-              <th key=${c.key} class=${`${c === firstColumn ? "name" : c.kind || "text"} ${sortMark(c) ? "sorted" : ""}`}
+              <th key=${c.key} data-col=${c.key} class=${`${c === firstColumn ? "name" : c.kind || "text"} ${sortMark(c) ? "sorted" : ""}`}
                 title=${headerTitle(c) || undefined} onClick=${() => click(c)}>
                 ${c.label}${sortMark(c) ?? ""}</th>`)}</tr>
           </thead>

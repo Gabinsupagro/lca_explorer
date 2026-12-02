@@ -31,25 +31,32 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   difference with the baseline, step by step) and *Multi indicator matrix* (every process in every impact model shown
   together). The impact models and rules are those of the left sidebar. The window floats, docks like any other, and is
   kept with the workspace.
-- **Search** (**Ctrl/⌘ + K**, **s**, or the magnifier at the top left): processes, elementary flows and impact models,
+- The **title bar**, across the top: **←** and **→** go back and forward through the tabs and floating windows you were
+  on, the clock icon lists the **closed tabs** to bring one back, and the search field opens the search.
+- **Search** (**Ctrl/⌘ + K**, **s**, or the search field of the title bar): processes, elementary flows and impact models,
   all together or one kind (*Processes*, *Elementary flows*, *Impact models*), which then offers filters on its fields
   (the **(?)** of a filter lists its values and what codes stand for). Enter or a click opens a result in a new tab, a
   right-click in a floating window.
-- The **left sidebar** has three panels that search alike (words on top, then filters; **Names** sets how what they
-  list is named). In their lists a click selects, a double-click (or Enter) opens in a new tab, a right-click (or
-  Space) opens a floating window.
-  - **Process explorer**: search a process and double-click it to make it the **root**: its product system unfolds
-    under the search, as in a tab's *Explore*, apart from your tabs (with its own view options, kept for next time).
+- The **left sidebar** has three panels that search alike: words on top, filters behind the funnel (hidden, they filter
+  nothing), and **Name display…** to set how what they list is named. In their lists a click selects a row and shows all
+  its text, a double-click (or Enter) opens in a new tab, a right-click (or Space) opens a floating window.
+  Right-click the headers to choose columns among the metadata; drag a header's edge to resize a column (as in every
+  list, the tree and the result tables).
+  - **Processes**: all the processes of the project, by name; search by name, product or location, and filter. Open
+    one to read its product system in its *Explore*.
   - **Biosphere**: the elementary flows of the project, the most used first; search by name, compartment or CAS
-    number, filter by compartment, subcompartment, unit or biosphere database.
+    number, filter by compartment, subcompartment, unit, biosphere database, the databases that use the flow or the
+    impact methods that characterise it. The column *Used by* says where each flow comes from; *Biosphere* and
+    *Methods* are two more to choose.
   - **Methods**: the **impact models**, grouped by impact method; click a model's box in turn: ✓ shown together, ★ the
     main model, then unticked.
-- The group rules are in the *Rules* panel (a rule set shared by all tabs; after a click in the Process explorer it
-  shows the rules of its tree). The **cut-off** and the other **view options** (the display, colours…) are the strip
-  above a tree; **v** takes you there. **Ctrl/⌘ + ←** hides or shows the left sidebar's panel. The tabs closed are in
-  **Open history**, in the status bar at the bottom.
+- The group rules are in the *Rules* panel (a rule set shared by all tabs). The **cut-off** and the other **view options** (the display, colours…) are the strip
+  above a tree; **v** takes you there. **Ctrl/⌘ + ←** hides or shows the left sidebar's panel. The tabs closed are behind
+  the clock of the title bar, at the top.
 - The **display** of the tree (view options) is **List** (a table), **Graph** (nodes and links) or **Sankey**.
   Expand with ▸ or ±.
+  The list's columns are under *Display* too (*Columns ▾*). Settings › *View options* chooses what a new tab starts with,
+  its columns included, and the columns of the *Exchanges* panel, *Used by*, *Alternatives* and *Uncharacterised flows*.
 - **Group / Merge**: Ctrl/⌘-click sibling rows, then *Group* (bundle them
   under one row) or *Merge* (one process with their inventories added,
   common inputs summed). The new row opens with a name chosen for it, ready to change: Enter keeps what you typed,
@@ -77,11 +84,11 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   step by hand (ungroup, unmerge, the original name, regroup) removes it from the breadcrumb instead of adding one, and
   there is one cut-off step, which a new cut-off updates.
 - **Group by product** (view options) applies to the tree and the chart. How processes and flows are
-  named (*Name display*: **Names** in the Process explorer, *Biosphere* and *Methods*; a main part and a grey part for
+  named (*Name display*: **Name display…** in *Processes*, *Biosphere* and *Methods*, or *Settings › Name display*; a main part and a grey part for
   processes and for flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; by default it names a process by
   its reference product, the location in grey, and a flow by its substance, the compartments in grey) is one setting
   for every database, tab, window and chart.
-- **Header line**: also in **Names** (Process explorer, *Biosphere*), what the line under the name shows at the top of process and flow
+- **Header line**: also in **Name display…** (*Processes*, *Biosphere*), what the line under the name shows at the top of process and flow
   windows. By default the activity type, reference product and unit of a process, and *Flow*, resource or emission, and
   unit of a flow. Every field the database records has a token (classifications, comment, production volume, CAS number,
   synonyms…), offered while the *Header line* field is the one last clicked. Separate the parts with ·: a part whose
@@ -146,11 +153,19 @@ Unfold a project to list what it holds, by type:
 - **Impact methods**: its impact models by impact method, each with its unit. Right-click or double-click a model to
   open its impact model window. If the project is not the one shown, a notice under the row says so and offers to open,
   switch to or build it, and then shows the window. A model the project was not built with is added in the *Methods*
-  panel of the open project (*Add impact methods…*). Methods cannot be edited or deleted there.
+  panel of the open project (*Manage methods…*, where they are also renamed, edited and removed). The ⋯ of an impact
+  method or model here renames or removes it too (the project closed first). This changes the Brightway project, for
+  Activity Browser too, and a removal cannot be undone. Factors are not edited there.
 
 Databases, technosphere or biosphere, have their lock and ⋯ (*Rename…*, *Remove…*). **+** on *Processes* adds a
 database; on *Flows* and *Impact methods*, the biosphere and impact methods of the Brightway repository. A folded
-project shows how many of each it holds.
+project shows how many technosphere databases, biosphere databases and impact methods it holds.
+
+*Databases graph…* (a project's ⋯) shows which database uses which, and the project's impact methods on the biosphere
+databases their factors are on, with their **linked** (a factor, exchanged by processes), **unlinked** (a factor, no
+process exchanges them) and **uncharacterised** flows (exchanged, no factor). Click an impact method to unfold its
+models. The table under the graph counts them by impact model: its filter chooses what the graph draws, and a number of
+*No factor* lists those flows.
 
 The funnel beside the *Projects* heading shows or hides a box that filters the list by project, database and the impact
 models listed (those of the projects whose *Impact methods* are unfolded); hidden, it filters nothing. The circle arrow
@@ -291,8 +306,8 @@ biosphere does not have.
 
 When you **build** a database (*Build and open*, *Rebuild and open*), the list
 of methods shows the library's after the project's, under the family name
-followed by *· library*; *Add impact methods* in the Methods panel of an open
-database lists them too. In the database the method is named with *library* as
+followed by *· library*; in an open database, *Manage methods…* in the Methods panel adds them to the
+Brightway project. In a database built with one, the method is named with *library* as
 its source. A factor applies to the flow of the same database and code in the
 project, else of the same code (ecoinvent's flows keep their codes from one
 version to the next), else of the same name and compartments, else through the

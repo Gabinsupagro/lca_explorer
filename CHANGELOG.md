@@ -9,31 +9,71 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
-- **No top bar.** *LCA Explorer* and its version are at the right of the status bar, with the notices of the project
-  (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); the welcome page has the *Settings*
-  button there.
-- **Search everything** (Ctrl/⌘ + K, **s**, or the search icon of the left sidebar): processes, elementary flows and
+- **The *Processes* panel** of the left sidebar lists all the processes of the project, as *Biosphere* lists the flows;
+  words and filters narrow it. A double-click (Enter) opens a process in a new tab, on *Explore*; a right-click (Space)
+  in a floating window. The sidebar has no tree of its own any more.
+- **Searches start on *contains***, not *is*.
+- **Impact models are opened as flows are**: a right-click in *Methods* always opens a floating window (it replaced the
+  content of a floating window in focus).
+- ***Manage methods…*** (*Methods*, in place of *Add impact methods*): a dialog on the impact methods of the project.
+  Add models from the methods library, CSV files, another project or empty; rename a method or a model; edit a model's
+  unit and factors; remove them (a copy kept in the library unless unticked). **These write into the Brightway
+  project**; *Rebuild and reopen* shows them, and *Compute* shows a model the project was not built with.
+- ***Manage processes…*** and ***Manage flows…***: delete processes, or elementary flows of a biosphere database. The
+  deletions are staged changes, written by *Apply*; what a process uses or exchanges cannot be deleted.
+  They are searched as the panels are: filter funnel, *Name display…*, columns chosen from the headers.
+- The *Information* panel of a flow names its **biosphere database**.
+- **Panels of the left sidebar**: a title with a **filter funnel** (the filters are hidden until then, and filter
+  nothing while hidden) and **Name display…**, which opens a dialog. It replaces *Names*.
+- ***Settings › Name display*** is back, with a part for *Processes*, *Biosphere* and *Methods*.
+- **Metadata as columns**: right-click the headers of *Processes* (location, product, activity name and type, ISIC,
+  CPC, database, code…), *Biosphere* (used by database, biosphere database, characterised by, compartment, CAS,
+  formula, synonyms…) or *Methods* (impact method, source, category, indicator). A click on a row shows all its text.
+  *Biosphere* has the filters *used by database* and *characterised by* too.
+- **Columns resize**: drag the edge of a header, in the lists, the tree and the result tables; double-click the edge
+  to have the widths back. They are kept in the browser.
+- **Compare flows and impact models** as processes: the compare icon beside the pencil (key **c**) opens a compare
+  window with its own comparison list. Flows show their factors and information side by side; impact models their
+  factors and ratios to the baseline. The *Compare with* select of the impact model window is gone.
+- **Edit mode for flows and impact models** (the pencil, key **e**), staged and applied with the processes. Impact
+  models of the methods library and impact methods of the project are edited; ⋯ *Edit a copy…* leaves a method of
+  the project as it is.
+- **Choose default columns in *Settings › View options*:** those of the tree's *List* display for a new tab, and those
+  of the *Exchanges* panel, *Used by*, *Alternatives* and *Uncharacterised flows* (the same choice as each list's own
+  columns menu). *Default settings* resets them. The page is in three sections: *Explore*, *Columns* and *Exchanges panel*.
+- **The tree's columns are in its view options too:** *Columns ▾* under *Display*, and *Default columns* in that menu
+  and in the headers' right-click menu.
+- **Title bar**, a thin bar across the top: *LCA Explorer* at the left (its version in the tooltip and in Settings ›
+  *About*); in the middle **← →**, back and forward through the tabs and floating windows you were on, the **closed
+  tabs** (a clock icon, formerly *Open history*) and the **search field**. The status bar keeps the notices of the
+  project (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); on the welcome page, the
+  *Settings* button. Floating windows stay under the title bar.
+- **Search everything** (Ctrl/⌘ + K, **s**, or the search field of the title bar): processes, elementary flows and
   impact models, all together or one kind with its filters. Enter or a click opens a result in a new tab, a right-click
   in a floating window.
-- **Process explorer**, in the left sidebar: search a process to make it the root and read its product system there,
-  with the tree and view options of *Explore*, apart from the tabs. It replaces the *Tabs* panel (the tab bars remain;
-  *Open history* is in the status bar).
 - **Biosphere**, a new panel of the left sidebar: the elementary flows of the project, the most used first, searched by
   name, compartment or CAS number and filtered by compartment, subcompartment, unit or biosphere database.
-- **Process explorer, Biosphere and Methods search alike**: words and filters on top, the same clicks in their lists (a
-  click selects, a double-click opens in a new tab, a right-click in a floating window). In *Methods*, a double-click
-  now opens the model (its box makes it the main model) and the *Impact models* section is gone.
-- **Names are set beside what they name**: *Names*, by the search of each of these panels, replaces *Settings › Names*.
-- **Header line of process and flow windows** (*Names*, in the Process explorer and *Biosphere*): choose what the line
+- **Processes, Biosphere and Methods search alike**: the same clicks in their lists (a click selects, a double-click opens
+  in a new tab, a right-click in a floating window). In *Methods*, a double-click now opens the model (its box makes it
+  the main model) and the *Impact models* section is gone.
+- **Header line of process and flow windows** (*Name display…*, in *Processes* and *Biosphere*): choose what the line
   under the name shows, from any field the database records (classifications, comment, production volume, CAS number,
   synonyms…); empty ones are left out. By default it reads as before.
+- **Impact methods in the databases graph** (*Projects*, a project's ⋯, *Databases graph…*): each connected to the
+  biosphere databases its factors are on, unfolding to its impact models, with its linked, unlinked and
+  uncharacterised flows. A table under the graph counts them by impact model; its filter chooses what the graph draws,
+  and a number of *No factor* lists those flows. The explanations are in the **i** beside the title; *Close* is above
+  the graph.
+- **Rename and remove impact methods and impact models** in *Projects* (their ⋯, the project closed first). They change
+  the Brightway project, for Activity Browser too.
+- *Projects*: a folded project's header counts its technosphere databases, biosphere databases and impact methods as icons and numbers.
 - **Processes have an icon** on their tabs and window headers, as flows and impact models do.
 - **Fixed**: a very long process or flow name could push the × of its tab, the **+** or the icons of a window out of
   reach. Names are now cut short (whole in the tooltip), and a tab bar with many tabs scrolls.
 - ***Projects* lists each project's resources by type**, in collapsible subsections: **Processes** (the databases with
   processes), **Flows** (the biosphere databases, apart: their flows, lock, rename, remove) and **Impact methods** (the
   project's impact models by impact method; each opens its impact model window, the project opened first if need be).
-  A folded project's header counts the three. **+** on a subsection adds a database, or the repository's biosphere and
+  **+** on a subsection adds a database, or the repository's biosphere and
   impact methods.
 - *Projects*: *Refresh* is on the line of the Brightway data folder; the list's **filter box** is hidden until the
   funnel beside *Projects* shows it, and filters nothing while hidden.

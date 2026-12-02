@@ -12,10 +12,12 @@ import { MenuSelect } from "./menus.js";
 import { nodeLabel, NodePicker } from "./search.js";
 import { LocationField } from "./suggest.js";
 import { pedigreeText, uncertaintyProblem, uncertaintySummary, UNCERTAINTY_FIELDS } from "./uncertainty.js";
+import { OBJECT_KINDS } from "./object-forms.js";
 
 export {
   AddExchange, bwQuery, ChangesPanel, DATASET_SECTIONS, datasetMenu, datasetUrl, diffMarks, Editable,
-  EditState, exchangeKeys, Field, NewProcessDialog, patchExchange, quickEdit, usersOf, useWorking
+  editButton, editKeys, EditState, exchangeKeys, Field, NewProcessDialog, notNumber, patchExchange, quickEdit,
+  stageDeletion, usersOf, useEditKey, useObjectWorking, useWorking
 };
 
 // ---------------------------------------------------------------- a dataset as it is edited
@@ -27,7 +29,7 @@ const DATASET_SECTIONS = [
   ["waste", "Waste to treatment", "waste", "Add a waste: search the process treating it"],
   ["avoided", "Avoided products", "process", "Add an avoided product: search the process it replaces"],
 ];
-const KIND = { create: "New", edit: "Edit", delete: "Delete" };
+const KIND = { create: "New", edit: "Edit", delete: "Delete", flow: "Flow", model: "Model" };
 const bwQuery = (o) => `folder=${encodeURIComponent(o.folder)}&project=${encodeURIComponent(o.project)}`;
 const datasetUrl = (o, database, code) => `/api/brightway/dataset?${bwQuery(o)}&database=${encodeURIComponent(database)}&code=${encodeURIComponent(code)}`;
 
@@ -116,6 +118,9 @@ function problemsOf(form, base) {
     wrong && `${wrong} is a number`,
   ].filter(Boolean);
 }
+
+// What keeps a draft from being staged: of a dataset, or of a flow or an impact model
+const problemsFor = (draft) => (OBJECT_KINDS[draft.kind]?.problems ?? problemsOf)(draft.form, draft.base);
 
 // ---------------------------------------------------------------- the diff of a dataset
 // A form as lines of text, as the lines of a file git would track: key -> { section, text, link: what it points to }
@@ -248,13 +253,17 @@ async function send(key) {
   const draft = drafts.get(key);
   if (!draft) return null;
   try {
-    const problem = problemsOf(draft.form, draft.base)[0];
+    const problem = problemsFor(draft)[0];
     if (problem) return problem;
     const { ctx, kind, form } = draft;
     const staged = stagedOf(ctx, draft);
+    const type = OBJECT_KINDS[kind];
     // an edit back to what the project holds is no change any more
-    if (kind === "edit" && !diffForms(draft.base, form).length) { if (staged) await ctx.unstage(staged.id); }
-    else {
+    if (type ? type.empty(draft.base, form) : kind === "edit" && !diffForms(draft.base, form).length) { if (staged) await ctx.unstage(staged.id); }
+    else if (type) {
+      await ctx.stage({ id: staged?.id, kind, title: type.title(form, draft.base), database: draft.database, code: draft.code,
+        spec: type.spec(form, draft.base, draft), form, base: draft.base, open: draft.open });
+    } else {
       await ctx.stage({ id: kind === "create" ? draft.id : staged?.id, kind, title: `${KIND[kind]} ${form.process.name.trim()}`,
         database: targetOf(form), ...(kind === "edit" ? { code: draft.code } : {}),
         spec: specOf(form, kind === "edit" ? draft.code : null), form, base: draft.base });
@@ -277,6 +286,56 @@ function discard(ctx, entry) {
   dropDraft(keyOf(ctx, entry));
   staging = staging.then(() => { const staged = stagedOf(ctx, entry); return staged && ctx.unstage(staged.id); }).catch((e) => window.alert(e.message));
   return staging;
+}
+
+// A flow or an impact model of the library being edited. ``target``: { kind: "flow" | "model", database, code (a
+// flow's; "library" and the method's id for a model), base (what is held, as its form takes it), open (what opens its
+// window from the *Changes* panel) }; null: nothing to edit. As ``useWorking``: { form, base, locked, staged, changed,
+// problem, change(patch), discard() }
+function useObjectWorking(ctx, target) {
+  const all = useDrafts();
+  if (!target || !ctx.origin) return null;
+  const { kind, database, code, base, open } = target;
+  const key = keyOf(ctx, { kind, database, code });
+  const staged = ctx.staged.find((c) => c.kind === kind && c.database === database && c.code === code);
+  const draft = all.get(key);
+  const type = OBJECT_KINDS[kind];
+  const held = draft?.base ?? staged?.base ?? base;
+  const entry = { kind, key, database, code, base: held, open, form: draft?.form ?? staged?.form ?? type.form(held) };
+  const locked = ctx.locked.includes(database);
+  return { form: entry.form, base: held, database, locked, staged, changed: !!(staged || draft),
+    problem: draft ? draft.error || type.problems(draft.form, draft.base)[0] || null : null,
+    change: (patch) => { if (!locked) editDraft(ctx, entry, patch); }, discard: () => discard(ctx, entry) };
+}
+
+// The pencil of a flow or impact model window (``windowKey``: its tab's id, or a floating window's key): its edit
+// mode, as a process window's. ``blocked``: why it cannot be edited (null: it can)
+function editButton(ctx, windowKey, blocked) {
+  if (!windowKey) return null;
+  const on = ctx.isEditing(windowKey) && !!ctx.origin && !blocked;
+  return {
+    on, disabled: !on && !!blocked,
+    title: blocked || (on ? "Stop editing (e). What you changed stays staged" : "Edit (e): its fields, changed in place and staged"),
+    toggle: () => { ctx.setEditing(windowKey, !on); if (!on) ctx.showChanges(); },
+  };
+}
+// The keys of a window with e for its pencil
+const editKeys = (button, handler) => (e) => {
+  if (e.key === "e" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && button && !button.disabled
+    && !e.target.closest("input, textarea, select, [contenteditable]")) {
+    e.preventDefault();
+    button.toggle();
+  } else handler?.(e);
+};
+// e on the tab in focus, pressed outside its window (App sends it)
+function useEditKey(windowKey, button) {
+  const current = useRef(button);
+  current.current = button;
+  useEffect(() => {
+    const on = (e) => { if (e.detail?.id === windowKey && current.current && !current.current.disabled) current.current.toggle(); };
+    document.addEventListener("lca:edit", on);
+    return () => document.removeEventListener("lca:edit", on);
+  }, [windowKey]);
 }
 
 // The dataset the project holds, read again once changes are applied
@@ -556,6 +615,38 @@ function NewProcessDialog({ from, pickTemplate, onClose }) {
 }
 
 // ---------------------------------------------------------------- the Changes panel of the left sidebar
+// The diff of a change, by section
+const Diff = ({ diff }) => html`
+  <div class="diff">
+    ${diff.map((s) => html`
+      <div class="diff-section">${s.section}</div>
+      ${s.rows.map(([sign, text]) => html`<div class=${`diff-line ${sign === "+" ? "add" : "del"}`}><span class="diff-sign">${sign}</span><span>${text}</span></div>`)}`)}
+  </div>`;
+
+// A change of a flow or of an impact model of the library
+function ObjectChange({ item }) {
+  const ctx = useContext(EditorContext);
+  const [open, setOpen] = useState(true);
+  const { entry, staged, draft } = item;
+  const form = draft?.form ?? staged?.form, base = draft?.base ?? staged?.base;
+  const type = OBJECT_KINDS[entry.kind];
+  const name = entry.kind === "flow" ? form.name : (form.meta.name || base.name).join(" | ");
+  const problem = draft ? draft.error || type.problems(draft.form, draft.base)[0] : null;
+  const where = draft?.open ?? staged?.open;
+  return html`
+    <li class="change edit">
+      <div class="change-head">
+        <button class="change-fold" aria-expanded=${open} aria-label=${open ? "Hide the changes" : "Show the changes"} onClick=${() => setOpen(!open)}><${Chevron} open=${open} /></button>
+        <span class="staged-kind edit">${KIND[entry.kind]}</span>
+        <button class="change-name" title="Open its window" onClick=${(e) => ctx.openObject?.(where, e)}>${name}</button>
+        <button class="change-discard" aria-label=${`Discard the change of ${name}`} title="Discard this change" onClick=${() => discard(ctx, entry)}>×</button>
+      </div>
+      <div class="muted small change-database">${entry.kind !== "model" ? entry.database : base.project_method ? "impact method of the project" : "methods library"}</div>
+      ${problem && html`<div class="edit-state warn">Not staged: ${problem}.</div>`}
+      ${open && html`<${Diff} diff=${type.diff(base, form)} />`}
+    </li>`;
+}
+
 // One change of the list: its kind and name (a click opens its window) and its diff, as git shows one
 function Change({ item }) {
   const ctx = useContext(EditorContext);
@@ -564,8 +655,9 @@ function Change({ item }) {
   const kind = staged?.kind || entry.kind;
   const typed = kind === "delete" ? null : draft?.form ?? staged?.form;
   const known = draft?.base ?? staged?.base;
+  const flow = !!staged?.flow;  // the deletion of an elementary flow: no dataset to compare
   // a change staged by an earlier version of the app does not say what it started from: read again
-  const { read } = useDataset(ctx, !known && kind !== "create" ? entry.database : null, entry.code);
+  const { read } = useDataset(ctx, !known && !flow && kind !== "create" ? entry.database : null, entry.code);
   const base = kind === "create" ? null : known ?? (read && formOf(read));
   const form = completed(typed, base);
   const diff = kind !== "create" && !base ? null : kind === "edit" && !form ? null : diffForms(base, form);
@@ -577,17 +669,13 @@ function Change({ item }) {
       <div class="change-head">
         <button class="change-fold" aria-expanded=${open} aria-label=${open ? "Hide the changes" : "Show the changes"} onClick=${() => setOpen(!open)}><${Chevron} open=${open} /></button>
         <span class=${`staged-kind ${kind}`}>${KIND[kind]}</span>
-        <button class="change-name" title="Open its window" onClick=${(e) => ctx.openDataset(target, e)}>${name}</button>
+        ${flow ? html`<span class="change-name">${name} <span class="muted small">(elementary flow)</span></span>`
+          : html`<button class="change-name" title="Open its window" onClick=${(e) => ctx.openDataset(target, e)}>${name}</button>`}
         <button class="change-discard" aria-label=${`Discard the change of ${name}`} title="Discard this change" onClick=${() => discard(ctx, entry)}>×</button>
       </div>
       <div class="muted small change-database">${draft ? targetOf(draft.form) : staged?.database}</div>
       ${problem && html`<div class="edit-state warn">Not staged: ${problem}.</div>`}
-      ${open && diff && html`
-        <div class="diff">
-          ${diff.map((s) => html`
-            <div class="diff-section">${s.section}</div>
-            ${s.rows.map(([sign, text]) => html`<div class=${`diff-line ${sign === "+" ? "add" : "del"}`}><span class="diff-sign">${sign}</span><span>${text}</span></div>`)}`)}
-        </div>`}
+      ${open && diff && html`<${Diff} diff=${diff} />`}
     </li>`;
 }
 
@@ -595,7 +683,7 @@ function Change({ item }) {
 function changesOf(ctx, all) {
   const list = new Map();
   for (const staged of ctx.staged) {
-    const entry = { kind: staged.kind === "create" ? "create" : "edit", id: staged.id, database: staged.database, code: staged.code };
+    const entry = { kind: staged.kind === "create" || OBJECT_KINDS[staged.kind] ? staged.kind : "edit", id: staged.id, database: staged.database, code: staged.code };
     const key = keyOf(ctx, entry);
     list.set(key, { key, entry, staged });
   }
@@ -625,9 +713,9 @@ function ChangesPanel() {
     return () => clearTimeout(timer);
   }, [job]);
   const origin = ctx.origin;
-  if (!origin) return html`<${EmptyState}>Open a Brightway project (<em>Browse projects…</em>) to edit its processes: their changes show here.<//>`;
+  if (!origin) return html`<${EmptyState}>Open a Brightway project (<em>Browse projects…</em>) to edit its processes, flows and impact models: their changes show here.<//>`;
   const changes = changesOf(ctx, all);
-  const blocked = changes.filter((c) => c.draft && (c.draft.error || problemsOf(c.draft.form, c.draft.base).length));
+  const blocked = changes.filter((c) => c.draft && (c.draft.error || problemsFor(c.draft).length));
   const running = job?.status === "running";
   async function apply(rebuild) {
     setError(null);
@@ -648,7 +736,7 @@ function ChangesPanel() {
   return html`
     <div class="changes-panel">
       <h3>Changes <span class="muted">· ${origin.project}</span>
-        <${Popover} text="Edit a process in its window (the pencil at its top right, then Exchanges or Information; ⋯ to delete one), or make one with the buttons below: each change is staged and listed here. Apply writes them together into the project. Impacts are those of the last build." label="About the changes" /></h3>
+        <${Popover} text="Edit a process, a flow or an impact model in its window (the pencil at its top right; ⋯ to delete a process), or make a process with the buttons below: each change is staged and listed here. Apply writes them together, into the project and the methods library. Impacts are those of the last build." label="About the changes" /></h3>
       <div class="new-process-buttons">
         <button onClick=${() => ctx.newProcess()} title="A new process, empty: named, then filled in in its window">+ New process</button>
         <button onClick=${() => ctx.newProcess(undefined, true)} title="A new process that starts as a copy of an existing one, searched in the project">New from template…</button>
@@ -663,8 +751,9 @@ function ChangesPanel() {
         <h4>Staged changes <span class="muted">${changes.length}</span></h4>
         ${changes.length > 0 && html`<button class="link" disabled=${running} onClick=${discardAll}>Discard all</button>`}
       </div>
-      ${changes.length === 0 && html`<p class="muted small">No change. Edit a process in its window: the pencil at its top right, then its <i>Exchanges</i> or <i>Information</i> panel (e on a row of a tree).</p>`}
-      <ul class="change-list">${changes.map((c) => html`<${Change} key=${c.key} item=${c} />`)}</ul>
+      ${changes.length === 0 && html`<p class="muted small">No change. Edit a process, flow or impact model in its window: the pencil at its top right (e).</p>`}
+      <ul class="change-list">${changes.map((c) => (OBJECT_KINDS[c.entry.kind] ? html`<${ObjectChange} key=${c.key} item=${c} />`
+        : html`<${Change} key=${c.key} item=${c} />`))}</ul>
       ${ctx.affected.length > 0 && html`<p class="muted small">Databases to build again once these are applied: ${ctx.affected.join(", ")}.</p>`}
       <div class="edit-apply">
         ${job && html`
@@ -678,7 +767,7 @@ function ChangesPanel() {
           </div>`}
         <div class="form-actions">
           <button disabled=${!changes.length || !!blocked.length || running} onClick=${() => apply(false)}
-            title="Write the staged changes into the project. It is then out of date: build it again when you want to see the new results">Apply</button>
+            title="Write the staged changes into the project (those of models of the methods library: into the library). It is then out of date: build it again when you want to see the new results">Apply</button>
           <button class="primary" disabled=${!changes.length || !!blocked.length || running} onClick=${() => apply(true)}
             title="Write the staged changes into the project in one go, then build it again (the databases they affect) and show it">
             Apply ${changes.length || ""} and rebuild</button>

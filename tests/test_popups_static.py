@@ -12,12 +12,12 @@ from page_source import APP, FILES, body  # noqa: E402,F401
 
 
 
-def test_a_flow_tab_opens_the_model_popup_of_the_methods_panel():
-    # The Methods panel opens the model pop-up through the opener of the tab in focus: a flow tab had none, so the
-    # pop-up did not open while a flow had the focus
-    assert "MODEL_WINDOW_OPENERS[focusedTab]" in APP
-    assert "MODEL_WINDOW_OPENERS[id] =" in body("FlowTab")
-    assert "MODEL_WINDOW_OPENERS[id] =" in body("TabTree")
+def test_the_methods_panel_opens_models_as_the_flows_are_opened():
+    # a right-click (Space): a floating window whatever window is in focus; a double-click (Enter): a tab
+    assert "MODEL_WINDOW_OPENERS" not in APP
+    app = body("App")
+    assert 'onModel=${(category, x, y) => floatFound("model", category, { clientX: x, clientY: y })}' in app
+    assert 'onModelTab=${(category) => openFound("model", category)}' in app
 
 
 def test_flow_popup_opens_the_model_popup_of_its_characterisation():
@@ -91,7 +91,7 @@ console.log(JSON.stringify([undockedRect(400, 300), undockedRect(1190, 790), und
     out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
     assert out[0] == {"left": 352, "top": 286, "width": 640, "height": 460}  # the pointer on its header
     assert out[1] == {"left": 548, "top": 328, "width": 640, "height": 460}  # kept inside the page
-    assert out[2] == {"left": 12, "top": 12, "width": 640, "height": 460}
+    assert out[2] == {"left": 12, "top": 36, "width": 640, "height": 460}
 
 
 def test_the_tab_bar_has_no_split_buttons():
@@ -103,10 +103,9 @@ def test_the_tab_bar_has_no_split_buttons():
     assert ".pane-tabs .icon" not in css and ".pane-tabs .spacer" not in css
 
 
-def test_a_model_tab_opens_the_floating_windows_of_the_workspace_and_answers_the_methods_panel():
+def test_a_model_tab_opens_the_floating_windows_of_the_workspace():
     tab = body("ModelTab")
     assert "useContext(WindowsContext)" in tab and "useWindowStack()" not in tab
-    assert "MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);" in tab
 
 
 def test_the_app_tells_model_tabs_apart():
@@ -115,8 +114,8 @@ def test_the_app_tells_model_tabs_apart():
     assert "<${ModelTab}" in app
     assert "root?.model?.method !== undefined ? { model: root.model }" in app  # startFrom
     assert "s?.model ? modelTitle(i, s.model.method)" in app  # the titles of a saved workspace
-    assert "snap.state?.model" in app  # the open history
-    assert "starts.current[id] = startFrom(from ?? tab, root);" in app  # a result of the search, in a tab
+    assert "snap.state?.model" in app  # the closed tabs
+    assert "starts.current[id] = startFrom(tab, root);" in app  # a result of the search, in a tab
     # titles of model tabs: { name, model } (the status bar shows "Model · ‹title›")
     assert "name: info.methods[method] ? methodTitle(info.methods[method]) : \"Model\", model: method" in APP
     # model tabs are not compared: only the windows with a process (``root``), tabs or floating
@@ -142,7 +141,7 @@ def test_view_options_are_a_strip_at_the_top_of_explore():
     assert "Hide the view options" not in body("ViewStrip") and "view-strip-toggle" not in body("ViewStrip")
     assert "explore=${exploreStamp}" in tab and 'setTab("explore")' in body("ProcessWindow")
     assert "header=${viewOptions}" not in body("TabTree")
-    # key v: the view options of the tab in focus, or of the Process explorer while its tree has the keys
+    # key v: the view options of the tab in focus
     assert 'new CustomEvent("lca:custom-view", { detail: { id } })' in body("App")
 
 
@@ -247,7 +246,7 @@ def test_processes_are_edited_in_the_panels_of_view_mode():
 
 def test_only_the_window_being_edited_changes_colour():
     rules = [line for line in CSS.splitlines() if ".editing" in line.split("{")[0] and "{" in line]
-    assert rules and all(".process-window" in line or ".pane" in line for line in rules), rules
+    assert rules and all(".window.editing" in line or ".process-window" in line or ".pane" in line for line in rules), rules
     assert ".app.editing" not in CSS
 
 
@@ -275,7 +274,7 @@ def test_every_list_chooses_its_columns_on_a_right_click_of_its_headers():
     assert "onHeaderMenu" not in APP and "EXCHANGE_PANEL_COLUMNS" not in APP
     assert "function ColumnMenu({ at, columns, onChange, onClose, onReset, options = COLUMNS })" in APP
     # kept in the browser, one key per list; the Exchanges panel keeps its key
-    assert "useState(() => readColumnChoice(columnsKey))" in plist and "savePreference(columnsKey, JSON.stringify(next))" in plist
+    assert "useState(() => readColumnChoice(columnsKey))" in plist and "saveColumnChoice(columnsKey, next)" in plist and "savePreference(key, JSON.stringify(choice))" in body("saveColumnChoice")
     assert 'columnsKey="exchangeColumns"' in body("ProcessExchanges")
     keys = re.findall(r'columnsKey[=:] ?"([A-Za-z]+)"', APP)
     assert len(keys) == len(set(keys)) and len(keys) >= 18, keys
@@ -762,7 +761,7 @@ def run_node(script: str) -> str:
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_the_compare_mark_steps_like_the_method_boxes():
-    script = body("compareSelection") + body("compareStep") + """
+    script = body("compareSelection") + body("chosenOf") + body("compareStep") + """
 const compareLabels = () => ({ short: {}, full: {}, common: null });
 const tabs = [{ id: "a" }, { id: "b" }, { id: "c" }];
 const out = [
@@ -785,19 +784,20 @@ console.log(JSON.stringify(out));
 
 def test_the_name_display_of_each_kind_is_in_its_panel():
     # No preset buttons any more: a recipe of processes and one of flows, a format of the impact models, each in the panel
-    # that lists the kind (*Names* by its search), not in Settings; the project open follows at once
+    # that lists the kind (*Name display…* in its title) and in Settings; the project open follows at once
     display = body("NameDisplay")
     assert "<${RecipeEditor}" in display and "kinds=${[kind]}" in display and "<${ModelNameFormat}" in display
     assert "segmented" not in display and "PROCESS_NAMINGS" not in display and "FLOW_NAMINGS" not in display
     assert "picks.setNaming({ recipe: merged })" in display and "picks.setNameFormat(next)" in display
     assert 'saveSetting("naming"' in display and 'saveSetting("modelNames"' in display
     assert "example-main" in display and "flowTitleNames(SAMPLE_FLOW, { recipe })" in display
-    for panel, kind in (("ProcessExplorer", "process"), ("BiospherePanel", "flow"), ("MethodMenu", "model")):
-        assert f'names=${{html`<${{NameDisplay}} kind="{kind}"' in body(panel), panel
-    assert "function NameSettings(" not in APP
+    for panel, kind in (("ProcessesPanel", "process"), ("BiospherePanel", "flow"), ("MethodMenu", "model")):
+        assert f'html`<${{NameDisplay}} kind="{kind}"' in body(panel) and "names=${names}" in body(panel), panel
+    settings = body("NameSettings")
+    assert all(f'["{panel}", "{kind}"]' in settings for panel, kind in (("Processes", "process"), ("Biosphere", "flow"), ("Methods", "model")))
     # *Default settings (all)* clears them too
     dialog = body("SettingsDialog")
-    assert 'const kept = [...SECTIONS.map(([key]) => key), "names"];' in dialog
+    assert "const kept = SECTIONS.map(([key]) => key);" in dialog
     assert 'key === "names" && picks' in dialog and "setNameFormat({ ...DEFAULT_NAME_FORMAT })" in dialog
     assert "Default</button>" not in body("RecipeEditor")
 
@@ -861,7 +861,7 @@ def test_a_copy_of_many_methods_goes_by_chunks_with_its_progress():
 
 
 def test_the_build_forms_tell_the_factors_library_methods_lose():
-    for name in ("BuildForm", "AddMethods"):
+    for name in ("BuildForm", "AddModels"):
         assert "<${LibraryCoverage}" in body(name)
     coverage = body("LibraryCoverage")
     assert "are dropped" in coverage and "biosphere" in coverage
@@ -947,7 +947,7 @@ def test_the_list_has_a_mark_column_and_a_tick_on_its_section_headers():
 def test_the_impact_models_are_one_list_everywhere():
     # the Methods panel (cycle) and the models chosen at a build, a copy or an addition (tick)
     assert "<${ImpactModelList} rows=${rows} mark=${mark}" in body("MethodMenu")
-    for name in ("BuildForm", "LibraryForm", "AddMethods"):
+    for name in ("BuildForm", "LibraryForm", "AddModels"):
         assert "<${ImpactModelList} methods=" in body(name), name
     models = body("ImpactModelList")
     assert "<${ListView}" in models and "sections=${sections}" in models and 'kind: "unit"' in models
@@ -985,7 +985,7 @@ console.log(JSON.stringify(out));
 def test_the_comparison_list_ticks_all_its_processes_and_keeps_a_baseline():
     import json
 
-    script = body("compareSelection") + body("compareStep") + body("compareAll") + """
+    script = body("compareSelection") + body("chosenOf") + body("compareStep") + body("compareAll") + """
 const compareLabels = () => ({ short: {}, full: {}, common: null });
 const tabs = [{ id: "a" }, { id: "b" }, { id: "c" }];
 console.log(JSON.stringify([
@@ -1012,9 +1012,9 @@ def test_the_methods_library_is_managed_in_settings():
     for name in ("LibraryPanel", "ProjectsPanel"):
         assert "<${FolderTree}" in body(name) and "<${CoverageBar}" in body(name) and "coverageColumns(" in body(name), name
     # mapping files are chosen where models meet a database: a build, an addition, a CSV import, the coverage
-    for name in ("BuildForm", "AddMethods", "LibraryForm", "CoverageBar"):
+    for name in ("BuildForm", "AddModels", "LibraryForm", "CoverageBar"):
         assert "<${MappingMenu}" in body(name), name
-    assert "mappings: used" in body("BuildForm") and "mappings: used" in body("AddMethods")
+    assert "mappings: used" in body("BuildForm") and "project: origin.project, mappings," in body("AddModels")
     assert "SETTINGS.open = " in body("App")
 
 
@@ -1126,7 +1126,6 @@ def test_window_names_follow_the_glossary():
     for gone in ["POPUP_OPENERS", "CATEGORY_OPENERS", "POPUP_MIN", "optionsPop", "card=${", "card?.", "treeSlot", "windowPanels",
                  "dockAt(x, y, popup)", '"Activity information"', '"Exchange information"', "PANEL_MIN.side"]:
         assert gone not in APP, gone
-    assert "MODEL_WINDOW_OPENERS[focusedTab]" in body("App")
 
 
 def test_floating_windows_belong_to_the_workspace_not_to_a_tab():
@@ -1159,10 +1158,10 @@ def test_a_floating_process_window_is_the_window_of_a_tab():
 def test_a_floating_window_takes_the_focus_when_pressed():
     assert "win.onFocus?.();" in body("FloatingWindow")
     app = body("App")
-    assert "onFocus: () => { setFloatFocus(w.key); leaveExplorer(w.id ?? null); }" in app
+    assert "onFocus: () => setFloatFocus(w.key)" in app
     assert "const focusedTab = focusedFloat?.id ?? (focusedFloat ? null : activeTabOf(focus));" in app
     # a press in a pane gives the focus back to its tab
-    assert "focus: (paneId) => { setFloatFocus(null); leaveExplorer(activeTabOf(paneId)); if (paneId !== focus) setFocus(paneId); }," in app
+    assert "focus: (paneId) => { setFloatFocus(null); if (paneId !== focus) setFocus(paneId); }," in app
     # the tree of a floating window takes its keys in its window
     assert "|| (!own && e.target.closest?.(\".floating-window\"))) return;" in body("TabTree")
 
@@ -1248,7 +1247,7 @@ def test_the_exchanges_panel_setting_chooses_the_sections():
     dialogs = body("SettingsDialog") + body("ViewSettings")
     assert '"exchangeSections"' in APP.split("const SECTION_SETTINGS")[1].split(";")[0]
     assert "exchangeSections: useSetting(\"exchangeSections\")" in dialogs
-    assert "<h4>Exchanges panel</h4>" in dialogs and 'label="Sections"' in dialogs
+    assert 'title="Exchanges panel"' in dialogs and 'label="Sections"' in dialogs
     assert 'value=${exchangeSections === "form" ? "form" : "nested"}' in dialogs
     assert 'setExchangeSections(k === "form" ? "form" : null)' in dialogs  # the default is saved as null
     panel = body("ProcessExchanges")

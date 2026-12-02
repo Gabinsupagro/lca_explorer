@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .query import makes_waste
-from .sources import EXCHANGE_CORE, UNCERTAINTY_PARAMETERS, exchange_fields, plain, process_fields, product_fields
+from .sources import EXCHANGE_CORE, FLOW_TYPES, UNCERTAINTY_PARAMETERS, exchange_fields, plain, process_fields, product_fields
 
 UNCERTAINTY_KEYS = ("uncertainty type", "loc", "scale", "shape", "minimum", "maximum", "negative", "scale without pedigree")
 
@@ -159,6 +159,76 @@ def rename_database(project: str, name: str, new_name: str) -> None:
     print(f"Renaming {name} to {new_name} (a minute or two for a large database)", flush=True)
     bd.Database(name).rename(new_name)
     print(f"Renamed database {name} to {new_name} in project {project}", flush=True)
+
+
+def _methods_in(project: str, names: list) -> list[tuple]:
+    """``names`` as the impact methods of the project (the current one afterwards), all there."""
+    import bw2data as bd
+
+    if project not in bd.projects:
+        raise SystemExit(f"No project {project!r}")
+    bd.projects.set_current(project)
+    found = [tuple(name) for name in names]
+    missing = [name for name in found if name not in bd.methods]
+    if missing:
+        raise SystemExit(f"No impact method {' | '.join(missing[0])!r} in project {project!r}")
+    return found
+
+
+def delete_methods(project: str, names: list) -> None:
+    """Delete impact models from a project (their names, Brightway's "methods")."""
+    import bw2data as bd
+
+    found = _methods_in(project, names)
+    for name in found:
+        bd.Method(name).deregister()
+    print(f"Deleted {len(found)} impact models from project {project}", flush=True)
+
+
+def _copy_method(old: tuple, new: tuple, flows: set) -> None:
+    """An impact model copied under a new name, with every factor. ``flows``: the ids of the project's flows."""
+    import bw2data as bd
+
+    data = bd.Method(old).load()
+    method = bd.Method(new)
+    method.register(**bd.methods[old])
+    # Brightway cannot compute with a factor on a deleted flow, and a copy that tries leaves a broken file: computed
+    # without those factors, then every one written
+    kept = [row for row in data if not isinstance(row[0], int) or row[0] in flows]
+    method.write(kept)
+    if len(kept) < len(data):
+        method.write(data, process=False)
+
+
+def rename_methods(project: str, renames: list) -> None:
+    """Rename impact models of a project: ``renames``, ``[old name, new name]`` pairs. Brightway has no rename: each is
+    copied under its new name, then deleted. Nothing is changed unless every new name is free."""
+    import bw2data as bd
+
+    olds = _methods_in(project, [old for old, _ in renames])
+    news = [tuple(str(part).strip() for part in new) for _, new in renames]
+    if not all(news) or not all(all(new) for new in news):
+        raise SystemExit("An impact model needs a name, with no part left empty")
+    taken = [new for k, new in enumerate(news) if new in bd.methods or new in news[:k]]
+    if taken:
+        raise SystemExit(f"Project {project!r} already has an impact method {' | '.join(taken[0])!r}")
+    from bw2data.backends.schema import ActivityDataset
+
+    flows = {i for (i,) in ActivityDataset.select(ActivityDataset.id).tuples()}
+    done = []
+    try:
+        for old, new in zip(olds, news):
+            done.append(new)
+            _copy_method(old, new, flows)
+            print(f"Copied {' | '.join(old)} to {' | '.join(new)}", flush=True)
+    except BaseException:
+        for new in done:
+            if new in bd.methods:
+                bd.Method(new).deregister()
+        raise
+    for old in olds:
+        bd.Method(old).deregister()
+    print(f"Renamed {len(olds)} impact models in project {project}", flush=True)
 
 
 def copy_database(project: str, name: str, new_name: str, from_project: str | None = None) -> None:
@@ -870,11 +940,95 @@ def _delete(bd, database: str, code: str, processed: bool = True) -> dict:
     return {"database": database, "deleted": name}
 
 
+def _delete_flow(bd, database: str, code: str, processed: bool = True) -> dict:
+    """Delete an elementary flow of the current project, if no process exchanges it (it would lose the exchange, and
+    its results with it). Impact methods keep their factor on it, which then counts for nothing."""
+    from bw2data.backends.schema import ExchangeDataset as ED
+    from bw2data.errors import UnknownObject
+
+    if database not in bd.databases:
+        raise ValueError(f"No database {database!r}")
+    with _atomic():
+        try:
+            node = bd.get_node(database=database, code=code)
+        except UnknownObject:
+            raise ValueError(f"No flow {code!r} in {database!r}") from None
+        if node.get("type") not in FLOW_TYPES:
+            raise ValueError(f"{node['name']} is not an elementary flow")
+        name = node["name"]
+        users = {(e.output_database, e.output_code): f"{e.output_code} ({e.output_database})"
+                 for e in ED.select(ED.output_database, ED.output_code).where(
+                     ED.input_database == database, ED.input_code == code).limit(60)}
+        for key in list(users):
+            try:
+                user = bd.get_node(database=key[0], code=key[1])
+                users[key] = f"{user['name']} ({key[0]})"
+            except UnknownObject:
+                pass
+        _refuse(name, users)
+        node.delete()
+        if processed:
+            bd.Database(database).process()
+    return {"database": database, "deleted": name}
+
+
+# What a change of a flow sets, and the key of the node it is written to
+_FLOW_KEYS = {"name": "name", "categories": "categories", "location": "location", "cas": "CAS number",
+              "formula": "formula", "synonyms": "synonyms", "comment": "comment"}
+
+
+def check_flow(spec: dict) -> None:
+    """What does not need the project to tell a change of a flow is wrong (:func:`_write_flow`)."""
+    if not (spec.get("database") and spec.get("code")):
+        raise ValueError("Say which flow to change")
+    changed = spec.get("set") or {}
+    unknown = set(changed) - set(_FLOW_KEYS)
+    if unknown:
+        raise ValueError(f"A flow's {', '.join(sorted(unknown))} cannot be changed")
+    if "name" in changed and not str(changed["name"] or "").strip():
+        raise ValueError("The flow needs a name")
+
+
+def _write_flow(bd, spec: dict) -> dict:
+    """Change an elementary flow in place: ``{"database", "code", "set": {"name", "categories", "location", "cas",
+    "formula", "synonyms", "comment"} (those changed), "fields": its other fields as typed, "was_fields"}``. Its code,
+    unit and type stay: the exchanges and impact methods that use it stay linked."""
+    from .sources import FLOW_TYPES, flow_fields
+
+    check_flow(spec)
+    try:
+        node = bd.get_node(database=spec["database"], code=spec["code"])
+    except Exception:
+        raise ValueError(f"No flow {spec['code']!r} in {spec['database']}") from None
+    if node.get("type") not in FLOW_TYPES:
+        raise ValueError(f"{node.get('name')} is not an elementary flow")
+    for key, value in (spec.get("set") or {}).items():
+        stored = _FLOW_KEYS[key]
+        if key == "formula" and "formula" not in node._data and "chemical formula" in node._data:
+            stored = "chemical formula"
+        if key in ("categories", "synonyms"):
+            value = [str(v) for v in value or []]
+            value = tuple(value) if key == "categories" or isinstance(node._data.get(stored), tuple) else value
+        if value in ("", None, [], ()):
+            node._data.pop(stored, None)
+        else:
+            node._data[stored] = value
+    if spec.get("fields") is not None:
+        for key, value in _field_changes(node._data, flow_fields(node._data), spec["fields"]).items():
+            if value is None:
+                node._data.pop(key, None)
+            else:
+                node._data[key] = value
+    node.save()
+    return {"database": spec["database"]}
+
+
 def apply_changes(project: str, changes: list[dict]) -> dict:
     """Make staged changes in one transaction, in order, then process the databases they touched once.
 
-    Each change: ``{"kind": "create" | "edit", "title", "spec"}`` (see :func:`write_dataset`) or
-    ``{"kind": "delete", "title", "database", "code"}``. Later changes see the earlier ones (a dataset
+    Each change: ``{"kind": "create" | "edit", "title", "spec"}`` (see :func:`write_dataset`), ``{"kind": "flow",
+    "title", "spec"}`` (see :func:`_write_flow`) or ``{"kind": "delete", "title", "database", "code"}`` (with
+    ``"flow": true``: of an elementary flow). Later changes see the earlier ones (a dataset
     can be deleted after the one that used it). If one fails, none is made, the databases created
     for the changes are removed again, and the error says which one it was.
     Returns ``{"applied", "databases"}``.
@@ -892,13 +1046,17 @@ def apply_changes(project: str, changes: list[dict]) -> dict:
         with _atomic():
             for change in changes:
                 try:
-                    if change["kind"] == "delete":
+                    if change["kind"] == "delete" and change.get("flow"):
+                        done = _delete_flow(bd, change["database"], change["code"], processed=False)
+                    elif change["kind"] == "delete":
                         done = _delete(bd, change["database"], change["code"], processed=False)
                     elif change["kind"] in ("create", "edit"):
                         spec = dict(change["spec"])
                         if spec.get("new_database") and spec.get("database") in created:
                             spec["new_database"] = False  # made by an earlier change of this batch
                         done = _write(bd, project, spec, created, processed=False)
+                    elif change["kind"] == "flow":
+                        done = _write_flow(bd, change["spec"])
                     else:
                         raise ValueError(f"Unknown change {change['kind']!r}")
                 except Exception as e:

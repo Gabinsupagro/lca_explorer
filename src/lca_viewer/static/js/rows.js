@@ -115,7 +115,9 @@ const DEFAULT_START = { display: "list", cutoff: DEFAULT_CUTOFF, cutoffBasis: "p
 // display and cut-off (``defaultStart``), over DEFAULT_START. A value that does not read is the built-in one.
 function defaultView() {
   const saved = loadSetting("view", {});
-  return oneGrouping({ ...DEFAULT_VIEW, ...pick(saved, Object.keys(DEFAULT_VIEW).filter((k) => k !== "naming")) });
+  const view = { ...DEFAULT_VIEW, ...pick(saved, Object.keys(DEFAULT_VIEW).filter((k) => k !== "naming")) };
+  view.columns = Array.isArray(view.columns) ? COLUMNS.map((c) => c.id).filter((id) => view.columns.includes(id)) : DEFAULT_VIEW_COLUMNS;
+  return oneGrouping(view);
 }
 function defaultStart() {
   const saved = loadSetting("view", {});

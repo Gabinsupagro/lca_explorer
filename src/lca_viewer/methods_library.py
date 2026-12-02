@@ -600,17 +600,23 @@ def project_methods(base, project: str) -> list[tuple[list[str], dict]]:
     return [([str(p) for p in n], m) for n, m in pairs if isinstance(n, list) and isinstance(m, dict)]
 
 
-def _project_factors(base, project: str, method: list[str], meta: dict) -> tuple[list[dict], int]:
-    """The factors of a project's method on the project's flows (from ``intermediate/<abbreviation>.pickle``), and how
-    many are on flows the project does not have."""
+def method_rows(base, project: str, method: list[str], meta: dict) -> list:
+    """The factors of a project's method as its file records them (``intermediate/<abbreviation>.pickle``): rows
+    ``(flow: key or node id, factor, ...)``."""
     from .sources import _PlainUnpickler, project_dir
 
     path = project_dir(base, project) / "intermediate" / f"{meta.get('abbreviation', '')}.pickle"
     try:
         with open(path, "rb") as f:
-            rows = _PlainUnpickler(f).load()
+            return _PlainUnpickler(f).load()
     except Exception as e:  # noqa: BLE001  (a file missing, or not plain data)
         raise ValueError(f"The factors of {' | '.join(method)} cannot be read ({path.name}: {e})") from None
+
+
+def _project_factors(base, project: str, method: list[str], meta: dict) -> tuple[list[dict], int]:
+    """The factors of a project's method on the project's flows (from ``intermediate/<abbreviation>.pickle``), and how
+    many are on flows the project does not have."""
+    rows = method_rows(base, project, method, meta)
     flows = project_flows(base, project)
     by_id = {f["id"]: f for f in flows}
     by_key = {(f["database"], f["code"]): f for f in flows}

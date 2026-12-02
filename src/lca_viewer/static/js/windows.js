@@ -22,7 +22,7 @@ function focusLabel(info, title) {
   if (!title) return null;
   if (title.compare) {
     const { qual } = tabTitleNames(title);
-    return `Compare · ${qual || "no process"}`;
+    return `Compare · ${qual || (title.what ? `no ${title.what === "flow" ? "flow" : "impact model"}` : "no process")}`;
   }
   if (title.model !== undefined) {
     const method = info.methods[title.model];
@@ -111,11 +111,12 @@ function dockAt(x, y, windowBox) {
 // The reverse: a tab dropped where it would not dock again (see ``PaneView``) is undocked, a floating window of this
 // size whose header is under the pointer, as if it were held by it (``grip``: the pointer's place in the window)
 const UNDOCKED = { width: 640, height: 460, grip: { x: 48, y: 14 } };
+const TITLE_BAR = 36;  // the height of the title bar (style.css): no window goes over it
 // The rect of a tab undocked at (x, y), inside the page
 function undockedRect(x, y) {
   const width = Math.min(UNDOCKED.width, window.innerWidth - 24), height = Math.min(UNDOCKED.height, window.innerHeight - 24);
   return { left: Math.max(12, Math.min(x - UNDOCKED.grip.x, window.innerWidth - width - 12)),
-           top: Math.max(12, Math.min(y - UNDOCKED.grip.y, window.innerHeight - height - 12)), width, height };
+           top: Math.max(TITLE_BAR, Math.min(y - UNDOCKED.grip.y, window.innerHeight - height - 12)), width, height };
 }
 // Where the dragged tab is: its hint (``.window-undock``, drawn by ``App``) follows the pointer without drawing the page again
 let undockPoint = { x: 0, y: 0 };
@@ -187,7 +188,7 @@ function FloatingWindow({ target, win, label, className = "", head, compare, edi
     top: Math.max(12, Math.min(target.y + 8, window.innerHeight - 320)), width: w, height: null,
   };
   const left = Math.max(80 - rect.width, Math.min(rect.left, window.innerWidth - 80));
-  const top = Math.max(0, Math.min(rect.top, window.innerHeight - 40));  // its header stays on the page
+  const top = Math.max(TITLE_BAR, Math.min(rect.top, window.innerHeight - 40));  // its header stays on the page
 
   // mode: "move" (by the header) or the edges being dragged ("e", "nw", …)
   function begin(e, mode) {
@@ -207,7 +208,10 @@ function FloatingWindow({ target, win, label, className = "", head, compare, edi
         if (mode.includes("e")) next.width = Math.max(WINDOW_MIN.width, from.width + dx);
         if (mode.includes("w")) { next.width = Math.max(WINDOW_MIN.width, from.width - dx); next.left = from.left + from.width - next.width; }
         if (mode.includes("s")) next.height = Math.max(WINDOW_MIN.height, from.height + dy);
-        if (mode.includes("n")) { next.height = Math.max(WINDOW_MIN.height, from.height - dy); next.top = from.top + from.height - next.height; }
+        if (mode.includes("n")) {
+          next.height = Math.max(WINDOW_MIN.height, Math.min(from.height - dy, from.top + from.height - TITLE_BAR));
+          next.top = from.top + from.height - next.height;
+        }
       }
       last = next;
       setLive(next);

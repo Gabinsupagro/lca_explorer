@@ -255,7 +255,7 @@ and nothing is built from it until a build is asked for.
 
 ## Builds
 
-**Mapping files at a build.** The build form (*Build and open…*, *Rebuild and open…*), *Add impact methods* and the
+**Mapping files at a build.** The build form (*Build and open…*, *Rebuild and open…*), *Manage methods* (adding models) and the
 CSV import have a *Mapping files* menu. The project cache records, with each library model, the files that helped
 (`project.json`, `mappings`) and its digest includes their rules: the project's next builds offer the same files, a
 rebuild that names none keeps them, and a file changed or deleted marks the databases as to rebuild. `/api/load` and
@@ -264,7 +264,7 @@ rebuild that names none keeps them, and a file changed or deleted marks the data
 
 `/api/brightway/methods` lists the library's methods under `library`, with their names in a model, how many of
 their factors are on flows of the project (`matched`, `factors`) and the flow databases of their factors
-(`databases`), and the project's flow databases (`biosphere`); `BuildForm` and `AddMethods` put them after the project's methods in the
+(`databases`), and the project's flow databases (`biosphere`); `BuildForm` puts them after the project's methods in the
 picker. The chosen names go to the build as before (`--methods-file`); for those of the library the server writes
 their factors on the project's node ids (`build_entries`, matched as above) to a second file, `--library-file`, which
 the build process registers (`methods_library.register_file`). `brightway.method_factors` and `_unlinked_flows`
@@ -278,7 +278,7 @@ The project cache records the digest of each library method it was built with (`
 built*), as a change of the project's methods does. A build always reads the library methods again; a method whose
 factors did not change keeps its token, so its columns of `G` are not solved again.
 
-`/api/methods/add` (*Add impact methods* of the Methods panel) adds library methods to an open database the same
+`/api/methods/add` (*Compute* in *Manage methods*) adds methods to an open database, those of the library the same
 way; the library methods the project cache already has are given to the build process again, which keeps only the
 methods it knows.
 
@@ -305,3 +305,11 @@ methods it knows.
 | `POST /api/library/mappings/import` | `{path, filename?, name?}` or `{randonneur, name?}` → the file, `left_out` |
 | `GET` / `POST /api/library/mappings/{id}` | its first rules; `{name?, description?}` |
 | `POST /api/library/mappings/{id}/delete`, `GET …/{id}/csv` | |
+
+## Models added to a project
+
+*Manage methods* (the Methods panel) writes library models **into the Brightway project** (decided by the user,
+2026-12-01): their factors on the project's flows, under their own name parts (no *library* source), so they are the
+project's from then on and change no longer with the library. A model whose name the project has is skipped. CSV files
+and models of another project are added the same way (`project_methods.additions`). The models a project cache already
+has from the library (chosen at a build) stay library models.
