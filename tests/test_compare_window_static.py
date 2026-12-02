@@ -52,8 +52,6 @@ def test_a_compare_window_is_a_window_floating_or_docked_with_no_tree():
     # kept with the workspace: its state saved as a tab's, its title restored, in the history of what was closed
     assert "onSave(id, { compare })" in body("CompareTab")
     assert "s?.compare ? compareTitle(saved.tabs[s.compare.from]?.root)" in app and "snap.state?.compare" in app
-    # the Methods panel opens the impact model window while it has the focus
-    assert "MODEL_WINDOW_OPENERS[id] =" in body("CompareTab")
     window = body("CompareWindow")
     assert "<${Window} docked=${docked}" in window and 'className="compare-window"' in window and "onDock=${onDock}" in window
     # what adds processes, the comparison list, then the panel bar and its panels

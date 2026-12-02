@@ -17,7 +17,7 @@ import { SourceIcon } from "./icons.js";
 import { Modal } from "./overlays.js";
 import { MenuSelect } from "./menus.js";
 import { NumberInput } from "./controls.js";
-import { ImpactModelList, methodNamed, modelCycle } from "./picks.js";
+import { ImpactModelList, methodNamed, modelCycle, NameDisplay } from "./picks.js";
 import { defaultRuleSet, PaletteSwitch, PRESETS, ruleKey } from "./rules.js";
 import { MethodsLibrary } from "./methods-library.js";
 
@@ -29,11 +29,11 @@ export {
 const SHORTCUTS = [
   ["Anywhere", [
     ["Ctrl/⌘ + K", "Search processes, elementary flows and impact models (also the search icon of the left sidebar): Enter or a click opens the result in a new tab, a right-click in a floating window"],
-    ["v", "The view options strip of the tree in focus: that of the tab, at the top of Explore, or that of the Process explorer after a click in it"],
+    ["v", "The view options strip of the tree in focus: that of the tab, at the top of Explore"],
     ["e", "Edit mode of the window in focus, on or off (its pencil; a Brightway-built database); on a process row of a tree, as below"],
     ["c", "The compare window of the process window in focus (as the compare icon of its header): opened, or shown if open"],
     ["s", "Search (as Ctrl/⌘ + K)"],
-    ["Ctrl/⌘ + ←", "Hide or show the left sidebar's panel (Process explorer, Biosphere, methods, rules, changes)"],
+    ["Ctrl/⌘ + ←", "Hide or show the left sidebar's panel (Processes, Biosphere, methods, rules, changes)"],
   ]],
   ["Lists and trees (the one clicked last)", [
     ["↓ ↑", "Select the row below / above"],
@@ -43,9 +43,9 @@ const SHORTCUTS = [
     ["Tree view, root on top", "← → go across the processes (siblings), ↓ expands (then goes to the first child), ↑ collapses (then goes to the parent)"],
     ["Space", "Open (or close) the window of the process or flow (also a right-click)"],
     ["i", "Open (or close) the window of its exchange (info): comment and uncertainty"],
-    ["Enter", "Show the process in the tab; a flow opens in a flow tab (also a double-click). In the Process explorer, both open in a new tab"],
+    ["Enter", "Show the process in the tab; a flow opens in a flow tab (also a double-click)"],
     ["e", "Open the window of the selected process in edit mode, on its exchanges (the tab's own process: its edit mode on or off)"],
-    ["t / w", "A new tab like this one, and the search to fill it / close this tab (not in the Process explorer)"],
+    ["t / w", "A new tab like this one, and the search to fill it / close this tab"],
     ["Ctrl/⌘ + Enter", "Open the process in a new tab (also Ctrl/⌘ + double-click)"],
     ["r", "Rename the row in this view (the database is not changed)"],
     ["g", "Group the selected rows, or ungroup a group"],
@@ -69,7 +69,7 @@ const SHORTCUTS = [
     ["Right-click", "Its window (as Space)"],
     ["Double-click", "Use it in the tab (as Enter)"],
     ["Ctrl/⌘ + double-click", "Open it in a new tab (as Ctrl/⌘ + Enter)"],
-    ["Left sidebar", "In the lists of Process explorer, Biosphere and Methods: a click selects; a right-click (Space) opens the floating window; a double-click (Enter) opens it in a new tab, a result of the Process explorer making it the root (Ctrl/⌘: in a new tab)"],
+    ["Left sidebar", "In the lists of Processes, Biosphere and Methods: a click selects; a right-click (Space) opens the floating window; a double-click (Enter) opens it in a new tab (an empty tab shown takes it)"],
   ]],
   ["Search (Ctrl/⌘ + K)", [
     ["↓ ↑  Enter", "Move through the results, open one in a new tab"],
@@ -86,10 +86,10 @@ const SHORTCUTS = [
 // ---------------------------------------------------------------- the dialog
 // The sections of Settings: [key, label]. ``SettingsDialog`` opens at ``section`` (a key; else the first): the Colours…
 // links open "colours".
-const SECTIONS = [["view", "View options"], ["methods", "Methods"], ["library", "Methods library"],
+const SECTIONS = [["view", "View options"], ["names", "Name display"], ["methods", "Methods"], ["library", "Methods library"],
   ["rules", "Rules"], ["colours", "Colours"], ["shortcuts", "Shortcuts"], ["about", "About"]];
 // The settings each section keeps (prefs.js ``loadSetting``): its *Default settings* clears them. ``names``: the name
-// display, set in the panels of the left sidebar (no section here), which *Default settings (all)* clears too
+// display, set here and from the panels of the left sidebar
 const SECTION_SETTINGS = { view: ["view", "newTab", "exchangeSections"], names: ["naming", "modelNames"], methods: ["methods"], rules: ["rules"] };
 const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
 
@@ -151,17 +151,18 @@ function SettingsDialog({ info, picks, section, onClose }) {
     if (key === "colours" && picks) picks.setPalette("auto");
     if (key === "names" && picks) { picks.setNaming({ recipe: { ...DEFAULT_RECIPE } }); picks.setNameFormat({ ...DEFAULT_NAME_FORMAT }); }
   };
-  const changed = (key) => (SECTION_SETTINGS[key] || []).some((name) => settings[name][0] != null)
+  // (the name display is saved by its own editors: read again)
+  const changed = (key) => (SECTION_SETTINGS[key] || []).some((name) => (key === "names" ? loadSetting(name, null) : settings[name][0]) != null)
     || (key === "colours" && !!picks && (picks.palette !== "auto" || Object.keys(picks.ruleColors || {}).length > 0));
-  const kept = [...SECTIONS.map(([key]) => key), "names"];
+  const kept = SECTIONS.map(([key]) => key);
   const anyChanged = kept.some(changed);
   const resetAll = () => {
-    if (!window.confirm("Back to the settings of a first start, in every section, and the name display of the panels? The colours of the project open go back to the automatic palette. "
+    if (!window.confirm("Back to the settings of a first start, in every section, and the name display? The colours of the project open go back to the automatic palette. "
       + "The defaults saved for the lists (their filters, sorts and cut-offs, Default ▾) go back to the app's own.")) return;
     kept.forEach(resetSection);
     clearDefaults();
   };
-  const pages = { view: ViewSettings, methods: MethodSettings, library: LibrarySettings, rules: RuleSettings,
+  const pages = { view: ViewSettings, names: NameSettings, methods: MethodSettings, library: LibrarySettings, rules: RuleSettings,
     colours: ColourSettings, shortcuts: ShortcutSettings, about: AboutSettings };
   const Page = pages[at];
   const footer = html`
@@ -183,6 +184,21 @@ function SettingsDialog({ info, picks, section, onClose }) {
         </div>
       </div>
     <//>`;
+}
+
+// ---------------------------------------------------------------- Name display
+// A subsection per panel of the left sidebar that names what it lists, with the editor its *Name display…* opens
+function NameSettings({ info, picks, onReset, changed }) {
+  const head = html`<${SectionHead} title="Name display" note="How things are named everywhere, in every database. Each is also behind Name display… in its panel of the left sidebar."
+    onReset=${onReset} changed=${changed} />`;
+  if (!info || !picks) return html`${head}<p class="note">Open a project to set the name display.</p>`;
+  return html`
+    ${head}
+    ${[["Processes", "process"], ["Biosphere", "flow"], ["Methods", "model"]].map(([panel, kind]) => html`
+      <section key=${kind} class="settings-names">
+        <h4>${panel}</h4>
+        <div class="name-display"><${NameDisplay} kind=${kind} info=${info} /></div>
+      </section>`)}`;
 }
 
 // ---------------------------------------------------------------- View options
@@ -388,7 +404,7 @@ function AboutSettings({ info }) {
   return html`
     <${SectionHead} title="About" />
     <p class="settings-app">LCA Explorer${info?.version && html` <span class="muted">version ${info.version}</span>`}</p>
-    <p class="setting-hint">Process explorer and contribution analysis for life cycle assessment results.</p>
+    <p class="setting-hint">Process exploration and contribution analysis for life cycle assessment results.</p>
     <${Setting} name="Licence" hint="Free software: you may use, study, share and change it.">
       <a href=${LICENCE_URL} target="_blank" rel="noopener noreferrer">GNU AGPL 3.0 or later</a>
     <//>

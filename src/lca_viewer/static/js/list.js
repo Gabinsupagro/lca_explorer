@@ -12,6 +12,7 @@ import {
   storedGroup, storedSort, useDefault
 } from "./filters.js";
 import { Chevron } from "./icons.js";
+import { resizable } from "./column-resize.js";
 import { PagePortal } from "./overlays.js";
 import { ColumnMenu } from "./tree.js";
 
@@ -542,12 +543,12 @@ function ListView({ columns: given, rows, rowKey, rowClass, rowProps, pinned, ma
           : html`<${SortEditor} sort=${sort} setSort=${setSort} columns=${fields.map((c) => ({ key: c.key, label: columnName(c) }))} />`}</div>`}
       ${rows.length === 0 && !groups?.length ? (empty && html`<p class="list-empty">${empty}</p>`) : html`
         <div class="list-body">
-        <table ref=${table} class=${`plist ${groups ? "sectioned" : ""} ${mark ? "marked" : ""}`}
+        <table ref=${(el) => { table.current = el; resizable(columnsKey && `list.${columnsKey}`)(el); }} class=${`plist ${groups ? "sectioned" : ""} ${mark ? "marked" : ""}`}
           style=${{ minWidth: `${rest.reduce((n, c) => n + (c.width ?? LIST_WIDTHS[c.kind] ?? 110), 0) + nameWidth + (mark ? 26 : 0)}px` }}>
           <colgroup>${mark && html`<col class="mark-cell" style=${{ width: "26px" }} />`}<col />${rest.map((c) => html`<col key=${c.key} style=${{ width: `${c.width ?? LIST_WIDTHS[c.kind] ?? 110}px` }} />`)}</colgroup>
           <thead onContextMenu=${headerMenu}>
             <tr>${mark && html`<th class="mark-cell">${!groups && tickAll(shown, "the rows shown")}</th>`}${columns.map((c) => html`
-              <th key=${c.key} class=${`${c === firstColumn ? "name" : c.kind || "text"} ${sortMark(c) ? "sorted" : ""}`}
+              <th key=${c.key} data-col=${c.key} class=${`${c === firstColumn ? "name" : c.kind || "text"} ${sortMark(c) ? "sorted" : ""}`}
                 title=${headerTitle(c) || undefined} onClick=${() => click(c)}>
                 ${c.label}${sortMark(c) ?? ""}</th>`)}</tr>
           </thead>

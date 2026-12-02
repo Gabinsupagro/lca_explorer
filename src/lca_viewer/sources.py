@@ -400,7 +400,12 @@ def _flows(path: Path) -> list[dict]:
     with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
         rows = con.execute(f"SELECT database, code, name, product, location, type, data FROM activitydataset "
                            f"WHERE type IN ({','.join('?' * len(FLOW_TYPES))})", sorted(FLOW_TYPES)).fetchall()
-    flows = sorted((_node(r) for r in rows), key=lambda f: (len(f["name"] or ""), f["name"] or ""))
+    flows = []
+    for r in rows:
+        data = _project_data(r[6])
+        more = {key: data.get(field) for key, field in (("cas", "CAS number"), ("formula", "formula"), ("synonyms", "synonyms"))}
+        flows.append({**_node(r), **{k: v for k, v in more.items() if v}})  # only what the flow records
+    flows.sort(key=lambda f: (len(f["name"] or ""), f["name"] or ""))
     for f in flows:
         f["_text"] = " ".join([f["name"] or "", *f["categories"]]).lower()
     _flows_cache[str(path)] = (stamp, flows)
@@ -479,7 +484,8 @@ def _process_frame(path: Path) -> pd.DataFrame:
 
 def _flow_frame(path: Path, kind: str, database: str | None = None) -> pd.DataFrame:
     """The resources or the emissions of a project as a table (name, compartment, subcompartment, unit, database, code)."""
-    rows = [f for f in _flows(path) if _resource(f) == (kind == "resource") and (not database or f["database"] == database)]
+    rows = [f for f in _flows(path)
+            if (kind == "flow" or _resource(f) == (kind == "resource")) and (not database or f["database"] == database)]
     return pd.DataFrame({
         "database": [f["database"] for f in rows], "code": [f["code"] for f in rows], "name": [f["name"] or "" for f in rows],
         "compartment": [f["categories"][0] if f["categories"] else "" for f in rows],
@@ -589,7 +595,7 @@ def search_nodes(base, project: str, text: str, kind: str = "process", database:
         return _filtered_nodes(path, words, kind, database, limit, filters)
     if kind not in ("process", "waste"):
         found = [f for f in _flows(path)
-                 if _resource(f) == (kind == "resource") and (not database or f["database"] == database)
+                 if (kind == "flow" or _resource(f) == (kind == "resource")) and (not database or f["database"] == database)
                  and all(w in f["_text"] for w in words)]
         found.sort(key=lambda f: not (f["name"] or "").lower().startswith(first))  # stable: then shortest names
         return [{k: v for k, v in f.items() if k != "_text"} for f in found[:limit]]
@@ -616,6 +622,18 @@ def search_nodes(base, project: str, text: str, kind: str = "process", database:
         # A word that is a location code ("fr") picks that location rather than words containing it ("from")
         found.sort(key=lambda n: (n["location"] or "").lower() not in words)  # stable: keeps the SQL order
         return [_with_product(con, n) for n in found[:limit]]
+
+
+def flow_users(base, project: str, database: str, code: str, limit: int = 60) -> list[dict]:
+    """The processes of a project with an exchange of an elementary flow, ``[{"database", "code", "name"}]``,
+    read-only."""
+    path = project_dir(base, project) / "lci" / "databases.db"
+    with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
+        rows = con.execute(
+            "SELECT DISTINCT e.output_database, e.output_code, a.name FROM exchangedataset e "
+            "LEFT JOIN activitydataset a ON a.database = e.output_database AND a.code = e.output_code "
+            "WHERE e.input_database = ? AND e.input_code = ? LIMIT ?", (database, code, limit)).fetchall()
+    return [{"database": d, "code": c, "name": f"{n or c} ({d})"} for d, c, n in rows]
 
 
 def adapters() -> list[dict]:

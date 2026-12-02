@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The left sidebar (Process explorer, Biosphere), the search and the status bar's right end in the page's script (no
+"""The left sidebar (Processes, Biosphere), the search and the status bar's right end in the page's script (no
 browser here)."""
 
 import json
@@ -32,34 +32,57 @@ def test_the_panels_of_the_left_sidebar():
     side = body("LeftSidebar")
     panels = APP[APP.index("const SIDEBAR_PANELS = ["):]
     panels = panels[:panels.index("\n")]
-    assert panels.index('["explorer", "Process explorer", "explorer"]') < panels.index('["biosphere", "Biosphere", "biosphere"]')
+    assert panels.index('["processes", "Processes", "processes"]') < panels.index('["biosphere", "Biosphere", "biosphere"]')
     assert "TabsPanel" not in APP and '"Tabs"' not in panels
-    assert "<${ProcessExplorer}" in side and "<${BiospherePanel}" in side and 'class="sidebar-search"' in side
-    # what the browser kept of the Tabs panel opens the explorer
-    assert '["processes", "compare", "view"].includes(t) ? "explorer"' in body("App")
-    # the explorer's rules have their slot in the Rules panel
-    assert "[...tabs, EXPLORER].map(" in side
+    assert "<${ProcessesPanel}" in side and "<${BiospherePanel}" in side and 'class="sidebar-search"' in side
+    # what the browser kept of the Process explorer or the Tabs panel opens the processes
+    assert '["explorer", "compare", "view"].includes(t) ? "processes"' in body("App")
+    # the tree of the former Process explorer is gone, with its slot of rules; a workspace that kept it still loads
+    assert "ProcessExplorer" not in APP and "EXPLORER" not in APP and "${tabs.map((id) =>" in side
+    assert "const { explorer: _former, ...tabs } = saved.tabs || {};" in body("App")
 
 
-def test_the_process_explorer_is_the_tree_of_a_process_window():
-    explorer = body("ProcessExplorer")
-    assert "<${TabTree} id=${EXPLORER} explorer" in explorer and "<${PanelSearch}" in explorer
-    # a result: a double-click (Enter) makes it the root, with Ctrl/⌘ a tab; a right-click its floating window
-    assert "ROOT_SETTERS[EXPLORER]?.(p)" in explorer and "const use = (p, inTab) => (inTab ? onOpenTab(EXPLORER, p) : choose(p));" in explorer
-    assert "onUse=${use} onOpen=" in explorer and "onSelect" not in explorer
-    tree = body("TabTree")
-    # no window round it; its view is its own, kept with its state, and not what new tabs start with
-    assert "? (root ? treeNode : html`<${EmptyState}>" in tree
-    assert "if (!explorer) saveViewPreferences(" in tree
-    assert "...(explorer ? { view: ownView, display, orientation } : {})" in tree
-    # a row is used in a tab, the tree keeping its root; t and w are the tabs'
-    assert "if (inTab || explorer) onOpenTab(id, row.meta);" in tree
-    assert '(key === "t" || key === "w") && !e.shiftKey && !explorer' in tree
-    # keys: a press in it takes them, a press in a window or hiding its panel gives them back; v follows them
+def test_the_processes_panel_lists_the_processes_and_opens_them():
+    panel = body("ProcessesPanel")
+    # all of them while nothing is typed
+    assert 'useFound(shown ? { text: text.trim(), predicate, limit: LIMIT } : null)' in panel
+    assert "<${PanelSearch}" in panel and "<${TabTree}" not in panel
+    # a click selects; a double-click (Enter) opens a tab, a right-click (Space) a floating window, as the flows
+    assert "onUse=${(p) => onOpenTab(p)} onOpen=" in panel and "onSelect" not in panel
     app = body("App")
-    assert "const focusExplorer = () => { setKeyboardOwner(EXPLORER); setExplorerLast(true); };" in app
-    assert "if (!explorerShown && keyboardOwner === EXPLORER)" in app
-    assert "keyboardOwner === EXPLORER && explorer ? EXPLORER" in app
+    assert 'processes=${{ onOpenTab: (p) => openFound("process", p), onWindow: (p, e) => floatFound("process", p, e) }}' in app
+
+
+def test_every_search_starts_on_contains():
+    for start in ('emptyQuery("location", "contains")', 'emptyQuery("compartment", "contains")', 'emptyQuery("method", "contains")',
+                  'emptyQuery(flows ? "compartment" : "location", "contains")', 'newCondition("method", "contains")',
+                  'newCondition(flows ? "compartment" : "location", "contains")'):
+        assert start in APP, start
+    assert not any(f'"{field}", "eq")' in APP for field in ("location", "compartment", "method"))
+    assert '"location", "eq")' not in APP
+
+
+def test_the_panels_manage_what_they_list_in_dialogs():
+    assert "Manage methods…" in body("MethodMenu") and "onClick=${onManage}" in body("MethodMenu")
+    assert "Manage processes…" in body("ProcessesPanel") and "Manage flows…" in body("BiospherePanel")
+    app = body("App")
+    assert "<${ManageMethodsDialog}" in app and "<${ManageNodesDialog}" in app
+    methods = body("ManageMethodsDialog")
+    assert '<${Modal} title="Manage methods"' in methods and "<${FolderTree}" in methods
+    assert all(label in methods for label in ("From the methods library…", "From CSV files…", "Rename…", "Remove…", "Rebuild and reopen"))
+    assert "Keep a copy in the methods library" in body("RemoveModels")
+
+
+def test_processes_and_flows_are_deleted_through_the_staged_changes():
+    dialog = body("ManageNodesDialog")
+    assert "stageDeletion(now" in dialog and 'ctx.stage({ kind: "delete", flow: true' in dialog
+    assert "/apply" not in dialog  # nothing is written until Apply
+    # searched as the panels: the filter funnel, the name display, columns chosen from the headers
+    assert "<${PanelSearch}" in dialog and "filterOn ? toPredicate(filters) : null" in dialog and "...NODE_COLUMNS[kind]" in dialog
+
+
+def test_the_flow_window_names_the_biosphere_database():
+    assert "<th>Biosphere database</th><td>${info.database}</td>" in APP
 
 
 def test_the_search_finds_the_three_kinds_and_opens_them():
@@ -81,15 +104,22 @@ def test_the_search_finds_the_three_kinds_and_opens_them():
 def test_the_biosphere_panel_searches_the_flows_and_opens_them():
     panel = body("BiospherePanel")
     assert '{ target: "flows", text: text.trim(), predicate, limit: LIMIT }' in panel
-    assert "fields=${info.flow_query_fields} flows" in panel
+    assert "fields=${info.flow_search_fields || info.flow_query_fields} flows" in panel
+    # the sources of the flows are columns like their other metadata, chosen from the headers: no menu of their own
+    assert "...METADATA," in panel and "<select" not in panel
+    assert all(f'Column("{key}"' in APP for key in ("used_by", "characterised_by", "database", "compartment", "cas"))
     # a click selects; a double-click (Enter) opens a tab, a right-click (Space) a floating window
     assert "onUse=${(f) => onOpenTab(f)} onOpen=" in panel and "onSelect" not in panel
 
 
 def test_the_three_panels_search_alike():
     head = body("PanelSearch")
-    assert "<${QueryBuilder}" in head and 'type="search"' in head and "Clear filters" in head and "Names</button>" in head
-    for panel in ("ProcessExplorer", "BiospherePanel", "MethodMenu"):
+    assert "<${QueryBuilder}" in head and 'type="search"' in head and "Clear filters" in head and "Name display…</button>" in head
+    # the filters are shown by the funnel, and filter nothing while hidden
+    assert "<${FilterIcon} />" in head and "filterOn && html`<${QueryBuilder}" in head
+    for panel in ("ProcessesPanel", "BiospherePanel", "MethodMenu"):
+        assert "useFilterShown(" in body(panel) and "filterOn ? toPredicate(filters) : null" in body(panel), panel
+    for panel in ("ProcessesPanel", "BiospherePanel", "MethodMenu"):
         assert "<${PanelSearch}" in body(panel), panel
     # the Methods panel's list has no section round it, no filter box of its own, and opens a model in a tab
     menu = body("MethodMenu")
@@ -118,3 +148,15 @@ console.log(JSON.stringify([find(""), find("climate"), find("m3 water"), find("c
     result = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [[0, 1, 2], [0, 2], [1], [0], [1, 2], [1], []]
+
+
+def test_the_panels_offer_their_metadata_as_columns():
+    assert "...metadataColumns(info.query_fields)," in body("ProcessesPanel")
+    assert '["family", "Impact method"], ["source", "Source"], ["category", "Category"], ["indicator", "Indicator"]' in body("ImpactModelList")
+
+
+def test_the_columns_of_the_tables_resize():
+    assert "ref=${(el) => { table.current = el; resizable(columnsKey && `list.${columnsKey}`)(el); }}" in body("ListView")
+    assert 'ref=${resizable("tree")}' in body("Tree")
+    assert "data-col=${c.key}" in body("ListView")
+

@@ -34,9 +34,8 @@ def test_the_source_link_and_the_shortcuts_are_in_settings():
 def test_settings_is_a_dialog_of_sections():
     dialog = body("SettingsDialog")
     sections = APP[APP.index("const SECTIONS = ["):APP.index("];", APP.index("const SECTIONS = ["))]
-    for key in ['"view"', '"methods"', '"rules"', '"colours"', '"shortcuts"', '"about"']:
+    for key in ['"view"', '"names"', '"methods"', '"rules"', '"colours"', '"shortcuts"', '"about"']:
         assert key in sections, key
-    assert '"names"' not in sections  # the name display is in the panels of the left sidebar
     assert "section" in dialog.split(")")[0] and 'class="settings-nav"' in dialog and "resetAll" in dialog
     # the Colours… links open its Colours section; the status bar's icon its first one
     assert 'showColours: () => setSettingsOpen("colours")' in body("App")
@@ -50,7 +49,7 @@ def test_the_defaults_of_settings_start_new_tabs_and_databases():
     # a new tab's view and its reset follow Settings › View options
     assert ": defaultView());" in APP[APP.index("const preferredView = "):]  # unless Settings says: the last tab's
     tab = body("TabTree")
-    assert "preferredStart(!explorer && !!initial?.state).display" in tab and "useState(() => preferredStart().cutoff)" in tab
+    assert "preferredStart(!!initial?.state).display" in tab and "useState(() => preferredStart().cutoff)" in tab
     assert "setView({ ...defaultView(), recipe:" in tab and "...DEFAULT_VIEW, recipe" not in tab
     assert "loadSetting(\"view\", {})" in body("defaultView")
     # a database opened with no picks yet starts with the models, rule set and names of Settings

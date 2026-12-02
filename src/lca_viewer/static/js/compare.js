@@ -3,9 +3,10 @@
 // The compare window and compare tab (`CompareTab`): its comparison list (the entries: from the open process windows, a search, alternatives; the compared ones and the baseline, `compareStep`), `ComparisonView` and its charts.
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
+import { resizable } from "./column-resize.js";
 import { request, useGet } from "./api.js";
 import { downloadCsv, fmt, fmtAmount, fmtAxis, pct, truncate, unit } from "./format.js";
-import { MODEL_WINDOW_OPENERS, PicksContext, WindowsContext } from "./state.js";
+import { PicksContext, WindowsContext } from "./state.js";
 import { methodLabel, methodRow, nameStamp, processCell, processLabel, processNames } from "./names.js";
 import { colorOf, cssVar, PALETTE, paletteStamp } from "./colors.js";
 import { cutoffValue, flowRulesOf, frontier, pick, TREE_OPTIONS, withLabels } from "./rows.js";
@@ -367,7 +368,7 @@ function CompareDifference({ results, base, target, setTarget, unitLabel, names,
       ${basis === "groups" && names.length < 2 && " Add groups (left) to see which parts of the product system make the difference."}
     </p>
     <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(200, rows.length * 34 + 60)} />
-    <table class="results compare-table">
+    <table class="results compare-table" ref=${resizable("compare.cascade")}>
       <thead><tr><th>${noun}</th><th class="num" title=${from.label}>${truncate(from.label, 24)}</th><th class="num" title=${to.label}>${truncate(to.label, 24)}</th>
         <th class="num">Difference</th><th class="num">Of the total difference</th></tr></thead>
       <tbody>${steps.map((s) => html`
@@ -736,7 +737,6 @@ function CompareTab({ id, info, initial, visible, onSave, onTitle, tabs, float }
   const of = compareSelection(entries.filter((e) => !missing.has(e.id)), compare).baseline?.state.root || null;
   const title = compareTitle(of);
   useEffect(() => onTitle(id, title), [JSON.stringify(title)]);
-  MODEL_WINDOW_OPENERS[id] = (category, x, y) => windows.open({ category, x, y }, id);
   return html`
     <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
       <${CompareWindow} id=${id} docked=${!float} target=${float ? float.target : {}} win=${float?.win} onClose=${float?.onClose} onBack=${float?.onBack}

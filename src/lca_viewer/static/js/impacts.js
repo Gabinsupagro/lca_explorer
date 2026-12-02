@@ -3,6 +3,7 @@
 // The *Impacts* panel and its sub-panels: *Multi indicator*, *By process*, *By flow*, *By rule* (attribution), *Uncharacterised*; the tree's export.
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
+import { resizable } from "./column-resize.js";
 import { goTo, request, useRequest } from "./api.js";
 import { count, downloadCsv, fmt, fmtAmount, pct, plural, quantityLabel, truncate, unit } from "./format.js";
 import { loadPreference, savePreference } from "./prefs.js";
@@ -168,7 +169,7 @@ function MultiIndicator({ data, info, chartMethods, view, onPickMethods }) {
         : html`
           <${Fold} id="impacts.multi.table" title="Table">
             <div class="multi-table-box">
-              <table class="results multi-table">
+              <table class="results multi-table" ref=${resizable("multi")}>
                 <thead><tr><th>Row</th>${positions.map((k) => html`<th class="num" key=${k} title=${`${methodLabel(info.methods[data.methods[k]])}: each row's share of the total`}>${truncate(title(k), 28)}</th>`)}</tr></thead>
                 <tbody>${segments.map((s) => html`
                   <tr key=${s.label}><td title=${s.label}>${s.name}</td>${positions.map((k) => html`<td class="num" key=${k} title=${`${fmt(s.impacts[k])} ${unitOf(k)}`}>${pct(share(s, k))}</td>`)}</tr>`)}
@@ -597,7 +598,7 @@ function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, o
               ? "Each process with its product system (the first process of the group on each path)."
               : `Each process's own emissions${group === "other" && Object.keys(flowGroups).length ? ", without the flows of the flow groups" : ""}.`} Click for its window; right-click or double-click to go to it in the tree.`} />
             <div class="contributors-list">
-              <table>
+              <table ref=${resizable("groupContributors")}>
                 <thead><tr><th>Process</th><th class="num">${unit}</th><th class="pct">of group</th><th class="pct">of total</th></tr></thead>
                 <tbody>
                   ${contributors.contributors.map((c) => html`
@@ -628,7 +629,7 @@ function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, o
       ${error && html`<div class="error">${error}</div>`}
       ${result && html`
         <${Fold} id="impacts.global.table" title="Table">
-          <table class="results">
+          <table class="results" ref=${resizable("rules")}>
             <thead><tr><th>Group <span class="muted">· click to see its processes</span>
               <${ExportMenu} chart=${chartImage(chartRef, option, height)} csv=${exportGroups} name="rules-contributions" /></th>
               <th class="num">${unit}</th><th class="num">Share</th></tr></thead>
@@ -811,7 +812,7 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
       ${contributors && html`
         <${Popover} text="Processes of the product system emitting it, by their own emissions. Right-click one: go to it in the tree, its details, or its exchange of this flow." label="About the emitters" />
         <div class="contributors-list">
-          <table>
+          <table ref=${resizable("flowContributors")}>
             <thead><tr><th>Process</th>${amounts && html`<th class="num">${unit(flow.unit)}</th>`}<th class="num">${methodUnit}</th><th class="pct">of ${flow.combined ? "row" : "flow"}</th><th class="pct">of total</th></tr></thead>
             <tbody>
               ${contributors.contributors.map((c) => html`

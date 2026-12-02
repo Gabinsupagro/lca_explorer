@@ -354,6 +354,14 @@ def _flow_databases(model: BuiltDatabase) -> np.ndarray | None:
     return np.array([found.get(int(i), "") for i in model.flows["id"]], dtype=object)
 
 
+def _values_by_row(rows: np.ndarray, values: np.ndarray, n: int) -> list[tuple]:
+    """For each of ``n`` rows, the distinct ``values`` paired with it (``rows[k]``, ``values[k]``), sorted."""
+    found = [set() for _ in range(n)]
+    for row, value in pd.DataFrame({"row": rows, "value": values}).drop_duplicates().itertuples(index=False):
+        found[row].add(value)
+    return [tuple(sorted(v)) for v in found]
+
+
 def create_app(model: BuiltDatabase, title: str = "", default_root: str | None = None) -> FastAPI:
     """``default_root`` is ``"activity name|location"``."""
     app = FastAPI(title="lca_viewer")
@@ -376,6 +384,31 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
     # How many processes exchange each flow: what the flow search ranks by
     exchanged = model.B.tocoo()
     flow_uses = np.bincount(exchanged.row[exchanged.data != 0], minlength=len(flows))
+    # Where the flows come from, for the *Biosphere* panel: their biosphere database (``database``, above), the
+    # technosphere databases whose processes exchange them (``used_by``) and the impact methods with a factor for them
+    # (``characterised_by``; read again when methods are added)
+    used = exchanged.data != 0
+    of_processes = activities["database"].astype(str).to_numpy() if "database" in activities else None
+    used_by = (_values_by_row(exchanged.row[used], of_processes[exchanged.col[used]], len(flows))
+               if of_processes is not None else [()] * len(flows))
+    flow_tables: dict[int, pd.DataFrame] = {}  # by number of methods
+
+    def flow_table() -> pd.DataFrame:
+        """``flows`` with the fields ``used_by`` and ``characterised_by``: what the flow search reads."""
+        n = len(model.methods)
+        if n not in flow_tables:
+            factors = model.CF.tocoo()
+            kept = factors.data != 0
+            # the impact method of each model, as the page groups them (``familyKey``: the family, and its source)
+            families = np.array([f"{family} · {source}" if source else family
+                                 for source, family in (_method_family(m.name) for m in model.methods)], dtype=object)
+            flow_tables[n] = flows.assign(
+                used_by=pd.Series(used_by, index=flows.index, dtype=object),
+                characterised_by=pd.Series(_values_by_row(factors.col[kept], families[factors.row[kept]], len(flows)),
+                                           index=flows.index, dtype=object))
+        return flow_tables[n]
+
+    flow_search_fields = [*flow_fields, *(["used_by"] if any(used_by) else []), "characterised_by"]
     root = _find(activities, *default_root.split("|", 1)) if default_root else None
     default_method = _default_method(model)
     layouts = {}  # by number of methods: methods added to the model change it
@@ -435,8 +468,14 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
 
     def flow_result(i: int) -> dict:
         """A flow as a result of the search: what its name display, its tooltip, its row and its tab use."""
-        f = flows.iloc[i]
-        return {"index": int(i), "name": f["name"], "location": f["place"], "compartment": f["compartment"],
+        f = flow_table().iloc[i]
+        text = lambda column: "" if column not in f or pd.isna(f[column]) else str(f[column])
+        synonyms = f.get("synonyms")
+        return {"index": int(i), "used_by": list(f["used_by"]), "characterised_by": list(f["characterised_by"]),
+                # a CAS number is stored with leading zeros
+                "cas": text("cas").lstrip("0"), "formula": text("formula"),
+                "synonyms": [str(s) for s in synonyms] if isinstance(synonyms, (tuple, list)) else [],
+                "name": f["name"], "location": f["place"], "compartment": f["compartment"],
                 "subcompartment": f["subcompartment"], "unit": f["unit"], "database": f.get("database") or None,
                 "resource": bool(f["resource"]), "uses": int(flow_uses[i])}
 
@@ -455,6 +494,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             "query_fields": query_fields,
             "group_by_fields": group_by_fields,
             "flow_query_fields": flow_fields,
+            "flow_search_fields": flow_search_fields,  # of the *Biosphere* panel: where the flows come from too
             "rule_query_fields": [*query_fields, *EXCHANGE_FIELDS],
             "rule_flow_query_fields": RULE_FLOW_FIELDS,
             "default_root": describe(root) if root is not None else None,
@@ -507,7 +547,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         predicate = without_exchange(req.predicate)  # a rule's preview: what may match, whatever the exchange
         try:
             if req.target == "flows":
-                found = search_flows(flows, req.text, predicate, flow_uses)
+                found = search_flows(flow_table(), req.text, predicate, flow_uses)
                 return {"total": int(len(found)), "results": [flow_result(i) for i in found[: req.limit]]}
             found = search(activities, req.text, predicate)
         except (KeyError, ValueError) as e:
@@ -520,9 +560,9 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         if field in EXCHANGE_FIELDS:
             return [t for t in (FLOW_EXCHANGE_TYPES if target == "flows" else EXCHANGE_TYPES)
                     if field == "exchange_type" and q.lower() in t]
-        if field not in (flow_fields if target == "flows" else [*QUERY_FIELDS, *classifications]):
+        if field not in (flow_search_fields if target == "flows" else [*QUERY_FIELDS, *classifications]):
             raise HTTPException(404, f"Unknown field {field}")
-        return suggest_values(flows if target == "flows" else activities, field, q, limit)
+        return suggest_values(flow_table() if target == "flows" else activities, field, q, limit)
 
     @app.get("/api/options/{field}")
     def options(field: str, q: str = "", limit: int = 200, target: str | None = None):
@@ -532,9 +572,9 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             types = (FLOW_EXCHANGE_TYPES if target == "flows" else EXCHANGE_TYPES) if field == "exchange_type" else ()
             items = [{"value": t, "count": ""} for t in types if q.lower() in t]
             return {"items": items, "named": False, "total": len(items)}
-        if field not in (flow_fields if target == "flows" else [*QUERY_FIELDS, *classifications]):
+        if field not in (flow_search_fields if target == "flows" else [*QUERY_FIELDS, *classifications]):
             raise HTTPException(404, f"Unknown field {field}")
-        return field_options(flows if target == "flows" else activities, field, q, limit)
+        return field_options(flow_table() if target == "flows" else activities, field, q, limit)
 
     @app.post("/api/rows")
     def rows(state: ViewState):
@@ -753,6 +793,8 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             "resource": is_resource(index), "method": k, "cf": float(model.methods[k].cfs[index]), "factors": factors,
             "location": description.pop("location", None), "fields": description.pop("fields", {}), "description": description,
             "type": None if kind is None or pd.isna(kind) else str(kind),  # as its database records it
+            # the biosphere database it is in (None: a model not built from a Brightway project)
+            "database": str(f["database"]) if "database" in flows and not pd.isna(f["database"]) and f["database"] else None,
             "emitters": int(B[index].nnz), "same_substance": int(len(siblings) - 1),
             "exchanges_available": model.has_exchanges, "exchanges_pending": model.exchanges_pending,
             "exchanges": exchanges,
@@ -1501,7 +1543,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     from fastapi.responses import RedirectResponse
     from starlette.routing import Mount
 
-    from . import mapping_files, method_inventory, methods_library, project_cache, sources
+    from . import mapping_files, method_inventory, methods_library, project_methods, project_cache, sources
 
     data = Path(data or "data").resolve()
     mappings = mapping_files.MappingFiles(data / "mappings")
@@ -1729,8 +1771,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                     if not state["built"]
                     else f"Reading the exchanges of {label}" if current else f"Building {label} again")
         job["message"] = building
-        if methods is None:
-            methods = project_cache.method_names(cache) or None  # the project's methods, as chosen before
+        if methods is None:  # those changed since in *Manage methods*, else the project's, as chosen before
+            methods = project_methods.wanted(cache) or project_cache.method_names(cache) or None
         chosen = cache.with_name(cache.name + ".methods.json")
         args = ["build", "--project", project, "--cache", str(cache)]
         if database is not None:
@@ -1776,6 +1818,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                 chosen.with_suffix(".library.json").unlink(missing_ok=True)
         if not ready:
             close_former()
+        project_methods.built_now(cache)
         gc.collect()
         clean(cache)
         return entry
@@ -2212,6 +2255,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             finally:
                 chosen.unlink(missing_ok=True)
                 chosen.with_suffix(".library.json").unlink(missing_ok=True)
+        project_methods.keep_wanted(cache, added=names)  # a build still to come takes them too
         methods, columns, unlinked = project_cache.method_columns(model, names)
         added = model.add_methods(methods, unlinked=unlinked, columns=columns)
         clean(cache)
@@ -2288,6 +2332,22 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     # The methods library (data/methods): /api/library/methods…
     app.include_router(methods_library.router(library, folder_of, uploaded))
+    methods_lock = threading.Lock()  # one write of a project's methods at a time
+
+    def write_methods(folder: str, project: str, ops: list[dict]) -> None:
+        """Change the impact methods of a project, in a process of its own (``lca-viewer impact-methods``)."""
+        import json
+        import tempfile
+
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(ops, f)
+        try:
+            with methods_lock, build_lock(cache_of(folder, project)):
+                cli({"log": []}, folder, ["impact-methods", f.name, "--project", project])
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+
+    app.include_router(project_methods.router(library, folder_of, cache_of, write_methods, uploaded))
     app.include_router(mapping_files.router(mappings, uploaded))
     app.include_router(method_inventory.router(library, folder_of, projects_in, cache_of))
 
@@ -2731,7 +2791,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         name, compartment, subcompartment, unit and database of flows."""
         import json
 
-        if kind not in ("process", "waste", "resource", "emission"):
+        if kind not in ("process", "waste", "resource", "emission", "flow"):  # flow: resources and emissions
             raise HTTPException(400, f"Unknown kind {kind!r}")
         try:
             predicate = json.loads(filters) if filters else None
@@ -2748,7 +2808,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     def node_options(folder: str, project: str, field: str, kind: str = "process", q: str = "", limit: int = 200,
                      database: str | None = None):
         """The values of a filter field of ``/api/brightway/search``, with counts and names of codes."""
-        if kind not in ("process", "waste", "resource", "emission"):
+        if kind not in ("process", "waste", "resource", "emission", "flow"):
             raise HTTPException(400, f"Unknown kind {kind!r}")
         try:
             return sources.node_options(folder_of(folder), project, kind, field, q, limit, database)
@@ -2873,6 +2933,17 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         check_unlocked(folder, req.project, touched_by(change))
         if change["kind"] == "delete" and not (change.get("database") and change.get("code")):
             raise HTTPException(400, "Say which dataset to delete")
+        if change["kind"] == "delete" and change.get("flow"):  # an elementary flow: refused while exchanged
+            try:
+                users = sources.flow_users(folder, req.project, change["database"], change["code"])
+            except FileNotFoundError as e:
+                raise HTTPException(404, str(e))
+            gone = {(c["database"], c["code"]) for c in staged_read(folder, req.project)
+                    if c["kind"] == "delete" and not c.get("flow")}
+            users = [u for u in users if (u["database"], u["code"]) not in gone]
+            if users:
+                listed = ", ".join(u["name"] for u in users[:5]) + ("…" if len(users) > 5 else "")
+                raise HTTPException(400, f"The flow cannot be deleted, processes exchange it: {listed}")
         if change["kind"] != "delete":
             try:
                 editing.check_spec(change.get("spec") or {})

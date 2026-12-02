@@ -9,6 +9,29 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **The *Processes* panel** of the left sidebar lists all the processes of the project, as *Biosphere* lists the flows;
+  words and filters narrow it. A double-click (Enter) opens a process in a new tab, on *Explore*; a right-click (Space)
+  in a floating window. It replaces the *Process explorer* below: the sidebar has no tree of its own any more.
+- **Searches start on *contains***, not *is*.
+- **Impact models are opened as flows are**: a right-click in *Methods* always opens a floating window (it replaced the
+  content of a floating window in focus).
+- ***Manage methods…*** (*Methods*, in place of *Add impact methods*): a dialog on the impact methods of the project.
+  Add models from the methods library, CSV files, another project or empty; rename a method or a model; edit a model's
+  unit and factors; remove them (a copy kept in the library unless unticked). **These write into the Brightway
+  project**; *Rebuild and reopen* shows them, and *Compute* shows a model the project was not built with.
+- ***Manage processes…*** and ***Manage flows…***: delete processes, or elementary flows of a biosphere database. The
+  deletions are staged changes, written by *Apply*; what a process uses or exchanges cannot be deleted.
+  They are searched as the panels are: filter funnel, *Name display…*, columns chosen from the headers.
+- The *Information* panel of a flow names its **biosphere database**.
+- **Panels of the left sidebar**: a title with a **filter funnel** (the filters are hidden until then, and filter
+  nothing while hidden) and **Name display…**, which opens a dialog. It replaces *Names*.
+- ***Settings › Name display*** is back, with a part for *Processes*, *Biosphere* and *Methods*.
+- **Metadata as columns**: right-click the headers of *Processes* (location, product, activity name and type, ISIC,
+  CPC, database, code…), *Biosphere* (used by database, biosphere database, characterised by, compartment, CAS,
+  formula, synonyms…) or *Methods* (impact method, source, category, indicator). A click on a row shows all its text.
+  *Biosphere* has the filters *used by database* and *characterised by* too.
+- **Columns resize**: drag the edge of a header, in the lists, the tree and the result tables; double-click the edge
+  to have the widths back. They are kept in the browser.
 - **No top bar.** *LCA Explorer* and its version are at the right of the status bar, with the notices of the project
   (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); the welcome page has the *Settings*
   button there.
@@ -23,8 +46,7 @@ Changes on `dev`, not released yet.
 - **Process explorer, Biosphere and Methods search alike**: words and filters on top, the same clicks in their lists (a
   click selects, a double-click opens in a new tab, a right-click in a floating window). In *Methods*, a double-click
   now opens the model (its box makes it the main model) and the *Impact models* section is gone.
-- **Names are set beside what they name**: *Names*, by the search of each of these panels, replaces *Settings › Names*.
-- **Header line of process and flow windows** (*Names*, in the Process explorer and *Biosphere*): choose what the line
+- **Header line of process and flow windows** (*Name display…*, in *Processes* and *Biosphere*): choose what the line
   under the name shows, from any field the database records (classifications, comment, production volume, CAS number,
   synonyms…); empty ones are left out. By default it reads as before.
 - **Processes have an icon** on their tabs and window headers, as flows and impact models do.

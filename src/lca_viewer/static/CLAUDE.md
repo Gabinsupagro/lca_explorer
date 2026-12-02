@@ -18,7 +18,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/api.js` | The server: the project open, requests and their cache, the exchanges stamp, the page's lifetime pings, `SOURCE_URL` | `request`, `useRequest`, `useGet`, `serverRequest`, `clearAnswers`, `PROJECT`, `STORAGE_KEY`, `goTo`, `openProject`, `activityOf` |
 | `js/format.js` | Numbers, units, quantities, CSV and downloads | `fmt`, `fmtAmount`, `pct`, `unit`, `count`, `plural`, `downloadCsv` |
 | `js/prefs.js` | Preferences kept in the browser; the app settings (*Settings*) | `loadPreference`, `savePreference`, `loadOption`, `saveOption`, `loadSetting`, `saveSetting` |
-| `js/state.js` | **Shared state** (see below): contexts, the tabs' registries, the keyboard owner, the Process explorer's id, the dragged process | `EditorContext`, `TabUseContext`, `WindowsContext`, `PicksContext`, `TAB_API`, `EXPLORER`, … |
+| `js/state.js` | **Shared state** (see below): contexts, the tabs' registries, the keyboard owner, the dragged process | `EditorContext`, `TabUseContext`, `WindowsContext`, `PicksContext`, `TAB_API`, … |
 | `js/names.js` | Name display: impact models, processes, flows; recipes; header lines of windows; chart labels | `methodLabel`, `methodTitle`, `processNames`, `processTitle`, `flowTitleNames`, `processHeaderLine`, `flowHeaderLine`, `nameItems`, `RecipeEditor`, `applyNaming` |
 | `js/colors.js` | Colours: the rule palette, *Color by*, legends | `colorOf`, `colorFor`, `groupColors`, `PALETTE`, `cssVar`, `applyPalette` |
 | `js/rows.js` | Rows of the tree as data: columns, default view, cut-off, sections, *Organise by*, grouping, others, frontier | `COLUMNS`, `DEFAULT_VIEW`, `defaultView`, `defaultStart`, `cutoffValue`, `splitRows`, `frontier`, `groupingOf` |
@@ -30,7 +30,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/controls.js` | Small controls: number input, rename input, chart, section (`Fold`), panel bar | `NumberInput`, `RenameInput`, `Chart`, `Fold`, `PanelBar`, `PANEL_TIPS`, `useSettled` |
 | `js/list.js` | The list (`ListView`): columns, filter box, marks, share gauges; row gestures | `ListView`, `NameCell`, `dblUse`, `pointOf`, `rowHint` |
 | `js/windows.js` | Windows: floating, docked, tool window, header, keys, docking, window history, focus field | `Window`, `FloatingWindow`, `ToolWindow`, `windowKeys`, `useWindowStack`, `FocusField` |
-| `js/search.js` | The search of the page, the head of a panel's search, the search of a process in a box, the picker, the search of impact models | `GlobalSearch`, `PanelSearch`, `ProcessSearch`, `NodePicker`, `useFound`, `findModels` |
+| `js/search.js` | The search of the page, the head of a panel's search, the search of a process in a box, the picker, the search of impact models | `GlobalSearch`, `PanelSearch`, `CountLine`, `NamesFoot`, `ProcessSearch`, `NodePicker`, `useFound`, `findModels` |
 | `js/picks.js` | The picks (impact models, rule set, names), the *Methods* panel and the name display | `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `MethodMenu`, `NameDisplay`, `ModelNameFormat`, `methodKey`, `useReferenceMethod` |
 | `js/rules.js` | The *Rules* panel: presets, rules, rule sets, palette switch; the default rule set | `GroupPanel`, `PRESETS`, `PaletteSwitch`, `namedGroups`, `defaultRuleSet` |
 | `js/projects.js` | The *Projects* dialog and project selector: projects, their resources by type (processes, flows, impact methods), imports, builds | `ProjectsDialog`, `ProjectSelector`, `takeModelToOpen` |
@@ -56,8 +56,10 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/process-window.js` | The process window and its panels, the dataset window | `ProcessWindow`, `DatasetWindow` |
 | `js/process-tab.js` | A process tab (`TabTree`): view state, tree, keys, floating windows | `TabTree` |
 | `js/compare.js` | The compare window and compare tab: *Compare with* (compared processes, baseline), its panels | `CompareTab`, `compareLabels` |
-| `js/explorer.js` | The *Process explorer* panel: the search of its root, its tree | `ProcessExplorer` |
+| `js/column-resize.js` | Resizing the columns of a table, by the edges of its headers | `resizable` |
+| `js/processes.js` | The *Processes* panel: the search of the processes, and their list | `ProcessesPanel` |
 | `js/biosphere.js` | The *Biosphere* panel: the search of the elementary flows | `BiospherePanel` |
+| `js/manage.js` | The manage dialogs: *Manage methods*, *Manage processes* and *Manage flows* | `ManageMethodsDialog`, `ManageNodesDialog` |
 | `js/sidebar.js` | The left sidebar (its vertical panel bar, its search icon, its foot) | `LeftSidebar`, `PanelsFollow` |
 | `js/workspace.js` | Panes, splits and tabs; the saved workspace | `LayoutView`, `PaneView`, `newId`, `loadWorkspace` |
 | `js/dialogs.js` | The *Settings* dialog and its sections (view options, names, methods, rules, colours, shortcuts, about) | `SettingsDialog`, `SHORTCUTS` |
@@ -70,13 +72,13 @@ more than one module is written only through a function of its owner:
 
 | State | Owner | Written by |
 |---|---|---|
-| `keyboardOwner` (the tab, or the Process explorer, whose tree takes the keys) | `state.js` | `setKeyboardOwner(id)` (process tab; App, to give the keys to the explorer or back) |
+| `keyboardOwner` (the tab whose tree takes the keys) | `state.js` | `setKeyboardOwner(id)` (process tab) |
 | `processDrag` (the process dragged from a row) | `state.js` | `dragProcess(index)` (a row's drag handlers) sets it; a drop takes it with `takeProcessDrag()` |
 | `exchangesStamp` | `api.js` | `bumpExchangesStamp()` (App, when the exchanges have arrived) |
 | `nameFormat`, `nameStamp`, `nameDisplay` | `names.js` | `applyNaming(picks)` (App, each render) |
 | `rulePalette`, `paletteStamp` | `colors.js` | `applyPalette(picks)` (App, each render) |
 | `SETTINGS` (``open(section)``) | `state.js` | App sets it; the mapping files' menu and the build form call it |
-| `TAB_API`, `MODEL_WINDOW_OPENERS`, `ROOT_SETTERS` | `state.js` | objects keyed by tab id (`EXPLORER` for the Process explorer's tree): each tree or tab sets its own entry; App, the sidebar and the windows call them |
+| `TAB_API`, `ROOT_SETTERS` | `state.js` | objects keyed by tab id: each tree sets its own entry; App and the windows call them |
 | Contexts (`EditorContext`, `TabUseContext`, `WindowsContext`, `PicksContext`) | `state.js` | provided by App / the tabs |
 
 Module-private state stays in its module (`windowZ`, `undockPoint` in `windows.js`; `conditionIds` in `query.js`,

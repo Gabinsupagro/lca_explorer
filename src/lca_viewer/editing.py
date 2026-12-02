@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .query import makes_waste
-from .sources import EXCHANGE_CORE, UNCERTAINTY_PARAMETERS, exchange_fields, plain, process_fields, product_fields
+from .sources import EXCHANGE_CORE, FLOW_TYPES, UNCERTAINTY_PARAMETERS, exchange_fields, plain, process_fields, product_fields
 
 UNCERTAINTY_KEYS = ("uncertainty type", "loc", "scale", "shape", "minimum", "maximum", "negative", "scale without pedigree")
 
@@ -870,11 +870,43 @@ def _delete(bd, database: str, code: str, processed: bool = True) -> dict:
     return {"database": database, "deleted": name}
 
 
+def _delete_flow(bd, database: str, code: str, processed: bool = True) -> dict:
+    """Delete an elementary flow of the current project, if no process exchanges it (it would lose the exchange, and
+    its results with it). Impact methods keep their factor on it, which then counts for nothing."""
+    from bw2data.backends.schema import ExchangeDataset as ED
+    from bw2data.errors import UnknownObject
+
+    if database not in bd.databases:
+        raise ValueError(f"No database {database!r}")
+    with _atomic():
+        try:
+            node = bd.get_node(database=database, code=code)
+        except UnknownObject:
+            raise ValueError(f"No flow {code!r} in {database!r}") from None
+        if node.get("type") not in FLOW_TYPES:
+            raise ValueError(f"{node['name']} is not an elementary flow")
+        name = node["name"]
+        users = {(e.output_database, e.output_code): f"{e.output_code} ({e.output_database})"
+                 for e in ED.select(ED.output_database, ED.output_code).where(
+                     ED.input_database == database, ED.input_code == code).limit(60)}
+        for key in list(users):
+            try:
+                user = bd.get_node(database=key[0], code=key[1])
+                users[key] = f"{user['name']} ({key[0]})"
+            except UnknownObject:
+                pass
+        _refuse(name, users)
+        node.delete()
+        if processed:
+            bd.Database(database).process()
+    return {"database": database, "deleted": name}
+
+
 def apply_changes(project: str, changes: list[dict]) -> dict:
     """Make staged changes in one transaction, in order, then process the databases they touched once.
 
     Each change: ``{"kind": "create" | "edit", "title", "spec"}`` (see :func:`write_dataset`) or
-    ``{"kind": "delete", "title", "database", "code"}``. Later changes see the earlier ones (a dataset
+    ``{"kind": "delete", "title", "database", "code"}`` (with ``"flow": true``: of an elementary flow). Later changes see the earlier ones (a dataset
     can be deleted after the one that used it). If one fails, none is made, the databases created
     for the changes are removed again, and the error says which one it was.
     Returns ``{"applied", "databases"}``.
@@ -892,7 +924,9 @@ def apply_changes(project: str, changes: list[dict]) -> dict:
         with _atomic():
             for change in changes:
                 try:
-                    if change["kind"] == "delete":
+                    if change["kind"] == "delete" and change.get("flow"):
+                        done = _delete_flow(bd, change["database"], change["code"], processed=False)
+                    elif change["kind"] == "delete":
                         done = _delete(bd, change["database"], change["code"], processed=False)
                     elif change["kind"] in ("create", "edit"):
                         spec = dict(change["spec"])

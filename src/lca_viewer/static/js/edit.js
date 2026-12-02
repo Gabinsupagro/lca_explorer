@@ -15,7 +15,7 @@ import { pedigreeText, uncertaintyProblem, uncertaintySummary, UNCERTAINTY_FIELD
 
 export {
   AddExchange, bwQuery, ChangesPanel, DATASET_SECTIONS, datasetMenu, datasetUrl, diffMarks, Editable,
-  EditState, exchangeKeys, Field, NewProcessDialog, patchExchange, quickEdit, usersOf, useWorking
+  EditState, exchangeKeys, Field, NewProcessDialog, patchExchange, quickEdit, stageDeletion, usersOf, useWorking
 };
 
 // ---------------------------------------------------------------- a dataset as it is edited
@@ -564,8 +564,9 @@ function Change({ item }) {
   const kind = staged?.kind || entry.kind;
   const typed = kind === "delete" ? null : draft?.form ?? staged?.form;
   const known = draft?.base ?? staged?.base;
+  const flow = !!staged?.flow;  // the deletion of an elementary flow: no dataset to compare
   // a change staged by an earlier version of the app does not say what it started from: read again
-  const { read } = useDataset(ctx, !known && kind !== "create" ? entry.database : null, entry.code);
+  const { read } = useDataset(ctx, !known && !flow && kind !== "create" ? entry.database : null, entry.code);
   const base = kind === "create" ? null : known ?? (read && formOf(read));
   const form = completed(typed, base);
   const diff = kind !== "create" && !base ? null : kind === "edit" && !form ? null : diffForms(base, form);
@@ -577,7 +578,8 @@ function Change({ item }) {
       <div class="change-head">
         <button class="change-fold" aria-expanded=${open} aria-label=${open ? "Hide the changes" : "Show the changes"} onClick=${() => setOpen(!open)}><${Chevron} open=${open} /></button>
         <span class=${`staged-kind ${kind}`}>${KIND[kind]}</span>
-        <button class="change-name" title="Open its window" onClick=${(e) => ctx.openDataset(target, e)}>${name}</button>
+        ${flow ? html`<span class="change-name">${name} <span class="muted small">(elementary flow)</span></span>`
+          : html`<button class="change-name" title="Open its window" onClick=${(e) => ctx.openDataset(target, e)}>${name}</button>`}
         <button class="change-discard" aria-label=${`Discard the change of ${name}`} title="Discard this change" onClick=${() => discard(ctx, entry)}>×</button>
       </div>
       <div class="muted small change-database">${draft ? targetOf(draft.form) : staged?.database}</div>

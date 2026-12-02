@@ -380,6 +380,20 @@ def apply(args) -> None:
     print("RESULT " + json.dumps(result), flush=True)
 
 
+def impact_methods(args) -> None:
+    """Change the impact methods of a project (a JSON file: a list of operations)."""
+    import json
+
+    from .project_methods import change_methods
+
+    ops = json.loads(Path(args.ops).read_text(encoding="utf-8"))
+    try:
+        result = change_methods(args.project, ops)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+    print(f"Changed {result['changed']} impact methods", flush=True)
+
+
 def delete_dataset(args) -> None:
     """Delete a dataset written by the Create dataset panel, if nothing uses it."""
     import json
@@ -500,6 +514,11 @@ def main(argv=None) -> None:
     p.add_argument("changes", help="JSON file: see lca_viewer.editing.apply_changes")
     p.add_argument("--project", required=True)
     p.set_defaults(func=apply)
+
+    p = sub.add_parser("impact-methods", help="Change the impact methods of a project (in BRIGHTWAY2_DIR)")
+    p.add_argument("ops", help="JSON file: see lca_viewer.project_methods.change_methods")
+    p.add_argument("--project", required=True)
+    p.set_defaults(func=impact_methods)
 
     p = sub.add_parser("delete-dataset", help="Delete a dataset written by the Create dataset panel, if nothing uses it")
     p.add_argument("--project", required=True)

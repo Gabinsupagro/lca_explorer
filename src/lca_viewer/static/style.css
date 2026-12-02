@@ -96,7 +96,7 @@ input, select {
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 .app { display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
-/* The panel of results under a search box (the Process explorer's, a picker's) */
+/* The panel of results under a search box (a picker's) */
 .search-panel {
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 10; width: max(100%, min(680px, 92vw));
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
@@ -219,22 +219,16 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 /* The search of one process in a box (ProcessSearch): the box takes the width given to it, its results hang under it */
 .process-search { position: relative; }
 .process-search-input { width: 100%; }
-/* The Process explorer, the Biosphere and the Methods panels of the left sidebar: a column of their own, the search on top */
+/* The Processes, Biosphere and Methods panels of the left sidebar: a column of their own, the search on top */
 .sidebar-column { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.explorer-panel, .biosphere-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.explorer-tree { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-/* The head of a panel's search (Process explorer, Biosphere, Methods): the box, the name display, the filters */
+.processes-panel, .biosphere-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+/* The head of a panel's search (Processes, Biosphere, Methods): the title, the box, the filters */
 .panel-search { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .panel-search-line { display: flex; align-items: center; gap: 6px; }
 .panel-search-line input { flex: 1; min-width: 0; }
-.panel-search .names-toggle { flex: none; padding: 4px 8px; color: var(--muted); }
-.panel-search .names-toggle.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-.panel-search-names { max-height: 34vh; overflow: auto; padding: 4px 0 6px; border-bottom: 1px solid var(--border); font-size: 12px; }
-.panel-search-names .recipe-kind { display: none; }  /* the panel says whose names */
-.panel-search-names .note { margin: 4px 0; }
 .panel-search .query-builder .row { margin: 2px 0; }
 .panel-search-clear { align-self: flex-start; }
-.found-count { flex: none; display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px 0; font-size: 12px; }
+.found-count { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px 0; font-size: 12px; }
 /* The list of what a panel's search found: rows of two lines, the name over its secondary part */
 .sidebar-column .found-list { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 0 4px; font-size: 12px; }
 .found-list .list-body { flex: 1; min-height: 0; overflow: auto; }
@@ -242,9 +236,17 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .found-list .name-text { display: flex; flex-direction: column; flex: 1; }
 .found-main, .found-qual { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .found-qual { font-size: 11px; }
-.explorer-panel .toolbar { flex-wrap: wrap; }
-.explorer-panel .toolbar .breadcrumb { flex-basis: 100%; order: 3; }
-.explorer-panel .explorer-tree .empty .error { padding: 0 0 8px; }
+.panel-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; }
+.panel-title button { font-weight: 400; font-size: 12px; }
+.dialog.names-dialog { width: min(480px, calc(100vw - 32px)); }
+.names-dialog .recipe-kind { display: none; }
+.dialog.manage-dialog { width: min(860px, calc(100vw - 32px)); height: min(720px, 88vh); }
+.manage-dialog .dialog-body { flex: 1; min-height: 0; overflow: auto; }
+.manage-pick { max-height: 280px; overflow: auto; }
+.manage-pick-name input { vertical-align: middle; margin: 0 6px 0 0; }
+.manage-pick-name .found-qual { margin-left: 8px; }
+.manage-dialog button.link:disabled { opacity: .45; cursor: default; text-decoration: none; }
+.panel-action { flex: none; margin: 6px 0; }
 /* A condition of the filters in a narrow place (the sidebar): its parts share the line, the value taking what is left */
 .sidebar-column .query-builder .condition { flex-wrap: nowrap; gap: 4px; }
 .sidebar-column .query-builder .condition select { min-width: 0; flex: 0 1 auto; padding-left: 4px; padding-right: 4px; }
@@ -1545,3 +1547,19 @@ section.fold.model-unlinked { margin-top: 10px; }
 .contribution-list .name-text:has(> input.rename) { flex: 1; display: flex; gap: 4px; }
 .contribution-list .name-text input.rename { flex: 1; min-width: 0; height: 20px; padding: 0 4px; font: inherit; }
 .contribution-list table.plist tr.member .name-text { color: var(--muted); }
+
+/* The panels of the left sidebar: a title line with the funnel of the filters and *Name display…* */
+.panel-title-tools { display: inline-flex; align-items: center; gap: 4px; }
+.panel-title .filter-toggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+/* A row selected in the sidebar shows all its text */
+.cell-full { display: none; }
+.sidebar-column .list-view table.plist tr.exchange.selected > td { height: auto; padding-top: 3px; padding-bottom: 3px; vertical-align: top; }
+.sidebar-column .list-view table.plist tr.exchange.selected > td, .sidebar-column .list-view table.plist tr.exchange.selected > td :not(button) {
+  white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.sidebar-column .list-view tr.selected .cell-short { display: none; }
+.sidebar-column .list-view tr.selected .cell-full { display: flex; flex-direction: column; }
+.settings-names h4 { margin: 14px 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
+.settings-names .recipe-kind { display: none; }
+/* Columns resized by dragging the edge of a header (js/column-resize.js) */
+thead.col-edge, thead.col-edge * { cursor: col-resize !important; user-select: none; }
+:where(table.resized) :where(td, th) { overflow: hidden; text-overflow: ellipsis; }
