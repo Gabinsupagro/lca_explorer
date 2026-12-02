@@ -36,7 +36,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/projects.js` | The *Projects* dialog and project selector: projects, their resources by type (processes, flows, impact methods), imports, builds | `ProjectsDialog`, `ProjectSelector`, `takeModelToOpen` |
 | `js/storage.js` | The *Storage* dialog | `StorageDialog` |
 | `js/folder-tree.js` | The folder tree of impact models (by the parts of their names), in a list | `FolderTree`, `folderTree` |
-| `js/database-graph.js` | The database graph of a project, with its impact methods (two layouts) | `DatabaseGraph` |
+| `js/database-graph.js` | The database graph of a project, with its impact methods, their table and their uncharacterised flows | `DatabaseGraph` |
 | `js/mapping-files.js` | Mapping files: their panel and the menu that chooses them | `MappingFiles`, `MappingMenu`, `useMappingFiles` |
 | `js/methods-library.js` | *Settings › Methods library*: the library, the models of the projects, coverage, *Database flows* | `MethodsLibrary` |
 | `js/markdown.js` | Markdown, for descriptions, read and typed | `Markdown`, `MarkdownField` |

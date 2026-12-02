@@ -1,12 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The impact methods of the database graph: their linked and unlinked flows (/api/brightway/method-links; needs
-Brightway for the project)."""
+"""The impact methods of the database graph: their linked and unlinked flows (/api/brightway/method-links), their uncharacterised
+flows, and renaming and removing them (needs Brightway for the project)."""
+
+import json
 
 import pytest
 from fastapi.testclient import TestClient
 
-from lca_viewer import method_inventory
+from lca_viewer import editing, method_inventory
 from lca_viewer.server import create_server
 
 
@@ -62,3 +64,46 @@ def test_the_flows_taken_from_the_index_are_those_the_processes_exchange(project
     flows = {("bio", code) for code in ("co2", "ch4", "water")}
     taken = method_inventory._taken_flows(str(project), "toy", flows)
     assert taken == set(method_inventory.exchanged_flows(str(project), "toy", ["bg"])) == flows - {("bio", "water")}
+
+
+def test_uncharacterised_flows_of_an_impact_method_or_model(project, tmp_path):
+    client = TestClient(create_server(tmp_path / "data"))
+    query = {"folder": str(project), "project": "toy"}
+    found = client.get("/api/brightway/method-links", params=query).json()
+    other, toy = found["methods"]
+    # processes exchange CO2 and methane: "toy" has a factor for both, "other" for neither
+    assert (other["uncharacterised"], toy["uncharacterised"]) == (2, 0)
+
+    def listed(**of):
+        answer = client.get("/api/brightway/method-uncharacterised", params={**query, **of})
+        assert answer.status_code == 200, answer.text
+        return [(f["name"], f["exchanged"]) for f in answer.json()["flows"]]
+
+    assert listed(method="toy") == []
+    assert sorted(listed(method="other")) == [("ch4", True), ("co2", True)]
+    # the flows no process exchanges are listed after those exchanged
+    assert listed(model=json.dumps(["toy", "water use"])) == [("ch4", True)]
+    assert client.get("/api/brightway/method-uncharacterised", params={**query, "method": "no"}).status_code >= 400
+
+
+def test_renaming_and_removing_impact_models(project):
+    import bw2data as bd
+
+    factors = sorted(bd.Method(("toy", "gwp")).load(), key=str)
+    editing.rename_methods("toy", [[["toy", "gwp"], ["toy", "warming"]]])
+    assert ("toy", "gwp") not in bd.methods and sorted(bd.Method(("toy", "warming")).load(), key=str) == factors
+    assert bd.methods[("toy", "warming")]["unit"] == "u" and bd.methods[("toy", "warming")]["num_cfs"] == len(factors)
+    # computed too, though one factor is on a flow the project no longer has
+    assert len(bd.Method(("toy", "warming")).datapackage().resources) > 0
+    with pytest.raises(SystemExit):  # the name is taken: nothing is changed
+        editing.rename_methods("toy", [[["toy", "warming"], ["other", "x"]]])
+    editing.delete_methods("toy", [["toy", "warming"], ["other", "x"]])
+    assert set(bd.methods) == {("toy", "water use")}
+
+
+def test_the_server_refuses_a_rename_to_an_empty_or_taken_name(project, tmp_path):
+    client = TestClient(create_server(tmp_path / "data"))
+    for new in (["other", "x"], ["toy", " "]):
+        answer = client.post("/api/brightway/methods/rename",
+                             json={"folder": str(project), "project": "toy", "renames": [[["toy", "gwp"], new]]})
+        assert answer.status_code >= 400, answer.text

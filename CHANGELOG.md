@@ -28,15 +28,20 @@ Changes on `dev`, not released yet.
   under the name shows, from any field the database records (classifications, comment, production volume, CAS number,
   synonyms…); empty ones are left out. By default it reads as before.
 - **Impact methods in the databases graph** (*Projects*, a project's ⋯, *Databases graph…*): each connected to the
-  biosphere databases its factors are on, with its linked and unlinked flows, unfolding to its impact models. Two
-  layouts to try, *Proposal A* (in the graph) and *Proposal B* (graph and table).
+  biosphere databases its factors are on, unfolding to its impact models, with its linked, unlinked and
+  uncharacterised flows. A table under the graph counts them by impact model; its filter chooses what the graph draws,
+  and a number of *No factor* lists those flows. The explanations are in the **i** beside the title; *Close* is above
+  the graph.
+- **Rename and remove impact methods and impact models** in *Projects* (their ⋯, the project closed first). They change
+  the Brightway project, for Activity Browser too.
+- *Projects*: a folded project's header counts its processes, biosphere flows and impact models as icons and numbers.
 - **Processes have an icon** on their tabs and window headers, as flows and impact models do.
 - **Fixed**: a very long process or flow name could push the × of its tab, the **+** or the icons of a window out of
   reach. Names are now cut short (whole in the tooltip), and a tab bar with many tabs scrolls.
 - ***Projects* lists each project's resources by type**, in collapsible subsections: **Processes** (the databases with
   processes), **Flows** (the biosphere databases, apart: their flows, lock, rename, remove) and **Impact methods** (the
   project's impact models by impact method; each opens its impact model window, the project opened first if need be).
-  A folded project's header counts the three. **+** on a subsection adds a database, or the repository's biosphere and
+  **+** on a subsection adds a database, or the repository's biosphere and
   impact methods.
 - *Projects*: *Refresh* is on the line of the Brightway data folder; the list's **filter box** is hidden until the
   funnel beside *Projects* shows it, and filters nothing while hidden.

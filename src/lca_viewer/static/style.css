@@ -939,6 +939,7 @@ table.load-table tr.muted td { color: var(--muted); }
 .project-part { display: inline-flex; align-items: center; gap: 5px; }
 .project-part .muted { margin-left: 4px; font-size: 12px; }
 .project-part.processes > svg { color: var(--kind-process); }
+.project-contents .processes > svg { color: var(--kind-process); }
 .project-contents .biosphere > svg, .project-part.flows > svg { color: var(--kind-flow); }
 .project-contents .methods > svg, .project-part.methods > svg { color: var(--kind-model); }
 /* A narrow window: the counts go under the name rather than being squeezed */
@@ -1459,8 +1460,18 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .storage-list table.plist tr.list-section.muted td { color: var(--muted); }
 .storage-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
 .storage-bulk { margin: 4px 0 12px; }
-.graph-form .chart { flex: none; border: 1px solid var(--border); border-radius: 4px; }
-.graph-form p { margin: 0; }
+.graph-form .chart { flex: none; }
+/* the graph in a box of its own height, so that the table under it stays within reach however tall the graph is */
+.graph-scroll { flex: none; max-height: 52vh; overflow: auto; border: 1px solid var(--border); border-radius: 4px; }
+.graph-head { display: flex; align-items: center; gap: 10px; }
+.graph-head h4, .graph-head h5 { margin: 0; }
+.graph-head button:last-child { margin-left: auto; }
+.graph-flows { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
+.graph-flows label.check { flex-direction: row; align-items: center; gap: 6px; }
+/* the names keep their room: with a column per database of flows, the table scrolls sideways */
+.graph-methods { overflow-x: auto; }
+.graph-methods table.plist col:first-child { width: 270px; }
+.graph-methods table.plist td.num, .graph-flows table.plist td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .graph-methods .flow-split { display: inline-block; width: 70px; height: 8px; border-radius: 2px; overflow: hidden;
   background: var(--border); vertical-align: middle; }
 .graph-methods .flow-split i { display: block; height: 100%; background: var(--kind-model); }

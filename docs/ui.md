@@ -40,17 +40,20 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   top, then the last one opened, folded; a click on a project's arrow unfolds it; both are remembered. The list's
   filter box and its toolbar are hidden until the funnel beside the *Projects* heading shows them (remembered);
   hidden, they filter nothing.
-- **Impact methods in the database graph** (2026-12-02), in two layouts to choose between (*Proposal A* / *Proposal B*,
-  the choice remembered). Both connect the impact methods to the databases that hold the flows their factors are on,
-  with the numbers of **linked flows** (a factor, and processes of the project exchange them) and **unlinked flows** (a
-  factor, but no process exchanges them: in the project or not, apart in the tooltip), each flow counted once; the
-  graph shows first, then they are counted (`/api/brightway/method-links`, a few seconds the first time). The project's
-  own impact methods, not those of the methods library.
-  - *A, in the graph*: each impact method a node, in a column under the biosphere databases, its numbers under its
-    name; a click unfolds its impact models. Drag to move (the wheel scrolls the dialog).
-  - *B, graph and table*: one node *Impact methods*, its numbers on its arrows, and under the graph a folder tree of
-    the impact methods unfolding to their impact models: *Found* in the project, *Linked*, *Unlinked*, *Not in project*
-    (when some), the linked share, or linked + unlinked per database when there are several.
+- **Impact methods in the database graph** (2026-12-02). Each impact method is a node in a column under the biosphere
+  databases, connected to those that hold the flows its factors are on, its numbers under its name: **linked flows** (a
+  factor, and processes of the project exchange them), **unlinked flows** (a factor, but no process exchanges them: in
+  the project or not, apart in the tooltip) and **uncharacterised flows** (exchanged, in those databases, no factor),
+  each flow counted once; a click unfolds its impact models. Under the graph, a folder tree of the impact methods
+  unfolding to their impact models: *Found* in the project, *Linked*, *Unlinked*, *No factor*, *Not in project* (when
+  some), the linked share, or linked + unlinked per database when there are several. **Its filter chooses what the
+  graph draws**: a method stays while one of its models matches (its numbers stay those of the whole method). A number
+  of *No factor* lists those flows under the table, those no process exchanges on demand
+  (`GET /api/brightway/method-uncharacterised`). The graph shows first, then the methods are counted
+  (`/api/brightway/method-links`, a few seconds the first time). The project's own impact methods, not those of the
+  methods library. The explanations are in the **i** beside the title, and *Close* is at the top. Decision
+  (2026-12-02): of two layouts tried, one node per impact method in the graph with the table under it; the other (one
+  node *Impact methods*, the numbers on its arrows) was dropped.
 - **A project's resources by type** (2026-12-01; a first version had biosphere databases and impact methods in the
   project's ⋯ menu instead): under a project, three subsections (nested sections of the list, `partSections`), each
   with its count, folded or not as left. *Processes* (unfolded at first): its technosphere databases (an empty database
@@ -60,8 +63,13 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   Space, double-click or Enter on a model opens its impact model window, closing the dialog. The window needs the
   project shown: else a notice under the row says so and offers to open, switch to or build it, then shows the window
   there (a build has the model ticked); a model the build does not hold is said so, to be added in the *Methods* panel.
-  Impact methods are not edited or deleted there. **+** on *Processes* adds a database; on *Flows* and *Impact
-  methods*, the biosphere and impact methods of the repository. A folded project's header counts the three. The filter
+  **⋯** on an impact method or an impact model: *Rename…* and *Remove…* (2026-12-02; the project closed first). They
+  change the Brightway project, so Activity Browser sees them too; a removal cannot be undone. Brightway renames
+  neither: each impact model is copied under its new name, then the old one deleted (the copies are undone if one
+  fails). An impact method is a part of its models' names, so renaming it renames them all. Factors are not edited
+  there. **+** on *Processes* (*1 technosphere database*) adds a database; on *Flows* and *Impact methods*, the
+  biosphere and impact methods of the repository. A folded project's header counts the three, an icon and a number
+  each, named in the tooltip. The filter
   box searches the projects, their databases and the impact models listed (those of the projects whose *Impact methods*
   are unfolded): the others are not read.
   Models that no listed project explains (built from files, or from a project of another folder) are under *Other

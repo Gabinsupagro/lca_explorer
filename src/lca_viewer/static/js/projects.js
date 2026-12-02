@@ -6,7 +6,7 @@ import { html } from "./html.js";
 import { goTo, openProject, PROJECT, serverRequest } from "./api.js";
 import { count, elapsed, plural } from "./format.js";
 import { loadPreference, savePreference } from "./prefs.js";
-import { BiosphereIcon, FilterIcon, GearIcon, LockIcon, ModelIcon, PlusIcon, ProjectIcon, RefreshIcon, StorageIcon } from "./icons.js";
+import { BiosphereIcon, FilterIcon, GearIcon, LockIcon, ModelIcon, PlusIcon, ProcessIcon, ProjectIcon, RefreshIcon, StorageIcon } from "./icons.js";
 import { EmptyState, Modal, Popover } from "./overlays.js";
 import { MenuButton, MenuSelect } from "./menus.js";
 import { ListColumnsContext, ListView } from "./list.js";
@@ -306,6 +306,7 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
   const [remote, setRemote] = useState(null);
   const [remoteName, setRemoteName] = useState("BAFU-2025-v2");
   const [confirm, setConfirm] = useState("");
+  const [edited, setEdited] = useState({});  // the parts of a name typed over, by position (renaming impact methods)
   const [copyFrom, setCopyFrom] = useState(null);  // a database of a project to copy: "project\ndatabase"
   const [copyName, setCopyName] = useState(null);  // the name of the copy; null: the suggested one
   const [versions, setVersions] = useState(["3.12", "3.11", "3.10", "3.9.1", "3.8"]);  // until the server answers
@@ -570,6 +571,37 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
         ${actions("Remove database", users.length > 0, true)}
       </form>`;
   }
+  if (form.kind === "renameMethod") {
+    // an impact method (all its models) or one impact model: Brightway has none of the former, its name is a part of
+    // each model's, after the source when there is one
+    const { models, method } = form;
+    const at = methodPath({ name: models[0] }).source ? 1 : 0;
+    const parts = method ? [models[0][at]] : models[0].slice(at);
+    const typed = parts.map((p, i) => edited[i] ?? p);
+    const renames = models.map((m) => [m, method ? m.map((p, i) => (i === at ? typed[0].trim() : p))
+      : [...m.slice(0, at), ...typed.map((p) => p.trim())]]);
+    const labels = ["Impact method", "Category", "Indicator"];
+    return html`
+      <form class="project-form" onSubmit=${submit("/api/brightway/methods/rename", { folder, project: form.project, renames })}>
+        <h4>Rename ${method || models[0].slice(at).join(" | ")} <${Popover} label="About renaming" text="It changes the Brightway project, for Activity Browser too: each impact model is copied under its new name, then the old one deleted. The project has to be built again to show it." /></h4>
+        ${typed.map((value, i) => html`<label key=${i}>${method ? "New name" : labels[i] || `Part ${i + 1}`}
+          <input value=${value} onInput=${(e) => setEdited({ ...edited, [i]: e.target.value })} autofocus=${i === 0} /></label>`)}
+        ${method && html`<p class="muted small">Renames its ${plural(models.length, "impact model")}.</p>`}
+        ${actions(method ? "Rename impact method" : "Rename impact model",
+          typed.some((p) => !p.trim()) || typed.every((p, i) => p.trim() === parts[i]))}
+      </form>`;
+  }
+  if (form.kind === "removeMethod") {
+    const { models, method } = form;
+    const named = method || methodLabel({ name: models[0] });
+    return html`
+      <form class="project-form danger" onSubmit=${submit("/api/brightway/methods/delete", { folder, project: form.project, methods: models })}>
+        <h4>Remove ${named} from ${form.project}</h4>
+        <p>This deletes ${method ? plural(models.length, "impact model") : "the impact model"} from the project, for Brightway
+          and Activity Browser too. It cannot be undone. The project has to be built again afterwards.</p>
+        ${actions(method ? "Remove impact method" : "Remove impact model", false, true)}
+      </form>`;
+  }
   if (form.kind === "graph") return project && html`<${DatabaseGraph} folder=${folder} project=${project} onClose=${onCancel} />`;
   if (form.kind === "delete") return html`
     <form class="project-form danger" onSubmit=${submit("/api/brightway/projects/delete", { folder, project: form.project, confirm })}>
@@ -582,18 +614,20 @@ function ProjectForm({ form, folder, projects, onJob, onCancel, onForm, busy }) 
   return null;
 }
 
-// What a project holds, on its header while folded: its databases, biosphere databases and impact models
+// What a project holds, on its header while folded: an icon and a number each, named in its tooltip
 function ProjectContents({ project: p }) {
   if (!p.databases.length && !p.methods) return html`<span class="muted project-contents">empty</span>`;
-  return html`<span class="muted project-contents" title="Its databases, biosphere databases and impact models: unfold the project to list them">
-    <span>${plural(technosphereOf(p).length, "database")}</span>
-    <span class="biosphere"><${BiosphereIcon} />${plural(biosphereOf(p).length, "biosphere database")}</span>
-    <span class="methods"><${ModelIcon} />${plural(p.methods, "impact model")}</span></span>`;
+  const part = (type, Icon, held, noun) => html`<span class=${type} title=${plural(held, noun)} aria-label=${plural(held, noun)}>
+    <${Icon} />${count(held)}</span>`;
+  return html`<span class="muted project-contents">
+    ${part("processes", ProcessIcon, technosphereOf(p).length, "technosphere database")}
+    ${part("biosphere", BiosphereIcon, biosphereOf(p).length, "biosphere database")}
+    ${part("methods", ModelIcon, p.methods, "impact model")}</span>`;
 }
 
 // The title of a subsection of a project: the icon and the name of the type, and how many it holds
 function PartLabel({ part, count: held }) {
-  const [Icon, name, noun] = part === "processes" ? [StorageIcon, "Processes", "database"]
+  const [Icon, name, noun] = part === "processes" ? [ProcessIcon, "Processes", "technosphere database"]
     : part === "flows" ? [BiosphereIcon, "Flows", "biosphere database"] : [ModelIcon, "Impact methods", "impact model"];
   return html`<span class=${`project-part ${part}`}><${Icon} /> ${name} <span class="muted">${plural(held, noun)}</span></span>`;
 }
@@ -829,6 +863,17 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks, o
       { label: "Delete project…", danger: true, title: "Delete this project", run: () => setForm({ kind: "delete", project: p.name }) },
     ];
   };
+  // The options of an impact method (``method``: its name, ``models``: all its models') or of one impact model
+  const methodOptions = (p, models, method) => {
+    const open = p.model?.key;
+    const entry = (label, kind, title, danger) => ({ label, danger, disabled: busy || !!open, title: open ? "Close the project first" : title,
+      run: () => setForm({ kind, project: p.name, models, method }) });
+    const what = method ? "impact method" : "impact model";
+    return [entry("Rename…", "renameMethod", `Give the ${what} another name`),
+      entry("Remove…", "removeMethod", `Delete the ${what} from this project`, true)];
+  };
+  const methodMenu = (p, models, method) => html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn"
+    title=${`Options of this ${method ? "impact method" : "impact model"}`} items=${methodOptions(p, models, method)} />`;
   // The options of a database: rename it, remove it (locked with its lock icon)
   const dbOptions = (p, d) => {
     const open = p.model?.key;
@@ -903,7 +948,8 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks, o
     const listing = methodsOf[q.name];
     const models = mine.filter((r) => r.model);
     const methods = [...new Set((listing?.list || []).map(familyKey))].map((method) => ({ key: partKey(q.name, "methods", method),
-      parent: partKey(q.name, "methods"), depth: 2, label: method, items: models.filter((r) => r.method === method) }))
+      parent: partKey(q.name, "methods"), depth: 2, label: method, items: models.filter((r) => r.method === method),
+      actions: methodMenu(q, listing.list.filter((m) => familyKey(m) === method).map((m) => m.name), method) }))
       .filter((s) => s.items.length).map((s) => ({ ...s, count: plural(s.items.length, "impact model") }));
     if (filtering && !methods.length) return found;
     const note = listing?.error ? listing.error : !listing?.list ? "Reading the impact methods…" : !listing.list.length ? "No impact model yet." : null;
@@ -934,7 +980,7 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks, o
   // Forms on a project, and the jobs started from a project, open under its row (where it was clicked)
   const listed = (name) => !!name && !!projects?.projects.some((p) => p.name === name);
   const closeForm = () => { wanted.current = null; setForm(null); };
-  const projectForm = form && html`<${ProjectForm} key=${`${form.kind}:${form.project || ""}:${form.database || ""}:${form.source || ""}`} form=${form}
+  const projectForm = form && html`<${ProjectForm} key=${`${form.kind}:${form.project || ""}:${form.database || ""}:${form.source || ""}:${form.models ? JSON.stringify(form.models[0]) : ""}`} form=${form}
     folder=${folder} projects=${projects} busy=${busy} onJob=${startJob} onCancel=${closeForm} onForm=${setForm} />`;
 
   const content = html`
@@ -997,7 +1043,8 @@ function ProjectsDialog({ onClose, missing, use, onLoaded, onChanged, onLocks, o
                 cell: (r) => html`<span class="muted">${r.model ? r.model.unit : r.part === "flows" ? plural(r.d.flows, "flow")
                   : plural(r.d.processes, "process", "processes")}</span>` },
               { key: "actions", label: "", kind: "actions", sort: false, width: 60, value: () => "",
-                cell: (r) => !r.model && r.p.twofive && html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this database" items=${dbOptions(r.p, r.d)} />` },
+                cell: (r) => r.p.twofive && (r.model ? methodMenu(r.p, [r.model.name])
+                  : html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options of this database" items=${dbOptions(r.p, r.d)} />`) },
             ]} />
           ${!projects.projects.length && html`<p class="muted">No project in this folder yet: create one with <b>+</b> above.</p>`}`}
       </section>

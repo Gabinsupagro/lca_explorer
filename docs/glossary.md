@@ -263,7 +263,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Built database** | What a build makes: `A`, `B`, the factors and the metadata (`BuiltDatabase`). It does not depend on Brightway. |
 | **Rebuild**, **outdated** | A project with a database added, changed or removed since its build has to be built again (*Rebuild required*). Its **methods stamp** marks it outdated when its impact methods change. |
 | **Project cache** | The cache of one project, made of **segments**: the matrices and `G` rows of one database, or of databases that use each other. Opening the project joins them all. |
-| **Database graph** | Which database uses which, read from the exchanges; it also shows the impact methods of the project on the databases of their flows, with their linked and unlinked flows. |
+| **Database graph** | Which database uses which, read from the exchanges; it also shows the impact methods of the project on the databases of their flows, with their linked, unlinked and uncharacterised flows. |
 | **`A`, `B`, `CF`, `U`, `G`, `s`** | Technosphere matrix (links), biosphere matrix, factors, direct impacts (`CF·B`), cumulative impacts per unit of product (`(Aᵀ)⁻¹Uᵀ`), supply vector. |
 | **Reading exchanges** | The end of a build, which reads comments, uncertainty and pedigree; the project opens before it ends. |
 | **Storage** | The disk the caches and projects take, and the dialog that clears it. |

@@ -35,11 +35,18 @@ def test_the_databases_take_the_state_of_their_project():
     assert "const model = project.model;" in graph and "d.model" not in graph
 
 
-def test_the_impact_methods_have_two_layouts_and_load_after_the_graph():
+def test_the_table_of_the_impact_methods_chooses_what_the_graph_draws():
     graph = body("DatabaseGraph")
     assert "/api/brightway/method-links" in graph and "/api/brightway/links" in graph
-    assert 'layout === "A" ? methodsInGraph(found, open) : methodsAsOne(found)' in graph
-    assert 'layout === "B" && any && html`<${MethodsTable}' in graph
-    assert '["A", "Proposal A: in the graph"' in APP and '["B", "Proposal B: graph and table"' in APP
+    assert "methodNodes(found, open, shown)" in graph and "onFiltered=${filtered}" in graph
+    assert "m.models.some(kept)" in APP and "useEffect(() => { onFiltered?.(shown); }" in body("FolderTree")
+
+
+def test_uncharacterised_flows_are_listed_and_the_explanations_are_in_the_header():
+    assert "/api/brightway/method-uncharacterised" in body("UncharacterisedList")
+    graph = body("DatabaseGraph")
+    # one tooltip for the explanations, no text above the graph, and Close before it
+    assert "${GRAPH_INFO} ${LEGEND} ${METHODS_INFO}" in graph
+    assert graph.index(">Close</button>") < graph.index('class="graph-scroll"')
     # the words are those of the glossary: unlinked flows have a factor but no process exchanges them
-    assert "<b>Unlinked</b> flows: a factor, but no" in graph
+    assert "Unlinked flows: flows with a factor that no process exchanges" in APP
