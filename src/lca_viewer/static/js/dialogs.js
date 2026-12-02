@@ -17,7 +17,7 @@ import { SourceIcon } from "./icons.js";
 import { Modal } from "./overlays.js";
 import { MenuSelect } from "./menus.js";
 import { NumberInput } from "./controls.js";
-import { ImpactModelList, methodNamed, modelCycle } from "./picks.js";
+import { ImpactModelList, methodNamed, modelCycle, NameDisplay } from "./picks.js";
 import { defaultRuleSet, PaletteSwitch, PRESETS, ruleKey } from "./rules.js";
 import { MethodsLibrary } from "./methods-library.js";
 
@@ -86,10 +86,10 @@ const SHORTCUTS = [
 // ---------------------------------------------------------------- the dialog
 // The sections of Settings: [key, label]. ``SettingsDialog`` opens at ``section`` (a key; else the first): the Colours…
 // links open "colours".
-const SECTIONS = [["view", "View options"], ["methods", "Methods"], ["library", "Methods library"],
+const SECTIONS = [["view", "View options"], ["names", "Name display"], ["methods", "Methods"], ["library", "Methods library"],
   ["rules", "Rules"], ["colours", "Colours"], ["shortcuts", "Shortcuts"], ["about", "About"]];
 // The settings each section keeps (prefs.js ``loadSetting``): its *Default settings* clears them. ``names``: the name
-// display, set in the panels of the left sidebar (no section here), which *Default settings (all)* clears too
+// display, set here and from the panels of the left sidebar
 const SECTION_SETTINGS = { view: ["view", "newTab", "exchangeSections"], names: ["naming", "modelNames"], methods: ["methods"], rules: ["rules"] };
 const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
 
@@ -151,17 +151,18 @@ function SettingsDialog({ info, picks, section, onClose }) {
     if (key === "colours" && picks) picks.setPalette("auto");
     if (key === "names" && picks) { picks.setNaming({ recipe: { ...DEFAULT_RECIPE } }); picks.setNameFormat({ ...DEFAULT_NAME_FORMAT }); }
   };
-  const changed = (key) => (SECTION_SETTINGS[key] || []).some((name) => settings[name][0] != null)
+  // (the name display is saved by its own editors: read again)
+  const changed = (key) => (SECTION_SETTINGS[key] || []).some((name) => (key === "names" ? loadSetting(name, null) : settings[name][0]) != null)
     || (key === "colours" && !!picks && (picks.palette !== "auto" || Object.keys(picks.ruleColors || {}).length > 0));
-  const kept = [...SECTIONS.map(([key]) => key), "names"];
+  const kept = SECTIONS.map(([key]) => key);
   const anyChanged = kept.some(changed);
   const resetAll = () => {
-    if (!window.confirm("Back to the settings of a first start, in every section, and the name display of the panels? The colours of the project open go back to the automatic palette. "
+    if (!window.confirm("Back to the settings of a first start, in every section, and the name display? The colours of the project open go back to the automatic palette. "
       + "The defaults saved for the lists (their filters, sorts and cut-offs, Default ▾) go back to the app's own.")) return;
     kept.forEach(resetSection);
     clearDefaults();
   };
-  const pages = { view: ViewSettings, methods: MethodSettings, library: LibrarySettings, rules: RuleSettings,
+  const pages = { view: ViewSettings, names: NameSettings, methods: MethodSettings, library: LibrarySettings, rules: RuleSettings,
     colours: ColourSettings, shortcuts: ShortcutSettings, about: AboutSettings };
   const Page = pages[at];
   const footer = html`
@@ -183,6 +184,21 @@ function SettingsDialog({ info, picks, section, onClose }) {
         </div>
       </div>
     <//>`;
+}
+
+// ---------------------------------------------------------------- Name display
+// A subsection per panel of the left sidebar that names what it lists, with the editor its *Name display…* opens
+function NameSettings({ info, picks, onReset, changed }) {
+  const head = html`<${SectionHead} title="Name display" note="How things are named everywhere, in every database. Each is also behind Name display… in its panel of the left sidebar."
+    onReset=${onReset} changed=${changed} />`;
+  if (!info || !picks) return html`${head}<p class="note">Open a project to set the name display.</p>`;
+  return html`
+    ${head}
+    ${[["Processes", "process"], ["Biosphere", "flow"], ["Methods", "model"]].map(([panel, kind]) => html`
+      <section key=${kind} class="settings-names">
+        <h4>${panel}</h4>
+        <div class="name-display"><${NameDisplay} kind=${kind} info=${info} /></div>
+      </section>`)}`;
 }
 
 // ---------------------------------------------------------------- View options

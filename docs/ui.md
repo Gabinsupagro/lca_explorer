@@ -343,7 +343,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   sections at the left, as in an editor's settings, the settings of the one chosen at the right, each with one muted
   line saying what it does. *View options*: the default view of a new process tab (*Display*, *Cut-off*, *Organise
   by*, *Group by*, *Color by*, *Rows*; `defaultView`, `defaultStart` in `js/rows.js`), and whether a new tab starts
-  with it or with the last tab's; and the sections of the *Exchanges* panel. (The name display has no section: it is
+  with it or with the last tab's; and the sections of the *Exchanges* panel. (The name display has its section, *Name display*, with a part per panel of the left sidebar; it is also
   set in the panels of the left sidebar, see *Name display*; *Default settings (all)* resets it too.) *Methods*: the impact models (✓ shown together, ★ the main model, by name: the models of other databases are
   kept); *Rules*: the rule set (its name, and presets or the rules of a set copied there) — *Methods* and *Rules*
   are what a database opened with no picks yet starts with (`initPicks`, `defaultPicks` in `js/picks.js`, `defaultRuleSet` in `js/rules.js`), and
@@ -379,12 +379,18 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   selector was in the top bar and the Settings icon (a palette) in the status bar. (2026-12-01: it chose a database
   loaded, with *Open new…* last.) Now the panels are always one click away, and the project and the settings, which
   are the whole app's, sit together at the bottom left, where Obsidian puts the vault and its settings.
+  **Columns resize** (`js/column-resize.js`, `ref=${resizable(key)}`): drag the right edge of a header, double-click
+  it for the widths back; kept in the browser per table (`widths.<key>`). On every list (`ListView`), the tree, the
+  tables of *By rule*, *Multi indicator*, the contributors, a group's members and a comparison's cascade. Not on tables
+  with a header of two rows (*Compare contributions*), forms of label and value, and the short reports of dialogs.
   **The three panels that search** (Processes, Biosphere, Methods) have the same head (`PanelSearch`): the box
-  of the words, **Names** (the name display of what the panel lists), and the filters, the query builder with one
-  condition shown, on *contains*, as every search starts (decision, by the user: it was *is*, which finds nothing until
-  a whole value is typed). Where *Names* sits is being chosen (a draft, `?names=a|b|c|current`, kept for the browser
-  tab: a link at the end of the line above the list; a section at the foot of the panel; a title line with *Name
-  display…* opening a dialog; as it was). Their lists take the same gestures (*Row clicks*): a click selects, a double-click (Enter) opens in
+  of the words, under a title with the **filter funnel** and **Name display…** (a dialog: the name display of what
+  the panel lists). The filters, the query builder with one condition shown, on *contains*, as every search starts
+  (decision, by the user: it was *is*, which finds nothing until a whole value is typed), are hidden until the funnel
+  shows them and filter nothing while hidden (as the filter box of *Projects*; `useFilterShown`, kept per panel).
+  Decisions (by the user, 2026-12-02): *Name display…* in a title line, of four places tried for the former *Names*
+  button; metadata as columns chosen from the headers, hidden at first; a row selected wraps to show all its text.
+  Their lists take the same gestures (*Row clicks*): a click selects, a double-click (Enter) opens in
   a new tab, a right-click (Space) opens the floating window.
   - **Processes** (`js/processes.js`): all the processes of the project, by name (`/api/search`), until words or
     filters narrow them, 200 at most, the count above and what is left below. A double-click (Enter) opens a tab, a
@@ -394,10 +400,10 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   - **Biosphere** (`js/biosphere.js`): the elementary flows of the project, the most exchanged first until words or
     filters narrow them (`/api/search`, `target: "flows"`: filters on substance, compartment, subcompartment, unit and,
     where known, the biosphere database, which the server reads from the Brightway project for caches that do not hold
-    it). The **source** of the flows (a draft): one column chosen above the list (`flowSource`), *Used by* (the
-    technosphere databases that exchange the flow, the default), *Biosphere database*, *Characterised by* (the impact
-    methods with a factor for it) or none; several values show as `+n · first`, all in the tooltip. *Used by database*
-    and *characterised by* are filter fields too (`info.flow_search_fields`; the groups of the rules do not offer
+    it). The **sources** of a flow are three columns among its metadata: *Used by* (the technosphere databases that
+    exchange it, shown at first), *Biosphere* (its database) and *Methods* (the impact methods with a factor for it);
+    several values show as `+n · first`, each on a line while the row is selected. *Used by database* and
+    *characterised by* are filter fields too (`info.flow_search_fields`; the groups of the rules do not offer
     them), a flow matching if one of its values does (*is not*: if none is the value).
   - **Methods**: the impact models, searched in the page (words of their name or unit; filters on impact method, model
     name, indicator, unit), in one list with no section round it; the cycle chooses them (below). A double-click (Enter)
@@ -433,7 +439,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   clears a tab's own groups, merges and names, not the shared set. Loading a view file
   applies its tree, not its method or its set of rules (a notice says so). The tree
   inside a window takes the method of its tab, with rules of its own.
-  **Name display** (`NameDisplay`, `js/picks.js`; *Names* by the search of a panel of the left sidebar: of the
+  **Name display** (`NameDisplay`, `js/picks.js`; *Name display…* in a panel of the left sidebar, and *Settings › Name display*: of the
   processes in *Processes*, of the flows in *Biosphere*, of the impact models in *Methods*; since 2026-12-01,
   by the user, so that each is set beside what it names; before, Settings › *Names*, and before that a fold of the
   former *Tabs* panel, kept per database): settings of the app, the same for every database (`settings.naming`, given to
@@ -468,7 +474,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   of tabs and windows did not follow; the product, more than the activity name, tells what a process makes. The old
   preference is read once: *Short* becomes the product with substance-only flows, *Custom* keeps its recipe, *Full*
   (the default then) takes the new default.
-  The name format of the impact models (*Names* in *Methods*) sets how a method is named in the titles, the files, the
+  The name format of the impact models (*Name display…* in *Methods*) sets how a method is named in the titles, the files, the
   several-methods chart and the matrix: parts (source, family, category, indicator, unit) or a
   custom format with the tokens `{source}`, `{family}`, `{category}`, `{indicator}` and `{unit}`. A method name is
   read as (family, category, indicator…), except the methods that come with an ecoinvent release, which have it first:

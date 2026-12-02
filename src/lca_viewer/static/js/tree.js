@@ -4,6 +4,7 @@
 import { Fragment } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
+import { resizable } from "./column-resize.js";
 import { fmt, fmtAmount, pct, unit } from "./format.js";
 import { dragProcess } from "./state.js";
 import { rowNames } from "./names.js";
@@ -60,7 +61,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
   const columnsWidth = COLUMNS.filter((c) => shown.has(c.id)).reduce((sum, c) => sum + c.width, 0);
   return html`
     <div class="tree" ref=${box}>
-      <table style=${{ minWidth: `${Math.max(460, 300 + columnsWidth)}px` }}>
+      <table ref=${resizable("tree")} style=${{ minWidth: `${Math.max(460, 300 + columnsWidth)}px` }}>
         <colgroup><col />${COLUMNS.filter((c) => shown.has(c.id)).map((c) => html`<col key=${c.id} style=${{ width: `${c.width}px` }} />`)}</colgroup>
         <thead title="Right-click to choose the columns" onContextMenu=${(e) => { e.preventDefault(); setColumnMenu({ x: e.clientX, y: e.clientY }); }}><tr><th>Product</th>
           ${shown.has("amount") && html`<th class="num">Amount</th>`}${shown.has("impact") && html`<th class="num">Impact</th>`}
@@ -246,7 +247,7 @@ function rowMembers(row, rootImpact, onMember, { methodInfo, actions }) {
     help: `Each member's amount and impact, and its share of the ${kind.toLowerCase()} row.${sameUnit ? "" : ` The ${things} differ in kind: amounts do not add up.`} Click one for its details.`,
     list: html`
       <div class="details-list parts">
-        <table>
+        <table ref=${resizable("members")}>
           <thead><tr>
             <th>${things === "processes" ? "Process" : "Flow"}</th><th class="num">amount</th><th class="num pct">share</th>
             <th class="num">${methodInfo.unit}</th><th class="num pct">share</th>

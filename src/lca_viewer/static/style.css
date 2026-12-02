@@ -222,18 +222,13 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 /* The Processes, Biosphere and Methods panels of the left sidebar: a column of their own, the search on top */
 .sidebar-column { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .processes-panel, .biosphere-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-/* The head of a panel's search (Processes, Biosphere, Methods): the box, the name display, the filters */
+/* The head of a panel's search (Processes, Biosphere, Methods): the title, the box, the filters */
 .panel-search { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .panel-search-line { display: flex; align-items: center; gap: 6px; }
 .panel-search-line input { flex: 1; min-width: 0; }
-.panel-search .names-toggle { flex: none; padding: 4px 8px; color: var(--muted); }
-.panel-search .names-toggle.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-.panel-search-names { max-height: 34vh; overflow: auto; padding: 4px 0 6px; border-bottom: 1px solid var(--border); font-size: 12px; }
-.panel-search-names .recipe-kind { display: none; }  /* the panel says whose names */
-.panel-search-names .note { margin: 4px 0; }
 .panel-search .query-builder .row { margin: 2px 0; }
 .panel-search-clear { align-self: flex-start; }
-.found-count { flex: none; display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px 0; font-size: 12px; }
+.found-count { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px 0; font-size: 12px; }
 /* The list of what a panel's search found: rows of two lines, the name over its secondary part */
 .sidebar-column .found-list { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 0 4px; font-size: 12px; }
 .found-list .list-body { flex: 1; min-height: 0; overflow: auto; }
@@ -241,17 +236,6 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .found-list .name-text { display: flex; flex-direction: column; flex: 1; }
 .found-main, .found-qual { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .found-qual { font-size: 11px; }
-/* The source column of the flows, and its choice on the line above the list */
-.found-count { align-items: center; }
-.found-tools { display: inline-flex; gap: 8px; align-items: center; }
-.source-select { font-size: 11px; padding: 0 4px; color: var(--muted); }
-.source-cell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The layouts of *Names* to choose between (search.js, ``NAMES_LAYOUT``): under the line above the list (a), a section
-   at the foot of the panel (b), a title row over the panel and a dialog (c) */
-.found-count + .panel-search-names { flex: none; margin: 4px 8px 0; }
-.names-foot { flex: none; border-top: 1px solid var(--border); }
-.names-foot-head { display: flex; justify-content: space-between; align-items: center; width: 100%; border: none; border-radius: 0; background: var(--bg); padding: 5px 8px; }
-.names-foot > .panel-search-names { border-bottom: none; padding: 4px 8px 6px; }
 .panel-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; }
 .panel-title button { font-weight: 400; font-size: 12px; }
 .dialog.names-dialog { width: min(480px, calc(100vw - 32px)); }
@@ -1560,3 +1544,19 @@ section.fold.model-unlinked { margin-top: 10px; }
 .contribution-list .name-text:has(> input.rename) { flex: 1; display: flex; gap: 4px; }
 .contribution-list .name-text input.rename { flex: 1; min-width: 0; height: 20px; padding: 0 4px; font: inherit; }
 .contribution-list table.plist tr.member .name-text { color: var(--muted); }
+
+/* The panels of the left sidebar: a title line with the funnel of the filters and *Name display…* */
+.panel-title-tools { display: inline-flex; align-items: center; gap: 4px; }
+.panel-title .filter-toggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+/* A row selected in the sidebar shows all its text */
+.cell-full { display: none; }
+.sidebar-column .list-view table.plist tr.exchange.selected > td { height: auto; padding-top: 3px; padding-bottom: 3px; vertical-align: top; }
+.sidebar-column .list-view table.plist tr.exchange.selected > td, .sidebar-column .list-view table.plist tr.exchange.selected > td :not(button) {
+  white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.sidebar-column .list-view tr.selected .cell-short { display: none; }
+.sidebar-column .list-view tr.selected .cell-full { display: flex; flex-direction: column; }
+.settings-names h4 { margin: 14px 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
+.settings-names .recipe-kind { display: none; }
+/* Columns resized by dragging the edge of a header (js/column-resize.js) */
+thead.col-edge, thead.col-edge * { cursor: col-resize !important; user-select: none; }
+:where(table.resized) :where(td, th) { overflow: hidden; text-overflow: ellipsis; }

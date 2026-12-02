@@ -5,10 +5,10 @@ import { useMemo, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { count, unit } from "./format.js";
 import { processNames } from "./names.js";
-import { toPredicate } from "./query.js";
+import { fieldLabel, toPredicate } from "./query.js";
 import { EmptyState } from "./overlays.js";
 import { ListView, pointOf } from "./list.js";
-import { CountLine, FoundName, NamesFoot, PanelSearch, processQuery, processTip, useFound } from "./search.js";
+import { FoundName, PanelSearch, processQuery, processTip, useFilterShown, useFound } from "./search.js";
 import { NameDisplay } from "./picks.js";
 
 export {
@@ -16,6 +16,13 @@ export {
 };
 
 const LIMIT = 200;  // processes listed; words and filters narrow the others in
+// The metadata a process can show as columns, hidden until chosen (right-click on the headers): what the database
+// records, among the fields of the filters
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const metadataColumns = (fields) => ["location", "reference_product", "name",
+  ...fields.filter((f) => !["location", "reference_product", "name", "unit", "flow_type"].includes(f)), "code"]
+  .map((f) => ({ key: `meta.${f}`, label: f === "code" ? "Code" : capital(fieldLabel(f)), hidden: true, sort: false, width: 120,
+    value: (p) => p[f] || "" }));
 
 // The processes of the project: words (name, product, location) and filters on their fields; by name while nothing is
 // typed. A click selects a process, a double-click (or Enter) opens it in a new tab, on *Explore*
@@ -24,7 +31,8 @@ const LIMIT = 200;  // processes listed; words and filters narrow the others in
 function ProcessesPanel({ info, shown, onOpenTab, onWindow }) {
   const [text, setText] = useState("");
   const [filters, setFilters] = useState(processQuery);
-  const predicate = useMemo(() => toPredicate(filters), [filters]);
+  const [filterOn, toggleFilter] = useFilterShown("processes");
+  const predicate = useMemo(() => (filterOn ? toPredicate(filters) : null), [filters, filterOn]);
   const { found, error, stale } = useFound(shown ? { text: text.trim(), predicate, limit: LIMIT } : null);
   const processes = found?.results || [];
   const names = html`<${NameDisplay} kind="process" info=${info} />`;
@@ -38,10 +46,10 @@ function ProcessesPanel({ info, shown, onOpenTab, onWindow }) {
     <div class="processes-panel">
       <${PanelSearch} text=${text} setText=${setText} label="Search processes" placeholder="Search processes: name, product, location…"
         title="Words of a name, a product or a location. Enter opens the first process in a new tab" onKeyDown=${keys}
-        query=${filters} setQuery=${setFilters} empty=${processQuery} fields=${info.query_fields} heading="Processes" names=${names} />
+        query=${filters} setQuery=${setFilters} empty=${processQuery} fields=${info.query_fields} heading="Processes" names=${names} filterOn=${filterOn} toggleFilter=${toggleFilter} />
       ${error && html`<div class="error">${error}</div>`}
       ${!found ? !error && html`<${EmptyState} busy>Reading the processes…<//>` : html`
-        <${CountLine} names=${names}>${count(found.total)} process${found.total === 1 ? "" : "es"}<//>
+        <div class="found-count muted">${count(found.total)} process${found.total === 1 ? "" : "es"}</div>
         <${ListView} className="found-list" noun="process" rows=${processes} rowKey=${(p) => p.index} filter=${false} columnsKey="processListColumns"
           nameWidth=${150} empty="No process of the project matches." infoButton=${false}
           onUse=${(p) => onOpenTab(p)} onOpen=${(p, e) => { const [x, y] = pointOf(e); onWindow(p, { clientX: x, clientY: y }); }}
@@ -51,7 +59,7 @@ function ProcessesPanel({ info, shown, onOpenTab, onWindow }) {
             { key: "name", label: "Process", sort: false, value: (p) => processNames(p).main, tip: processTip,
               cell: (p) => html`<${FoundName} names=${processNames(p)} />` },
             { key: "unit", label: "Unit", kind: "unit", width: 58, sort: false, value: (p) => (p.unit ? unit(p.unit) : "") },
+            ...metadataColumns(info.query_fields),
           ]} />`}
-      <${NamesFoot} names=${names} />
     </div>`;
 }

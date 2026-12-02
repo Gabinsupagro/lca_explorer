@@ -7,12 +7,13 @@ import { request, serverRequest } from "./api.js";
 import { count, unit } from "./format.js";
 import { familyKey, flowTitleNames, methodLabel, methodPath, methodTitle, processNames } from "./names.js";
 import { emptyQuery, newCondition, OPS, QueryBuilder, toPredicate } from "./query.js";
-import { Chevron, FlowIcon, ModelIcon, ProcessIcon, SearchIcon } from "./icons.js";
+import { FilterIcon, FlowIcon, ModelIcon, ProcessIcon, SearchIcon } from "./icons.js";
 import { Modal } from "./overlays.js";
+import { loadPreference, savePreference } from "./prefs.js";
 
 export {
-  CountLine, findModels, NAMES_LAYOUT, NamesFoot, FoundName, flowQuery, flowTip, GlobalSearch, MODEL_SEARCH, modelQuery, modelSource, nodeLabel, NodePicker,
-  PanelSearch, processQuery, ProcessSearch, processTip, useFound
+  findModels, FoundName, flowQuery, flowTip, GlobalSearch, MODEL_SEARCH, modelQuery, modelSource, nodeLabel, NodePicker,
+  PanelSearch, processQuery, ProcessSearch, processTip, useFilterShown, useFound
 };
 
 // ---------------------------------------------------------------- results
@@ -109,72 +110,43 @@ function findModels(methods, text, predicate) {
 // asked for by the address (``?names=a``, ``b``, ``c``; ``?names=current``) and kept for the browser tab. "": a button
 // by the search box; "a": at the end of the line above the list; "b": a section at the foot of the panel; "c": a button
 // on a title row over the panel, opening a dialog
-function namesLayout() {
-  try {
-    const asked = new URLSearchParams(location.search).get("names");
-    if (asked) sessionStorage.setItem("namesLayout", asked);
-    const kept = asked || sessionStorage.getItem("namesLayout");
-    return ["a", "b", "c"].includes(kept) ? kept : "";
-  } catch { return ""; }
-}
-const NAMES_LAYOUT = namesLayout();
-const NAMES_TITLE = "Name display: how they are named everywhere, in every database";
-const NamesBody = ({ names }) => html`<div class="panel-search-names name-display">${names}</div>`;
+const NAMES_TITLE = "Name display: how they are named everywhere, in every database (also in Settings)";
 
-// The top of a panel of the left sidebar that searches (Processes, Biosphere, Methods): the box of the words, then
-// the filters, one condition shown from the start. ``query`` / ``setQuery`` (``empty()``: the filters as they start),
-// ``fields``, ``flows``, ``schema``, ``source``: as ``QueryBuilder``'s. ``names``: the **name display** of what the panel
-// lists (``heading``: what it lists), shown by *Names* (``NAMES_LAYOUT``); ``extra``: after it
-function PanelSearch({ text, setText, label, placeholder, title, onKeyDown, onFocus, query, setQuery, empty, fields, flows, schema, source, names, extra, heading }) {
+// Whether a panel's filters are shown (its funnel), kept in the browser: ``[shown, toggle]``. Filters out of sight
+// filter nothing (as the filter box of *Projects*)
+function useFilterShown(key) {
+  const [shown, setShown] = useState(() => loadPreference(`panelFilter.${key}`, "0") === "1");
+  const toggle = () => { savePreference(`panelFilter.${key}`, shown ? "0" : "1"); setShown(!shown); };
+  return [shown, toggle];
+}
+
+// The top of a panel of the left sidebar that searches (Processes, Biosphere, Methods): its title (``heading``: what it
+// lists) with the funnel of the filters and *Name display…*, the box of the words, then the filters while shown
+// (``filterOn`` / ``toggleFilter``: ``useFilterShown``), one condition from the start. ``query`` / ``setQuery``
+// (``empty()``: the filters as they start), ``fields``, ``flows``, ``schema``, ``source``: as ``QueryBuilder``'s.
+// ``names``: the **name display** of what the panel lists, in a dialog; ``extra``: after the box
+function PanelSearch({ text, setText, label, placeholder, title, onKeyDown, onFocus, query, setQuery, empty, fields, flows, schema, source, names, extra, heading, filterOn, toggleFilter }) {
   const [naming, setNaming] = useState(false);
-  const layout = names ? NAMES_LAYOUT : null;
   return html`
     <div class="panel-search">
-      ${layout === "c" && html`<div class="panel-title">
+      <div class="panel-title">
         <span>${heading}</span>
-        <button class="names-toggle" onClick=${() => setNaming(true)} title=${NAMES_TITLE} aria-haspopup="dialog">Name display…</button>
-      </div>`}
+        <span class="panel-title-tools">
+          <button class="icon-plain filter-toggle" onClick=${toggleFilter} aria-label="Filter" aria-pressed=${filterOn}
+            title=${filterOn ? "Hide the filters: they filter nothing while hidden" : "Show the filters"}><${FilterIcon} /></button>
+          <button class="names-toggle" onClick=${() => setNaming(true)} title=${NAMES_TITLE} aria-haspopup="dialog">Name display…</button>
+        </span>
+      </div>
       <div class="panel-search-line">
         <input type="search" value=${text} placeholder=${placeholder} title=${title} aria-label=${label} onFocus=${onFocus}
           onInput=${(e) => setText(e.target.value)} onKeyDown=${onKeyDown} />
-        ${layout === "" && html`<button class=${`names-toggle ${naming ? "on" : ""}`} aria-expanded=${naming} onClick=${() => setNaming((on) => !on)}
-          title=${NAMES_TITLE}>Names</button>`}
         ${extra}
       </div>
-      ${naming && layout === "" && html`<${NamesBody} names=${names} />`}
-      ${naming && layout === "c" && html`<${Modal} title=${`Name display: ${heading}`} className="names-dialog" onClose=${() => setNaming(false)}>
+      ${naming && html`<${Modal} title=${`Name display: ${heading}`} className="names-dialog" onClose=${() => setNaming(false)}>
         <div class="name-display">${names}</div>
       <//>`}
-      <${QueryBuilder} query=${query} setQuery=${setQuery} fields=${fields} flows=${flows} schema=${schema} source=${source} />
-      ${inUse(query) > 0 && html`<button class="panel-search-clear" onClick=${() => setQuery(empty())}>Clear filters</button>`}
-    </div>`;
-}
-
-// The line above a panel's list: how many there are (``children``), then ``tools``; in layout "a", *Names* at its end,
-// the name display opening under the line
-function CountLine({ children, tools, names }) {
-  const [naming, setNaming] = useState(false);
-  const here = NAMES_LAYOUT === "a" && names;
-  return html`
-    <div class="found-count muted">
-      <span>${children}</span>
-      <span class="found-tools">${tools}
-        ${here && html`<button class="link" aria-expanded=${naming} onClick=${() => setNaming((on) => !on)}
-          title=${NAMES_TITLE}>Names ${naming ? "▴" : "▾"}</button>`}
-      </span>
-    </div>
-    ${here && naming && html`<${NamesBody} names=${names} />`}`;
-}
-
-// Layout "b": the name display as a section at the foot of the panel
-function NamesFoot({ names }) {
-  const [naming, setNaming] = useState(false);
-  if (NAMES_LAYOUT !== "b") return null;
-  return html`
-    <div class="names-foot">
-      <button class="names-foot-head" aria-expanded=${naming} onClick=${() => setNaming((on) => !on)} title=${NAMES_TITLE}>
-        <span>Name display</span><${Chevron} open=${naming} /></button>
-      ${naming && html`<${NamesBody} names=${names} />`}
+      ${filterOn && html`<${QueryBuilder} query=${query} setQuery=${setQuery} fields=${fields} flows=${flows} schema=${schema} source=${source} />`}
+      ${filterOn && inUse(query) > 0 && html`<button class="panel-search-clear" onClick=${() => setQuery(empty())}>Clear filters</button>`}
     </div>`;
 }
 

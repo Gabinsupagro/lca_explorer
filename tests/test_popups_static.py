@@ -784,7 +784,7 @@ console.log(JSON.stringify(out));
 
 def test_the_name_display_of_each_kind_is_in_its_panel():
     # No preset buttons any more: a recipe of processes and one of flows, a format of the impact models, each in the panel
-    # that lists the kind (*Names* by its search), not in Settings; the project open follows at once
+    # that lists the kind (*Name display…* in its title) and in Settings; the project open follows at once
     display = body("NameDisplay")
     assert "<${RecipeEditor}" in display and "kinds=${[kind]}" in display and "<${ModelNameFormat}" in display
     assert "segmented" not in display and "PROCESS_NAMINGS" not in display and "FLOW_NAMINGS" not in display
@@ -793,10 +793,11 @@ def test_the_name_display_of_each_kind_is_in_its_panel():
     assert "example-main" in display and "flowTitleNames(SAMPLE_FLOW, { recipe })" in display
     for panel, kind in (("ProcessesPanel", "process"), ("BiospherePanel", "flow"), ("MethodMenu", "model")):
         assert f'html`<${{NameDisplay}} kind="{kind}"' in body(panel) and "names=${names}" in body(panel), panel
-    assert "function NameSettings(" not in APP
+    settings = body("NameSettings")
+    assert all(f'["{panel}", "{kind}"]' in settings for panel, kind in (("Processes", "process"), ("Biosphere", "flow"), ("Methods", "model")))
     # *Default settings (all)* clears them too
     dialog = body("SettingsDialog")
-    assert 'const kept = [...SECTIONS.map(([key]) => key), "names"];' in dialog
+    assert "const kept = SECTIONS.map(([key]) => key);" in dialog
     assert 'key === "names" && picks' in dialog and "setNameFormat({ ...DEFAULT_NAME_FORMAT })" in dialog
     assert "Default</button>" not in body("RecipeEditor")
 

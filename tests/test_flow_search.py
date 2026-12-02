@@ -69,7 +69,7 @@ def test_the_search_endpoint_gives_what_a_flow_row_needs():
     client = TestClient(create_app(flows_model()))
     got = client.post("/api/search", json={"target": "flows", "text": "dioxide", "limit": 1}).json()
     assert got["total"] == 2
-    assert got["results"] == [{"index": 1, "used_by": ["db"], "characterised_by": ["climate change"], "name": "Carbon dioxide, fossil", "location": "air, urban air close to ground",
+    assert got["results"] == [{"index": 1, "used_by": ["db"], "characterised_by": ["climate change"], "cas": "124-38-9", "formula": "", "synonyms": ["CO2"], "name": "Carbon dioxide, fossil", "location": "air, urban air close to ground",
                                "compartment": "air", "subcompartment": "urban air close to ground", "unit": "kilogram",
                                "database": None, "resource": False, "uses": 3}]
     filtered = client.post("/api/search", json={"target": "flows", "predicate": {"field": "compartment", "op": "eq", "value": "natural resource"}}).json()

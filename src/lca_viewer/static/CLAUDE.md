@@ -56,6 +56,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/process-window.js` | The process window and its panels, the dataset window | `ProcessWindow`, `DatasetWindow` |
 | `js/process-tab.js` | A process tab (`TabTree`): view state, tree, keys, floating windows | `TabTree` |
 | `js/compare.js` | The compare window and compare tab: *Compare with* (compared processes, baseline), its panels | `CompareTab`, `compareLabels` |
+| `js/column-resize.js` | Resizing the columns of a table, by the edges of its headers | `resizable` |
 | `js/processes.js` | The *Processes* panel: the search of the processes, and their list | `ProcessesPanel` |
 | `js/biosphere.js` | The *Biosphere* panel: the search of the elementary flows | `BiospherePanel` |
 | `js/sidebar.js` | The left sidebar (its vertical panel bar, its search icon, its foot) | `LeftSidebar`, `PanelsFollow` |

@@ -469,7 +469,12 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
     def flow_result(i: int) -> dict:
         """A flow as a result of the search: what its name display, its tooltip, its row and its tab use."""
         f = flow_table().iloc[i]
+        text = lambda column: "" if column not in f or pd.isna(f[column]) else str(f[column])
+        synonyms = f.get("synonyms")
         return {"index": int(i), "used_by": list(f["used_by"]), "characterised_by": list(f["characterised_by"]),
+                # a CAS number is stored with leading zeros
+                "cas": text("cas").lstrip("0"), "formula": text("formula"),
+                "synonyms": [str(s) for s in synonyms] if isinstance(synonyms, (tuple, list)) else [],
                 "name": f["name"], "location": f["place"], "compartment": f["compartment"],
                 "subcompartment": f["subcompartment"], "unit": f["unit"], "database": f.get("database") or None,
                 "resource": bool(f["resource"]), "uses": int(flow_uses[i])}

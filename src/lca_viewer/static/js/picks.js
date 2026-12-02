@@ -18,7 +18,7 @@ import { MenuButton } from "./menus.js";
 import { ListView, pointOf } from "./list.js";
 import { MappingMenu } from "./mapping-files.js";
 import { EditorContext, PicksContext, SETTINGS } from "./state.js";
-import { CountLine, findModels, MODEL_SEARCH, modelQuery, modelSource, NAMES_LAYOUT, NamesFoot, PanelSearch } from "./search.js";
+import { findModels, MODEL_SEARCH, modelQuery, modelSource, PanelSearch, useFilterShown } from "./search.js";
 import { toPredicate } from "./query.js";
 
 export {
@@ -66,6 +66,9 @@ function ImpactModelList({ rows: given, mark: cycle, methods, chosen, setChosen,
         tip: (r) => `${r.model.name.join(" | ")}${r.model.unit ? ` [${r.model.unit}]` : ""}${r.model.library ? `\nMethods library: ${r.model.matched} of ${r.model.factors} factors on flows of the project` : ""}`,
         chip: (r) => lossy(r.model) && html`<span class="coverage-note" title=${`${count(r.model.factors - r.model.matched)} of its ${count(r.model.factors)} factors find no elementary flow of the project: a build leaves them out`}>${count(r.model.matched)}/${count(r.model.factors)} factors</span>` },
       { key: "unit", label: "Unit", kind: "unit", width: 78, value: (r) => r.model.unit || "" },
+      // the parts of the name, columns chosen by a right-click on the headers
+      ...[["family", "Impact method"], ["source", "Source"], ["category", "Category"], ["indicator", "Indicator"]].map(([part, label]) => (
+        { key: part, label, hidden: true, width: 120, value: (r) => methodPath(r.model)[part] || "" })),
     ]} />`;
 }
 // The tick of the impact models chosen (a Set of ``methodKey``): a row, or all the rows of an impact method
@@ -290,7 +293,8 @@ function modelCycle({ main, setMain, selected, setSelected }) {
 function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, note, onAdd, onModel, onModelTab }) {
   const [text, setText] = useState("");
   const [filters, setFilters] = useState(modelQuery);
-  const predicate = useMemo(() => toPredicate(filters), [filters]);
+  const [filterOn, toggleFilter] = useFilterShown("methods");
+  const predicate = useMemo(() => (filterOn ? toPredicate(filters) : null), [filters, filterOn]);
   const source = useMemo(() => modelSource(info.methods), [info]);
   const searching = Boolean(text.trim() || predicate);
   const rows = useMemo(() => findModels(info.methods, text, predicate).map((i) => ({ key: i, model: info.methods[i] })), [info, text, predicate]);
@@ -304,16 +308,14 @@ function MethodMenu({ info, method, setMethod, chartMethods, setChartMethods, no
         title="Words of an impact model's name or unit. Enter opens the first one in a new tab"
         onKeyDown=${(e) => { if (e.key === "Enter" && searching && rows[0]) onModelTab?.(rows[0].key); else if (e.key === "Escape") setText(""); }}
         query=${filters} setQuery=${setFilters} empty=${modelQuery} fields=${MODEL_SEARCH.fields} schema=${MODEL_SEARCH.schema} source=${source}
-        heading="Impact models" names=${names}
+        heading="Impact models" names=${names} filterOn=${filterOn} toggleFilter=${toggleFilter}
         extra=${html`<${Popover} text="Click a model's box in turn (or x): ✓ shown together, in the multi indicator charts and the matrix; ★ the main model, for the single indicator, the tree and the charts (the one before stays ticked); again to untick it (the first other ticked model becomes the main one). A double-click (or Enter) opens a model in a new tab; a right-click (or Space) opens its floating window. The box of an impact method ticks or unticks all its models." label="Legend of the impact models" />`} />
-      ${NAMES_LAYOUT === "a" && html`<${CountLine} names=${names}>${plural(rows.length, "impact model")}<//>`}
       <${ImpactModelList} rows=${rows} mark=${mark} rowClass=${(r) => (r.key === method ? "current" : "")} filter=${false} unfolded=${searching}
         columnsKey="modelPanelColumns" empty=${searching ? "No impact model matches." : "No impact model."}
         foldedAtFirst=${(family) => family !== familyKey(info.methods[method])} onUse=${onModelTab && ((r) => onModelTab(r.key))} onOpen=${open}
         hint="Right-click or Space: its floating window · Double-click or Enter: open it in a new tab · Its box: shown together ✓, the main model ★" />
       ${onAdd && html`<p class="panel-action"><button onClick=${onAdd} aria-haspopup="dialog"
         title="Methods of the project and of the methods library that this project was not built with">Add impact methods…</button></p>`}
-      <${NamesFoot} names=${names} />
     </div>`;
 }
 

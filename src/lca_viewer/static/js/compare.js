@@ -3,6 +3,7 @@
 // The compare window and compare tab (`CompareTab`): its comparison list (the entries: from the open process windows, a search, alternatives; the compared ones and the baseline, `compareStep`), `ComparisonView` and its charts.
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
+import { resizable } from "./column-resize.js";
 import { request, useGet } from "./api.js";
 import { downloadCsv, fmt, fmtAmount, fmtAxis, pct, truncate, unit } from "./format.js";
 import { PicksContext, WindowsContext } from "./state.js";
@@ -367,7 +368,7 @@ function CompareDifference({ results, base, target, setTarget, unitLabel, names,
       ${basis === "groups" && names.length < 2 && " Add groups (left) to see which parts of the product system make the difference."}
     </p>
     <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(200, rows.length * 34 + 60)} />
-    <table class="results compare-table">
+    <table class="results compare-table" ref=${resizable("compare.cascade")}>
       <thead><tr><th>${noun}</th><th class="num" title=${from.label}>${truncate(from.label, 24)}</th><th class="num" title=${to.label}>${truncate(to.label, 24)}</th>
         <th class="num">Difference</th><th class="num">Of the total difference</th></tr></thead>
       <tbody>${steps.map((s) => html`

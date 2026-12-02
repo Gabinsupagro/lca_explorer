@@ -16,10 +16,15 @@ Changes on `dev`, not released yet.
 - **Impact models are opened as flows are**: a right-click in *Methods* always opens a floating window (it replaced the
   content of a floating window in focus).
 - ***Add impact methods…*** opens a dialog, instead of a section under the *Methods* list.
-- ***Biosphere* says where each flow comes from**: a column of the databases that use it (or its biosphere database, or
-  the impact methods that characterise it), and the filters *used by database* and *characterised by*. A draft.
-- **Name display**: other places for *Names* in the panels, to try with `?names=a`, `b` or `c` in the address. A draft:
-  one will be kept.
+- **Panels of the left sidebar**: a title with a **filter funnel** (the filters are hidden until then, and filter
+  nothing while hidden) and **Name display…**, which opens a dialog. It replaces *Names*.
+- ***Settings › Name display*** is back, with a part for *Processes*, *Biosphere* and *Methods*.
+- **Metadata as columns**: right-click the headers of *Processes* (location, product, activity name and type, ISIC,
+  CPC, database, code…), *Biosphere* (used by database, biosphere database, characterised by, compartment, CAS,
+  formula, synonyms…) or *Methods* (impact method, source, category, indicator). A click on a row shows all its text.
+  *Biosphere* has the filters *used by database* and *characterised by* too.
+- **Columns resize**: drag the edge of a header, in the lists, the tree and the result tables; double-click the edge
+  to have the widths back. They are kept in the browser.
 - **No top bar.** *LCA Explorer* and its version are at the right of the status bar, with the notices of the project
   (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); the welcome page has the *Settings*
   button there.
@@ -34,8 +39,7 @@ Changes on `dev`, not released yet.
 - **Process explorer, Biosphere and Methods search alike**: words and filters on top, the same clicks in their lists (a
   click selects, a double-click opens in a new tab, a right-click in a floating window). In *Methods*, a double-click
   now opens the model (its box makes it the main model) and the *Impact models* section is gone.
-- **Names are set beside what they name**: *Names*, by the search of each of these panels, replaces *Settings › Names*.
-- **Header line of process and flow windows** (*Names*, in the Process explorer and *Biosphere*): choose what the line
+- **Header line of process and flow windows** (*Name display…*, in *Processes* and *Biosphere*): choose what the line
   under the name shows, from any field the database records (classifications, comment, production volume, CAS number,
   synonyms…); empty ones are left out. By default it reads as before.
 - **Processes have an icon** on their tabs and window headers, as flows and impact models do.

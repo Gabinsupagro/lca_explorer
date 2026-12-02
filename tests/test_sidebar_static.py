@@ -89,15 +89,20 @@ def test_the_biosphere_panel_searches_the_flows_and_opens_them():
     panel = body("BiospherePanel")
     assert '{ target: "flows", text: text.trim(), predicate, limit: LIMIT }' in panel
     assert "fields=${info.flow_search_fields || info.flow_query_fields} flows" in panel
-    # the source of the flows, one column: the databases using them, their biosphere, the methods with a factor
-    assert all(f'"{key}"' in APP for key in ("used_by", "characterised_by", "database")) and "sourceSelect" in panel
+    # the sources of the flows are columns like their other metadata, chosen from the headers: no menu of their own
+    assert "...METADATA," in panel and "<select" not in panel
+    assert all(f'Column("{key}"' in APP for key in ("used_by", "characterised_by", "database", "compartment", "cas"))
     # a click selects; a double-click (Enter) opens a tab, a right-click (Space) a floating window
     assert "onUse=${(f) => onOpenTab(f)} onOpen=" in panel and "onSelect" not in panel
 
 
 def test_the_three_panels_search_alike():
     head = body("PanelSearch")
-    assert "<${QueryBuilder}" in head and 'type="search"' in head and "Clear filters" in head and "Names</button>" in head
+    assert "<${QueryBuilder}" in head and 'type="search"' in head and "Clear filters" in head and "Name display…</button>" in head
+    # the filters are shown by the funnel, and filter nothing while hidden
+    assert "<${FilterIcon} />" in head and "filterOn && html`<${QueryBuilder}" in head
+    for panel in ("ProcessesPanel", "BiospherePanel", "MethodMenu"):
+        assert "useFilterShown(" in body(panel) and "filterOn ? toPredicate(filters) : null" in body(panel), panel
     for panel in ("ProcessesPanel", "BiospherePanel", "MethodMenu"):
         assert "<${PanelSearch}" in body(panel), panel
     # the Methods panel's list has no section round it, no filter box of its own, and opens a model in a tab
@@ -127,3 +132,15 @@ console.log(JSON.stringify([find(""), find("climate"), find("m3 water"), find("c
     result = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [[0, 1, 2], [0, 2], [1], [0], [1, 2], [1], []]
+
+
+def test_the_panels_offer_their_metadata_as_columns():
+    assert "...metadataColumns(info.query_fields)," in body("ProcessesPanel")
+    assert '["family", "Impact method"], ["source", "Source"], ["category", "Category"], ["indicator", "Indicator"]' in body("ImpactModelList")
+
+
+def test_the_columns_of_the_tables_resize():
+    assert "ref=${(el) => { table.current = el; resizable(columnsKey && `list.${columnsKey}`)(el); }}" in body("ListView")
+    assert 'ref=${resizable("tree")}' in body("Tree")
+    assert "data-col=${c.key}" in body("ListView")
+

@@ -35,15 +35,17 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   all together or one kind (*Processes*, *Elementary flows*, *Impact models*), which then offers filters on its fields
   (the **(?)** of a filter lists its values and what codes stand for). Enter or a click opens a result in a new tab, a
   right-click in a floating window.
-- The **left sidebar** has three panels that search alike (words on top, then filters; **Names** sets how what they
-  list is named). In their lists a click selects, a double-click (or Enter) opens in a new tab, a right-click (or
-  Space) opens a floating window.
+- The **left sidebar** has three panels that search alike: words on top, filters behind the funnel (hidden, they filter
+  nothing), and **Name display…** to set how what they list is named. In their lists a click selects a row and shows all
+  its text, a double-click (or Enter) opens in a new tab, a right-click (or Space) opens a floating window.
+  Right-click the headers to choose columns among the metadata; drag a header's edge to resize a column (as in every
+  list, the tree and the result tables).
   - **Processes**: all the processes of the project, by name; search by name, product or location, and filter. Open
     one to read its product system in its *Explore*.
   - **Biosphere**: the elementary flows of the project, the most used first; search by name, compartment or CAS
     number, filter by compartment, subcompartment, unit, biosphere database, the databases that use the flow or the
-    impact methods that characterise it. The column at the right says where each flow comes from (choose which above
-    the list).
+    impact methods that characterise it. The column *Used by* says where each flow comes from; *Biosphere* and
+    *Methods* are two more to choose.
   - **Methods**: the **impact models**, grouped by impact method; click a model's box in turn: ✓ shown together, ★ the
     main model, then unticked.
 - The group rules are in the *Rules* panel (a rule set shared by all tabs). The **cut-off** and the other **view options** (the display, colours…) are the strip
@@ -78,11 +80,11 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   step by hand (ungroup, unmerge, the original name, regroup) removes it from the breadcrumb instead of adding one, and
   there is one cut-off step, which a new cut-off updates.
 - **Group by product** (view options) applies to the tree and the chart. How processes and flows are
-  named (*Name display*: **Names** in *Processes*, *Biosphere* and *Methods*; a main part and a grey part for
+  named (*Name display*: **Name display…** in *Processes*, *Biosphere* and *Methods*, or *Settings › Name display*; a main part and a grey part for
   processes and for flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; by default it names a process by
   its reference product, the location in grey, and a flow by its substance, the compartments in grey) is one setting
   for every database, tab, window and chart.
-- **Header line**: also in **Names** (*Processes*, *Biosphere*), what the line under the name shows at the top of process and flow
+- **Header line**: also in **Name display…** (*Processes*, *Biosphere*), what the line under the name shows at the top of process and flow
   windows. By default the activity type, reference product and unit of a process, and *Flow*, resource or emission, and
   unit of a flow. Every field the database records has a token (classifications, comment, production volume, CAS number,
   synonyms…), offered while the *Header line* field is the one last clicked. Separate the parts with ·: a part whose
