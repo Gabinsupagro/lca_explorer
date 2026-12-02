@@ -149,7 +149,7 @@ Unfold a project to list what it holds, by type:
 - **Impact methods**: its impact models by impact method, each with its unit. Right-click or double-click a model to
   open its impact model window. If the project is not the one shown, a notice under the row says so and offers to open,
   switch to or build it, and then shows the window. A model the project was not built with is added in the *Methods*
-  panel of the open project (*Add impact methods…*). Methods cannot be edited or deleted there.
+  panel of the open project (*Manage methods…*, where they are also renamed, edited and removed).
 
 Databases, technosphere or biosphere, have their lock and ⋯ (*Rename…*, *Remove…*). **+** on *Processes* adds a
 database; on *Flows* and *Impact methods*, the biosphere and impact methods of the Brightway repository. A folded
@@ -294,8 +294,8 @@ biosphere does not have.
 
 When you **build** a database (*Build and open*, *Rebuild and open*), the list
 of methods shows the library's after the project's, under the family name
-followed by *· library*; *Add impact methods* in the Methods panel of an open
-database lists them too. In the database the method is named with *library* as
+followed by *· library*; in an open database, *Manage methods…* in the Methods panel adds them to the
+Brightway project. In a database built with one, the method is named with *library* as
 its source. A factor applies to the flow of the same database and code in the
 project, else of the same code (ecoinvent's flows keep their codes from one
 version to the next), else of the same name and compartments, else through the

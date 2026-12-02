@@ -71,7 +71,7 @@ Twenty concepts, in six groups. Everything on the page is one of them.
 
 | Term | What it is |
 |---|---|
-| **Dialog** | A window that blocks the page until it is closed (Esc, ×, a click beside it): *Projects*, *New process*, *Storage*, *Settings*, *Add impact methods*, the attribution help. |
+| **Dialog** | A window that blocks the page until it is closed (Esc, ×, a click beside it): *Projects*, *New process*, *Storage*, *Settings*, *Manage methods*, *Manage processes*, *Manage flows*, the attribution help. |
 | **Menu** | A list of actions that opens from a button (▾, ⋯) or a right-click. |
 | **Popover** | A small box anchored to a control that explains it or lists its values: the **(i)**, the values of a search field. A **tooltip** is the browser's own hint on hover. |
 | **Step** | One change of a tab's tree (a merge, a group or rule, rows moved to others or pinned, a cut-off, a replaced input, a rename, group by product, a reset), named by what it did. Ctrl/⌘+Z undoes the last step (and the other changes of the tab: impact model, view options); a step undone stays **ahead** until the next change. A change that undoes a step (ungroup, unmerge, original name, regroup) **cancels** it; there is one cut-off step, updated by a new cut-off. |
@@ -280,7 +280,7 @@ built apart before is in the git history (merge of `glossary-unify`).
 | **Mapping file** | A table of elementary flows that are the same substance written two ways, in `data/mappings/`, which gives a model's factors to flows left without one. Chosen at a build, an addition, a CSV import or for coverage. Different from an *adapter file* (4.2), which renames while importing a database. |
 | **Swap** | In Edit mode, linking an exchange to another process or flow (⇄), its amount and the rest kept: a search that starts filtered on its product (a flow: its name). |
 | **Template** | The existing process a new process starts as a copy of (*New process* dialog, *New from template…* in the *Changes* panel); it is not changed. |
-| **Staged change** | An edit made in Edit mode, not yet written: one per process, staged as it is typed, shown as a **diff** (lines removed and added) in the *Changes* panel. A **draft** is a change typed but not stageable yet. **Apply** writes the staged changes in one transaction, then rebuilds. |
+| **Staged change** | An edit made in Edit mode, or the deletion of a process or an elementary flow (*Manage processes*, *Manage flows*), not yet written: one per process, staged as it is typed, shown as a **diff** (lines removed and added) in the *Changes* panel. A **draft** is a change typed but not stageable yet. **Apply** writes the staged changes in one transaction, then rebuilds. |
 | **View state** | What a tab sends with each request: its root, expanded nodes, rules, merges, cut-off, pins. The server keeps no state. A **saved view** is a view state in a file. |
 | **Settings** | The app's settings, a dialog of sections: *View options* (the **default view** a new process tab starts with), *Name display*, *Methods* and *Rules* (what a database opened with no picks yet starts with: its impact models and rule set), *Colours*, *Shortcuts* (the keys, read only), *About* (version, licence, source code). Kept in the browser, the same for every database. *Default settings* resets a section, or all of them. The section *Methods library* is kept by the app instead. |
 

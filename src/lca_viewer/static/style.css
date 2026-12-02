@@ -240,9 +240,11 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .panel-title button { font-weight: 400; font-size: 12px; }
 .dialog.names-dialog { width: min(480px, calc(100vw - 32px)); }
 .names-dialog .recipe-kind { display: none; }
-.dialog.add-methods-dialog { width: min(640px, calc(100vw - 32px)); height: min(680px, 88vh); }
-.add-methods-dialog .dialog-body { flex: 1; min-height: 0; }
-.add-methods-dialog .dialog-footer { max-height: 40%; overflow: auto; }
+.dialog.manage-dialog { width: min(860px, calc(100vw - 32px)); height: min(720px, 88vh); }
+.manage-dialog .dialog-body { flex: 1; min-height: 0; overflow: auto; }
+.manage-pick { max-height: 280px; overflow: auto; }
+.manage-pick-name input { vertical-align: middle; margin: 0 6px 0 0; }
+.manage-dialog button.link:disabled { opacity: .45; cursor: default; text-decoration: none; }
 .panel-action { flex: none; margin: 6px 0; }
 /* A condition of the filters in a narrow place (the sidebar): its parts share the line, the value taking what is left */
 .sidebar-column .query-builder .condition { flex-wrap: nowrap; gap: 4px; }

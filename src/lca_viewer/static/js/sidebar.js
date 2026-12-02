@@ -42,11 +42,11 @@ function PanelsFollow({ title }) {
 // (``groups-<tab id>``): ``focusedTab``: the tree whose rules are shown, ``follow``:
 // the line that says so when it is not that of the window in focus. ``processes``, ``biosphere``: what their panels are
 // given (``ProcessesPanel``, ``BiospherePanel``). ``onModel`` / ``onModelTab``: an impact model in a floating window /
-// a tab; ``onAddMethods``: the *Add impact methods* dialog (null: the project takes none). ``loaded``: what the server has open (ProjectSelector),
+// a tab; ``onManage(what)``: the manage dialog of "processes", "flows" or "methods" (null: no project to change). ``loaded``: what the server has open (ProjectSelector),
 // ``onSettings``: opens the Settings dialog.
 const SIDEBAR_PANELS = [["processes", "Processes", "processes"], ["biosphere", "Biosphere", "biosphere"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"], ["changes", "Changes", "changes"]];
 function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, focusedTab, follow, processes, biosphere, onSearch,
-  onAddMethods, onModel, onModelTab, loaded, onSettings, onProjects, onCompare }) {
+  onManage, onModel, onModelTab, loaded, onSettings, onProjects, onCompare }) {
   const methods = picks.method < info.methods.length;
   const editor = useContext(EditorContext);
   const choose = (id) => { if (id === tab && open) setOpen(false); else { setTab(id); setOpen(true); } };
@@ -61,14 +61,14 @@ function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, foc
           title="New comparison: a compare window with an empty comparison list"><${CompareIcon} /></button>`} />
       <div class="sidebar-panels" style=${{ display: open ? "" : "none" }}>
         <div class="sidebar-column" style=${{ display: tab === "processes" ? "" : "none" }}>
-          <${ProcessesPanel} info=${info} shown=${open && tab === "processes"} ...${processes} />
+          <${ProcessesPanel} info=${info} shown=${open && tab === "processes"} ...${processes} onManage=${onManage && (() => onManage("processes"))} />
         </div>
         <div class="sidebar-column" style=${{ display: tab === "biosphere" ? "" : "none" }}>
-          <${BiospherePanel} info=${info} shown=${open && tab === "biosphere"} ...${biosphere} />
+          <${BiospherePanel} info=${info} shown=${open && tab === "biosphere"} ...${biosphere} onManage=${onManage && (() => onManage("flows"))} />
         </div>
         <div class="sidebar-column methods-panel" style=${{ display: tab === "methods" ? "" : "none" }}>
           ${methods && html`<${MethodMenu} info=${info} method=${picks.method} setMethod=${picks.setMethod} chartMethods=${picks.chartMethods} setChartMethods=${picks.setChartMethods}
-            onAdd=${onAddMethods} onModel=${onModel} onModelTab=${onModelTab} />`}
+            onManage=${onManage && (() => onManage("methods"))} onModel=${onModel} onModelTab=${onModelTab} />`}
         </div>
         <div class="panel" style=${{ display: tab === "changes" ? "" : "none" }}><${ChangesPanel} /></div>
         <div class="groups-panel" style=${{ display: tab === "groups" ? "" : "none" }}>

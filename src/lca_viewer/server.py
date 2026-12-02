@@ -793,6 +793,8 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
             "resource": is_resource(index), "method": k, "cf": float(model.methods[k].cfs[index]), "factors": factors,
             "location": description.pop("location", None), "fields": description.pop("fields", {}), "description": description,
             "type": None if kind is None or pd.isna(kind) else str(kind),  # as its database records it
+            # the biosphere database it is in (None: a model not built from a Brightway project)
+            "database": str(f["database"]) if "database" in flows and not pd.isna(f["database"]) and f["database"] else None,
             "emitters": int(B[index].nnz), "same_substance": int(len(siblings) - 1),
             "exchanges_available": model.has_exchanges, "exchanges_pending": model.exchanges_pending,
             "exchanges": exchanges,
@@ -1541,7 +1543,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     from fastapi.responses import RedirectResponse
     from starlette.routing import Mount
 
-    from . import mapping_files, method_inventory, methods_library, project_cache, sources
+    from . import mapping_files, method_inventory, methods_library, project_methods, project_cache, sources
 
     data = Path(data or "data").resolve()
     mappings = mapping_files.MappingFiles(data / "mappings")
@@ -1769,8 +1771,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                     if not state["built"]
                     else f"Reading the exchanges of {label}" if current else f"Building {label} again")
         job["message"] = building
-        if methods is None:
-            methods = project_cache.method_names(cache) or None  # the project's methods, as chosen before
+        if methods is None:  # those changed since in *Manage methods*, else the project's, as chosen before
+            methods = project_methods.wanted(cache) or project_cache.method_names(cache) or None
         chosen = cache.with_name(cache.name + ".methods.json")
         args = ["build", "--project", project, "--cache", str(cache)]
         if database is not None:
@@ -1816,6 +1818,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                 chosen.with_suffix(".library.json").unlink(missing_ok=True)
         if not ready:
             close_former()
+        project_methods.built_now(cache)
         gc.collect()
         clean(cache)
         return entry
@@ -2252,6 +2255,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             finally:
                 chosen.unlink(missing_ok=True)
                 chosen.with_suffix(".library.json").unlink(missing_ok=True)
+        project_methods.keep_wanted(cache, added=names)  # a build still to come takes them too
         methods, columns, unlinked = project_cache.method_columns(model, names)
         added = model.add_methods(methods, unlinked=unlinked, columns=columns)
         clean(cache)
@@ -2328,6 +2332,22 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     # The methods library (data/methods): /api/library/methods…
     app.include_router(methods_library.router(library, folder_of, uploaded))
+    methods_lock = threading.Lock()  # one write of a project's methods at a time
+
+    def write_methods(folder: str, project: str, ops: list[dict]) -> None:
+        """Change the impact methods of a project, in a process of its own (``lca-viewer impact-methods``)."""
+        import json
+        import tempfile
+
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(ops, f)
+        try:
+            with methods_lock, build_lock(cache_of(folder, project)):
+                cli({"log": []}, folder, ["impact-methods", f.name, "--project", project])
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+
+    app.include_router(project_methods.router(library, folder_of, cache_of, write_methods, uploaded))
     app.include_router(mapping_files.router(mappings, uploaded))
     app.include_router(method_inventory.router(library, folder_of, projects_in, cache_of))
 
@@ -2771,7 +2791,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         name, compartment, subcompartment, unit and database of flows."""
         import json
 
-        if kind not in ("process", "waste", "resource", "emission"):
+        if kind not in ("process", "waste", "resource", "emission", "flow"):  # flow: resources and emissions
             raise HTTPException(400, f"Unknown kind {kind!r}")
         try:
             predicate = json.loads(filters) if filters else None
@@ -2913,6 +2933,17 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         check_unlocked(folder, req.project, touched_by(change))
         if change["kind"] == "delete" and not (change.get("database") and change.get("code")):
             raise HTTPException(400, "Say which dataset to delete")
+        if change["kind"] == "delete" and change.get("flow"):  # an elementary flow: refused while exchanged
+            try:
+                users = sources.flow_users(folder, req.project, change["database"], change["code"])
+            except FileNotFoundError as e:
+                raise HTTPException(404, str(e))
+            gone = {(c["database"], c["code"]) for c in staged_read(folder, req.project)
+                    if c["kind"] == "delete" and not c.get("flow")}
+            users = [u for u in users if (u["database"], u["code"]) not in gone]
+            if users:
+                listed = ", ".join(u["name"] for u in users[:5]) + ("…" if len(users) > 5 else "")
+                raise HTTPException(400, f"The flow cannot be deleted, processes exchange it: {listed}")
         if change["kind"] != "delete":
             try:
                 editing.check_spec(change.get("spec") or {})

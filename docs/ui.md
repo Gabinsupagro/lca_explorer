@@ -92,7 +92,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   projects*), *Database flows* (the flows of a database an impact method captures, all its models together, and those
   it misses) and the *Mapping files*; a database chosen above the folders shows how much each model maps to it. Adding
   models (copies, a new one, CSV files), the **model editor** (`MethodEditor`), **Curate names** (`CurateNames`) and
-  *Move or rename* of a folder all open in place. The build form and *Add impact methods* have a *Mapping files* menu
+  *Move or rename* of a folder all open in place. The build form and *Manage methods* (adding models) have a *Mapping files* menu
   (`MappingMenu`), under the picker, and `LibraryCoverage` sums the library models ticked; *Methods library…* in the
   build form opens Settings over *Projects*.
 - **Process windows in Edit mode**: a process is edited in its window's *Exchanges* and *Information* panels; a new or
@@ -408,8 +408,22 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   - **Methods**: the impact models, searched in the page (words of their name or unit; filters on impact method, model
     name, indicator, unit), in one list with no section round it; the cycle chooses them (below). A double-click (Enter)
     opens a model in a new tab (it made it the main model, which the mark box does), a right-click a floating window
-    whatever window is in focus. *Add impact methods…* under it opens a dialog (`AddMethodsDialog`; it was a section
-    that unfolded in the panel); closing it leaves a running addition going.
+    whatever window is in focus. *Manage methods…* under it opens a dialog (`ManageMethodsDialog`, `js/manage.js`), below.
+  - **Manage dialogs** (`js/manage.js`), one under the list of each of these panels, on the project open (decision, by
+    the user, 2026-12-02: as the *Projects* dialog manages projects, limited to the one open).
+    - *Manage methods*: every impact model of the Brightway project, and those of the methods library it was built
+      with, in folders by their names. *Add models* (library, CSV files, another project, empty), *Rename…* (a model, or
+      the first parts of all those of a folder), *Edit* (name, unit, description, factors), *Remove…* (a copy kept in
+      the methods library unless unticked). They **write into the Brightway project** at once
+      (`lca_viewer/project_methods.py`, in a process of its own: `lca-viewer impact-methods`), which makes the build
+      out of date. The names the next build takes are kept beside the project cache (`.wanted-methods.json`), so that a
+      model renamed or added is in it whichever button builds. *Compute* reads and solves a model the project was not
+      built with, without building (`/api/methods/add`). A model of the library in the build only is removed from the
+      next build, and edited in *Settings › Methods library*.
+    - *Manage processes* and *Manage flows*: the processes of a database, or the flows of a biosphere database, ticked
+      and deleted as **staged changes** (kind `delete`, with `flow` for a flow): nothing is written until *Apply*.
+      Refused for what another process uses or exchanges, and in a locked database. Impact models keep their factor on
+      a deleted flow, which counts for nothing.
   A side pane that is opened takes the focus, on its panel's tab, where ← and → switch panel. A process dragged
   from a row of a panel or of a window (the list of *Used by*, the direct contributions,
   the contributors of a rule or a flow) and dropped on a tab bar or on a pane opens in a new

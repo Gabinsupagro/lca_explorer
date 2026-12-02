@@ -614,9 +614,9 @@ function ModelNotice({ project: p, model, shown, busy, onOpen, onClose }) {
     <tr class="section-lead"><td colspan=${columns?.length || 3}><div class="model-notice" role="status">
       <span>${why ? html`An impact model window needs its project open, and this one cannot be opened: ${why}.`
         : shown ? html`${named} is not in the build of this project: add it in the <i>Methods</i> panel
-          (<i>Add impact methods…</i>), then open its window.`
+          (<i>Manage methods…</i>, then <i>Compute</i>), then open its window.`
         : missing ? html`${named} is not in the build of this project: ${open ? "switch to" : "open"} it and add the model in
-          the <i>Methods</i> panel (<i>Add impact methods…</i>).`
+          the <i>Methods</i> panel (<i>Manage methods…</i>, then <i>Compute</i>).`
         : html`The impact model window of ${named} needs the project open${build ? " (the model will be ticked in the build)" : ""}.`}</span>
       ${!why && !shown && html`<button type="button" class="primary" disabled=${busy && !open}
         onClick=${() => onOpen(missing ? null : model)}>${action}</button>`}

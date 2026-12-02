@@ -15,7 +15,13 @@ Changes on `dev`, not released yet.
 - **Searches start on *contains***, not *is*.
 - **Impact models are opened as flows are**: a right-click in *Methods* always opens a floating window (it replaced the
   content of a floating window in focus).
-- ***Add impact methods…*** opens a dialog, instead of a section under the *Methods* list.
+- ***Manage methods…*** (*Methods*, in place of *Add impact methods*): a dialog on the impact methods of the project.
+  Add models from the methods library, CSV files, another project or empty; rename a method or a model; edit a model's
+  unit and factors; remove them (a copy kept in the library unless unticked). **These write into the Brightway
+  project**; *Rebuild and reopen* shows them, and *Compute* shows a model the project was not built with.
+- ***Manage processes…*** and ***Manage flows…***: delete processes, or elementary flows of a biosphere database. The
+  deletions are staged changes, written by *Apply*; what a process uses or exchanges cannot be deleted.
+- The *Information* panel of a flow names its **biosphere database**.
 - **Panels of the left sidebar**: a title with a **filter funnel** (the filters are hidden until then, and filter
   nothing while hidden) and **Name display…**, which opens a dialog. It replaces *Names*.
 - ***Settings › Name display*** is back, with a part for *Processes*, *Biosphere* and *Methods*.

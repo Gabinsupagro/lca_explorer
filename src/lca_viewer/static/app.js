@@ -20,7 +20,8 @@ import { EmptyState, Notice, Status } from "./js/overlays.js";
 import { MenuButton } from "./js/menus.js";
 import { FocusField, showUndock, undockedRect, undockPoint, undockStyle } from "./js/windows.js";
 import { GlobalSearch } from "./js/search.js";
-import { AddMethodsDialog, defaultPicks, initPicks, methodNamed, methodSummary, savePicks } from "./js/picks.js";
+import { defaultPicks, initPicks, methodNamed, methodSummary, savePicks } from "./js/picks.js";
+import { ManageMethodsDialog, ManageNodesDialog } from "./js/manage.js";
 import { ProjectsDialog, takeModelToOpen } from "./js/projects.js";
 import { bwQuery, NewProcessDialog } from "./js/edit.js";
 import { ExchangeWindow } from "./js/exchanges.js";
@@ -122,7 +123,7 @@ function App() {
   const [leftWidth, setLeftWidth] = useState(() => keptWidth("leftWidth"));
   // (the panels of former versions: "explorer", "compare" and "view" are now *Processes*; "edit")
   const [leftTab, setLeftTab] = useState(() => { const t = loadPreference("leftTab", "processes"); return ["explorer", "compare", "view"].includes(t) ? "processes" : t === "edit" ? "changes" : t; });
-  const [addingMethods, setAddingMethods] = useState(false);  // the *Add impact methods* dialog
+  const [managing, setManaging] = useState(null);  // the manage dialog open: "methods", "processes" or "flows"
   useChangeSaved("leftOpen", leftOpen ? "1" : "0");
   useChangeSaved("leftWidth", leftWidth ? String(leftWidth) : "");
   useEffect(() => savePreference("leftTab", leftTab), [leftTab]);
@@ -257,7 +258,7 @@ function App() {
     setFloatFocus(key);
   }
   const editor = { origin, staged: stagedChanges, locked: stagedView.locked, affected: stagedView.affected, outdated, rebuild,
-    stage, unstage, unstageAll, findStaged: (test) => stagedRef.current.find(test), applied,
+    stage, unstage, unstageAll, findStaged: (test) => stagedRef.current.find(test), applied, refreshOutdated: refreshLoaded,
     onApplied: () => { setApplied((n) => n + 1); refreshEditor(); refreshLoaded(); },
     isEditing: (key) => editingWindows.has(key), setEditing, showChanges, openDataset,
     newProcess: (from, pickTemplate) => setNewProcess({ from, pickTemplate }) };
@@ -740,7 +741,9 @@ function App() {
         onChanged=${refreshLoaded} onLocks=${refreshEditor} onModel=${openModelByName} />`}
       ${newProcess && origin && html`<${NewProcessDialog} from=${newProcess.from} pickTemplate=${newProcess.pickTemplate} onClose=${() => setNewProcess(null)} />`}
       <${GlobalSearch} open=${searching} info=${info} onClose=${() => setSearching(0)} onOpen=${openFound} onWindow=${floatFound} />
-      ${adder && html`<${AddMethodsDialog} info=${info} ...${adder} open=${addingMethods} onClose=${() => setAddingMethods(false)} />`}
+      ${adder && html`<${ManageMethodsDialog} ...${adder} onWritten=${refreshLoaded} open=${managing === "methods"} onClose=${() => setManaging(null)} />`}
+      ${origin && ["processes", "flows"].map((what) => html`<${ManageNodesDialog} key=${what} flows=${what === "flows"} origin=${origin}
+        open=${managing === what} onClose=${() => setManaging(null)} onShowChanges=${showChanges} />`)}
       ${settingsDialog}
       <div class="body">
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
@@ -750,7 +753,7 @@ function App() {
             onSearch=${openSearch}
             processes=${{ onOpenTab: (p) => openFound("process", p), onWindow: (p, e) => floatFound("process", p, e) }}
             biosphere=${{ onOpenTab: (f) => openFound("flow", f), onWindow: (f, e) => floatFound("flow", f, e) }}
-            onAddMethods=${adder && (() => setAddingMethods(true))}
+            onManage=${adder && setManaging}
             onModel=${(category, x, y) => floatFound("model", category, { clientX: x, clientY: y })}
             onModelTab=${(category) => openFound("model", category)} />
         </aside>

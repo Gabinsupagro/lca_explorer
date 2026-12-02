@@ -41,7 +41,7 @@ const METADATA = [
 // most exchanged first while nothing is typed. A click selects a flow, a double-click (or Enter) opens it in a new tab
 // (``onOpenTab(flow)``), a right-click (Space) in a floating window (``onWindow(flow, e)``). ``shown``: the panel is in
 // sight (else nothing is asked of the server)
-function BiospherePanel({ info, shown, onOpenTab, onWindow }) {
+function BiospherePanel({ info, shown, onOpenTab, onWindow, onManage }) {
   const [text, setText] = useState("");
   const [filters, setFilters] = useState(flowQuery);
   const [filterOn, toggleFilter] = useFilterShown("biosphere");
@@ -77,5 +77,7 @@ function BiospherePanel({ info, shown, onOpenTab, onWindow }) {
               width: 46, sort: false, value: (f) => f.uses, format: count },
             ...METADATA,
           ]} />`}
+      ${onManage && html`<p class="panel-action"><button onClick=${onManage} aria-haspopup="dialog"
+        title="Delete elementary flows from the biosphere databases of the project">Manage flows…</button></p>`}
     </div>`;
 }

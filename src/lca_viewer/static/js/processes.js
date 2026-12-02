@@ -28,7 +28,7 @@ const metadataColumns = (fields) => ["location", "reference_product", "name",
 // typed. A click selects a process, a double-click (or Enter) opens it in a new tab, on *Explore*
 // (``onOpenTab(process)``), a right-click (Space) in a floating window (``onWindow(process, e)``). ``shown``: the panel
 // is in sight (else nothing is asked of the server)
-function ProcessesPanel({ info, shown, onOpenTab, onWindow }) {
+function ProcessesPanel({ info, shown, onOpenTab, onWindow, onManage }) {
   const [text, setText] = useState("");
   const [filters, setFilters] = useState(processQuery);
   const [filterOn, toggleFilter] = useFilterShown("processes");
@@ -61,5 +61,7 @@ function ProcessesPanel({ info, shown, onOpenTab, onWindow }) {
             { key: "unit", label: "Unit", kind: "unit", width: 58, sort: false, value: (p) => (p.unit ? unit(p.unit) : "") },
             ...metadataColumns(info.query_fields),
           ]} />`}
+      ${onManage && html`<p class="panel-action"><button onClick=${onManage} aria-haspopup="dialog"
+        title="Delete processes from the databases of the project">Manage processes…</button></p>`}
     </div>`;
 }

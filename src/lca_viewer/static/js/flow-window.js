@@ -135,6 +135,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
             ${d.cas && html`<tr><th>CAS number</th><td class="mono">${d.cas}</td></tr>`}
             ${d.formula && html`<tr><th>Formula</th><td class="mono">${d.formula}</td></tr>`}
             ${d.synonyms && html`<tr><th>Synonyms</th><td>${d.synonyms.join("; ")}</td></tr>`}
+            ${info.database && html`<tr><th>Biosphere database</th><td>${info.database}</td></tr>`}
             <tr><th>Compartment</th><td>${info.compartment || "–"}</td></tr>
             <tr><th>Subcompartment</th><td>${info.subcompartment || "–"}</td></tr>
             <tr><th>Location</th><td>${info.location || html`<span class="muted">none (the flow carries no location)</span>`}</td></tr>

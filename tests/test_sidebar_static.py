@@ -62,11 +62,25 @@ def test_every_search_starts_on_contains():
     assert '"location", "eq")' not in APP
 
 
-def test_impact_methods_are_added_in_a_dialog():
-    menu, dialog = body("MethodMenu"), body("AddMethodsDialog")
-    assert "Add impact methods…" in menu and "onClick=${onAdd}" in menu
-    assert '<${Modal} title="Add impact methods"' in dialog
-    assert "<${AddMethodsDialog}" in body("App")
+def test_the_panels_manage_what_they_list_in_dialogs():
+    assert "Manage methods…" in body("MethodMenu") and "onClick=${onManage}" in body("MethodMenu")
+    assert "Manage processes…" in body("ProcessesPanel") and "Manage flows…" in body("BiospherePanel")
+    app = body("App")
+    assert "<${ManageMethodsDialog}" in app and "<${ManageNodesDialog}" in app
+    methods = body("ManageMethodsDialog")
+    assert '<${Modal} title="Manage methods"' in methods and "<${FolderTree}" in methods
+    assert all(label in methods for label in ("From the methods library…", "From CSV files…", "Rename…", "Remove…", "Rebuild and reopen"))
+    assert "Keep a copy in the methods library" in body("RemoveModels")
+
+
+def test_processes_and_flows_are_deleted_through_the_staged_changes():
+    dialog = body("ManageNodesDialog")
+    assert "stageDeletion(now" in dialog and 'ctx.stage({ kind: "delete", flow: true' in dialog
+    assert "/apply" not in dialog  # nothing is written until Apply
+
+
+def test_the_flow_window_names_the_biosphere_database():
+    assert "<th>Biosphere database</th><td>${info.database}</td>" in APP
 
 
 def test_the_search_finds_the_three_kinds_and_opens_them():

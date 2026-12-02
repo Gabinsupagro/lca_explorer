@@ -31,7 +31,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/list.js` | The list (`ListView`): columns, filter box, marks, share gauges; row gestures | `ListView`, `NameCell`, `dblUse`, `pointOf`, `rowHint` |
 | `js/windows.js` | Windows: floating, docked, tool window, header, keys, docking, window history, focus field | `Window`, `FloatingWindow`, `ToolWindow`, `windowKeys`, `useWindowStack`, `FocusField` |
 | `js/search.js` | The search of the page, the head of a panel's search, the search of a process in a box, the picker, the search of impact models | `GlobalSearch`, `PanelSearch`, `CountLine`, `NamesFoot`, `ProcessSearch`, `NodePicker`, `useFound`, `findModels` |
-| `js/picks.js` | The picks (impact models, rule set, names), the *Methods* panel and the name display | `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `MethodMenu`, `NameDisplay`, `ModelNameFormat`, `methodKey`, `useReferenceMethod`, `AddMethodsDialog` |
+| `js/picks.js` | The picks (impact models, rule set, names), the *Methods* panel and the name display | `initPicks`, `savePicks`, `defaultPicks`, `ImpactModelList`, `MethodMenu`, `NameDisplay`, `ModelNameFormat`, `methodKey`, `useReferenceMethod` |
 | `js/rules.js` | The *Rules* panel: presets, rules, rule sets, palette switch; the default rule set | `GroupPanel`, `PRESETS`, `PaletteSwitch`, `namedGroups`, `defaultRuleSet` |
 | `js/projects.js` | The *Projects* dialog and project selector: projects, their resources by type (processes, flows, impact methods), imports, builds | `ProjectsDialog`, `ProjectSelector`, `takeModelToOpen` |
 | `js/database-graph.js` | The database graph of a project | `DatabaseGraph` |
@@ -59,6 +59,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/column-resize.js` | Resizing the columns of a table, by the edges of its headers | `resizable` |
 | `js/processes.js` | The *Processes* panel: the search of the processes, and their list | `ProcessesPanel` |
 | `js/biosphere.js` | The *Biosphere* panel: the search of the elementary flows | `BiospherePanel` |
+| `js/manage.js` | The manage dialogs: *Manage methods*, *Manage processes* and *Manage flows* | `ManageMethodsDialog`, `ManageNodesDialog` |
 | `js/sidebar.js` | The left sidebar (its vertical panel bar, its search icon, its foot) | `LeftSidebar`, `PanelsFollow` |
 | `js/workspace.js` | Panes, splits and tabs; the saved workspace | `LayoutView`, `PaneView`, `newId`, `loadWorkspace` |
 | `js/dialogs.js` | The *Settings* dialog and its sections (view options, names, methods, rules, colours, shortcuts, about) | `SettingsDialog`, `SHORTCUTS` |

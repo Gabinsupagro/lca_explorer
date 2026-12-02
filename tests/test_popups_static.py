@@ -861,7 +861,7 @@ def test_a_copy_of_many_methods_goes_by_chunks_with_its_progress():
 
 
 def test_the_build_forms_tell_the_factors_library_methods_lose():
-    for name in ("BuildForm", "AddMethodsDialog"):
+    for name in ("BuildForm", "AddModels"):
         assert "<${LibraryCoverage}" in body(name)
     coverage = body("LibraryCoverage")
     assert "are dropped" in coverage and "biosphere" in coverage
@@ -947,7 +947,7 @@ def test_the_list_has_a_mark_column_and_a_tick_on_its_section_headers():
 def test_the_impact_models_are_one_list_everywhere():
     # the Methods panel (cycle) and the models chosen at a build, a copy or an addition (tick)
     assert "<${ImpactModelList} rows=${rows} mark=${mark}" in body("MethodMenu")
-    for name in ("BuildForm", "LibraryForm", "AddMethodsDialog"):
+    for name in ("BuildForm", "LibraryForm", "AddModels"):
         assert "<${ImpactModelList} methods=" in body(name), name
     models = body("ImpactModelList")
     assert "<${ListView}" in models and "sections=${sections}" in models and 'kind: "unit"' in models
@@ -1012,9 +1012,9 @@ def test_the_methods_library_is_managed_in_settings():
     for name in ("LibraryPanel", "ProjectsPanel"):
         assert "<${FolderTree}" in body(name) and "<${CoverageBar}" in body(name) and "coverageColumns(" in body(name), name
     # mapping files are chosen where models meet a database: a build, an addition, a CSV import, the coverage
-    for name in ("BuildForm", "AddMethodsDialog", "LibraryForm", "CoverageBar"):
+    for name in ("BuildForm", "AddModels", "LibraryForm", "CoverageBar"):
         assert "<${MappingMenu}" in body(name), name
-    assert "mappings: used" in body("BuildForm") and "mappings: used" in body("AddMethodsDialog")
+    assert "mappings: used" in body("BuildForm") and "project: origin.project, mappings," in body("AddModels")
     assert "SETTINGS.open = " in body("App")
 
 
