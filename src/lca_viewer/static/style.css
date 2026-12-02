@@ -244,6 +244,7 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .manage-dialog .dialog-body { flex: 1; min-height: 0; overflow: auto; }
 .manage-pick { max-height: 280px; overflow: auto; }
 .manage-pick-name input { vertical-align: middle; margin: 0 6px 0 0; }
+.manage-pick-name .found-qual { margin-left: 8px; }
 .manage-dialog button.link:disabled { opacity: .45; cursor: default; text-decoration: none; }
 .panel-action { flex: none; margin: 6px 0; }
 /* A condition of the filters in a narrow place (the sidebar): its parts share the line, the value taking what is left */

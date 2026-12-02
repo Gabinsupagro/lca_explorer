@@ -77,6 +77,8 @@ def test_processes_and_flows_are_deleted_through_the_staged_changes():
     dialog = body("ManageNodesDialog")
     assert "stageDeletion(now" in dialog and 'ctx.stage({ kind: "delete", flow: true' in dialog
     assert "/apply" not in dialog  # nothing is written until Apply
+    # searched as the panels: the filter funnel, the name display, columns chosen from the headers
+    assert "<${PanelSearch}" in dialog and "filterOn ? toPredicate(filters) : null" in dialog and "...NODE_COLUMNS[kind]" in dialog
 
 
 def test_the_flow_window_names_the_biosphere_database():

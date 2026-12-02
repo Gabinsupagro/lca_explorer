@@ -104,6 +104,10 @@ def test_the_api_writes_the_methods_of_a_project(project, tmp_path_factory):
     assert staged.status_code == 400 and "exchange" in staged.json()["detail"]
     found = client.get("/api/brightway/search", params={**at, "kind": "flow", "database": "bio"}).json()
     assert {n["code"] for n in found} == {"co2", "water"}
+    in_air = {**at, "kind": "flow", "database": "bio", "filters": '{"field": "compartment", "op": "contains", "value": "natural"}'}
+    assert [n["code"] for n in client.get("/api/brightway/search", params=in_air).json()] == ["water"]
+    values = client.get("/api/brightway/options", params={**at, "kind": "flow", "field": "compartment"})
+    assert values.status_code == 200 and {v["value"] for v in values.json()["items"]} == {"air", "natural resource"}
 
 
 def test_an_elementary_flow_is_deleted_if_nothing_exchanges_it(project):

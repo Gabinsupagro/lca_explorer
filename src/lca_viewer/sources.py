@@ -400,7 +400,12 @@ def _flows(path: Path) -> list[dict]:
     with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
         rows = con.execute(f"SELECT database, code, name, product, location, type, data FROM activitydataset "
                            f"WHERE type IN ({','.join('?' * len(FLOW_TYPES))})", sorted(FLOW_TYPES)).fetchall()
-    flows = sorted((_node(r) for r in rows), key=lambda f: (len(f["name"] or ""), f["name"] or ""))
+    flows = []
+    for r in rows:
+        data = _project_data(r[6])
+        more = {key: data.get(field) for key, field in (("cas", "CAS number"), ("formula", "formula"), ("synonyms", "synonyms"))}
+        flows.append({**_node(r), **{k: v for k, v in more.items() if v}})  # only what the flow records
+    flows.sort(key=lambda f: (len(f["name"] or ""), f["name"] or ""))
     for f in flows:
         f["_text"] = " ".join([f["name"] or "", *f["categories"]]).lower()
     _flows_cache[str(path)] = (stamp, flows)
@@ -479,7 +484,8 @@ def _process_frame(path: Path) -> pd.DataFrame:
 
 def _flow_frame(path: Path, kind: str, database: str | None = None) -> pd.DataFrame:
     """The resources or the emissions of a project as a table (name, compartment, subcompartment, unit, database, code)."""
-    rows = [f for f in _flows(path) if _resource(f) == (kind == "resource") and (not database or f["database"] == database)]
+    rows = [f for f in _flows(path)
+            if (kind == "flow" or _resource(f) == (kind == "resource")) and (not database or f["database"] == database)]
     return pd.DataFrame({
         "database": [f["database"] for f in rows], "code": [f["code"] for f in rows], "name": [f["name"] or "" for f in rows],
         "compartment": [f["categories"][0] if f["categories"] else "" for f in rows],

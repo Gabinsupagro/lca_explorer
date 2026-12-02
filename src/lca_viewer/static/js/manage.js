@@ -7,14 +7,16 @@ import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { PROJECT, serverRequest } from "./api.js";
 import { count, plural, unit } from "./format.js";
+import { flowTitleNames, processNames } from "./names.js";
+import { emptyQuery, fieldLabel, toPredicate } from "./query.js";
 import { EditorContext, SETTINGS } from "./state.js";
 import { savePreference } from "./prefs.js";
 import { GearIcon } from "./icons.js";
 import { EmptyState, Modal, Popover } from "./overlays.js";
 import { MenuButton, MenuSelect } from "./menus.js";
 import { ListView, toggled } from "./list.js";
-import { NodePicker } from "./search.js";
-import { ImpactModelList, LibraryCoverage, methodKey } from "./picks.js";
+import { FoundName, NodePicker, PanelSearch, useFilterShown } from "./search.js";
+import { ImpactModelList, LibraryCoverage, methodKey, NameDisplay } from "./picks.js";
 import { PathInput } from "./projects.js";
 import { MappingMenu, useMappingFiles } from "./mapping-files.js";
 import { FolderTree } from "./folder-tree.js";
@@ -359,32 +361,58 @@ function ManageMethodsDialog({ origin, onAdded, onWritten, open, onClose }) {
 // ---------------------------------------------------------------- manage processes and flows
 
 const NODE_LIMIT = 200;
+// What the filters can test (what /api/brightway/search reads without opening the datasets; the database has its menu)
+const FILTER_FIELDS = { process: ["location", "reference_product", "name"], flow: ["compartment", "subcompartment", "name", "unit"] };
+const flowNames = (n) => flowTitleNames({ name: n.name, place: (n.categories || []).join(", ") });
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const text_ = (v) => (Array.isArray(v) ? v.join(", ") : v || "");
+// The columns after the name: [key, label, value, shown at first, width]; the others chosen by a right-click on the headers
+const column = ([key, label, value, shown, width = 110]) => ({ key, label, width, hidden: !shown, value: (n) => text_(value(n)),
+  ...(key === "unit" ? { kind: "unit", value: (n) => (n.unit ? unit(n.unit) : "") } : {}) });
+const field = (f, shown, width) => [f, capital(fieldLabel(f)), (n) => n[f], shown, width];
+const NODE_COLUMNS = {
+  process: [field("location", true, 90), ["unit", "Unit", (n) => n.unit, true, 60], field("reference_product", false, 140),
+    ["activity_type", "Activity type", (n) => n.activity_type], field("database"), ["code", "Code", (n) => n.code]].map(column),
+  flow: [["compartment", "Compartment", (n) => n.categories?.[0], true], ["subcompartment", "Subcompartment", (n) => n.categories?.slice(1), true],
+    ["unit", "Unit", (n) => n.unit, true, 60], ["type", "Type", (n) => n.type], ["database", "Biosphere database", (n) => n.database],
+    ["cas", "CAS number", (n) => n.cas], ["formula", "Formula", (n) => n.formula], ["synonyms", "Synonyms", (n) => n.synonyms],
+    ["code", "Code", (n) => n.code]].map(column),
+};
 
 // The *Manage processes* and *Manage flows* (``flows``) dialogs: those of one database of the project, ticked and
 // deleted. A deletion is a staged change (*Changes*): nothing is written until *Apply*. What a process still uses
 // cannot be deleted; a locked database cannot be changed.
-function ManageNodesDialog({ flows = false, origin, open, onClose, onShowChanges }) {
+function ManageNodesDialog({ flows = false, info, origin, open, onClose, onShowChanges }) {
   const ctx = useContext(EditorContext);
   const noun = flows ? "flow" : "process";
   const [databases] = useDatabases(origin, open);
   const listed = useMemo(() => (databases || []).filter((d) => (flows ? !d.processes : d.processes)), [databases, flows]);
   const [database, setDatabase] = useState("");
   const [text, setText] = useState("");
+  const noFilter = () => emptyQuery(flows ? "compartment" : "location", "contains");
+  const [filters, setFilters] = useState(noFilter);
+  const [filterOn, toggleFilter] = useFilterShown(flows ? "manageFlows" : "manageProcesses");
+  const predicate = useMemo(() => (filterOn ? toPredicate(filters) : null), [filters, filterOn]);
+  const kind = flows ? "flow" : "process";
   const [rows, setRows] = useState(null);
   const [chosen, setChosen] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState([]);
   const current = listed.some((d) => d.name === database) ? database : listed[0]?.name || "";
   useEffect(() => { setChosen(new Set()); setProblems([]); }, [current]);
+  const source = useMemo(() => ({  // the values of a filter field (its (?))
+    options: (name, q, limit) => serverRequest(`/api/brightway/options?${query(origin, { kind, field: name, q, limit: String(limit), database: current })}`),
+  }), [origin?.folder, origin?.project, kind, current]);
   useEffect(() => {
     if (!open || !current) return;
     let live = true;
     const timer = setTimeout(() => {
-      serverRequest(`/api/brightway/search?${query(origin, { kind: flows ? "flow" : "process", database: current, q: text.trim(), limit: String(NODE_LIMIT) })}`)
+      serverRequest(`/api/brightway/search?${query(origin, { kind, database: current, q: text.trim(), limit: String(NODE_LIMIT),
+        ...(predicate ? { filters: JSON.stringify(predicate) } : {}) })}`)
         .then((r) => live && setRows(r)).catch((e) => live && (setRows([]), setProblems([e.message])));
     }, 200);
     return () => { live = false; clearTimeout(timer); };
-  }, [open, current, text, ctx.applied]);
+  }, [open, current, text, predicate, ctx.applied]);
   if (!open) return null;
   const id = (n) => `${n.database}\u001f${n.code}`;
   const stagedFor = (n) => ctx.staged.find((c) => c.kind === "delete" && c.database === n.database && c.code === n.code);
@@ -434,10 +462,13 @@ function ManageNodesDialog({ flows = false, origin, open, onClose, onShowChanges
         <div class="menu-field"><span>Database</span>
           <${MenuSelect} label="Database" value=${current} placeholder=${databases ? "None" : "Reading…"} onChange=${setDatabase}
             options=${listed.map((d) => ({ value: d.name, label: d.name }))} /></div>
-        <input type="search" class="list-filter" value=${text} placeholder=${flows ? "Search the flows" : "Search the processes"}
-          aria-label=${flows ? "Search the flows" : "Search the processes"} onInput=${(e) => setText(e.target.value)} />
         ${!flows && html`<button onClick=${() => { onClose(); ctx.newProcess(); }} title="A new process, then filled in in its window">+ New process</button>`}
       </div>
+      <${PanelSearch} text=${text} setText=${setText} label=${flows ? "Search the flows" : "Search the processes"}
+        placeholder=${flows ? "Search the flows: name, compartment…" : "Search the processes: name, product, location…"}
+        query=${filters} setQuery=${setFilters} empty=${noFilter} fields=${FILTER_FIELDS[kind]} flows=${flows} source=${source}
+        heading=${flows ? "Elementary flows" : "Processes"} names=${html`<${NameDisplay} kind=${kind} info=${info} />`}
+        filterOn=${filterOn} toggleFilter=${toggleFilter} />
       ${locked && html`<p class="note">${current} is locked: unlock it in Projects to change what it contains.</p>`}
       ${problems.length > 0 && html`<div class="error">${problems.slice(0, 5).map((p) => html`<div>${p}</div>`)}
         ${problems.length > 5 && html`<div>and ${problems.length - 5} more</div>`}</div>`}
@@ -449,12 +480,10 @@ function ManageNodesDialog({ flows = false, origin, open, onClose, onShowChanges
           more=${shown.length >= NODE_LIMIT && `The first ${NODE_LIMIT}: type words to find the others`}
           columns=${[
             // the box in the name's cell: the first column takes the room left
-            { key: "name", label: flows ? "Flow" : "Process", value: (n) => n.name,
+            { key: "name", label: flows ? "Flow" : "Process", value: (n) => (flows ? flowNames(n) : processNames(n)).main,
               cell: (n) => html`<label class="manage-pick-name" onClick=${(e) => e.stopPropagation()}><input type="checkbox" disabled=${locked || !!stagedFor(n)}
-                checked=${chosen.has(id(n)) || !!stagedFor(n)} onChange=${() => toggle(n)} /> ${n.name}</label>` },
-            flows ? { key: "compartment", label: "Compartment", value: (n) => n.categories.join(", ") }
-              : { key: "location", label: "Location", width: 90, value: (n) => n.location || "" },
-            { key: "unit", label: "Unit", kind: "unit", width: 60, value: (n) => (n.unit ? unit(n.unit) : "") },
+                checked=${chosen.has(id(n)) || !!stagedFor(n)} onChange=${() => toggle(n)} /> <${FoundName} names=${flows ? flowNames(n) : processNames(n)} /></label>` },
+            ...NODE_COLUMNS[kind],
             { key: "staged", label: "", kind: "actions", sort: false, width: 90, value: () => "",
               cell: (n) => stagedFor(n) && html`<button class="link" title="To be deleted by Apply" onClick=${(e) => { e.stopPropagation(); ctx.unstage(stagedFor(n).id); }}>Undo</button>` },
           ]} />`}

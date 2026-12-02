@@ -742,7 +742,7 @@ function App() {
       ${newProcess && origin && html`<${NewProcessDialog} from=${newProcess.from} pickTemplate=${newProcess.pickTemplate} onClose=${() => setNewProcess(null)} />`}
       <${GlobalSearch} open=${searching} info=${info} onClose=${() => setSearching(0)} onOpen=${openFound} onWindow=${floatFound} />
       ${adder && html`<${ManageMethodsDialog} ...${adder} onWritten=${refreshLoaded} open=${managing === "methods"} onClose=${() => setManaging(null)} />`}
-      ${origin && ["processes", "flows"].map((what) => html`<${ManageNodesDialog} key=${what} flows=${what === "flows"} origin=${origin}
+      ${origin && ["processes", "flows"].map((what) => html`<${ManageNodesDialog} key=${what} flows=${what === "flows"} info=${info} origin=${origin}
         open=${managing === what} onClose=${() => setManaging(null)} onShowChanges=${showChanges} />`)}
       ${settingsDialog}
       <div class="body">

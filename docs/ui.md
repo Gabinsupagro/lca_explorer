@@ -422,7 +422,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
       next build, and edited in *Settings › Methods library*.
     - *Manage processes* and *Manage flows*: the processes of a database, or the flows of a biosphere database, ticked
       and deleted as **staged changes** (kind `delete`, with `flow` for a flow): nothing is written until *Apply*.
-      Refused for what another process uses or exchanges, and in a locked database. Impact models keep their factor on
+      Refused for what another process uses or exchanges, and in a locked database. Searched as the panels (`PanelSearch`; filters on what the project's file gives without opening the datasets;
+      metadata columns chosen from the headers). Impact models keep their factor on
       a deleted flow, which counts for nothing.
   A side pane that is opened takes the focus, on its panel's tab, where ← and → switch panel. A process dragged
   from a row of a panel or of a window (the list of *Used by*, the direct contributions,

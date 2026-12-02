@@ -21,6 +21,7 @@ Changes on `dev`, not released yet.
   project**; *Rebuild and reopen* shows them, and *Compute* shows a model the project was not built with.
 - ***Manage processes…*** and ***Manage flows…***: delete processes, or elementary flows of a biosphere database. The
   deletions are staged changes, written by *Apply*; what a process uses or exchanges cannot be deleted.
+  They are searched as the panels are: filter funnel, *Name display…*, columns chosen from the headers.
 - The *Information* panel of a flow names its **biosphere database**.
 - **Panels of the left sidebar**: a title with a **filter funnel** (the filters are hidden until then, and filter
   nothing while hidden) and **Name display…**, which opens a dialog. It replaces *Names*.

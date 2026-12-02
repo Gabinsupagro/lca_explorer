@@ -2808,7 +2808,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     def node_options(folder: str, project: str, field: str, kind: str = "process", q: str = "", limit: int = 200,
                      database: str | None = None):
         """The values of a filter field of ``/api/brightway/search``, with counts and names of codes."""
-        if kind not in ("process", "waste", "resource", "emission"):
+        if kind not in ("process", "waste", "resource", "emission", "flow"):
             raise HTTPException(400, f"Unknown kind {kind!r}")
         try:
             return sources.node_options(folder_of(folder), project, kind, field, q, limit, database)
