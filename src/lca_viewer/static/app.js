@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The page: `App` (the left sidebar, the workspace, the status bar, the search, the dialogs) and its render.
+// The page: `App` (the title bar, the left sidebar, the workspace, the status bar, the search, the dialogs) and its render.
 // The modules of the page are in js/; which module holds what: CLAUDE.md, next to this file.
 import { h, render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -17,7 +17,6 @@ import { applyPalette, RULE_PALETTES } from "./js/colors.js";
 import { truncate } from "./js/format.js";
 import { SettingsIcon } from "./js/icons.js";
 import { EmptyState, Notice, Status } from "./js/overlays.js";
-import { MenuButton } from "./js/menus.js";
 import { FocusField, showUndock, undockedRect, undockPoint, undockStyle } from "./js/windows.js";
 import { GlobalSearch } from "./js/search.js";
 import { defaultPicks, initPicks, methodNamed, methodSummary, savePicks } from "./js/picks.js";
@@ -34,8 +33,9 @@ import { CompareTab } from "./js/compare.js";
 import { LeftSidebar, PanelsFollow } from "./js/sidebar.js";
 import {
   compareTitle, insertTab, LayoutView, loadWorkspace, mapPanes, newId, paneOfTab, panesOf, PaneView, processTitleOf,
-  removeFromPane, resizeSplit, saveWorkspace
+  removeFromPane, resizeSplit, saveWorkspace, tabTitleNames
 } from "./js/workspace.js";
+import { TitleBar, trailStep, visitTrail, windowOf } from "./js/titlebar.js";
 import { SettingsDialog } from "./js/dialogs.js";
 
 // The panels at a first start (see DEFAULT_VIEW_COLUMNS): the tabs alone. The left sidebar's panel (Processes,
@@ -152,6 +152,27 @@ function App() {
   const [floating, setFloating] = useState([]);
   const [floatFocus, setFloatFocus] = useState(null);  // the key of the floating window in focus, else null (a pane's tab)
   current.current = { layout, focus, floating, floatFocus };
+  // ---- the focus history: what back and forward of the title bar go through (js/titlebar.js)
+  const [trail, setTrail] = useState({ list: [], at: -1 });
+  const openIn = (entry) => windowOf(entry, current.current.floating,
+    current.current.layout ? panesOf(current.current.layout).flatMap((p) => p.tabs) : []);
+  const focusedEntry = () => {
+    const { layout: shown, focus: pane, floating: windows, floatFocus: float } = current.current;
+    const w = float && windows.find((x) => x.key === float);
+    if (float) return w ? w.id ?? w.key : null;
+    return shown ? panesOf(shown).find((p) => p.id === pane)?.active ?? null : null;
+  };
+  // Taken once the pointer is up: a press on a tab of another pane focuses the pane, its former tab shown, until the click
+  const pressed = useRef(false);
+  const visit = () => { if (!pressed.current && current.current.layout) setTrail((t) => visitTrail(t, focusedEntry(), openIn)); };
+  useEffect(() => { visit(); }, [layout, focus, floating, floatFocus]);
+  useEffect(() => {
+    const down = () => { pressed.current = true; };
+    const up = () => { pressed.current = false; setTimeout(visit); };
+    const events = [["pointerdown", down], ["pointerup", up], ["pointercancel", up], ["dragend", up]];
+    events.forEach(([name, run]) => window.addEventListener(name, run, true));
+    return () => events.forEach(([name, run]) => window.removeEventListener(name, run, true));
+  }, []);
   const welcome = !!loaded && !loaded.some((d) => d.key === PROJECT);  // nothing open, or not the project of the address
   useEffect(() => {
     if (welcome) serverRequest("/api/version").then((v) => setAppVersion(v.version)).catch(() => { /* not said */ });
@@ -476,7 +497,7 @@ function App() {
       return next;
     });
   }
-  // What was closed, the last first: a notice offers to bring it back, and *Open history* (status bar) while any is kept
+  // What was closed, the last first: a notice offers to bring it back, as do the closed tabs of the title bar
   const closedStack = useRef([]);
   const [notice, setNotice] = useState(null);  // the notice at the bottom of the page: { message }
   const [closedCount, setClosedCount] = useState(0);
@@ -632,7 +653,7 @@ function App() {
     showColours: () => setSettingsOpen("colours"),
   };
   // The status bar: ``fields`` at its left; at its right, the notices of the project (rebuild, staged changes, reading
-  // exchanges), then the app's name and version
+  // exchanges)
   const version = info?.version || appVersion;
   const statusBar = (fields) => html`
     <footer class="status-bar">
@@ -647,7 +668,6 @@ function App() {
       ${arriving.parts.length ? html`<${Status} kind="busy"
         title="The tree and the impacts are ready. The build is still reading the exchanges of the processes (their comments, uncertainty and pedigree): they show in the tree and the windows once read.">Reading exchanges…<//>`
         : arriving.error && html`<${Status} kind="failed" title=${arriving.error}>Exchanges not read<//>`}
-      <span class="status-field app-name">LCA Explorer${version && html` <span class="app-version">v${version}</span>`}</span>
     </footer>`;
   // Impact methods added to the project open: the page reads its info again
   const adder = origin && PROJECT ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null;
@@ -658,6 +678,7 @@ function App() {
     // Nothing open yet, or the project of this address is not open any more
     return html`
       <div class="app">
+        <${TitleBar} version=${version} />
         <div class="welcome"><${ProjectsDialog} missing=${PROJECT && decodeURIComponent(PROJECT)} /></div>
         ${settingsDialog}
         <div class="bottom">${statusBar(html`<button class="status-field welcome-settings" onClick=${() => setSettingsOpen(true)}
@@ -746,13 +767,47 @@ function App() {
           onNewTab=${(from) => actions.add(paneOfTab(layout, from).id)} onCloseTab=${(from) => actions.close(from)}
           onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />`)}
     <//>`;
-  // What was closed, the last first (*Open history*)
-  const history = closedStack.current.map((list, at) => {
+  // What was closed, the last first (the closed tabs of the title bar)
+  const closed = closedStack.current.map((list, at) => {
     const roots = list.map((snap) => snap.state?.root || (snap.state?.flow && { name: snap.state.flow.name, location: snap.state.flow.place })
       || (snap.state?.model && { name: modelTitle(info, snap.state.model.method).name, location: "model" })
       || (snap.state?.compare && { name: "Compare", location: "window" })).filter(Boolean);
     return { at, label: list.length > 1 ? `${list.length} tabs: ${roots.map((r) => r.name).join(", ")}` : roots[0] ? `${roots[0].name} (${roots[0].location})` : "An empty tab" };
   }).reverse();
+  // Back and forward: the window each goes to, by its name
+  const windowName = (entry) => {
+    const win = openIn(entry);
+    const float = floating.find((w) => w.key === win);
+    if (float && !float.id) return float.target.dataset ? "a dataset window" : "an exchange window";
+    const { main, qual } = tabTitleNames(titles[float ? float.id : win]);
+    return qual ? `${main} (${qual})` : main;
+  };
+  const backAt = trailStep(trail, -1, openIn), forwardAt = trailStep(trail, 1, openIn);
+  function goTrail(at) {
+    if (at === null) return;
+    const win = openIn(trail.list[at]);
+    setTrail({ ...trail, at });
+    if (document.activeElement?.closest?.(".floating-window")) document.activeElement.blur();
+    const float = floating.find((w) => w.key === win);
+    if (float) {  // to the front, with the keyboard
+      setFloating((list) => list.map((x) => (x.key === win ? { ...x, raised: (x.raised || 0) + 1 } : x)));
+      setFloatFocus(win);
+      leaveExplorer(float.id ?? null);
+    } else {
+      const pane = paneOfTab(layout, win);
+      actions.select(pane.id, win);
+      setFocus(pane.id);
+      setFloatFocus(null);
+      leaveExplorer(win);
+    }
+  }
+  const nav = {
+    back: backAt === null ? null : windowName(trail.list[backAt]), onBack: () => goTrail(backAt),
+    forward: forwardAt === null ? null : windowName(trail.list[forwardAt]), onForward: () => goTrail(forwardAt),
+    closed: closed.length ? closed.map((c) => ({ key: `h${c.at}`, label: truncate(c.label, 48), title: c.label, run: () => reopenClosed(c.at) }))
+      : [{ label: "Nothing closed yet", disabled: true, run: () => {} }],
+    onSearch: openSearch,
+  };
   return html`
     <${EditorContext.Provider} value=${editor}>
     <${PicksContext.Provider} value=${picksApi}>
@@ -766,12 +821,12 @@ function App() {
       ${origin && ["processes", "flows"].map((what) => html`<${ManageNodesDialog} key=${what} flows=${what === "flows"} info=${info} origin=${origin}
         open=${managing === what} onClose=${() => setManaging(null)} onShowChanges=${showChanges} />`)}
       ${settingsDialog}
+      <${TitleBar} version=${version} nav=${nav} />
       <div class="body">
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
           <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote}
             loaded=${loaded} onSettings=${() => setSettingsOpen(true)} onProjects=${(use) => setProjectsOpen(use ? { use } : true)}
             onCompare=${() => floatCompare({ entries: [] })}
-            onSearch=${openSearch}
             processes=${{ onOpenTab: (p) => openFound("process", p), onWindow: (p, e) => floatFound("process", p, e) }}
             biosphere=${{ onOpenTab: (f) => openFound("flow", f), onWindow: (f, e) => floatFound("flow", f, e) }}
             onManage=${adder && setManaging}
@@ -791,10 +846,7 @@ function App() {
         <button class="status-field" onClick=${() => picksApi.show("methods")} title=${methodLabel(info.methods[picks.method])}>
           <span class="status-label">Model</span><span class="status-text">${methodSummary(info, picks.method, picks.chartMethods)}</span></button>
         <button class="status-field" onClick=${() => picksApi.show("groups")} title="The rule set shared by all tabs">
-          <span class="status-label">Rules</span><span class="status-text">${picks.set} · ${picksApi.rules.filter((r) => !r.disabled).length}</span></button>
-        <${MenuButton} label="Open history ▾" className="status-field history-field" title="Tabs closed, the last first: bring one back"
-          items=${history.length ? history.map((h) => ({ key: `h${h.at}`, label: truncate(h.label, 48), title: h.label, run: () => reopenClosed(h.at) }))
-            : [{ label: "Nothing closed yet", disabled: true, run: () => {} }]} />`)}
+          <span class="status-label">Rules</span><span class="status-text">${picks.set} · ${picksApi.rules.filter((r) => !r.disabled).length}</span></button>`)}
       </div>
     </div>
     <//>

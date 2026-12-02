@@ -11,7 +11,7 @@ Changes on `dev`, not released yet.
 
 - **The *Processes* panel** of the left sidebar lists all the processes of the project, as *Biosphere* lists the flows;
   words and filters narrow it. A double-click (Enter) opens a process in a new tab, on *Explore*; a right-click (Space)
-  in a floating window. It replaces the *Process explorer* below: the sidebar has no tree of its own any more.
+  in a floating window. The sidebar has no tree of its own any more.
 - **Searches start on *contains***, not *is*.
 - **Impact models are opened as flows are**: a right-click in *Methods* always opens a floating window (it replaced the
   content of a floating window in focus).
@@ -43,20 +43,19 @@ Changes on `dev`, not released yet.
   columns menu). *Default settings* resets them. The page is in three sections: *Explore*, *Columns* and *Exchanges panel*.
 - **The tree's columns are in its view options too:** *Columns ▾* under *Display*, and *Default columns* in that menu
   and in the headers' right-click menu.
-- **No top bar.** *LCA Explorer* and its version are at the right of the status bar, with the notices of the project
-  (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); the welcome page has the *Settings*
-  button there.
-- **Search everything** (Ctrl/⌘ + K, **s**, or the search icon of the left sidebar): processes, elementary flows and
+- **Title bar**, a thin bar across the top: *LCA Explorer* at the left (its version in the tooltip and in Settings ›
+  *About*); in the middle **← →**, back and forward through the tabs and floating windows you were on, the **closed
+  tabs** (a clock icon, formerly *Open history*) and the **search field**. The status bar keeps the notices of the
+  project (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); on the welcome page, the
+  *Settings* button. Floating windows stay under the title bar.
+- **Search everything** (Ctrl/⌘ + K, **s**, or the search field of the title bar): processes, elementary flows and
   impact models, all together or one kind with its filters. Enter or a click opens a result in a new tab, a right-click
   in a floating window.
-- **Process explorer**, in the left sidebar: search a process to make it the root and read its product system there,
-  with the tree and view options of *Explore*, apart from the tabs. It replaces the *Tabs* panel (the tab bars remain;
-  *Open history* is in the status bar).
 - **Biosphere**, a new panel of the left sidebar: the elementary flows of the project, the most used first, searched by
   name, compartment or CAS number and filtered by compartment, subcompartment, unit or biosphere database.
-- **Process explorer, Biosphere and Methods search alike**: words and filters on top, the same clicks in their lists (a
-  click selects, a double-click opens in a new tab, a right-click in a floating window). In *Methods*, a double-click
-  now opens the model (its box makes it the main model) and the *Impact models* section is gone.
+- **Processes, Biosphere and Methods search alike**: the same clicks in their lists (a click selects, a double-click opens
+  in a new tab, a right-click in a floating window). In *Methods*, a double-click now opens the model (its box makes it
+  the main model) and the *Impact models* section is gone.
 - **Header line of process and flow windows** (*Name display…*, in *Processes* and *Biosphere*): choose what the line
   under the name shows, from any field the database records (classifications, comment, production volume, CAS number,
   synonyms…); empty ones are left out. By default it reads as before.

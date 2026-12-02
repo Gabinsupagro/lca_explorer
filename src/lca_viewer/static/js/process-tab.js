@@ -951,8 +951,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   ].filter(Boolean) : [];
   const shownAt = Math.max(...crumbs.filter((c) => c.target <= undoSteps.length).map((c) => c.target), 0);
 
-  // *Default columns* of the list: those of Settings › View options (the explorer: its one column)
-  const defaultColumns = explorer ? EXPLORER_COLUMNS : defaultView().columns;
+  // *Default columns* of the list: those of Settings › View options 
+  const defaultColumns = defaultView().columns;
   // The view options strip, at the top of Explore (Reset and Save ▾ at the end of its line)
   const viewStrip = html`<${ViewStrip} strip=${strip} defaultColumns=${defaultColumns}
     display=${display} setDisplay=${setDisplay} cutoff=${cutoffBare} cutoffText=${`${cutoff} ${CUTOFF_MODES[cutoffBasis].unit}`}

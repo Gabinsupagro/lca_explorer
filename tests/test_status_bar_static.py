@@ -14,7 +14,7 @@ from page_source import APP, FILES, body  # noqa: E402,F401
 
 
 def status_bar() -> str:
-    """The status bar: its frame (``statusBar``: the notices of the project, the app's name) and the fields ``App`` gives
+    """The status bar: its frame (``statusBar``: the notices of the project) and the fields ``App`` gives
     it with a project open."""
     start = APP.index('<footer class="status-bar">')
     frame = APP[start:APP.index("</footer>", start)]

@@ -127,7 +127,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   model's: it docks (the dock icon, dragged to a tab bar or a pane's edge, Ctrl/⌘+Enter), undocks, is kept with the
   workspace (`CompareTab`, its state `{ compare: { from, entries, chosen, baseline, panel, … } }`), has the focus frame
   in its own colour (`--kind-compare`, indigo), is named after its baseline in the focus field (*Compare · ‹process›*)
-  and in *Open history* once closed. It has no tree and is not compared itself (`treeless`); the *Rules* panel shows the
+  and in the closed tabs once closed. It has no tree and is not compared itself (`treeless`); the *Rules* panel shows the
   process tab last in focus, the *Methods* panel opens impact model windows from it, and the search opens
   a process in a new tab. Several can be open, each with its own list, selection, panel and options. A hidden compare
   tab computes and draws nothing; the charts follow the width of the window.
@@ -331,13 +331,30 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   first, in `processFocus`; else the first process tab open), under a muted line *Showing ‹process›, the last process
   in focus* (`PanelsFollow`); with no process tab open, a note that it follows a process tab. Decision: rather than
   a blank panel (a first version left it empty), or panels of their own for flow tabs, which have their window's.
-- **No top bar** (2026-12-01, by the user): once its search was a search of everything, called when needed, the bar
-  held a title and, now and then, a notice; its room went to the workspace. The title and the version are at the right
-  of the status bar, with the notices of the project. No *Shut down* button: the app started on your own computer stops
-  when its last tab closes (`lifetime.py`; the browser asks first), which is how it is shut down. Decision: one way to
-  stop it, the one every browser user knows; a button did the same as closing the tab.
-- **Search** (`GlobalSearch`, `js/search.js`; Ctrl/⌘ + K, **s**, or the search icon on top of the left sidebar's
-  panel bar): a box over the page that finds **processes**, **elementary flows** and **impact models**, all kinds
+- **Title bar** (`TitleBar`, `js/titlebar.js`; 2026-12-02, by the user, "a thin global search bar as in VS Code"): a
+  36 px strip across the page. At the left **LCA Explorer**, its version in the tooltip and in Settings › *About*
+  (`info.version`; on the welcome page, `/api/version`). In the middle, as VS Code's command center: **←** and **→**,
+  the **closed tabs** (a clock icon, the former *Open history* of the status bar) and the **search field**, a button
+  that opens the search (it replaces the search icon on top of the left sidebar's panel bar). A press on the bar takes
+  no focus, so the window in focus stays it and Esc in the search gives the keys back. With no project open it holds the
+  name alone. Narrow, the middle takes the room the name leaves, and the keys of the field are dropped (under 560 px).
+  Floating windows stay under it, so that a header is never hidden behind the bar.
+  Decision (replaced, 2026-12-01): no top bar, its room given to the workspace; the search was then only called by key
+  or an icon, and the closed tabs and the app's name were in the status bar.
+  - **Back and forward** go through the **focus history** (`visitTrail`): the windows that had the focus, tabs and
+    floating windows alike, in order, kept until the page is reloaded (the last 50). Choosing a window after going back
+    drops those ahead, as in a browser. A **closed window is dropped** from it (the closed tabs bring it back). A window
+    keeps its place when docked or undocked. A floating window is **one** entry whatever links were followed in it:
+    those are its own **window history**, with its own ← (and Backspace). Going to a floating window brings it to the
+    front with the keys; going to a tab shows it in its pane. The sidebar's panels and dialogs are
+    not windows and are not in it. The tooltips name the window each goes to; with none, the arrow is disabled. A press
+    is taken once the pointer is up, so a click on a tab of another pane does not record the tab that pane showed.
+    No keys of their own: Alt + ← → are the browser's.
+  - No *Shut down* button: the app started on your own computer stops when its last tab closes (`lifetime.py`; the
+    browser asks first), which is how it is shut down. Decision: one way to stop it, the one every browser user knows; a
+    button did the same as closing the tab.
+- **Search** (`GlobalSearch`, `js/search.js`; Ctrl/⌘ + K, **s**, or the search field of the title bar): a box hanging
+  over that field, above the page, that finds **processes**, **elementary flows** and **impact models**, all kinds
   together (a few of each, once words are typed) or one (*Show more*, or its button), with the filters of that kind's
   fields. Enter or a click opens the result in a new tab of the pane in focus (an empty tab shown there takes it:
   `openInTab`), a right-click in a floating window; Esc or a press beside it closes it. What was typed, the kind and the
@@ -349,11 +366,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 - **Status bar** (bottom of the page): at the left the **focus field**: the focused window, the active tab of the
   pane in focus or the floating window that has the focus (*Process · name (location)*, *Flow · name (compartment)*, *Model · method*; read from the
   tab's title, `focusLabel`, the name as the tab has it by the *Name display*, `tabTitleNames`; a long name ends in an ellipsis) as plain text (no click, no pointer), then the
-  main model and the rule set, each a grey field with its label, set apart by dividers (see *Look*), and **Open
-  history ▾** (the tabs closed, the last first: pick one to bring it back). At the right: the notices of the project
-  (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…* / *Exchanges not read*), then **LCA
-  Explorer** and its version (`info.version`; on the welcome page, `/api/version`, and the bar there holds the
-  *Settings* button). No icons: the Settings icon is in the left sidebar's foot, and the keys and the source code
+  main model and the rule set, each a grey field with its label, set apart by dividers (see *Look*). At the right: the
+  notices of the project (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…* / *Exchanges
+  not read*). On the welcome page the bar holds the *Settings* button. No icons: the Settings icon is in the left sidebar's foot, and the keys and the source code
   (`SOURCE_URL`, as the AGPL asks) are in Settings (*Shortcuts*, *About*): the status bar had an icon for each.
   Decision: the focused window's name is a label, not a button (it opened the window's window): it says what the tab in
   focus shows.
@@ -478,7 +493,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   A side pane that is opened takes the focus, on its panel's tab, where ← and → switch panel. A process dragged
   from a row of a panel or of a window (the list of *Used by*, the direct contributions,
   the contributors of a rule or a flow) and dropped on a tab bar or on a pane opens in a new
-  tab. Closing a tab shows a notice with *Undo*; *Open history* (status bar) keeps those closed. Decision: the impact
+  tab. Closing a tab shows a notice with *Undo*; the closed tabs (title bar) keep them. Decision: the impact
   methods and the group rules are chosen once for the workspace and **shared by all
   tabs**, not per tab and per panel as before (a method list in the header, another in the
   right sidebar's *Process* panel (now a window's *Impacts*) and a third in the former Compare mode; rules copied from tab to tab,
@@ -1025,7 +1040,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   window there (a floating process window's dock icon makes it a tab; it has no *Use in this tab*), and the model
   window of the *Methods* panel opens there while it has the focus. The search opens a process
   in a new tab. Decision: one shell for both kinds of tabs (a tab's saved state holds `root` for a
-  process, `flow` for a flow), so saving, closing, *Undo* and the open history work for both.
+  process, `flow` for a flow), so saving, closing, *Undo* and the closed tabs work for both.
 - **Panels of a process window** (a process tab; there is no right sidebar any more): *Explore* (the tree),
   *Exchanges*, **Impacts**, *Used by*, *Alternatives*, *Information*. What the former right
   sidebar held is there now:

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The left sidebar (Processes, Biosphere), the search and the status bar's right end in the page's script (no
-browser here)."""
+"""The left sidebar (Processes, Biosphere), the search, the title bar and the status bar's right end in the page's
+script (no browser here)."""
 
 import json
 import shutil
@@ -16,16 +16,58 @@ from page_source import APP, body  # noqa: E402,F401
 CSS = (STATIC / "style.css").read_text(encoding="utf-8")
 
 
-def test_there_is_no_top_bar_and_the_app_is_named_in_the_status_bar():
-    assert "<header" not in APP and "top-bar" not in APP + CSS and ".fu-input" not in APP + CSS
-    assert "<h1>LCA Explorer</h1>" not in APP
+def test_the_title_bar_holds_the_name_back_forward_closed_tabs_and_search():
+    bar = body("TitleBar")
+    assert 'class="title-bar"' in bar and "LCA Explorer" in bar and "v${version}" in bar
+    order = [bar.index(f'class="{c}"') for c in ("app-name", "title-back", "title-forward")]
+    order += [bar.index('className="title-closed"'), bar.index('class="title-search"')]
+    assert order == sorted(order)
+    assert "disabled=${nav.back === null}" in bar and "disabled=${nav.forward === null}" in bar
+    app = body("App")
+    # on the page and on the welcome page (there, the name alone), the version asked of the server
+    assert "<${TitleBar} version=${version} nav=${nav} />" in app and "<${TitleBar} version=${version} />" in app
+    assert "info?.version || appVersion" in app and 'serverRequest("/api/version")' in app
+    # what it replaces is gone
+    assert "sidebar-search" not in APP + CSS and "Open history" not in APP and "history-field" not in APP + CSS
+    assert ".title-bar {" in CSS
+
+
+def test_the_status_bar_keeps_the_notices_at_its_right():
     bar = APP[APP.index('<footer class="status-bar">'):APP.index("</footer>")]
-    # at the right end: the notices of the project, then the name and the version
     for notice in ["Rebuild required", "Rebuild failed", "staged change", "Reading exchanges…", "Exchanges not read"]:
-        assert bar.index('<span class="spacer"></span>') < bar.index(notice) < bar.index("app-name"), notice
-    assert "LCA Explorer${version" in bar and "info?.version || appVersion" in body("App")
-    # the welcome page has the same bar, with Settings, and asks the server for the version
-    assert "welcome-settings" in body("App") and 'serverRequest("/api/version")' in body("App")
+        assert bar.index('<span class="spacer"></span>') < bar.index(notice), notice
+    assert "app-name" not in bar and "welcome-settings" in body("App")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_back_and_forward_go_through_the_windows_last_in_focus(tmp_path):
+    script = tmp_path / "trail.mjs"
+    script.write_text("const TRAIL_MAX = 50;\n" + body("windowOf") + body("visitTrail")
+                      + body("trailStep").split("// ----")[0] + """
+let tabs = ["a", "b", "c"], floating = [];
+const openIn = (e) => windowOf(e, floating, tabs);
+let trail = { list: [], at: -1 };
+const seen = [];
+const visit = (id) => { trail = visitTrail(trail, id, openIn); };
+const step = (d) => { const i = trailStep(trail, d, openIn); return i === null ? null : trail.list[i]; };
+const say = () => seen.push([trail.list.join(""), trail.at, step(-1), step(1)]);
+visit("a"); say();
+visit("b"); visit("b"); visit("c"); say();
+trail = { ...trail, at: 1 }; visit("b"); say();  // back: the entries ahead are kept
+visit("a"); say();                                // another window from there: they are dropped
+visit("c"); tabs = ["a", "b"]; visit("b"); say(); // c closed: dropped, its neighbour focused
+// a floating window showing f, then following a link to g: one entry
+floating = [{ key: "w1", id: "f", back: [] }]; visit("f"); floating = [{ key: "w1", id: "g", back: [{ id: "f" }] }]; visit("g"); say();
+// docked: the same window, a tab
+floating = []; tabs = ["a", "b", "g"]; visit("g"); say();
+const same = trail; visit("g"); seen.push(same === trail);
+console.log(JSON.stringify(seen));
+""", encoding="utf-8")
+    result = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [
+        ["a", 0, None, None], ["abc", 2, "b", None], ["abc", 1, "a", "c"], ["aba", 2, "b", None],
+        ["abab", 3, "a", None], ["ababg", 4, "b", None], ["ababg", 4, "b", None], True]
 
 
 def test_the_panels_of_the_left_sidebar():
@@ -34,7 +76,7 @@ def test_the_panels_of_the_left_sidebar():
     panels = panels[:panels.index("\n")]
     assert panels.index('["processes", "Processes", "processes"]') < panels.index('["biosphere", "Biosphere", "biosphere"]')
     assert "TabsPanel" not in APP and '"Tabs"' not in panels
-    assert "<${ProcessesPanel}" in side and "<${BiospherePanel}" in side and 'class="sidebar-search"' in side
+    assert "<${ProcessesPanel}" in side and "<${BiospherePanel}" in side
     # what the browser kept of the Process explorer or the Tabs panel opens the processes
     assert '["explorer", "compare", "view"].includes(t) ? "processes"' in body("App")
     # the tree of the former Process explorer is gone, with its slot of rules; a workspace that kept it still loads

@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The left sidebar (glossary 1.1): `LeftSidebar` (its vertical panel bar, its search icon and its foot), `PanelsFollow`. Its *Processes* panel is processes.js's, its *Biosphere* panel biosphere.js's, its *Changes* panel edit.js's.
+// The left sidebar (glossary 1.1): `LeftSidebar` (its vertical panel bar and its foot), `PanelsFollow`. Its *Processes* panel is processes.js's, its *Biosphere* panel biosphere.js's, its *Changes* panel edit.js's.
 import { useContext } from "preact/hooks";
 import { html } from "./html.js";
 import { EditorContext } from "./state.js";
-import { CompareIcon, SearchIcon, SettingsIcon } from "./icons.js";
+import { CompareIcon, SettingsIcon } from "./icons.js";
 import { EmptyState } from "./overlays.js";
 import { PANEL_TIPS, PanelBar } from "./controls.js";
 import { MethodMenu } from "./picks.js";
@@ -35,8 +35,8 @@ function PanelsFollow({ title }) {
 // *Methods* (the impact models), *Rules* (the rule sets and the rules), and *Changes*, what is staged in the project (its
 // icon counts them). Its panel bar stands vertically at its left edge, as VS Code's activity bar: a click on an icon
 // shows that panel beside it, a click on the icon of the panel shown hides the panel (``open``, ``setOpen``: the sidebar
-// is then the column alone). The search icon above them opens the search of the page (``onSearch``), the compare icon
-// under them a new comparison (``onCompare``). Its **foot**, at the
+// is then the column alone). The compare icon
+// under them opens a new comparison (``onCompare``). Its **foot**, at the
 // bottom (as Obsidian's vault switcher), holds the database selector and the Settings icon; while the panel is hidden it
 // is icons in the column. The rules shown are those of one tree, which its own component puts in its slot
 // (``groups-<tab id>``): ``focusedTab``: the tree whose rules are shown, ``follow``:
@@ -45,7 +45,7 @@ function PanelsFollow({ title }) {
 // a tab; ``onManage(what)``: the manage dialog of "processes", "flows" or "methods" (null: no project to change). ``loaded``: what the server has open (ProjectSelector),
 // ``onSettings``: opens the Settings dialog.
 const SIDEBAR_PANELS = [["processes", "Processes", "processes"], ["biosphere", "Biosphere", "biosphere"], ["methods", "Methods", "methods"], ["groups", "Rules", "rule"], ["changes", "Changes", "changes"]];
-function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, focusedTab, follow, processes, biosphere, onSearch,
+function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, focusedTab, follow, processes, biosphere,
   onManage, onModel, onModelTab, loaded, onSettings, onProjects, onCompare }) {
   const methods = picks.method < info.methods.length;
   const editor = useContext(EditorContext);
@@ -53,8 +53,6 @@ function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, foc
   return html`
     <div class="sidebar-main">
       <${PanelBar} vertical shown=${open} className="sidebar-bar" label="Panels of the left sidebar" current=${tab} setCurrent=${choose}
-        lead=${html`<button class="sidebar-search" onClick=${onSearch} aria-label="Search"
-          title="Search processes, elementary flows and impact models (Ctrl/⌘ + K, or s)"><${SearchIcon} /></button>`}
         panels=${SIDEBAR_PANELS.map(([id, label, icon]) => ({ id, label, icon, count: id === "changes" && editor.staged?.length ? editor.staged.length : null,
           tip: `${PANEL_TIPS[id]} ${id === tab && open ? "Click: hide the panel" : "Click: show it"} (Ctrl/⌘ + ← hides or shows it).` }))}
         tools=${html`<button class="sidebar-compare" onClick=${onCompare} aria-label="New comparison"

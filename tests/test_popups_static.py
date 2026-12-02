@@ -91,7 +91,7 @@ console.log(JSON.stringify([undockedRect(400, 300), undockedRect(1190, 790), und
     out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
     assert out[0] == {"left": 352, "top": 286, "width": 640, "height": 460}  # the pointer on its header
     assert out[1] == {"left": 548, "top": 328, "width": 640, "height": 460}  # kept inside the page
-    assert out[2] == {"left": 12, "top": 12, "width": 640, "height": 460}
+    assert out[2] == {"left": 12, "top": 36, "width": 640, "height": 460}
 
 
 def test_the_tab_bar_has_no_split_buttons():
@@ -114,7 +114,7 @@ def test_the_app_tells_model_tabs_apart():
     assert "<${ModelTab}" in app
     assert "root?.model?.method !== undefined ? { model: root.model }" in app  # startFrom
     assert "s?.model ? modelTitle(i, s.model.method)" in app  # the titles of a saved workspace
-    assert "snap.state?.model" in app  # the open history
+    assert "snap.state?.model" in app  # the closed tabs
     assert "starts.current[id] = startFrom(tab, root);" in app  # a result of the search, in a tab
     # titles of model tabs: { name, model } (the status bar shows "Model · ‹title›")
     assert "name: info.methods[method] ? methodTitle(info.methods[method]) : \"Model\", model: method" in APP

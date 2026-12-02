@@ -64,10 +64,11 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/object-compare.js` | The compare window of flows and of impact models | `ObjectCompareTab`, `objectCompareTitle` |
 | `js/biosphere.js` | The *Biosphere* panel: the search of the elementary flows | `BiospherePanel` |
 | `js/manage.js` | The manage dialogs: *Manage methods*, *Manage processes* and *Manage flows* | `ManageMethodsDialog`, `ManageNodesDialog` |
-| `js/sidebar.js` | The left sidebar (its vertical panel bar, its search icon, its foot) | `LeftSidebar`, `PanelsFollow` |
+| `js/sidebar.js` | The left sidebar (its vertical panel bar, its foot) | `LeftSidebar`, `PanelsFollow` |
 | `js/workspace.js` | Panes, splits and tabs; the saved workspace | `LayoutView`, `PaneView`, `newId`, `loadWorkspace` |
+| `js/titlebar.js` | The title bar (the app's name, back and forward, closed tabs, search field) and the focus history | `TitleBar`, `windowOf`, `visitTrail`, `trailStep` |
 | `js/dialogs.js` | The *Settings* dialog and its sections (view options, names, methods, rules, colours, shortcuts, about) | `SettingsDialog`, `SHORTCUTS` |
-| `app.js` | `App`: the sidebar's width, workspace, status bar, the search, dialogs; the render | — |
+| `app.js` | `App`: the sidebar's width, workspace, title bar, status bar, the search, dialogs; the render | — |
 
 ## Shared state
 

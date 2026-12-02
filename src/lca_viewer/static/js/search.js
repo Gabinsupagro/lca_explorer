@@ -106,10 +106,6 @@ function findModels(methods, text, predicate) {
 }
 
 // ---------------------------------------------------------------- the head of a panel's search
-// Where the *Names* control (the name display) of the panels of the left sidebar stands: layouts to choose between,
-// asked for by the address (``?names=a``, ``b``, ``c``; ``?names=current``) and kept for the browser tab. "": a button
-// by the search box; "a": at the end of the line above the list; "b": a section at the foot of the panel; "c": a button
-// on a title row over the panel, opening a dialog
 const NAMES_TITLE = "Name display: how they are named everywhere, in every database (also in Settings)";
 
 // Whether a panel's filters are shown (its funnel), kept in the browser: ``[shown, toggle]``. Filters out of sight
@@ -223,7 +219,7 @@ const KINDS = [["all", "All"], ["process", "Processes"], ["flow", "Elementary fl
 const FEW = { process: 8, flow: 6, model: 6 };  // results of each kind when all are listed
 const MANY = 100;  // results when one kind is listed
 
-// The **search** of the page (Ctrl/⌘ + K, s, the search icon of the left sidebar): a box over the page that finds
+// The **search** of the page (Ctrl/⌘ + K, s, the search field of the title bar): a box over the page that finds
 // processes, elementary flows and impact models by words, all kinds together or one, with the filters of its fields. Enter or a click opens the result in a new tab (``onOpen(kind, item)``; ``item``: a result of
 // ``/api/search``, for a model its index), a right-click in a floating window (``onWindow(kind, item, e)``). ``open``:
 // 0 closed, else it counts the times it was asked for (its box then takes the keys again). What was typed, the kind and
