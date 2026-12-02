@@ -641,7 +641,7 @@ function ObjectChange({ item }) {
         <button class="change-name" title="Open its window" onClick=${(e) => ctx.openObject?.(where, e)}>${name}</button>
         <button class="change-discard" aria-label=${`Discard the change of ${name}`} title="Discard this change" onClick=${() => discard(ctx, entry)}>×</button>
       </div>
-      <div class="muted small change-database">${entry.kind === "model" ? "methods library" : entry.database}</div>
+      <div class="muted small change-database">${entry.kind !== "model" ? entry.database : base.project_method ? "impact method of the project" : "methods library"}</div>
       ${problem && html`<div class="edit-state warn">Not staged: ${problem}.</div>`}
       ${open && html`<${Diff} diff=${type.diff(base, form)} />`}
     </li>`;
@@ -734,7 +734,7 @@ function ChangesPanel() {
   return html`
     <div class="changes-panel">
       <h3>Changes <span class="muted">· ${origin.project}</span>
-        <${Popover} text="Edit a process, a flow or an impact model of the methods library in its window (the pencil at its top right; ⋯ to delete a process), or make a process with the buttons below: each change is staged and listed here. Apply writes them together, into the project and the methods library. Impacts are those of the last build." label="About the changes" /></h3>
+        <${Popover} text="Edit a process, a flow or an impact model in its window (the pencil at its top right; ⋯ to delete a process), or make a process with the buttons below: each change is staged and listed here. Apply writes them together, into the project and the methods library. Impacts are those of the last build." label="About the changes" /></h3>
       <div class="new-process-buttons">
         <button onClick=${() => ctx.newProcess()} title="A new process, empty: named, then filled in in its window">+ New process</button>
         <button onClick=${() => ctx.newProcess(undefined, true)} title="A new process that starts as a copy of an existing one, searched in the project">New from template…</button>
@@ -765,7 +765,7 @@ function ChangesPanel() {
           </div>`}
         <div class="form-actions">
           <button disabled=${!changes.length || !!blocked.length || running} onClick=${() => apply(false)}
-            title="Write the staged changes into the project (those of impact models: into the methods library). It is then out of date: build it again when you want to see the new results">Apply</button>
+            title="Write the staged changes into the project (those of models of the methods library: into the library). It is then out of date: build it again when you want to see the new results">Apply</button>
           <button class="primary" disabled=${!changes.length || !!blocked.length || running} onClick=${() => apply(true)}
             title="Write the staged changes into the project in one go, then build it again (the databases they affect) and show it">
             Apply ${changes.length || ""} and rebuild</button>
