@@ -5,11 +5,25 @@ import { html } from "./html.js";
 import { FLOW_TYPES } from "./rows.js";
 
 export {
-  BiosphereIcon, Chevron, CompareIcon, DiskIcon, DockIcon, DownloadIcon, ExplorerIcon, EyeIcon, FilterIcon, FlowIcon, GearIcon, KeyboardIcon,
+  ArrowIcon, BiosphereIcon, Chevron, CompareIcon, DiskIcon, DockIcon, DownloadIcon, ExplorerIcon, EyeIcon, FilterIcon, FlowIcon, GearIcon, HistoryIcon, KeyboardIcon,
   LockIcon, ModelIcon, PaletteIcon, ProjectIcon, PanelIcon, PencilIcon, PlusIcon, ProcessIcon, RefreshIcon, ResetIcon, SearchIcon, SettingsIcon,
   SourceIcon, StorageIcon, ViewIcon
 };
 
+// Back, or ``forward`` (the title bar)
+function ArrowIcon({ forward }) {
+  return html`
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d=${forward ? "M3 8h10M9 4l4 4-4 4" : "M13 8H3M7 4 3 8l4 4"} />
+    </svg>`;
+}
+// The closed tabs (the title bar): a clock turning back
+function HistoryIcon() {
+  return html`
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1" /><path d="M2.5 2.5v3h3M8 5v3.2l2.2 1.4" />
+    </svg>`;
+}
 // A biosphere database (*Projects*): a leaf, in the colour of flows
 function BiosphereIcon() {
   return html`

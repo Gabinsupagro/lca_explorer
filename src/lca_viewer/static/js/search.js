@@ -198,7 +198,7 @@ const KINDS = [["all", "All"], ["process", "Processes"], ["flow", "Elementary fl
 const FEW = { process: 8, flow: 6, model: 6 };  // results of each kind when all are listed
 const MANY = 100;  // results when one kind is listed
 
-// The **search** of the page (Ctrl/⌘ + K, s, the search icon of the left sidebar): a box over the page that finds
+// The **search** of the page (Ctrl/⌘ + K, s, the search field of the title bar): a box over the page that finds
 // processes, elementary flows and impact models by words, all kinds together or one, with the filters of its fields. Enter or a click opens the result in a new tab (``onOpen(kind, item)``; ``item``: a result of
 // ``/api/search``, for a model its index), a right-click in a floating window (``onWindow(kind, item, e)``). ``open``:
 // 0 closed, else it counts the times it was asked for (its box then takes the keys again). What was typed, the kind and

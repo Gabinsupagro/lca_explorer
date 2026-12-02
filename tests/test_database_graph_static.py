@@ -25,8 +25,8 @@ def test_the_arrows_are_drawn_apart_with_their_heads():
 def test_the_search_is_above_the_floating_windows():
     css = (STATIC / "style.css").read_text(encoding="utf-8")
     assert ".search-backdrop { position: fixed; inset: 0; z-index: 38000;" in css
-    # with no top bar, a window's header stays on the page
-    assert "const top = Math.max(0, Math.min(rect.top, window.innerHeight - 40));" in body("FloatingWindow")
+    # a window's header stays on the page, under the title bar
+    assert "const top = Math.max(TITLE_BAR, Math.min(rect.top, window.innerHeight - 40));" in body("FloatingWindow")
 
 
 def test_the_databases_take_the_state_of_their_project():

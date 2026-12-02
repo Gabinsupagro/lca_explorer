@@ -28,7 +28,7 @@ export {
 // Keys of the lists and windows, for Settings › Shortcuts: [keys, what they do]
 const SHORTCUTS = [
   ["Anywhere", [
-    ["Ctrl/⌘ + K", "Search processes, elementary flows and impact models (also the search icon of the left sidebar): Enter or a click opens the result in a new tab, a right-click in a floating window"],
+    ["Ctrl/⌘ + K", "Search processes, elementary flows and impact models (also the search field of the title bar): Enter or a click opens the result in a new tab, a right-click in a floating window"],
     ["v", "The view options strip of the tree in focus: that of the tab, at the top of Explore, or that of the Process explorer after a click in it"],
     ["e", "Edit mode of the window in focus, on or off (its pencil; a Brightway-built database); on a process row of a tree, as below"],
     ["c", "The compare window of the process window in focus (as the compare icon of its header): opened, or shown if open"],

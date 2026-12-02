@@ -95,7 +95,7 @@ input, select {
 }
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 
-.app { display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
+.app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; }
 /* The panel of results under a search box (the Process explorer's, a picker's) */
 .search-panel {
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 10; width: max(100%, min(680px, 92vw));
@@ -123,10 +123,27 @@ select.method { max-width: 300px; }
 .cutoff { width: 64px; }
 
 
+/* The title bar, across the top (36px: windows.js keeps floating windows under it): the app's name; in the middle back,
+   forward, the closed tabs and the search field */
+.title-bar { display: grid; grid-template-columns: 1fr minmax(0, 640px) 1fr; align-items: center; column-gap: 8px; box-sizing: border-box; height: 36px; min-width: 0;
+  padding: 0 8px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 12px; user-select: none; }
+.title-bar .app-name { grid-column: 1; justify-self: start; min-width: 0; overflow: hidden; white-space: nowrap; font-weight: 600; }
+.title-center { grid-column: 2; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.title-center button { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 26px; padding: 0 6px; border: none; border-radius: 4px; background: none; color: var(--muted); }
+.title-center button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.title-center button:disabled { opacity: .35; cursor: default; }
+.title-center .menu-button { display: inline-flex; flex: none; }
+.title-center button.title-search { flex: 1; min-width: 0; gap: 6px; margin-left: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.title-center button.title-search:hover { border-color: var(--accent); }
+.title-search-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.title-search-keys { flex: none; font-size: 11px; opacity: .7; }
+@media (max-width: 900px) { .title-bar { grid-template-columns: auto minmax(0, 1fr); } }
+@media (max-width: 560px) { .title-search-keys { display: none; } }
+
 /* Workspace: panes of tabs (split left/right or top/bottom) and the left sidebar */
-/* The search of the page: a box over it, above the floating windows (which rise as they are clicked), under the menus
+/* The search of the page: a box over it, hanging over the search field of the title bar, above the floating windows (which rise as they are clicked), under the menus
    and the dialogs; its results scroll */
-.search-backdrop { position: fixed; inset: 0; z-index: 38000; display: flex; justify-content: center; align-items: flex-start; padding: 8vh 12px 12px; background: rgba(0,0,0,.18); }
+.search-backdrop { position: fixed; inset: 0; z-index: 38000; display: flex; justify-content: center; align-items: flex-start; padding: 4px 12px 12px; background: rgba(0,0,0,.18); }
 .search-box { display: flex; flex-direction: column; width: min(720px, 100%); max-height: 100%; background: var(--panel); border: 1px solid var(--border);
   border-radius: 10px; box-shadow: 0 16px 48px rgba(0,0,0,.28); overflow: hidden; }
 .search-line { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: var(--muted); }
@@ -635,10 +652,7 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 
 /* The menus of the left sidebar */
 .sidebar-menu .note { margin: 0 0 6px; }
-/* The left sidebar: the search icon on top of its panel bar; Rules (the rules of a tree, put in a slot by the tree) */
-.panel-bar.vertical .sidebar-search { display: flex; justify-content: center; align-items: center; margin: 0 0 4px; padding: 8px 0; border: none;
-  border-bottom: 1px solid var(--border); border-radius: 0; background: none; color: var(--muted); }
-.panel-bar.vertical .sidebar-search:hover { color: var(--accent); background: var(--hover); }
+/* The left sidebar; Rules (the rules of a tree, put in a slot by the tree) */
 .left-sidebar { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
 .left-sidebar.hidden { border-right: 1px solid var(--border); }
 .left-sidebar .sidebar-main { flex: 1; display: flex; min-width: 0; min-height: 0; }
@@ -673,18 +687,15 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 .status-bar .status-field + .status-field { border-left: 1px solid var(--border); }
 .status-bar button.status-field:hover { color: var(--text); background: var(--hover); }
 .status-bar .status-label { flex: none; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
-.status-bar .menu-button { flex: none; border-left: 1px solid var(--border); }
 /* a field squeezed by the notices is cut, not drawn over the next one */
 .status-bar .status-field { overflow: hidden; white-space: nowrap; }
 .status-bar button.welcome-settings { align-items: center; }
-/* At the right: the notices of the project, then the app's name and version */
+/* At the right: the notices of the project */
 .status-bar .status { flex: none; padding: 0 8px; }
 .status-bar button.status-notice { flex: none; margin: 1px 4px; padding: 1px 8px; border: 1px solid var(--border); color: var(--text); }
 .status-bar button.status-notice.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
 .status-bar button.status-notice.primary:disabled { opacity: .6; }
 .status-bar button.status-notice.staged-notice { background: var(--selected); }
-.status-bar .status-field.app-name { flex: none; white-space: nowrap; font-weight: 600; padding-right: 4px; }
-.status-bar .app-version { font-weight: 400; }
 /* Whole product system: what a group is made of, and "Go to in tree" */
 table.results tr.clickable { cursor: pointer; }
 table.results tr.clickable:hover td { background: var(--hover); }
@@ -1514,7 +1525,6 @@ section.fold.model-unlinked { margin-top: 10px; }
   .left-sidebar .sidebar-main { flex-direction: column; }
   .panel-bar.vertical { width: auto; padding: 0 6px; border-right: none; border-bottom: 1px solid var(--border); }
   .panel-bar.vertical { flex-direction: row; }
-  .panel-bar.vertical .sidebar-search { margin: 0 4px 0 0; padding: 7px 10px; border-bottom: none; border-right: 1px solid var(--border); }
   .panel-bar.vertical .panel-bar-list { flex-direction: row; }
   .panel-bar.vertical .panel-bar-list button { padding: 7px 10px; border-left: none; border-bottom: 2px solid transparent; }
   .panel-bar.vertical .panel-bar-list button.active { border-bottom-color: var(--accent); }

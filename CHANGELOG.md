@@ -9,15 +9,17 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
-- **No top bar.** *LCA Explorer* and its version are at the right of the status bar, with the notices of the project
-  (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); the welcome page has the *Settings*
-  button there.
-- **Search everything** (Ctrl/⌘ + K, **s**, or the search icon of the left sidebar): processes, elementary flows and
+- **Title bar**, a thin bar across the top: *LCA Explorer* at the left (its version in the tooltip and in Settings ›
+  *About*); in the middle **← →**, back and forward through the tabs and floating windows you were on, the **closed
+  tabs** (a clock icon, formerly *Open history*) and the **search field**. The status bar keeps the notices of the
+  project (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); on the welcome page, the
+  *Settings* button. Floating windows stay under the title bar.
+- **Search everything** (Ctrl/⌘ + K, **s**, or the search field of the title bar): processes, elementary flows and
   impact models, all together or one kind with its filters. Enter or a click opens a result in a new tab, a right-click
   in a floating window.
 - **Process explorer**, in the left sidebar: search a process to make it the root and read its product system there,
-  with the tree and view options of *Explore*, apart from the tabs. It replaces the *Tabs* panel (the tab bars remain;
-  *Open history* is in the status bar).
+  with the tree and view options of *Explore*, apart from the tabs. It replaces the *Tabs* panel (the tab bars remain,
+  and the closed tabs of the title bar).
 - **Biosphere**, a new panel of the left sidebar: the elementary flows of the project, the most used first, searched by
   name, compartment or CAS number and filtered by compartment, subcompartment, unit or biosphere database.
 - **Process explorer, Biosphere and Methods search alike**: words and filters on top, the same clicks in their lists (a

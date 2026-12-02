@@ -31,7 +31,9 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   difference with the baseline, step by step) and *Multi indicator matrix* (every process in every impact model shown
   together). The impact models and rules are those of the left sidebar. The window floats, docks like any other, and is
   kept with the workspace.
-- **Search** (**Ctrl/⌘ + K**, **s**, or the magnifier at the top left): processes, elementary flows and impact models,
+- The **title bar**, across the top: **←** and **→** go back and forward through the tabs and floating windows you were
+  on, the clock icon lists the **closed tabs** to bring one back, and the search field opens the search.
+- **Search** (**Ctrl/⌘ + K**, **s**, or the search field of the title bar): processes, elementary flows and impact models,
   all together or one kind (*Processes*, *Elementary flows*, *Impact models*), which then offers filters on its fields
   (the **(?)** of a filter lists its values and what codes stand for). Enter or a click opens a result in a new tab, a
   right-click in a floating window.
@@ -46,8 +48,7 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
     main model, then unticked.
 - The group rules are in the *Rules* panel (a rule set shared by all tabs; after a click in the Process explorer it
   shows the rules of its tree). The **cut-off** and the other **view options** (the display, colours…) are the strip
-  above a tree; **v** takes you there. **Ctrl/⌘ + ←** hides or shows the left sidebar's panel. The tabs closed are in
-  **Open history**, in the status bar at the bottom.
+  above a tree; **v** takes you there. **Ctrl/⌘ + ←** hides or shows the left sidebar's panel.
 - The **display** of the tree (view options) is **List** (a table), **Graph** (nodes and links) or **Sankey**.
   Expand with ▸ or ±.
 - **Group / Merge**: Ctrl/⌘-click sibling rows, then *Group* (bundle them
