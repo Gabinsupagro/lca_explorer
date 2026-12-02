@@ -50,6 +50,8 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   **Open history**, in the status bar at the bottom.
 - The **display** of the tree (view options) is **List** (a table), **Graph** (nodes and links) or **Sankey**.
   Expand with ▸ or ±.
+  The list's columns are under *Display* too (*Columns ▾*). Settings › *View options* chooses what a new tab starts with,
+  its columns included, and the columns of the *Exchanges* panel, *Used by*, *Alternatives* and *Uncharacterised flows*.
 - **Group / Merge**: Ctrl/⌘-click sibling rows, then *Group* (bundle them
   under one row) or *Merge* (one process with their inventories added,
   common inputs summed). The new row opens with a name chosen for it, ready to change: Enter keeps what you typed,

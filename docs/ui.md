@@ -318,7 +318,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   this order: *Display* (its icon is the display shown: List / Graph / Sankey), *Cut-off* (with its value), *Organise
   by*, *Group by*, *Color by*, *Rows* (a dot when something is chosen); each icon's tip names the section and what it
   is set to. A click on an icon shows that section's choices under the line (*Display*: List, Graph, Sankey), one
-  section at a time; a click again or Esc hides them. *Reset* and *Save ▾* are icons at the end of the line (Save's
+  section at a time; a click again or Esc hides them. With the *List* display, *Display* also has *Columns ▾*: the
+  tree's columns menu, as on a right-click of its headers; its *Default columns* shows those of Settings. *Reset* and *Save ▾* are icons at the end of the line (Save's
   arrow: Load, Copy, Default settings). The strip is always there: it had a button that collapsed it to a thin line
   (removed 2026-11-29). Key **v** shows *Explore* and puts the focus on the strip of **the tab in focus** (the one of
   the pane used last), or of the Process explorer while its tree has the keys (`lca:custom-view`). Flow tabs have no
@@ -342,8 +343,13 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 - **Settings** (a dialog; the Settings icon of the left sidebar's foot, or *Colours…* under *Color by*, which opens its *Colours*): the
   sections at the left, as in an editor's settings, the settings of the one chosen at the right, each with one muted
   line saying what it does. *View options*: the default view of a new process tab (*Display*, *Cut-off*, *Organise
-  by*, *Group by*, *Color by*, *Rows*; `defaultView`, `defaultStart` in `js/rows.js`), and whether a new tab starts
-  with it or with the last tab's; and the sections of the *Exchanges* panel. (The name display has no section: it is
+  by*, *Group by*, *Color by*, *Rows*, and the *Columns* of its *List* display; `defaultView`, `defaultStart` in
+  `js/rows.js`), and whether a new tab starts with it or with the last tab's; the sections and columns of the
+  *Exchanges* panel; and the columns of *Used by*, *Alternatives* and *Uncharacterised flows* (`SETTINGS_LISTS` in
+  `js/dialogs.js`). A list's columns there are no second default: they are the one choice the list keeps, so Settings
+  and its columns menu change the same thing, and a list drawn follows at once; *Default settings* shows its columns of
+  a first start again. Decision: a default apart from the list's own choice would have had no effect on a list once
+  its columns had been changed. The other lists keep their columns menu only. (The name display has no section: it is
   set in the panels of the left sidebar, see *Name display*; *Default settings (all)* resets it too.) *Methods*: the impact models (✓ shown together, ★ the main model, by name: the models of other databases are
   kept); *Rules*: the rule set (its name, and presets or the rules of a set copied there) — *Methods* and *Rules*
   are what a database opened with no picks yet starts with (`initPicks`, `defaultPicks` in `js/picks.js`, `defaultRuleSet` in `js/rules.js`), and

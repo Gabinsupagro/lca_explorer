@@ -275,7 +275,7 @@ def test_every_list_chooses_its_columns_on_a_right_click_of_its_headers():
     assert "onHeaderMenu" not in APP and "EXCHANGE_PANEL_COLUMNS" not in APP
     assert "function ColumnMenu({ at, columns, onChange, onClose, onReset, options = COLUMNS })" in APP
     # kept in the browser, one key per list; the Exchanges panel keeps its key
-    assert "useState(() => readColumnChoice(columnsKey))" in plist and "savePreference(columnsKey, JSON.stringify(next))" in plist
+    assert "useState(() => readColumnChoice(columnsKey))" in plist and "saveColumnChoice(columnsKey, next)" in plist and "savePreference(key, JSON.stringify(choice))" in body("saveColumnChoice")
     assert 'columnsKey="exchangeColumns"' in body("ProcessExchanges")
     keys = re.findall(r'columnsKey[=:] ?"([A-Za-z]+)"', APP)
     assert len(keys) == len(set(keys)) and len(keys) >= 18, keys

@@ -967,8 +967,10 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   ].filter(Boolean) : [];
   const shownAt = Math.max(...crumbs.filter((c) => c.target <= undoSteps.length).map((c) => c.target), 0);
 
+  // *Default columns* of the list: those of Settings › View options (the explorer: its one column)
+  const defaultColumns = explorer ? EXPLORER_COLUMNS : defaultView().columns;
   // The view options strip, at the top of Explore (Reset and Save ▾ at the end of its line)
-  const viewStrip = html`<${ViewStrip} strip=${strip}
+  const viewStrip = html`<${ViewStrip} strip=${strip} defaultColumns=${defaultColumns}
     display=${display} setDisplay=${setDisplay} cutoff=${cutoffBare} cutoffText=${`${cutoff} ${CUTOFF_MODES[cutoffBasis].unit}`}
     bar=${{ view, setView: setDisplayView, fields: info.group_by_fields, legend: colorLegend(allData.rows, view),
       onPick: picks.pickColor, onColours: picks.showColours }}
@@ -986,7 +988,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
             ? html`<${Tree} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
                 renaming=${renaming} onStartRename=${startRename} onRename=${rename}
                 onUngroup=${ungroup} onRegroup=${regroup} ungroupable=${ungroupable} groupLocked=${groupLocked} onMergeGroup=${(r) => mergeRows([r])} onUnpin=${unpin} onPin=${pinSelected} onMoveToOthers=${moveSelectedToOthers} onInfo=${showInfo} onUse=${useRow} onUnmerge=${unmerge} onRevert=${revertInput} view=${view} focus=${focus}
-                onColumns=${(columns) => setView({ ...view, columns })} compact=${explorer} hint=${explorer ? EXPLORER_HINT : undefined} />`
+                onColumns=${(columns) => setView({ ...view, columns })} defaultColumns=${defaultColumns} compact=${explorer} hint=${explorer ? EXPLORER_HINT : undefined} />`
             : html`<${GraphDisplay} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
                 onUngroup=${ungroup} onRegroup=${regroup} ungroupable=${ungroupable} groupLocked=${groupLocked} onMergeGroup=${(r) => mergeRows([r])} onUnpin=${unpin} onPin=${pinSelected} onMoveToOthers=${moveSelectedToOthers} onInfo=${showInfo} onUse=${useRow} onUnmerge=${unmerge} view=${view}
                 orientation=${orientation} setOrientation=${setOrientation} sankey=${display === "sankey"} focus=${focus} />`}
