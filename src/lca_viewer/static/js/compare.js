@@ -23,7 +23,7 @@ import { namedGroups } from "./rules.js";
 import { apiCut, CutField, LIST_CUTS } from "./impacts.js";
 
 export {
-  compareLabels, CompareTab
+  addEntries, chosenOf, compareAll, compareLabels, compareStep, CompareTab, removeEntries
 };
 
 // ---------------------------------------------------------------- the compare window
@@ -428,18 +428,23 @@ function CompareMethods({ results, base, info, methods, sorted, setSorted }) {
         <${Chart} exportRef=${chartRef} option=${option} height=${Math.max(240, rows.length * 28 + 130)} />`}`;
 }
 
-// The processes compared (``compare.chosen``, all by default) and the baseline (``compare.baseline``, the first by default)
+// The entries compared (``compare.chosen``, all by default) and the baseline (``compare.baseline``, the first by
+// default): of any comparison list (processes, flows, impact models)
+function chosenOf(tabs, compare) {
+  const chosen = (compare.chosen || tabs.map((t) => t.id)).map((id) => tabs.find((t) => t.id === id)).filter(Boolean);
+  return { chosen, baseline: chosen.find((t) => t.id === compare.baseline) || chosen[0] };
+}
+// …with the names of its processes
 function compareSelection(tabs, compare) {
   const { short: labels, full: fullLabels, common } = compareLabels(tabs);
-  const chosen = (compare.chosen || tabs.map((t) => t.id)).map((id) => tabs.find((t) => t.id === id)).filter(Boolean);
-  return { labels, fullLabels, common, chosen, baseline: chosen.find((t) => t.id === compare.baseline) || chosen[0] };
+  return { labels, fullLabels, common, ...chosenOf(tabs, compare) };
 }
 
 // The compare selection's next step for process window ``id``, as the method boxes of the Methods panel: not compared
 // → ✓ compared → ★ the baseline (the one before stays compared) → not compared, the first other compared one becoming
 // the baseline. The baseline alone cannot be unticked. Returns the patch of ``compare`` ({ chosen, baseline }).
 function compareStep(tabs, compare, id) {
-  const { chosen, baseline } = compareSelection(tabs, compare);
+  const { chosen, baseline } = chosenOf(tabs, compare);
   const ids = chosen.map((t) => t.id);
   if (!ids.includes(id)) return { chosen: [...ids, id], baseline: baseline?.id ?? id };
   if (baseline?.id !== id) return { chosen: ids, baseline: id };
@@ -449,7 +454,7 @@ function compareStep(tabs, compare, id) {
 // The compare selection with all the process windows ``ids`` compared (``on``) or none of them; the baseline stays compared when
 // it is the last one (the selection is never empty)
 function compareAll(tabs, compare, ids, on) {
-  const { chosen, baseline } = compareSelection(tabs, compare);
+  const { chosen, baseline } = chosenOf(tabs, compare);
   const now = chosen.map((t) => t.id);
   const next = on ? [...now, ...ids.filter((id) => !now.includes(id))] : now.filter((id) => !ids.includes(id));
   if (!next.length) return baseline ? { chosen: [baseline.id], baseline: baseline.id } : {};

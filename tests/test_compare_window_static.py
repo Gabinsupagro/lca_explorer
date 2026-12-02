@@ -39,19 +39,20 @@ def test_there_is_no_compare_mode_any_more():
     assert "KeyedLabel" not in APP and "key-hint" not in CSS
     # a window does not take the keys away from the trees
     assert "setKeyboardOwner" not in module("compare.js")
-    assert '["c", "The compare window of the process window in focus' in APP and "Compare mode" not in APP
+    assert '["c", "The compare window of the process, flow or impact model window in focus' in APP and "Compare mode" not in APP
 
 
 def test_a_compare_window_is_a_window_floating_or_docked_with_no_tree():
     app = body("App")
     assert "const compareOf = (id)" in app
     assert "const treeless = (id) => !!(flowOf(id) || modelOf(id) || compareOf(id));" in app
-    assert "<${CompareTab} key=${id}" in app and "h(CompareTab, { ...props, tabs: processTabs })" in app
+    assert "h(CompareTab, { ...props, tabs: processTabs })" in app and "h(ObjectCompareTab, { ...props, windows: windowsOfKind(kind) })" in app
+    assert "? compareTab(id, { key: id, id, info" in app
     # the process windows it compares: tabs and floating windows with a process; compare windows have none
     assert "const processTabs = windowIds.filter((id) => states.current[id]?.root)" in app
     # kept with the workspace: its state saved as a tab's, its title restored, in the history of what was closed
     assert "onSave(id, { compare })" in body("CompareTab")
-    assert "s?.compare ? compareTitle(saved.tabs[s.compare.from]?.root)" in app and "snap.state?.compare" in app
+    assert "compareTitle(saved.tabs[s.compare.from]?.root)" in app and "objectCompareTitle(s.compare.kind)" in app and "snap.state?.compare" in app
     window = body("CompareWindow")
     assert "<${Window} docked=${docked}" in window and 'className="compare-window"' in window and "onDock=${onDock}" in window
     # what adds processes, the comparison list, then the panel bar and its panels
@@ -88,13 +89,14 @@ def test_the_compare_icon_is_beside_the_pencil_of_a_process_window_with_a_tree()
 @needs_node
 def test_a_second_ask_shows_the_compare_window_already_open():
     app = body("App")
-    code = app[app.index("  function openCompare(from) {"):app.index("  // The process window in focus (a floating one")]
+    code = app[app.index("  function openCompare(from) {"):app.index("  // The window in focus (a floating one")]
     script = """
 const states = { current: { p1: { root: {} }, p2: { root: {} }, f1: { flow: {} } } }, starts = { current: {} };
 let floating = [], focused = null, n = 0;
 const log = [];
 const current = { current: { layout: { tabs: ["p1", "p2"] }, floating } };
 const compareOf = (id) => states.current[id]?.compare || starts.current[id]?.compare || null;
+const flowOf = (id) => states.current[id]?.flow || null, modelOf = (id) => states.current[id]?.model || null;
 const panesOf = (l) => [{ id: "pane", tabs: l.tabs }];
 const setFloating = (f) => { floating = f(floating); current.current.floating = floating; };
 const setFloatFocus = (k) => { focused = k; };
@@ -114,7 +116,9 @@ const docked = floating[1].id;                   // docked: its tab is selected,
 current.current.layout = { tabs: ["p1", "p2", docked] };
 setFloating((list) => list.slice(0, 1));
 openCompare("p2");
-console.log(JSON.stringify([first, made, again, other, floating.length, log, openCompare("f1"), openCompare(null)]));
+const before = floating.length;
+const flow = openCompare("f1"), of = starts.current[floating[before].id];
+console.log(JSON.stringify([first, made, again, other, before, log, [flow, of], openCompare(null)]));
 """
     first, made, again, other, left, log, flow, none = run_node(script)
     assert first is True
@@ -122,12 +126,13 @@ console.log(JSON.stringify([first, made, again, other, floating.length, log, ope
     assert again == [1, 1, True]
     assert other == 2 and left == 1
     assert log == [["select", "pane", "t3"], ["focus", "pane"]]
-    assert flow is False and none is False  # not a process window
+    assert flow == [True, {"compare": {"kind": "flow", "from": "f1", "baseline": "f1"}}]  # a flow: a compare window of flows
+    assert none is False  # no window
 
 
 @needs_node
 def test_all_processes_are_compared_at_first_against_the_one_it_was_opened_from():
-    script = body("compareSelection") + """
+    script = body("compareSelection") + body("chosenOf") + """
 const compareLabels = () => ({ short: {}, full: {}, common: null });
 const tabs = [{ id: "a" }, { id: "b" }, { id: "c" }];
 const read = (c) => { const s = compareSelection(tabs, c); return [s.chosen.map((t) => t.id), s.baseline.id]; };
@@ -282,3 +287,26 @@ def test_the_users_and_alternatives_carry_what_the_name_display_asks_for(groupin
     for item in [*users, alternatives["current"], *alternatives["alternatives"], *inputs]:
         for field in ["name", "reference_product", "location", "unit", "database", "activity_type", "isic", "cpc"]:
             assert field in item, field
+
+
+def test_flows_and_impact_models_have_the_compare_window_and_the_pencil_of_a_process_window():
+    for window, title in [("FlowWindow", "this flow beside"), ("ModelWindow", "this impact model beside")]:
+        code = body(window)
+        assert "windows.compare(windowKey)" in code and title in code and "edit=${edit" in code, window
+    # the compare window of impact models took the place of *Compare with* in the impact model window
+    assert "compare-with" not in body("ModelView") and "<select" not in body("ModelView")
+    compare = body("ObjectCompareWindow")
+    assert 'className="compare-window"' in compare and "<${Window} docked=${docked}" in compare
+    # its flows: only their Factors and Information
+    assert '[["factors", "Factors", "factors"], ["information", "Information", "information"]]' in module("object-compare.js")
+    # each takes the open windows of its kind, with the state their component reads
+    assert "state: states.current[id][kind]" in body("App")
+
+
+def test_what_edit_mode_of_flows_and_impact_models_does_not_write():
+    # an impact method of the project is staged like a library model, by name; it can also be copied into the library
+    edit = body("useModelEdit")
+    assert 'library ? "library" : "methods"' in edit and "project_method: true" in edit and "Edit a copy…" in edit
+    # a flow's unit and type are shown, not typed
+    form = body("FlowForm")
+    assert 'row("unit"' not in form and "info.unit" in form

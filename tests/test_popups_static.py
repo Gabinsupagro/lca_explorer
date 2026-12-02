@@ -246,7 +246,7 @@ def test_processes_are_edited_in_the_panels_of_view_mode():
 
 def test_only_the_window_being_edited_changes_colour():
     rules = [line for line in CSS.splitlines() if ".editing" in line.split("{")[0] and "{" in line]
-    assert rules and all(".process-window" in line or ".pane" in line for line in rules), rules
+    assert rules and all(".window.editing" in line or ".process-window" in line or ".pane" in line for line in rules), rules
     assert ".app.editing" not in CSS
 
 
@@ -761,7 +761,7 @@ def run_node(script: str) -> str:
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_the_compare_mark_steps_like_the_method_boxes():
-    script = body("compareSelection") + body("compareStep") + """
+    script = body("compareSelection") + body("chosenOf") + body("compareStep") + """
 const compareLabels = () => ({ short: {}, full: {}, common: null });
 const tabs = [{ id: "a" }, { id: "b" }, { id: "c" }];
 const out = [
@@ -985,7 +985,7 @@ console.log(JSON.stringify(out));
 def test_the_comparison_list_ticks_all_its_processes_and_keeps_a_baseline():
     import json
 
-    script = body("compareSelection") + body("compareStep") + body("compareAll") + """
+    script = body("compareSelection") + body("chosenOf") + body("compareStep") + body("compareAll") + """
 const compareLabels = () => ({ short: {}, full: {}, common: null });
 const tabs = [{ id: "a" }, { id: "b" }, { id: "c" }];
 console.log(JSON.stringify([

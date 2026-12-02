@@ -31,7 +31,7 @@ const SHORTCUTS = [
     ["Ctrl/⌘ + K", "Search processes, elementary flows and impact models (also the search icon of the left sidebar): Enter or a click opens the result in a new tab, a right-click in a floating window"],
     ["v", "The view options strip of the tree in focus: that of the tab, at the top of Explore"],
     ["e", "Edit mode of the window in focus, on or off (its pencil; a Brightway-built database); on a process row of a tree, as below"],
-    ["c", "The compare window of the process window in focus (as the compare icon of its header): opened, or shown if open"],
+    ["c", "The compare window of the process, flow or impact model window in focus (as the compare icon of its header): opened, or shown if open"],
     ["s", "Search (as Ctrl/⌘ + K)"],
     ["Ctrl/⌘ + ←", "Hide or show the left sidebar's panel (Processes, Biosphere, methods, rules, changes)"],
   ]],

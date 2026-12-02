@@ -442,6 +442,26 @@ def flow_fields(data: dict) -> dict:
     return {k: plain(v) for k, v in data.items() if k not in FLOW_CORE and not _empty(v)}
 
 
+def read_flow(base, project: str, node_id: int) -> dict:
+    """An elementary flow as the flow window edits it: ``{"id", "database", "code", "type", "name", "categories",
+    "unit", "location", "cas", "formula", "synonyms", "comment", "fields"}``."""
+    path = project_dir(base, project) / "lci" / "databases.db"
+    with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
+        row = con.execute("SELECT database, code, name, location, type, data FROM activitydataset WHERE id = ?",
+                          (int(node_id),)).fetchone()
+    if row is None:
+        raise ValueError("This flow is no longer in the project")
+    database, code, name, location, kind, blob = row
+    data = _project_data(blob)
+    return {"id": str(node_id), "database": database, "code": code, "type": kind or data.get("type"),
+            "name": data.get("name") or name or "", "categories": [str(c) for c in data.get("categories") or ()],
+            "unit": data.get("unit") or "", "location": str(data.get("location") or location or ""),
+            "cas": str(data.get("CAS number") or ""),
+            "formula": str(data.get("formula") or data.get("chemical formula") or ""),
+            "synonyms": [str(s) for s in data.get("synonyms") or ()], "comment": str(data.get("comment") or ""),
+            "fields": flow_fields(data)}
+
+
 def flow_field_names(base, project: str, node_ids) -> set[str]:
     """The names of the other fields (``flow_fields``) the records of the flows ``node_ids`` of a project hold."""
     path = project_dir(base, project) / "lci" / "databases.db"

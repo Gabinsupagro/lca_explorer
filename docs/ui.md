@@ -119,7 +119,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   templated one is made in the *New process* dialog and edited in a window with those two panels (see **Edit mode** below).
 - **Compare window** (`CompareWindow`, `js/compare.js`): processes side by side, from its own **comparison list**.
   Two ways in. The **new comparison** icon, a pair of scales under the panels of the left sidebar's panel bar (an
-  action, not a panel), opens a floating window with an empty list (`floatCompare`). The **compare icon** beside the
+  action, not a panel), opens a floating window with an empty list (`floatCompare`; processes: flows and impact models
+  have theirs from their windows, below). The **compare icon** beside the
   pencil in the header of a process window (docked or floating, with its tree; **c** for the process window in focus)
   opens one whose list starts with the open process windows, that one the baseline; asked again for the same window, it
   shows the one already opened from it, to the front (`openCompare`: `compare.from`). It is a window like a flow's or a
@@ -187,12 +188,35 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   are one of its three sources. A window of its own, not a panel of a process window: a process window shows one
   process, and a comparison needs several. Groups instead of tree rows so that processes with different product systems
   line up (`charts.md` has the same reasoning).
-- **Edit mode** is a window's own: the **pencil** of a process window's header (`editButton`, `EditButton`; **e**).
+- **Compare window of flows and of impact models** (`ObjectCompareTab`, `js/object-compare.js`): the same compare
+  icon and key **c** on a flow or impact model window; the same window, floating or docked, with its own comparison
+  list (cycle marks, ✓ compared, ★ baseline; *Open windows ▾*, a search, ×), starting with the open windows of that
+  kind, the one asked from the baseline. Its saved state is `{ compare: { kind: "flow" | "model", … } }`.
+  - Flows: their *Factors* (one row per impact model, one column per flow) and *Information* (one row per field,
+    the rows that differ in bold), nothing else. A column head gives the compartment (and location).
+  - Impact models: what the impact model window's *Compare with* showed, for any number of models: *Organize by*,
+    the factor of each, the ratio to the baseline (another unit than the baseline's is flagged), *only ref.* /
+    *only comp.*, the factors on flows not in the models, CSV.
+  Decision (by the user): impact models are compared as processes are, in a window; the *Compare with* select of
+  the impact model window is gone.
+- **Edit mode** is a window's own: the **pencil** of a process, flow or impact model window's header (`editButton`,
+  `EditButton`; **e**).
   `App` keeps the keys of the windows being edited (`editingWindows`: a docked window's tab id, a floating one's key),
   carried over when a window is docked or undocked, kept while a floating window follows a link, and not saved with
   the workspace. A Brightway-built database is needed; a locked one disables the pencil. No sidebar panel,
   switch or badge turns it on. Decision (replaced): Edit as a mode of the whole app (the top bar's mode switch, then
   the left sidebar's *Edit* panel).
+  - **Flows and impact models** (`js/flow-edit.js`, `js/model-edit.js`, `js/object-forms.js`): as processes, the
+    same panels keep their rows and take fields, and changes are staged, listed in *Changes* and applied.
+    - A flow is written in its biosphere database, in place: name, compartments, CAS number, synonyms, formula and
+      any other field; not its unit or type, which its factors and exchanges are in. A locked database disables the
+      pencil. A rebuild is needed for the project to show it.
+    - Impact models of the **methods library** are edited: name, unit, description, factors (change, remove, add).
+      A factor of a library model can also be typed in the flow window (*Factors*).
+    - Impact methods **of the Brightway project** are edited too, in the project (`project_methods.change_methods`):
+      unit, description, factors; not the name. To leave a published method as it is, ⋯ *Edit a copy…* copies it into
+      the library at once (not staged), adds it to the build and opens it. Their factors are read-only in the flow
+      window.
   - **Only the window being edited changes colour** (`.window.process-window.editing`, its tab and its pane's frame:
     `--edit`, plum). Its impacts grey once the staged changes affect the open database (`.window.stale`). The trees
     are not touched: merges, names and replaced inputs stay in them.
@@ -652,8 +676,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   name). Four keys work anywhere (not while typing or in a
   dialog; **c** also in a floating window, the others not): **v** shows the view options strip of the tab in focus
   ; **Ctrl/⌘ + ←** hides or shows the left sidebar's panel;
-  **e** turns the edit mode of the process window in focus on or off (a Brightway-built
-  database; the tree's **e** is below); **c** opens the compare window of the process window in focus; **s** opens
+  **e** turns the edit mode of the process, flow or impact model window in focus on or off (a Brightway-built
+  database; the tree's **e** is below); **c** opens the compare window of that window, of its kind; **s** opens
   the search (as Ctrl/⌘ + K). The key of the
   exchange window is **i** (info), which was **c** before.
 
@@ -888,16 +912,14 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   (regionalised flows, as LC-IMPACT or IMPACT World+ make), the flows without one under *no location*, last; a model
   built before the flows kept their location has none to give: the option is hidden and the bar says *Location:
   rebuild to see locations*. A flow with a location has it by its name. Decision: organize rather than group, since summing factors makes
-  no sense. A filter box, the first 300 flows then *Show all*, *Export CSV* in its ⋯ menu. **Compare with** (the
-  methods of the same category name first, e.g. the climate change of another family or version, then by family)
-  calls the method of the window *ref.* (a tag by its title) and the chosen one *comp.* (a tag by the select, its
-  unit beside it): each name shows once, where it was chosen. Columns *ref.*, *comp.*, *comp. / ref.*, with their units
-  under the headers, and *only ref.* / *only comp.* for the flows one method does not characterise. When the units
-  differ (EF acidification in mol H+-Eq, CML in kg SO2-Eq), the unit of comp. and that of the ratio are flagged. A flow's
+  no sense. A filter box, the first 300 flows then *Show all*, *Export CSV* in its ⋯ menu. Beside the pencil, the
+  compare icon (**c**) opens a compare window of impact models (**Compare window of flows and of impact models**;
+  it replaced the window's *Compare with*). A flow's
   right-click (or Space) opens its window, with the factor of this model in its header, and ← comes back; its
   double-click (or Enter) opens it in a flow tab. The window
   has the amber colour of models (`--kind-model`: a top border and the list icon), apart from processes. **Factors on flows
-  not in the model**, folded under the table: the factors of the method (and of comp.) that the calculation drops,
+  not in the model**, folded under the table: the factors of the method (in a compare window, of each compared one)
+  that the calculation drops,
   recorded when the model is built (a model built before that has none: rebuild it), the largest first, each with
   what the model has under that name (*same flow*, *same name* and its compartment, or –). API: `POST /api/category`
   (`method`, `compare`, `root`, `amount`, `unlinked_limit`; one item per flow, with `top` and `sub` compartments;
@@ -908,14 +930,14 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 - **Impact model tabs**: a impact model window becomes a tab with the dock icon of its header, **Ctrl/⌘+Enter**, or by dragging it to a tab
   list or the edge of a pane, as a flow window does, wherever it was opened (a process tab, a flow tab, another model
   tab). Words: the UI calls what the window and the tab show the **impact model window** (tooltips, menus), not a method window.
-  A model tab (`ModelTab`) shows the impact model window in the pane, without the window chrome, and keeps its *Organize by* and
-  *Compare with* (its saved state: `{ model: { method, compare, organize } }`; its title `{ name, model }`, the status
+  A model tab (`ModelTab`) shows the impact model window in the pane, without the window chrome, and keeps its *Organize by*
+  (its saved state: `{ model: { method, organize } }`; its title `{ name, model }`, the status
   bar's "Model · ‹title›"). Decision: one component, `ModelView`, draws the window for the window and the tab, each
   giving its own frame (a window, a pane), rather than two copies. A model tab has windows of its own, as a flow tab: a
   flow opened from its rows opens its window there, then the flow's process, model… in one history, and the impact model window
   of the *Methods* panel opens there while it has the focus. A model double-clicked (or Enter) in its windows (a flow's
-  *Characterisation*) replaces the model of the tab, its *Organize by* kept and no comparison; Ctrl/⌘ opens it in a new
-  tab. Models are not compared. The search opens a process in a new tab; a new tab (+) from a model tab starts with the default settings. A tab shows the
+  *Characterisation*) replaces the model of the tab, its *Organize by* kept; Ctrl/⌘ opens it in a new
+  tab. The search opens a process in a new tab; a new tab (+) from a model tab starts with the default settings. A tab shows the
   icon and an amber top border. A method no longer in the database (another database opened with the same workspace)
   leaves the tab with a note.
 - **Lists of the windows** (`ListView`): every list of a window or a flow tab — the process's *Characterisation*,
@@ -995,7 +1017,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   pane, as a process window does. A flow tab shows the flow's panels, not a tree; it keeps the process it was opened from. A flow
   tab has windows of its own, as a process tab: a process, an exchange or a model opened from its panels opens its
   window there (a floating process window's dock icon makes it a tab; it has no *Use in this tab*), and the model
-  window of the *Methods* panel opens there while it has the focus. Flows are not compared; the search opens a process
+  window of the *Methods* panel opens there while it has the focus. The search opens a process
   in a new tab. Decision: one shell for both kinds of tabs (a tab's saved state holds `root` for a
   process, `flow` for a flow), so saving, closing, *Undo* and the open history work for both.
 - **Panels of a process window** (a process tab; there is no right sidebar any more): *Explore* (the tree),

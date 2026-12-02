@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The flow window and flow tab (glossary 1.3): its panels *Factors*, *Emitted by*, *Same substance*.
+// The flow window and flow tab (glossary 1.3): its panels *Factors*, *Emitted by*, *Same substance* (Edit mode: js/flow-edit.js; its compare window: js/object-compare.js).
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { activityOf, request, useGet } from "./api.js";
@@ -14,6 +14,8 @@ import { EmptyState } from "./overlays.js";
 import { PanelBar } from "./controls.js";
 import { ListView } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
+import { editKeys } from "./edit.js";
+import { FlowForm, useFlowEdit } from "./flow-edit.js";
 
 export {
   FlowTab
@@ -63,7 +65,7 @@ function flowHead(info) {
 // ``onExchange(flow, activity)``: its exchange of this flow (the (i) of an emitter); ``onFlow(index)``: another flow of
 // the same substance; ``onModel(method, e)``: the impact model window of a method that characterises it (the cycle process →
 // flow → model → flow…)
-function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, onExchange, onFlow, onModel, body }) {
+function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, onExchange, onFlow, onModel, edit, body }) {
   const use = useContext(TabUseContext);  // a double-click (Enter) on a row
   const [all, setAll] = useState(false);
   const root = scoped && scope ? `&root=${scope.index}&amount=${scope.amount ?? 1}` : "";
@@ -87,7 +89,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
             columns=${[
               { key: "method", label: "Model", title: "The impact categories of the methods of this project that characterise the flow: open one for all its flows",
                 value: (f) => f.label, tip: (f) => `${methods[f.method].name.join(" | ")} [${methods[f.method].unit}]: its impact model window` },
-              { key: "cf", label: "Factor", kind: "num", value: (f) => f.cf },
+              { key: "cf", label: "Factor", kind: "num", value: (f) => f.cf, ...(edit?.factor ? { width: 130, cell: edit.factor } : {}) },
               { key: "unit", label: "Unit", kind: "unit", width: 150, value: (f) => f.unit },
             ]} />
         </section>`}
@@ -128,7 +130,8 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
                 { key: "unit", label: "Unit", kind: "unit", width: 150, value: (f) => (f.cfs[0] === 0 ? "" : `${methods[method].unit} / ${u}`) },
               ]} />`}
         </section>`}
-      ${shown === "metadata" && html`
+      ${shown === "metadata" && edit?.working && html`<${FlowForm} working=${edit.working} info=${info} />`}
+      ${shown === "metadata" && !edit?.working && html`
         <section>
           <table class="kv">
             <tr><th>Name</th><td>${info.name}</td></tr>
@@ -156,7 +159,7 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
 // by its header to a tab bar or the edge of a pane (``onOpenTab``). Its panels open: a process (``onOpen(index, e)``), an
 // exchange (``onExchange(target, e)``), an impact model (``onModel(method, e)``), another flow of the same substance
 // (``onFlow(index, e)``; by default it replaces this one, in place). ``onInfo(info)``: the flow, once read.
-function FlowWindow({ target, win, docked, current: keptFlow, setCurrent: setKeptFlow, panel, setPanel, onInfo, method, methods, chartMethods, scope,
+function FlowWindow({ target, windowKey, win, docked, current: keptFlow, setCurrent: setKeptFlow, panel, setPanel, onInfo, method, methods, chartMethods, scope,
   onClose, onOpen, onExchange, onModel, onFlow, onOpenTab, onBack }) {
   const [ownFlow, setOwnFlow] = useState(target.flow);
   const [ownPanel, setOwnPanel] = useState(target.tab || null);
@@ -165,6 +168,8 @@ function FlowWindow({ target, win, docked, current: keptFlow, setCurrent: setKep
   const scoped = !!scope;  // opened from a process tab: its panels are in that product system
   useEffect(() => { setOwnFlow(target.flow); setOwnPanel(target.tab || null); }, [target.flow, target.x, target.y]);
   const { info, error } = useFlowInfo(current, method);
+  const windows = useContext(WindowsContext);
+  const edit = useFlowEdit(info, windowKey, methods);
   useEffect(() => { if (info) onInfo?.(info); }, [info]);
   const tabs = flowPanelsOf(info);
   const shown = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
@@ -177,21 +182,25 @@ function FlowWindow({ target, win, docked, current: keptFlow, setCurrent: setKep
   const keys = windowKeys({ tabs, shown, setTab, body, onClose: docked ? () => {} : onClose,
     toTabs: docked ? () => body.current?.closest(".window")?.querySelector(".panel-bar button.active")?.focus() : undefined });
   return html`
-    <${Window} docked=${docked} target=${target} win=${win} label="Flow" className="flow-window" width=${720} onClose=${onClose} onBack=${onBack}
-      onDock=${asTab}
+    <${Window} docked=${docked} target=${target} win=${win} label="Flow" className=${`flow-window ${edit.editing ? "editing" : ""}`} width=${720} onClose=${onClose} onBack=${onBack}
+      onDock=${asTab} edit=${edit.button}
+      compare=${info && windowKey ? { run: () => windows.compare(windowKey),
+        title: "Compare (c): this flow beside the other open ones, in a compare window" } : null}
       onKeyDown=${(e) => {
         // Ctrl/⌘+Enter: the flow in a new tab
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && asTab) { e.preventDefault(); e.stopPropagation(); asTab(); return; }
-        keys(e);
+        editKeys(edit.button, keys)(e);
       }}
-      head=${{ ...flowHead(info), extra: target.flows?.length > 1 && html`
+      head=${{ ...flowHead(info), ...(edit.staged || edit.locked ? { chips: html`${flowHead(info).chips}
+        ${edit.staged && html`<span class="chip">changes staged</span>`}${edit.locked && html`<span class="chip" title="Its database is locked">🔒 locked</span>`}` } : {}),
+        extra: target.flows?.length > 1 && html`
         <div class="flow-compartments" role="group" aria-label="Compartment">${target.flows.map((f, i) => html`
           <button class=${`chip ${f === current ? "active" : ""}`} onClick=${() => setCurrent(f)}>${target.labels?.[i] || `flow ${i + 1}`}</button>`)}</div>` }}>
       ${error && html`<div class="error">${error}</div>`}
       ${info && html`
         <${PanelBar} panels=${tabs} current=${shown} setCurrent=${setTab} label="Panels of the flow" />
         <${FlowPanels} info=${info} shown=${shown} method=${method} methods=${methods} chartMethods=${chartMethods} scope=${scope} scoped=${scoped}
-          onActivity=${onOpen} onFlow=${onFlow || setCurrent} onModel=${onModel} body=${body}
+          onActivity=${onOpen} onFlow=${onFlow || setCurrent} onModel=${onModel} edit=${edit} body=${body}
           onExchange=${(f, p, e) => onExchange({ flow: f, activities: [p.index], exchange: true }, e)} />`}
     <//>`;
 }
@@ -230,7 +239,7 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
   return html`
     <${TabUseContext.Provider} value=${use}>
     <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
-      <${FlowWindow} docked=${!float} target=${{ flow: start.flow, flows: start.flows, labels: start.labels, ...(float ? float.target : {}) }}
+      <${FlowWindow} docked=${!float} windowKey=${float?.key ?? id} target=${{ flow: start.flow, flows: start.flows, labels: start.labels, ...(float ? float.target : {}) }}
         win=${float?.win} onClose=${float?.onClose} onBack=${float?.onBack} onOpenTab=${float ? (root, place) => float.onDock(place) : undefined}
         current=${current} setCurrent=${setCurrent} panel=${tab} setPanel=${setTab} onInfo=${setInfo}
         method=${start.method ?? picks.method} methods=${model.methods} chartMethods=${picks.chartMethods} scope=${scope}

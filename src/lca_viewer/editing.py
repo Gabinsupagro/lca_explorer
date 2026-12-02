@@ -972,11 +972,63 @@ def _delete_flow(bd, database: str, code: str, processed: bool = True) -> dict:
     return {"database": database, "deleted": name}
 
 
+# What a change of a flow sets, and the key of the node it is written to
+_FLOW_KEYS = {"name": "name", "categories": "categories", "location": "location", "cas": "CAS number",
+              "formula": "formula", "synonyms": "synonyms", "comment": "comment"}
+
+
+def check_flow(spec: dict) -> None:
+    """What does not need the project to tell a change of a flow is wrong (:func:`_write_flow`)."""
+    if not (spec.get("database") and spec.get("code")):
+        raise ValueError("Say which flow to change")
+    changed = spec.get("set") or {}
+    unknown = set(changed) - set(_FLOW_KEYS)
+    if unknown:
+        raise ValueError(f"A flow's {', '.join(sorted(unknown))} cannot be changed")
+    if "name" in changed and not str(changed["name"] or "").strip():
+        raise ValueError("The flow needs a name")
+
+
+def _write_flow(bd, spec: dict) -> dict:
+    """Change an elementary flow in place: ``{"database", "code", "set": {"name", "categories", "location", "cas",
+    "formula", "synonyms", "comment"} (those changed), "fields": its other fields as typed, "was_fields"}``. Its code,
+    unit and type stay: the exchanges and impact methods that use it stay linked."""
+    from .sources import FLOW_TYPES, flow_fields
+
+    check_flow(spec)
+    try:
+        node = bd.get_node(database=spec["database"], code=spec["code"])
+    except Exception:
+        raise ValueError(f"No flow {spec['code']!r} in {spec['database']}") from None
+    if node.get("type") not in FLOW_TYPES:
+        raise ValueError(f"{node.get('name')} is not an elementary flow")
+    for key, value in (spec.get("set") or {}).items():
+        stored = _FLOW_KEYS[key]
+        if key == "formula" and "formula" not in node._data and "chemical formula" in node._data:
+            stored = "chemical formula"
+        if key in ("categories", "synonyms"):
+            value = [str(v) for v in value or []]
+            value = tuple(value) if key == "categories" or isinstance(node._data.get(stored), tuple) else value
+        if value in ("", None, [], ()):
+            node._data.pop(stored, None)
+        else:
+            node._data[stored] = value
+    if spec.get("fields") is not None:
+        for key, value in _field_changes(node._data, flow_fields(node._data), spec["fields"]).items():
+            if value is None:
+                node._data.pop(key, None)
+            else:
+                node._data[key] = value
+    node.save()
+    return {"database": spec["database"]}
+
+
 def apply_changes(project: str, changes: list[dict]) -> dict:
     """Make staged changes in one transaction, in order, then process the databases they touched once.
 
-    Each change: ``{"kind": "create" | "edit", "title", "spec"}`` (see :func:`write_dataset`) or
-    ``{"kind": "delete", "title", "database", "code"}`` (with ``"flow": true``: of an elementary flow). Later changes see the earlier ones (a dataset
+    Each change: ``{"kind": "create" | "edit", "title", "spec"}`` (see :func:`write_dataset`), ``{"kind": "flow",
+    "title", "spec"}`` (see :func:`_write_flow`) or ``{"kind": "delete", "title", "database", "code"}`` (with
+    ``"flow": true``: of an elementary flow). Later changes see the earlier ones (a dataset
     can be deleted after the one that used it). If one fails, none is made, the databases created
     for the changes are removed again, and the error says which one it was.
     Returns ``{"applied", "databases"}``.
@@ -1003,6 +1055,8 @@ def apply_changes(project: str, changes: list[dict]) -> dict:
                         if spec.get("new_database") and spec.get("database") in created:
                             spec["new_database"] = False  # made by an earlier change of this batch
                         done = _write(bd, project, spec, created, processed=False)
+                    elif change["kind"] == "flow":
+                        done = _write_flow(bd, change["spec"])
                     else:
                         raise ValueError(f"Unknown change {change['kind']!r}")
                 except Exception as e:
