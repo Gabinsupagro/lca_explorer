@@ -9,6 +9,11 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **Compare flows and impact models** as processes: the compare icon beside the pencil (key **c**) opens a compare
+  window with its own comparison list. Flows show their factors and information side by side; impact models their
+  factors and ratios to the baseline. The *Compare with* select of the impact model window is gone.
+- **Edit mode for flows and impact models** (the pencil, key **e**), staged and applied with the processes. Impact
+  models of the methods library are edited; an impact method of the project is not: ⋯ *Edit a copy…*.
 - **No top bar.** *LCA Explorer* and its version are at the right of the status bar, with the notices of the project
   (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); the welcome page has the *Settings*
   button there.

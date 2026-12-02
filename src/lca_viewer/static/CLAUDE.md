@@ -42,12 +42,15 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/markdown.js` | Markdown, for descriptions, read and typed | `Markdown`, `MarkdownField` |
 | `js/suggest.js` | Fields suggesting the values of the project (units, locations…) | `SuggestField`, `UnitField`, `LocationField`, `useProjectValues` |
 | `js/uncertainty.js` | Uncertainty and pedigree of exchanges: types, parameters, words, checks | `uncertaintyText`, `uncertaintySummary`, `UNCERTAINTY_TYPES`, `PEDIGREE` |
+| `js/object-forms.js` | The edited form of a flow and of a library impact model: read, diff, staged change | `OBJECT_KINDS`, `FLOW_FIELD_KEYS`, `flowBase`, `modelFactorKey` |
 | `js/edit.js` | Editing: the working copies of datasets and their diff, the fields of the windows being edited, the *New process* dialog, the *Changes* panel | `useWorking`, `Field`, `EditState`, `AddExchange`, `NewProcessDialog`, `ChangesPanel`, `datasetMenu`, `quickEdit` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
 | `js/steps.js` | The steps of a tree as data: their names, and the changes that cancel or update one (*Breadcrumb*) | `describeEdit`, `withoutGroup`, `withoutMerge`, `withoutName`, `withoutProductChange`, `updateCutoffStep` |
 | `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |
 | `js/exchange-editor.js` | Under a row being edited: all its fields | `ExchangeEditor` |
 | `js/exchanges.js` | Exchanges: exchange window, *Exchanges* panel | `ProcessExchanges`, `ExchangeWindow`, `ExchangeMeta` |
+| `js/model-edit.js` | Edit mode of an impact model window: library models, *Edit a copy…* | `useModelEdit`, `FactorField` |
+| `js/flow-edit.js` | Edit mode of a flow window | `useFlowEdit`, `FlowForm` |
 | `js/flow-window.js` | The flow window and flow tab | `FlowTab` |
 | `js/model-window.js` | The impact model window and tab, *Unlinked flows* | `ModelTab` |
 | `js/impacts.js` | *Impacts* and its sub-panels (*Multi indicator*, *By process*, *By flow*, *By rule*, *Uncharacterised*) | `ImpactsPanels`, `MultiIndicator`, `ProcessContributions`, `FlowContribution`, `GlobalPanel`, `UncharacterisedPanel` |
@@ -56,6 +59,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/process-window.js` | The process window and its panels, the dataset window | `ProcessWindow`, `DatasetWindow` |
 | `js/process-tab.js` | A process tab (`TabTree`): view state, tree, keys, floating windows | `TabTree` |
 | `js/compare.js` | The compare window and compare tab: *Compare with* (compared processes, baseline), its panels | `CompareTab`, `compareLabels` |
+| `js/object-compare.js` | The compare window of flows and of impact models | `ObjectCompareTab`, `objectCompareTitle` |
 | `js/explorer.js` | The *Process explorer* panel: the search of its root, its tree | `ProcessExplorer` |
 | `js/biosphere.js` | The *Biosphere* panel: the search of the elementary flows | `BiospherePanel` |
 | `js/sidebar.js` | The left sidebar (its vertical panel bar, its search icon, its foot) | `LeftSidebar`, `PanelsFollow` |

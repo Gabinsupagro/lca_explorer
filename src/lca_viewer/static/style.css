@@ -1428,7 +1428,6 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .kind-mark.model { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 6px;
   border-radius: 5px; background: var(--kind-model-soft); color: var(--kind-model); vertical-align: -4px; }
 .model-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
-.model-controls .compare-with select { max-width: 260px; }
 /* ref. (the method of the window) and comp. (the one it is compared with): tags beside their names, units under the
    factor columns; a unit that differs from the reference's is flagged */
 .role-tag { display: inline-block; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 500; vertical-align: 2px;
@@ -1526,15 +1525,31 @@ section.fold.model-unlinked { margin-top: 10px; }
 }
 
 /* ------------------------------------------------------------------ Edit mode (a window's pencil)
-   Only the process window being edited changes colour: its tab, header line, frame and accent. */
-.window.process-window.editing, .pane.editing, .pane-tab.editing { --kind: var(--edit); }
-.window.process-window.editing { --accent: var(--edit); --accent-soft: var(--edit-soft); --bar: var(--edit-bar); }
-.window.process-window.editing > .window-header, .pane-tab.editing { background: var(--edit-soft); }
+   Only the window being edited changes colour: its tab, header line, frame and accent. */
+.window.editing, .pane.editing, .pane-tab.editing { --kind: var(--edit); }
+.window.editing { --accent: var(--edit); --accent-soft: var(--edit-soft); --bar: var(--edit-bar); }
+.window.editing > .window-header, .pane-tab.editing { background: var(--edit-soft); }
 .window-header-icons button.edit-btn, .window-header-icons button.compare-btn, .window-header-icons button.dock-btn { display: inline-flex; align-items: center; color: var(--muted); }
 .window-header-icons button.compare-btn:hover, .window-header-icons button.dock-btn:hover { color: var(--text); }
 .window-header-icons button.edit-btn.active { color: var(--edit); border-color: var(--edit); background: var(--panel); }
 .info-body table.exchange-editor td textarea.field.text-field { height: auto; min-height: 40px; line-height: 1.45; }
 .info-body .recorded table.kv th { white-space: nowrap; padding-right: 12px; }  /* a field name in full */
+
+/* Flow and impact model windows being edited: factors typed in their rows, what was added above the table */
+.factor-edit { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.factor-edit input.field.short { width: 88px; text-align: right; }
+.factor-edit.changed input.field { border-color: var(--edit); background: var(--edit-soft); }
+.factor-edit button.factor-act { border: none; background: none; padding: 0 2px; color: var(--muted); line-height: 1; }
+.factor-edit button.factor-act:hover { color: var(--bar-negative); }
+.model-edit { margin-bottom: 10px; }
+.model-edit table.kv td .field, .info-body section > table.kv td input.field { width: 100%; box-sizing: border-box; }
+.model-edit table.kv td .factor-edit input.field.short { width: 88px; }
+.model-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.model-add > :last-child { flex: 1; min-width: 220px; }
+.info-body table.model-added th { width: auto; padding-right: 12px; }
+/* The compare window of flows: a line that differs from one flow to another */
+.compare-information tbody th { font-weight: 400; }
+.compare-information tbody tr.differs > th, .compare-information tbody tr.differs > td { font-weight: 600; }
 
 /* Impacts lists (*By process*, *By flow*): a group or merged row (its chevron, its actions, its name being typed) and the
    rows of a group unfolded */

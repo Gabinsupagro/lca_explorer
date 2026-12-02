@@ -93,7 +93,7 @@ const compareTitle = (root) => ({ compare: true, name: "Compare", process: root 
 // compare tab with its process in grey
 function tabTitleNames(title) {
   if (!title) return { main: "New tab", qual: "" };
-  if (title.compare) return { main: title.name, qual: title.process ? processLabel(title.process) : "" };
+  if (title.compare) return { main: title.name, qual: title.what ? title.of || "" : title.process ? processLabel(title.process) : "" };
   if (title.model !== undefined) return { main: title.name, qual: "" };
   if (title.flow !== undefined) return flowTitleNames({ name: title.name, place: title.location });
   return processNames(title);
@@ -105,6 +105,7 @@ const kindOfTitle = (title) => (title?.compare ? "compare" : title?.model !== un
 // parts the rest does not (the Name display)
 function tabTip(title) {
   if (!title) return "New tab: choose a process";
+  if (title.compare && title.what) return `Compare window of ${title.what === "flow" ? "flows" : "impact models"}${title.of ? `, baseline: ${title.of}` : ""}`;
   if (title.compare) return `Compare window${title.process ? `, baseline: ${title.process.name} (${title.process.location})` : ""}`;
   if (title.model !== undefined) return `Impact model: ${title.name}`;
   const full = `${title.reference_product ? `${title.reference_product} | ` : ""}${title.name}${title.location ? ` (${title.location})` : ""}`;

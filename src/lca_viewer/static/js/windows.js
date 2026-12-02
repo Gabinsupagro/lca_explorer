@@ -22,7 +22,7 @@ function focusLabel(info, title) {
   if (!title) return null;
   if (title.compare) {
     const { qual } = tabTitleNames(title);
-    return `Compare · ${qual || "no process"}`;
+    return `Compare · ${qual || (title.what ? `no ${title.what === "flow" ? "flow" : "impact model"}` : "no process")}`;
   }
   if (title.model !== undefined) {
     const method = info.methods[title.model];

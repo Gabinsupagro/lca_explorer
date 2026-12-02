@@ -1231,6 +1231,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
                 "name": columns["name"][n], "compartment": columns["place"][n], "unit": columns["unit"][n],
                 "top": columns["compartment"][n], "sub": columns["subcompartment"][n],
                 "flows": [int(f)], "compartments": [columns["place"][n]], "emitters": int(columns["emitters"][n]),
+                "node": str(flows["id"].iat[f]) if "id" in flows else None,  # its node (as text: too large for the page's numbers)
                 "amount": columns["amount"][n] if s is not None else None,
                 "a": side["a"], "b": side.get("b"),
                 "ratio": None if ratio is None or ratio != ratio else ratio,  # NaN: not both
@@ -1442,12 +1443,20 @@ class DatasetRequest(BaseModel):
     """See :func:`lca_viewer.editing.write_dataset`."""
 
 
+class FlowFactorsRequest(BaseModel):
+    folder: str
+    project: str
+    node: int
+    names: list[list[str]]
+
+
 class StageRequest(BaseModel):
     folder: str
     project: str
     change: dict
-    """``{"id"?, "kind": "create" | "edit" | "delete", "title", "database", "code"?, "spec"?, "form"?}``:
-    ``spec`` as :func:`lca_viewer.editing.write_dataset` takes it; ``form`` is what the page needs to
+    """``{"id"?, "kind": "create" | "edit" | "delete" | "flow" | "model", "title", "database", "code"?, "spec"?,
+    "form"?}``: ``spec`` as :func:`lca_viewer.editing.apply_changes` takes it (a model of the library: see
+    ``check_model``); ``form`` is what the page needs to
     open the change again."""
 
 
@@ -2824,6 +2833,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                                      f"{'it' if len(hit) == 1 else 'them'} in Projects to change what it contains")
 
     def touched_by(change: dict) -> set[str]:
+        if change.get("kind") == "model":  # of the methods library: no database of the project
+            return set()
         return {d for d in (change.get("database"), (change.get("spec") or {}).get("database")) if d}
 
     @app.post("/api/brightway/lock")
@@ -2856,6 +2867,29 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             affected = touched
         return {"changes": changes, "affected": affected, "locked": locked_read(folder, project)}
 
+    def check_model(spec: dict) -> None:
+        """A change of a model of the library that can be made: ``{"id", "name"?, "unit"?, "description"?, "set":
+        factors, "remove": [[database, code]]}``."""
+        try:
+            method = library.get(str(spec.get("id") or ""))
+            if "name" in spec:
+                name = methods_library.clean_name(spec["name"])
+                if name != method["name"]:
+                    library._free(name, method.get("source") or "", but=method["id"])
+            for factor in spec.get("set") or []:
+                methods_library._factor(factor)
+        except KeyError:
+            raise HTTPException(400, "This model is no longer in the methods library") from None
+        except (ValueError, TypeError) as e:
+            raise HTTPException(400, str(e)) from None
+
+    def write_model(spec: dict) -> None:
+        meta = {k: spec[k] for k in ("name", "unit", "description") if k in spec}
+        if meta:
+            library.update(spec["id"], **meta)
+        if spec.get("set") or spec.get("remove"):
+            library.set_factors(spec["id"], spec.get("set") or [], spec.get("remove") or [])
+
     @app.get("/api/brightway/staged")
     def staged(folder: str, project: str):
         """The changes staged for a project, in the order they will be made."""
@@ -2863,19 +2897,21 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     @app.post("/api/brightway/staged")
     def stage(req: StageRequest):
-        """Stage a change of a process (nothing is written to Brightway until it is applied). A
-        change of a process already staged takes its place."""
+        """Stage a change of a process, an elementary flow or an impact model of the methods library (nothing is
+        written until it is applied). A change of one already staged takes its place."""
         from . import editing
 
         folder, change = folder_of(req.folder), dict(req.change)
-        if change.get("kind") not in ("create", "edit", "delete"):
+        if change.get("kind") not in ("create", "edit", "delete", "flow", "model"):
             raise HTTPException(400, f"Unknown change {change.get('kind')!r}")
         check_unlocked(folder, req.project, touched_by(change))
         if change["kind"] == "delete" and not (change.get("database") and change.get("code")):
             raise HTTPException(400, "Say which dataset to delete")
-        if change["kind"] != "delete":
+        if change["kind"] == "model":
+            check_model(change.get("spec") or {})
+        elif change["kind"] != "delete":
             try:
-                editing.check_spec(change.get("spec") or {})
+                (editing.check_flow if change["kind"] == "flow" else editing.check_spec)(change.get("spec") or {})
             except (KeyError, ValueError, TypeError) as e:
                 raise HTTPException(400, str(e) if isinstance(e, ValueError) else f"Incomplete change: {e}")
         change["id"] = change.get("id") or uuid.uuid4().hex[:10]
@@ -2893,8 +2929,9 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
 
     @app.post("/api/brightway/apply")
     def apply_staged(req: ApplyRequest):
-        """Make the staged changes of a project in one transaction (``lca-viewer apply``), then build
-        the project again and open it (unless ``rebuild`` is false)."""
+        """Make the staged changes of a project: those of processes and flows in one transaction (``lca-viewer
+        apply``), then those of models of the methods library; then build the project again and open it (unless
+        ``rebuild`` is false)."""
         import json
         import tempfile
 
@@ -2905,28 +2942,93 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             raise HTTPException(400, "No change is staged")
         check_unlocked(folder, req.project, {d for c in changes for d in touched_by(c)})  # locked since they were staged
 
+        def done_with(made: list[dict]) -> None:
+            staged_write(folder, req.project, [c for c in staged_read(folder, req.project) if c not in made])
+
         def work(job):
-            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
-                json.dump(changes, f)
-            try:
-                job["message"] = f"Making {len(changes)} change{'s' if len(changes) > 1 else ''} in {req.project}"
-                cli(job, folder, ["apply", f.name, "--project", req.project], lambda line: None)
-            finally:
-                Path(f.name).unlink(missing_ok=True)
-            staged_write(folder, req.project, [c for c in staged_read(folder, req.project) if c not in changes])
+            models = [c for c in changes if c.get("kind") == "model"]
+            others = [c for c in changes if c.get("kind") != "model"]
+            for c in models:  # checked first: nothing is written if one cannot be
+                check_model(c["spec"])
+            job["message"] = f"Making {len(changes)} change{'s' if len(changes) > 1 else ''} in {req.project}"
+            if others:
+                with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+                    json.dump(others, f)
+                try:
+                    cli(job, folder, ["apply", f.name, "--project", req.project], lambda line: None)
+                finally:
+                    Path(f.name).unlink(missing_ok=True)
+                done_with(others)
+            for c in models:
+                write_model(c["spec"])
+                done_with([c])
             done = {"applied": len(changes), "message": f"{len(changes)} change{'s' if len(changes) > 1 else ''} made"}
             affected = staged_view(folder, req.project, changes)["affected"]
             done["affected"] = affected
-            if affected and not req.rebuild:
+            if (affected or models) and not req.rebuild:
                 done["message"] += f"; {req.project} has to be built again to show them"
-            if affected and req.rebuild:
+            if (affected or models) and req.rebuild:
                 try:
-                    done.update(run(job, LoadRequest(brightway=folder, project=req.project, rebuild=True, reopen=True)))
+                    # models of the library alone: the build reads the methods again, not the databases
+                    done.update(run(job, LoadRequest(brightway=folder, project=req.project, rebuild=bool(affected), reopen=True)))
                 except ValueError as e:
                     raise ValueError(f"The changes were made, but building {req.project} failed: {e}") from None
             return done
 
         return start(f"{req.project}", ("apply", folder, req.project), work)
+
+    @app.get("/api/brightway/flow")
+    def read_flow(folder: str, project: str, id: int):
+        """An elementary flow as its database holds it, to edit it; ``locked``: its database is locked."""
+        folder = folder_of(folder)
+        try:
+            read = sources.read_flow(folder, project, id)
+        except (FileNotFoundError, ValueError) as e:
+            raise HTTPException(404, str(e))
+        return {**read, "locked": read["database"] in locked_read(folder, project)}
+
+    def library_on_flows(folder: str, project: str, name: list[str], find) -> dict | None:
+        """The library's model of ``name`` with its factors on the project's flows, each with the node ids of the
+        flows it applies to (``nodes``), found as the project's build found them."""
+        method = find(name)
+        if method is None:
+            return None
+        kept = method_inventory.cache_mappings(project_cache.read_project(cache_of(folder, project)))
+        resolved = library.resolve(method, folder, project, kept.get(tuple(name), []))
+        factors = [{**{k: factor[k] for k in ("database", "code", "name", "categories", "unit", "cf")},
+                    "nodes": [str(flow["id"]) for flow, _ in found["targets"]]}
+                   for factor, found in zip(method["factors"], resolved)]
+        return {"id": method["id"], "name": method["name"], "source": method.get("source") or "",
+                "model_name": name, "unit": method["unit"], "description": method.get("description", ""),
+                "factors": factors}
+
+    @app.get("/api/brightway/model-edit")
+    def read_library_model(folder: str, project: str, name: str):
+        """A model of the methods library as a window edits it (``name``: its name in the build, a JSON list)."""
+        import json
+
+        folder = folder_of(folder)
+        project_in(folder, project)
+        try:
+            read = library_on_flows(folder, project, [str(p) for p in json.loads(name)], library.finder())
+        except (FileNotFoundError, ValueError, TypeError) as e:
+            raise HTTPException(400, str(e))
+        if read is None:
+            raise HTTPException(404, "This model is no longer in the methods library")
+        return read
+
+    @app.post("/api/brightway/flow-factors")
+    def flow_factors(req: FlowFactorsRequest):
+        """The factors of models of the library on one flow of a project (``node``), to edit them from its window."""
+        folder = folder_of(req.folder)
+        project_in(folder, req.project)
+        find = library.finder()
+        models = []
+        for name in req.names:
+            read = library_on_flows(folder, req.project, name, find)
+            if read is not None:
+                models.append({**read, "factors": [f for f in read["factors"] if str(req.node) in f["nodes"]]})
+        return {"models": models}
 
     @app.get("/api/brightway/dataset")
     def read_dataset(folder: str, project: str, database: str, code: str):
