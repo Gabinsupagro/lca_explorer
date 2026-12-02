@@ -38,6 +38,11 @@ Changes on `dev`, not released yet.
 - **Edit mode for flows and impact models** (the pencil, key **e**), staged and applied with the processes. Impact
   models of the methods library and impact methods of the project are edited; ⋯ *Edit a copy…* leaves a method of
   the project as it is.
+- **Choose default columns in *Settings › View options*:** those of the tree's *List* display for a new tab, and those
+  of the *Exchanges* panel, *Used by*, *Alternatives* and *Uncharacterised flows* (the same choice as each list's own
+  columns menu). *Default settings* resets them. The page is in three sections: *Explore*, *Columns* and *Exchanges panel*.
+- **The tree's columns are in its view options too:** *Columns ▾* under *Display*, and *Default columns* in that menu
+  and in the headers' right-click menu.
 - **No top bar.** *LCA Explorer* and its version are at the right of the status bar, with the notices of the project
   (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); the welcome page has the *Settings*
   button there.

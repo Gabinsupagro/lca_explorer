@@ -9,15 +9,16 @@ import { clearDefaults, hasDefaults, loadSetting, saveSetting } from "./prefs.js
 import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey } from "./names.js";
 import { COLOR_MODES, colorFor, colorHex, colorModeLabel } from "./colors.js";
 import {
-  CUTOFF_MODES, DEFAULT_RULE_LABELS, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, groupingOf, ORGANIZE,
+  COLUMNS, CUTOFF_MODES, DEFAULT_RULE_LABELS, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, groupingOf, ORGANIZE,
   ORGANIZE_FLOWS, ORGANIZE_FLOWS_HINTS, ORGANIZE_HINTS, organizeLabel, processGrouping, recordedFields
 } from "./rows.js";
 import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
 import { SourceIcon } from "./icons.js";
 import { Modal } from "./overlays.js";
 import { MenuSelect } from "./menus.js";
-import { NumberInput } from "./controls.js";
+import { Fold, NumberInput } from "./controls.js";
 import { ImpactModelList, methodNamed, modelCycle, NameDisplay } from "./picks.js";
+import { chooseColumns, columnShown, NO_CHOICE, readColumnChoice, saveColumnChoice } from "./list.js";
 import { defaultRuleSet, PaletteSwitch, PRESETS, ruleKey } from "./rules.js";
 import { MethodsLibrary } from "./methods-library.js";
 
@@ -91,6 +92,23 @@ const SECTIONS = [["view", "View options"], ["names", "Name display"], ["methods
 // The settings each section keeps (prefs.js ``loadSetting``): its *Default settings* clears them. ``names``: the name
 // display, set here and from the panels of the left sidebar
 const SECTION_SETTINGS = { view: ["view", "newTab", "exchangeSections"], names: ["naming", "modelNames"], methods: ["methods"], rules: ["rules"] };
+// The lists whose columns *View options* chooses: the ``columnsKey`` of each (list.js) and its columns after the name,
+// as the list declares them (``hidden``: not shown at first; tests/test_view_settings_static.py keeps the two alike)
+const SETTINGS_LISTS = [
+  { key: "exchangeColumns", name: "Exchanges panel", hint: "The exchanges of a process, after their name.", columns: [
+    { key: "place", label: "Location / compartment" }, { key: "amount", label: "Amount" }, { key: "unit", label: "Unit" },
+    { key: "comment", label: "Comment" }, { key: "uncertainty", label: "Uncertainty", hidden: true },
+    { key: "pedigree", label: "Pedigree", hidden: true }, { key: "formula", label: "Formula", hidden: true }] },
+  { key: "usedByColumns", name: "Used by", hint: "The processes using a product (or treated by a treatment).", columns: [
+    { key: "per_unit", label: "Per unit" }, { key: "unit", label: "Unit" }, { key: "flow", label: "In chain" },
+    { key: "chain_unit", label: "Unit in chain" }, { key: "share", label: "Share" }] },
+  { key: "alternativesColumns", name: "Alternatives", hint: "The processes making the same product.", columns: [
+    { key: "per_unit", label: "Impact" }, { key: "unit", label: "Unit" }, { key: "relative", label: "vs. current" }] },
+  { key: "coverageColumns", name: "Uncharacterised flows", hint: "Impacts: the flows the main model has no factor for.", columns: [
+    { key: "amount", label: "Amount" }, { key: "unit", label: "Unit" }, { key: "emitters", label: "Processes" },
+    { key: "methods", label: "Models" }, { key: "reference", label: "Reference" }] },
+];
+const listChanged = (list, choice) => list.columns.some((c) => columnShown(choice, c) !== !c.hidden);
 const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
 
 // A setting kept in the browser: its value (null: its default) and a setter that takes a value or a function of the
@@ -133,8 +151,8 @@ function Choices({ value, options, onChange, label }) {
         onClick=${() => onChange(k)}>${text}</button>`)}
     </span>`;
 }
-const Switch = ({ on, onChange, label }) => html`
-  <label class="setting-switch"><input type="checkbox" checked=${on} onChange=${(e) => onChange(e.target.checked)} /> ${label}</label>`;
+const Switch = ({ on, onChange, label, title }) => html`
+  <label class="setting-switch" title=${title}><input type="checkbox" checked=${on} onChange=${(e) => onChange(e.target.checked)} /> ${label}</label>`;
 
 // The app's settings: a list of sections at the left, the settings of the one chosen at the right. ``section``: the one
 // it opens at (true or none: the first). ``info``, ``picks``: of the database open (none: the sections that need one
@@ -146,19 +164,25 @@ function SettingsDialog({ info, picks, section, onClose }) {
     naming: useSetting("naming"), modelNames: useSetting("modelNames"),
     methods: useSetting("methods"), rules: useSetting("rules"),
   };
+  // The columns of the lists are theirs (list.js keeps them, one choice per list): shown and chosen here too
+  const [listColumns, setListColumns] = useState(() => Object.fromEntries(SETTINGS_LISTS.map((l) => [l.key, readColumnChoice(l.key)])));
+  const chooseList = (key, choice) => { saveColumnChoice(key, choice); setListColumns((all) => ({ ...all, [key]: choice })); };
+  const listsChanged = SETTINGS_LISTS.some((l) => listChanged(l, listColumns[l.key]));
   const resetSection = (key) => {
+    if (key === "view") SETTINGS_LISTS.forEach((l) => chooseList(l.key, NO_CHOICE));
     (SECTION_SETTINGS[key] || []).forEach((name) => settings[name][1](null));
     if (key === "colours" && picks) picks.setPalette("auto");
     if (key === "names" && picks) { picks.setNaming({ recipe: { ...DEFAULT_RECIPE } }); picks.setNameFormat({ ...DEFAULT_NAME_FORMAT }); }
   };
   // (the name display is saved by its own editors: read again)
   const changed = (key) => (SECTION_SETTINGS[key] || []).some((name) => (key === "names" ? loadSetting(name, null) : settings[name][0]) != null)
+    || (key === "view" && listsChanged)
     || (key === "colours" && !!picks && (picks.palette !== "auto" || Object.keys(picks.ruleColors || {}).length > 0));
   const kept = SECTIONS.map(([key]) => key);
   const anyChanged = kept.some(changed);
   const resetAll = () => {
     if (!window.confirm("Back to the settings of a first start, in every section, and the name display? The colours of the project open go back to the automatic palette. "
-      + "The defaults saved for the lists (their filters, sorts and cut-offs, Default ▾) go back to the app's own.")) return;
+      + "The defaults saved for the lists (their filters, sorts and cut-offs, Default ▾) go back to the app's own, and the columns of the lists of View options to those of a first start.")) return;
     kept.forEach(resetSection);
     clearDefaults();
   };
@@ -180,7 +204,7 @@ function SettingsDialog({ info, picks, section, onClose }) {
               onClick=${() => setAt(key)}>${label}</button>`)}
         </nav>
         <div class="settings-page" key=${at}>
-          <${Page} info=${info} picks=${picks} settings=${settings} onReset=${() => resetSection(at)} changed=${changed(at)} />
+          <${Page} info=${info} picks=${picks} settings=${settings} listColumns=${listColumns} chooseList=${chooseList} onReset=${() => resetSection(at)} changed=${changed(at)} />
         </div>
       </div>
     <//>`;
@@ -202,8 +226,9 @@ function NameSettings({ info, picks, onReset, changed }) {
 }
 
 // ---------------------------------------------------------------- View options
-// The default view of a new process tab (rows.js ``defaultView``, ``defaultStart``)
-function ViewSettings({ info, settings, onReset, changed }) {
+// The default view of a new process tab (rows.js ``defaultView``, ``defaultStart``), and what the lists show
+// (``SETTINGS_LISTS``)
+function ViewSettings({ info, settings, listColumns, chooseList, onReset, changed }) {
   const [, setSaved] = settings.view;
   const [newTab, setNewTab] = settings.newTab;
   const [exchangeSections, setExchangeSections] = settings.exchangeSections;
@@ -212,6 +237,18 @@ function ViewSettings({ info, settings, onReset, changed }) {
   const grouping = groupingOf(view);
   const none = { value: "none", label: "None" };
   const colorMode = view.groupColors ? view.colorBy || "group" : "none";
+  const setColumn = (id, on) => set({ columns: COLUMNS.map((c) => c.id).filter((x) => (x === id ? on : view.columns.includes(x))) });
+  const columnSwitches = (columns) => columns.map((c) => html`<${Switch} key=${c.id} label=${c.label} title=${c.hint}
+    on=${view.columns.includes(c.id)} onChange=${(on) => setColumn(c.id, on)} />`);
+  // The switches of the columns of a list (``SETTINGS_LISTS``)
+  const listSwitches = (list) => {
+    const choice = listColumns[list.key];
+    const shown = list.columns.filter((c) => columnShown(choice, c)).map((c) => c.key);
+    const turn = (key, on) => chooseList(list.key, chooseColumns(choice, list.columns, list.columns.map((c) => c.key)
+      .filter((k) => (k === key ? on : shown.includes(k)))));
+    return html`<span class="setting-row">${list.columns.map((c) => html`<${Switch} key=${c.key} label=${c.label}
+      on=${shown.includes(c.key)} onChange=${(on) => turn(c.key, on)} />`)}</span>`;
+  };
   return html`
     <${SectionHead} title="View options" note="The view a new process tab starts with (a tab opened from another starts with that one's). Each tab changes its own in its view options."
       onReset=${onReset} changed=${changed} />
@@ -219,53 +256,66 @@ function ViewSettings({ info, settings, onReset, changed }) {
       <${Choices} label="A new tab starts with" value=${newTab === "last" ? "last" : "default"} onChange=${(k) => setNewTab(k === "last" ? "last" : null)}
         options=${[["default", "Default view", "The view options below"], ["last", "Last tab's", "The view options of the tab changed last"]]} />
     <//>
-    <${Setting} name="Display" hint="How the tree shows: a list, boxes and arrows, or bands as wide as their impact.">
-      <${Choices} label="Display" value=${view.display} onChange=${(display) => set({ display })} options=${DISPLAYS} />
-    <//>
-    <${Setting} name="Cut-off" hint="The smallest rows go to others, with those without impact; 0 shows every row.">
-      <span class="setting-row">
-        <${NumberInput} value=${view.cutoff} min=${0} step="any" onValue=${(cutoff) => set({ cutoff: Math.max(0, cutoff) })} aria-label="Cut-off" class="cutoff-input" />
-        <${MenuSelect} label="Cut-off by" value=${view.cutoffBasis} onChange=${(cutoffBasis) => set({ cutoffBasis })}
-          options=${Object.entries(CUTOFF_MODES).map(([k, m]) => ({ value: k, label: `${m.unit} ${m.label}`, title: m.hint }))} />
-      </span>
-    <//>
-    <${Setting} name="Organise by" hint="Headings in the list, nothing grouped: one choice for the rows below a process, one for the direct emissions.">
-      <span class="setting-row">
-        <${MenuSelect} label="Organise the processes by" value=${view.organize || "none"} onChange=${(organize) => set({ organize })}
-          options=${[none, ...[...new Set([...Object.keys(ORGANIZE).filter((k) => k !== "activity_type" || !info
+    <${Fold} id="settings.view.explore" title="Explore">
+      <${Setting} name="Display" hint="How the tree shows: a list, boxes and arrows, or bands as wide as their impact.">
+        <${Choices} label="Display" value=${view.display} onChange=${(display) => set({ display })} options=${DISPLAYS} />
+      <//>
+      <${Setting} name="Cut-off" hint="The smallest rows go to others, with those without impact; 0 shows every row.">
+        <span class="setting-row">
+          <${NumberInput} value=${view.cutoff} min=${0} step="any" onValue=${(cutoff) => set({ cutoff: Math.max(0, cutoff) })} aria-label="Cut-off" class="cutoff-input" />
+          <${MenuSelect} label="Cut-off by" value=${view.cutoffBasis} onChange=${(cutoffBasis) => set({ cutoffBasis })}
+            options=${Object.entries(CUTOFF_MODES).map(([k, m]) => ({ value: k, label: `${m.unit} ${m.label}`, title: m.hint }))} />
+        </span>
+      <//>
+      <${Setting} name="Organise by" hint="Headings in the list, nothing grouped: one choice for the rows below a process, one for the direct emissions.">
+        <span class="setting-row">
+          <${MenuSelect} label="Organise the processes by" value=${view.organize || "none"} onChange=${(organize) => set({ organize })}
+            options=${[none, ...[...new Set([...Object.keys(ORGANIZE).filter((k) => k !== "activity_type" || !info
+              || info.group_by_fields.includes(k)), ...recordedFields(info?.group_by_fields)])]
+              .map((k) => ({ value: k, label: organizeLabel(k), title: ORGANIZE_HINTS[k] }))]} />
+          <${MenuSelect} label="Organise the flows by" value=${view.organizeFlows || "none"} onChange=${(organizeFlows) => set({ organizeFlows })}
+            options=${[{ ...none, label: "Flows: none" }, ...Object.entries(ORGANIZE_FLOWS).map(([k, label]) => ({ value: k, label: `Flows: ${label.toLowerCase()}`, title: ORGANIZE_FLOWS_HINTS[k] }))]} />
+        </span>
+      <//>
+      <${Setting} name="Group by" hint="One row for the rows that share a rule, a product or a field: one grouping of the processes, one of the flows.">
+        <span class="setting-row">
+          <${Switch} label="Rules" on=${view.groupByRules !== false} onChange=${(groupByRules) => set({ groupByRules })} />
+          <${MenuSelect} label="Group the processes by" value=${grouping.processes || "none"} onChange=${(k) => set(processGrouping(k === "none" ? null : k))}
+            options=${[none, { value: "product", label: "Product", title: "Suppliers of one product" },
+              ...(info?.group_by_fields || []).map((f) => ({ value: f, label: fieldLabel(f, false) }))]} />
+          <${MenuSelect} label="Group the flows by" value=${grouping.flows || "none"} onChange=${(k) => set(flowGrouping(k === "none" ? null : k))}
+            options=${[{ ...none, label: "Flows: none" }, ...["name", "compartment", "subcompartment"].map((f) => ({ value: f, label: `Flows: ${FLOW_FIELD_LABELS[f]}` }))]} />
+        </span>
+      <//>
+      <${Setting} name="Color by" hint="Rows, bars and groups coloured by their rule, their exchange type or a field (their colours: Colours).">
+        <${MenuSelect} label="Color by" value=${colorMode} onChange=${(k) => set(k === "none" ? { groupColors: false } : { groupColors: true, colorBy: k })}
+          options=${[none, ...[...new Set([...Object.keys(COLOR_MODES).filter((k) => k !== "activity_type" || !info
             || info.group_by_fields.includes(k)), ...recordedFields(info?.group_by_fields)])]
-            .map((k) => ({ value: k, label: organizeLabel(k), title: ORGANIZE_HINTS[k] }))]} />
-        <${MenuSelect} label="Organise the flows by" value=${view.organizeFlows || "none"} onChange=${(organizeFlows) => set({ organizeFlows })}
-          options=${[{ ...none, label: "Flows: none" }, ...Object.entries(ORGANIZE_FLOWS).map(([k, label]) => ({ value: k, label: `Flows: ${label.toLowerCase()}`, title: ORGANIZE_FLOWS_HINTS[k] }))]} />
-      </span>
+            .map((k) => ({ value: k, label: colorModeLabel(k) }))]} />
+      <//>
+      <${Setting} name="Rows" hint="Hide the others rows; show a process made of only one process as that process.">
+        <span class="setting-row">
+          <${Switch} label="Hide others" on=${!!view.hideOthers} onChange=${(hideOthers) => set({ hideOthers })} />
+          <${Switch} label="Collapse singletons" on=${!!view.collapseSingletons} onChange=${(collapseSingletons) => set({ collapseSingletons })} />
+        </span>
+      <//>
     <//>
-    <${Setting} name="Group by" hint="One row for the rows that share a rule, a product or a field: one grouping of the processes, one of the flows.">
-      <span class="setting-row">
-        <${Switch} label="Rules" on=${view.groupByRules !== false} onChange=${(groupByRules) => set({ groupByRules })} />
-        <${MenuSelect} label="Group the processes by" value=${grouping.processes || "none"} onChange=${(k) => set(processGrouping(k === "none" ? null : k))}
-          options=${[none, { value: "product", label: "Product", title: "Suppliers of one product" },
-            ...(info?.group_by_fields || []).map((f) => ({ value: f, label: fieldLabel(f, false) }))]} />
-        <${MenuSelect} label="Group the flows by" value=${grouping.flows || "none"} onChange=${(k) => set(flowGrouping(k === "none" ? null : k))}
-          options=${[{ ...none, label: "Flows: none" }, ...["name", "compartment", "subcompartment"].map((f) => ({ value: f, label: `Flows: ${FLOW_FIELD_LABELS[f]}` }))]} />
-      </span>
+    <${Fold} id="settings.view.columns" title="Columns">
+      <p class="setting-hint settings-note">What each shows after its first column. A tab's tree takes these when it is new; a list's are the same choice as its own columns menu (a right-click on its headers).</p>
+      <${Setting} name="Tree" hint="The List display of Explore. A tab changes its own: Columns ▾ under Display, or a right-click on the headers.">
+        <span class="setting-columns">
+          <span class="setting-row">${columnSwitches(COLUMNS.filter((c) => !c.exchange))}</span>
+          <span class="setting-row"><span class="muted">Exchange data</span> ${columnSwitches(COLUMNS.filter((c) => c.exchange))}</span>
+        </span>
+      <//>
+      ${SETTINGS_LISTS.map((list) => html`<${Setting} key=${list.key} name=${list.name} hint=${list.hint}>${listSwitches(list)}<//>`)}
     <//>
-    <${Setting} name="Color by" hint="Rows, bars and groups coloured by their rule, their exchange type or a field (their colours: Colours).">
-      <${MenuSelect} label="Color by" value=${colorMode} onChange=${(k) => set(k === "none" ? { groupColors: false } : { groupColors: true, colorBy: k })}
-        options=${[none, ...[...new Set([...Object.keys(COLOR_MODES).filter((k) => k !== "activity_type" || !info
-          || info.group_by_fields.includes(k)), ...recordedFields(info?.group_by_fields)])]
-          .map((k) => ({ value: k, label: colorModeLabel(k) }))]} />
-    <//>
-    <${Setting} name="Rows" hint="Hide the others rows; show a process made of only one process as that process.">
-      <span class="setting-row">
-        <${Switch} label="Hide others" on=${!!view.hideOthers} onChange=${(hideOthers) => set({ hideOthers })} />
-        <${Switch} label="Collapse singletons" on=${!!view.collapseSingletons} onChange=${(collapseSingletons) => set({ collapseSingletons })} />
-      </span>
-    <//>
-    <h4>Exchanges panel</h4>
-    <${Setting} name="Sections" hint="The sections of a process's Exchanges: the technosphere and the elementary flows, nested, or the sections of the process form.">
-      <${Choices} label="Sections" value=${exchangeSections === "form" ? "form" : "nested"} onChange=${(k) => setExchangeSections(k === "form" ? "form" : null)}
-        options=${[["nested", "Technosphere and elementary", "Products, inputs, waste and avoided products; resources and emissions by compartment"],
-          ["form", "As the process form", "The sections of the process form: products, inputs, emissions, waste, avoided products"]]} />
+    <${Fold} id="settings.view.exchanges" title="Exchanges panel">
+      <${Setting} name="Sections" hint="The sections of a process's Exchanges: the technosphere and the elementary flows, nested, or the sections of the process form.">
+        <${Choices} label="Sections" value=${exchangeSections === "form" ? "form" : "nested"} onChange=${(k) => setExchangeSections(k === "form" ? "form" : null)}
+          options=${[["nested", "Technosphere and elementary", "Products, inputs, waste and avoided products; resources and emissions by compartment"],
+            ["form", "As the process form", "The sections of the process form: products, inputs, emissions, waste, avoided products"]]} />
+      <//>
     <//>`;
 }
 

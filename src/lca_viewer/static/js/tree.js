@@ -16,7 +16,7 @@ import {
 } from "./rows.js";
 import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
 import { DiskIcon, ViewIcon } from "./icons.js";
-import { EmptyState, Popover } from "./overlays.js";
+import { EmptyState, PagePortal, Popover } from "./overlays.js";
 import { ContextMenu, MenuButton } from "./menus.js";
 import { RenameInput } from "./controls.js";
 import { dblUse, rowHint } from "./list.js";
@@ -41,7 +41,7 @@ function ColumnMenu({ at, columns, onChange, onClose, onReset, options = COLUMNS
 
 const GROUP_LOCKED = "Grouped by a rule (Rules panel): the group stays while the rule is active. Disable or remove the rule to ungroup.";
 
-function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, onRevert, view, focus, renaming, onStartRename, onRename, onColumns }) {
+function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, onRevert, view, focus, renaming, onStartRename, onRename, onColumns, defaultColumns }) {
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const [columnMenu, setColumnMenu] = useState(null);  // where the columns menu is open: { x, y }
   const shown = new Set(view.columns);
@@ -151,7 +151,8 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
           })}
         </tbody>
       </table>
-      ${columnMenu && html`<${ColumnMenu} at=${columnMenu} columns=${view.columns} onChange=${onColumns} onClose=${() => setColumnMenu(null)} />`}
+      ${columnMenu && html`<${ColumnMenu} at=${columnMenu} columns=${view.columns} onChange=${onColumns} onClose=${() => setColumnMenu(null)}
+        onReset=${defaultColumns && (() => onColumns(defaultColumns))} />`}
     </div>`;
 }
 
@@ -400,9 +401,16 @@ function viewSettings(view, display, cutoffText) {
 // section where something is chosen). A click on an icon shows that section's choices under the line, one section at
 // a time; a click again or Esc hides them. ``display``, ``setDisplay``; ``cutoff``: the controls of the cut-off, ``cutoffText``
 // its value ("1 %"); ``actions``: Reset and Save ▾, at the end of the line; ``bar``: the props of ``ViewBar`` (the other
-// sections); ``strip``: a ref to the strip (its tree focuses it: key v)
-function ViewStrip({ display, setDisplay, cutoff, cutoffText, actions, bar, strip }) {
+// sections); ``strip``: a ref to the strip (its tree focuses it: key v). *Display* has, for the list, its *Columns ▾*
+// (``defaultColumns``: what the menu's *Default columns* shows)
+function ViewStrip({ display, setDisplay, cutoff, cutoffText, actions, bar, strip, defaultColumns }) {
   const [open, setOpen] = useState(null);
+  const [columnMenu, setColumnMenu] = useState(null);  // where the columns menu of the list is open: { x, y }
+  const openColumns = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    setColumnMenu({ x: box.left, y: box.bottom + 2 });
+  };
+  const setColumns = (columns) => bar.setView({ ...bar.view, columns });
   const settings = viewSettings(bar.view, display, cutoffText);
   const summary = (key) => settings[key].join(", ");
   const label = (key) => VIEW_SECTIONS.find(([k]) => k === key)[1];
@@ -421,6 +429,8 @@ function ViewStrip({ display, setDisplay, cutoff, cutoffText, actions, bar, stri
             <button key=${k} class=${display === k ? "primary" : ""} aria-pressed=${display === k} title=${hint} onClick=${() => setDisplay(k)}>
               <${ViewIcon} name=${k} /> ${name}</button>`)}
         </span>
+        ${display === "list" && html`<button aria-haspopup="menu" title="The columns of the list (also: right-click its headers)"
+          onClick=${openColumns}>Columns ▾</button>`}
       </div>`,
     cutoff: html`
       <div class="view-group" role="group" aria-label="Cut-off">
@@ -442,6 +452,10 @@ function ViewStrip({ display, setDisplay, cutoff, cutoffText, actions, bar, stri
         ${actions}
       </div>
       ${open && html`<div class="view-strip-panel" role="group" aria-label=${label(open)}>${panel}</div>`}
+      ${columnMenu && html`<${PagePortal}>
+        <${ColumnMenu} at=${columnMenu} columns=${bar.view.columns} onChange=${setColumns} onClose=${() => setColumnMenu(null)}
+          onReset=${defaultColumns && (() => setColumns(defaultColumns))} />
+      <//>`}
     </div>`;
 }
 
