@@ -202,3 +202,9 @@ def test_the_columns_of_the_tables_resize():
     assert 'ref=${resizable("tree")}' in body("Tree")
     assert "data-col=${c.key}" in body("ListView")
 
+
+
+def test_nothing_calls_the_former_process_explorer():
+    # a name left over from a merge fails only when its code runs (the title bar's back and forward did)
+    for name in ("leaveExplorer", "focusExplorer", "setExplorerLast", "explorerShown", "EXPLORER_COLUMNS"):
+        assert name not in APP, name

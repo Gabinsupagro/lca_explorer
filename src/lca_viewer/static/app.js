@@ -792,13 +792,11 @@ function App() {
     if (float) {  // to the front, with the keyboard
       setFloating((list) => list.map((x) => (x.key === win ? { ...x, raised: (x.raised || 0) + 1 } : x)));
       setFloatFocus(win);
-      leaveExplorer(float.id ?? null);
     } else {
       const pane = paneOfTab(layout, win);
       actions.select(pane.id, win);
       setFocus(pane.id);
       setFloatFocus(null);
-      leaveExplorer(win);
     }
   }
   const nav = {
