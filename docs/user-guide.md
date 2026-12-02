@@ -152,7 +152,7 @@ Unfold a project to list what it holds, by type:
 
 Databases, technosphere or biosphere, have their lock and ⋯ (*Rename…*, *Remove…*). **+** on *Processes* adds a
 database; on *Flows* and *Impact methods*, the biosphere and impact methods of the Brightway repository. A folded
-project shows how many processes, biosphere flows and impact models it holds.
+project shows how many technosphere databases, biosphere databases and impact methods it holds.
 
 *Databases graph…* (a project's ⋯) shows which database uses which, and the project's impact methods on the biosphere
 databases their factors are on, with their **linked** (a factor, exchanged by processes), **unlinked** (a factor, no

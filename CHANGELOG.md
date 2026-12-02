@@ -34,7 +34,7 @@ Changes on `dev`, not released yet.
   the graph.
 - **Rename and remove impact methods and impact models** in *Projects* (their ⋯, the project closed first). They change
   the Brightway project, for Activity Browser too.
-- *Projects*: a folded project's header counts its processes, biosphere flows and impact models as icons and numbers.
+- *Projects*: a folded project's header counts its technosphere databases, biosphere databases and impact methods as icons and numbers.
 - **Processes have an icon** on their tabs and window headers, as flows and impact models do.
 - **Fixed**: a very long process or flow name could push the × of its tab, the **+** or the icons of a window out of
   reach. Names are now cut short (whole in the tooltip), and a tab bar with many tabs scrolls.

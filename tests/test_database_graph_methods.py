@@ -66,6 +66,13 @@ def test_the_flows_taken_from_the_index_are_those_the_processes_exchange(project
     assert taken == set(method_inventory.exchanged_flows(str(project), "toy", ["bg"])) == flows - {("bio", "water")}
 
 
+def test_the_projects_count_their_impact_methods_apart_from_the_impact_models(project, tmp_path):
+    client = TestClient(create_server(tmp_path / "data"))
+    listed = client.get("/api/brightway", params={"folder": str(project)}).json()["projects"]
+    toy = next(p for p in listed if p["name"] == "toy")
+    assert (toy["methods"], toy["impact_methods"]) == (3, 2)
+
+
 def test_uncharacterised_flows_of_an_impact_method_or_model(project, tmp_path):
     client = TestClient(create_server(tmp_path / "data"))
     query = {"folder": str(project), "project": "toy"}

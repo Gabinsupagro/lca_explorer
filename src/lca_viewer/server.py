@@ -1549,6 +1549,10 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                 counts_file.write_text(json.dumps(node_counts), encoding="utf-8")
             except OSError:
                 pass  # counted again at the next start
+        for p in projects:
+            # "methods" counts the impact models; the impact methods are their families, the subsections of *Projects*
+            names = sources.project_methods(folder, p["name"]) if p["twofive"] else []
+            p["impact_methods"] = len({_method_family(m["name"]) for m in names})
         return projects
 
     def entries() -> list[dict]:

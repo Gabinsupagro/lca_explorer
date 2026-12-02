@@ -83,7 +83,7 @@ def test_a_project_with_no_row_is_listed_all_the_same():
     assert "if (filtering && !mine.length && !named && !forced(q)) return [];" in dialog
     assert "count: q.twofive ? html`<${ProjectContents} project=${q} />`" in dialog
     contents = body("ProjectContents")
-    for words in ('ProcessIcon, technosphereOf(p).length, "technosphere database"', '"biosphere database"', '"impact model"'):
+    for words in ('ProcessIcon, technosphereOf(p).length, "technosphere database"', '"biosphere database"', 'p.impact_methods, "impact method"'):
         assert words in contents, words
     # icons and numbers only: the words are in the tooltip
     assert "title=${plural(held, noun)}" in contents and "<${Icon} />${count(held)}</span>" in contents

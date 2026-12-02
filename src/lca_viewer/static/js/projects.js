@@ -622,7 +622,7 @@ function ProjectContents({ project: p }) {
   return html`<span class="muted project-contents">
     ${part("processes", ProcessIcon, technosphereOf(p).length, "technosphere database")}
     ${part("biosphere", BiosphereIcon, biosphereOf(p).length, "biosphere database")}
-    ${part("methods", ModelIcon, p.methods, "impact model")}</span>`;
+    ${part("methods", ModelIcon, p.impact_methods, "impact method")}</span>`;
 }
 
 // The title of a subsection of a project: the icon and the name of the type, and how many it holds

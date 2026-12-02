@@ -68,8 +68,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   neither: each impact model is copied under its new name, then the old one deleted (the copies are undone if one
   fails). An impact method is a part of its models' names, so renaming it renames them all. Factors are not edited
   there. **+** on *Processes* (*1 technosphere database*) adds a database; on *Flows* and *Impact methods*, the
-  biosphere and impact methods of the repository. A folded project's header counts the three, an icon and a number
-  each, named in the tooltip. The filter
+  biosphere and impact methods of the repository. A folded project's header counts its technosphere
+  databases, biosphere databases and impact methods (not their impact models), an icon and a number each, named in
+  the tooltip. The filter
   box searches the projects, their databases and the impact models listed (those of the projects whose *Impact methods*
   are unfolded): the others are not read.
   Models that no listed project explains (built from files, or from a project of another folder) are under *Other
