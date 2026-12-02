@@ -57,4 +57,4 @@ def test_view_strip_has_the_columns_of_the_list():
     strip = body("ViewStrip")
     assert 'display === "list" && html`<button' in strip and "Columns ▾" in strip
     assert "<${ColumnMenu}" in strip and "defaultColumns" in strip
-    assert "explorer ? EXPLORER_COLUMNS : defaultView().columns" in APP
+    assert "const defaultColumns = defaultView().columns;" in APP
