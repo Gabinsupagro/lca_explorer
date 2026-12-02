@@ -13,7 +13,8 @@ Changes on `dev`, not released yet.
   window with its own comparison list. Flows show their factors and information side by side; impact models their
   factors and ratios to the baseline. The *Compare with* select of the impact model window is gone.
 - **Edit mode for flows and impact models** (the pencil, key **e**), staged and applied with the processes. Impact
-  models of the methods library are edited; an impact method of the project is not: ⋯ *Edit a copy…*.
+  models of the methods library and impact methods of the project are edited; ⋯ *Edit a copy…* leaves a method of
+  the project as it is.
 - **No top bar.** *LCA Explorer* and its version are at the right of the status bar, with the notices of the project
   (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…*); the welcome page has the *Settings*
   button there.

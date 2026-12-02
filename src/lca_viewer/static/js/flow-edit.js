@@ -64,7 +64,7 @@ function useFlowEdit(info, windowKey, methods) {
   const factor = !editing ? null : (row) => {
     const name = methods[row.method].name;
     const readOnly = (why) => html`<span class="muted" title=${why}>${fmt(row.cf)}</span>`;
-    if (!isLibraryName(name)) return readOnly("A method of the project is not edited in place: its impact model window › ⋯ › Edit a copy…");
+    if (!isLibraryName(name)) return readOnly("A method of the project is edited in its impact model window");
     const found = library?.of === asked ? library.models.find((m) => m.model_name.join("|") === name.join("|")) : null;
     if (!found) return readOnly("Reading the model of the library…");
     if (found.factors.length !== 1) return readOnly(found.factors.length ? "The sum of several factors of the model: edit them in Settings › Methods library"

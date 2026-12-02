@@ -58,8 +58,8 @@ const FLOW = {
   },
 };
 
-// ---------------------------------------------------------------- impact models of the methods library
-// A change of a library model is what is changed, not the model: { meta: { name?, unit?, description? }, factors:
+// ---------------------------------------------------------------- impact models, of the library or the project
+// A change of a model is what is changed, not the model: { meta: { name?, unit?, description? }, factors:
 // { key: { database, code, name, categories, unit, cf (typed text; null: removed), was (null: added) } } }
 const modelFactorKey = (f) => `${f.database}\u001f${f.code}`;
 const number = (text) => Number(String(text).trim().replace(",", "."));
@@ -87,7 +87,7 @@ const MODEL = {
     Object.values(form.factors).some((f) => f.cf !== null && (String(f.cf).trim() === "" || !Number.isFinite(number(f.cf)))) && "give each factor a number",
   ].filter(Boolean),
   spec: (form, base, { code }) => ({
-    id: code,
+    ...(base.project_method ? { project_method: base.name } : { id: code }),
     ...(form.meta.name && !same(parts(form.meta.name), base.name) ? { name: parts(form.meta.name) } : {}),
     ...(form.meta.unit !== undefined && form.meta.unit !== base.unit ? { unit: form.meta.unit } : {}),
     ...(form.meta.description !== undefined && form.meta.description !== base.description ? { description: form.meta.description } : {}),

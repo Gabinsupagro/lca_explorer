@@ -193,9 +193,10 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
       pencil. A rebuild is needed for the project to show it.
     - Impact models of the **methods library** are edited: name, unit, description, factors (change, remove, add).
       A factor of a library model can also be typed in the flow window (*Factors*).
-    - Impact methods **of the Brightway project** are not edited in place (published methods stay as published):
-      the pencil is disabled with that reason, and ⋯ *Edit a copy…* copies the method into the library at once (not
-      staged), adds it to the build and opens it.
+    - Impact methods **of the Brightway project** are edited too, in the project (`project_methods.change_methods`):
+      unit, description, factors; not the name. To leave a published method as it is, ⋯ *Edit a copy…* copies it into
+      the library at once (not staged), adds it to the build and opens it. Their factors are read-only in the flow
+      window.
   - **Only the window being edited changes colour** (`.window.process-window.editing`, its tab and its pane's frame:
     `--edit`, plum). Its impacts grey once the staged changes affect the open database (`.window.stale`). The trees
     are not touched: merges, names and replaced inputs stay in them.

@@ -117,3 +117,33 @@ def test_flows_and_library_models_are_staged_applied_and_built(project, tmp_path
     client.post("/api/brightway/lock", json={**where, "database": "bio", "locked": True})
     refused = client.post("/api/brightway/staged", json={**where, "change": changes[0]})
     assert refused.status_code == 400 and "locked" in refused.json()["detail"]
+
+
+@pytest.mark.slow
+def test_an_impact_method_of_the_project_is_staged_applied_and_built(project, tmp_path):
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from lca_viewer.server import create_server
+
+    client = TestClient(create_server(tmp_path / "data"))
+    where = {"folder": str(project), "project": "toy"}
+    job = wait(client, client.post("/api/load", json={"brightway": str(project), "project": "toy", "methods": [list(GWP)]}).json())
+    assert job["status"] == "done", job
+    read = client.get("/api/brightway/model-edit", params={**where, "name": json.dumps(list(GWP))}).json()
+    assert [(f["code"], f["cf"], f["nodes"]) for f in read["factors"]] == [("co2", 1.0, [str(co2(project)["id"])])]
+
+    change = {"kind": "model", "title": "Edit model", "database": "methods", "code": read["id"],
+              "spec": {"project_method": list(GWP), "unit": "kg", "set": [{**read["factors"][0], "cf": 3}], "remove": []}}
+    staged = client.post("/api/brightway/staged", json={**where, "change": change})
+    assert staged.status_code == 200, staged.json()
+    missing = {**change, "spec": {"project_method": ["no", "such"]}}
+    assert client.post("/api/brightway/staged", json={**where, "change": missing}).status_code == 400
+
+    done = wait(client, client.post("/api/brightway/apply", json=where).json())
+    assert done["status"] == "done", done
+    key = done["key"]
+    info = client.get(f"/db/{key}/api/info").json()
+    assert info["methods"][0]["unit"] == "kg"
+    assert client.post(f"/db/{key}/api/category", json={"method": 0}).json()["items"][0]["a"]["max"] == 3

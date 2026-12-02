@@ -1510,7 +1510,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     from fastapi.responses import RedirectResponse
     from starlette.routing import Mount
 
-    from . import mapping_files, method_inventory, methods_library, project_cache, sources
+    from . import mapping_files, method_inventory, methods_library, project_methods, project_cache, sources
 
     data = Path(data or "data").resolve()
     mappings = mapping_files.MappingFiles(data / "mappings")
@@ -2867,9 +2867,17 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             affected = touched
         return {"changes": changes, "affected": affected, "locked": locked_read(folder, project)}
 
-    def check_model(spec: dict) -> None:
-        """A change of a model of the library that can be made: ``{"id", "name"?, "unit"?, "description"?, "set":
-        factors, "remove": [[database, code]]}``."""
+    def check_model(spec: dict, folder: str, project: str) -> None:
+        """A change of an impact model that can be made: ``{"id" (of the library) or "project_method" (its name),
+        "name"? (library only), "unit"?, "description"?, "set": factors, "remove": [[database, code]]}``."""
+        if spec.get("project_method"):
+            try:
+                project_methods.read_model(folder, project, spec["project_method"])
+                for factor in spec.get("set") or []:
+                    float(factor["cf"])
+            except (KeyError, ValueError, TypeError, FileNotFoundError) as e:
+                raise HTTPException(400, str(e)) from None
+            return
         try:
             method = library.get(str(spec.get("id") or ""))
             if "name" in spec:
@@ -2882,6 +2890,22 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             raise HTTPException(400, "This model is no longer in the methods library") from None
         except (ValueError, TypeError) as e:
             raise HTTPException(400, str(e)) from None
+
+    def write_project_methods(job, folder: str, project: str, specs: list[dict]) -> None:
+        """Changes of impact methods of the project, by ``lca-viewer impact-methods``: all checked, then all made."""
+        import json
+        import tempfile
+
+        ops = [{"op": "update", "name": spec["project_method"],
+                **{k: spec[k] for k in ("unit", "description") if k in spec},
+                "set": [[f["database"], f["code"], f["cf"]] for f in spec.get("set") or []],
+                "remove": spec.get("remove") or []} for spec in specs]
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(ops, f)
+        try:
+            cli(job, folder, ["impact-methods", f.name, "--project", project], lambda line: None)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
 
     def write_model(spec: dict) -> None:
         meta = {k: spec[k] for k in ("name", "unit", "description") if k in spec}
@@ -2908,7 +2932,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         if change["kind"] == "delete" and not (change.get("database") and change.get("code")):
             raise HTTPException(400, "Say which dataset to delete")
         if change["kind"] == "model":
-            check_model(change.get("spec") or {})
+            check_model(change.get("spec") or {}, folder, req.project)
         elif change["kind"] != "delete":
             try:
                 (editing.check_flow if change["kind"] == "flow" else editing.check_spec)(change.get("spec") or {})
@@ -2930,7 +2954,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
     @app.post("/api/brightway/apply")
     def apply_staged(req: ApplyRequest):
         """Make the staged changes of a project: those of processes and flows in one transaction (``lca-viewer
-        apply``), then those of models of the methods library; then build the project again and open it (unless
+        apply``), then those of its impact methods, then those of models of the methods library; then build the project again and open it (unless
         ``rebuild`` is false)."""
         import json
         import tempfile
@@ -2949,7 +2973,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             models = [c for c in changes if c.get("kind") == "model"]
             others = [c for c in changes if c.get("kind") != "model"]
             for c in models:  # checked first: nothing is written if one cannot be
-                check_model(c["spec"])
+                check_model(c["spec"], folder, req.project)
             job["message"] = f"Making {len(changes)} change{'s' if len(changes) > 1 else ''} in {req.project}"
             if others:
                 with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
@@ -2959,7 +2983,11 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                 finally:
                     Path(f.name).unlink(missing_ok=True)
                 done_with(others)
-            for c in models:
+            own = [c for c in models if c["spec"].get("project_method")]
+            if own:
+                write_project_methods(job, folder, req.project, [c["spec"] for c in own])
+                done_with(own)
+            for c in [c for c in models if c not in own]:
                 write_model(c["spec"])
                 done_with([c])
             done = {"applied": len(changes), "message": f"{len(changes)} change{'s' if len(changes) > 1 else ''} made"}
@@ -2969,8 +2997,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                 done["message"] += f"; {req.project} has to be built again to show them"
             if (affected or models) and req.rebuild:
                 try:
-                    # models of the library alone: the build reads the methods again, not the databases
-                    done.update(run(job, LoadRequest(brightway=folder, project=req.project, rebuild=bool(affected), reopen=True)))
+                    # library models alone: the build reads them again, not the databases (a method of the project: a rebuild)
+                    done.update(run(job, LoadRequest(brightway=folder, project=req.project, rebuild=bool(affected or own), reopen=True)))
                 except ValueError as e:
                     raise ValueError(f"The changes were made, but building {req.project} failed: {e}") from None
             return done
@@ -3002,15 +3030,28 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                 "model_name": name, "unit": method["unit"], "description": method.get("description", ""),
                 "factors": factors}
 
+    def project_method_on_flows(folder: str, project: str, name: list[str]) -> dict:
+        """An impact method of the project as a window edits it, as :func:`library_on_flows` gives a library model."""
+        import json
+
+        read = project_methods.read_model(folder, project, name)
+        nodes = {(f["database"], f["code"]): str(f["id"]) for f in methods_library.project_flows(folder, project)}
+        factors = [{**factor, "nodes": [nodes[(factor["database"], factor["code"])]]} for factor in read["factors"]]
+        return {"id": json.dumps(name), "model_name": name, "name": name, "unit": read["unit"],
+                "description": read["description"], "factors": factors}
+
     @app.get("/api/brightway/model-edit")
     def read_library_model(folder: str, project: str, name: str):
-        """A model of the methods library as a window edits it (``name``: its name in the build, a JSON list)."""
+        """An impact model, of the project or the methods library, as a window edits it (``name``: its name in the
+        build, a JSON list)."""
         import json
 
         folder = folder_of(folder)
         project_in(folder, project)
         try:
-            read = library_on_flows(folder, project, [str(p) for p in json.loads(name)], library.finder())
+            parts = [str(p) for p in json.loads(name)]
+            read = (library_on_flows(folder, project, parts, library.finder()) if methods_library.is_library(parts)
+                    else project_method_on_flows(folder, project, parts))
         except (FileNotFoundError, ValueError, TypeError) as e:
             raise HTTPException(400, str(e))
         if read is None:

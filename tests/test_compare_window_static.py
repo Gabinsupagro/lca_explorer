@@ -306,9 +306,9 @@ def test_flows_and_impact_models_have_the_compare_window_and_the_pencil_of_a_pro
 
 
 def test_what_edit_mode_of_flows_and_impact_models_does_not_write():
-    # an impact method of the project is not edited in place: a copy goes into the library
+    # an impact method of the project is staged like a library model, by name; it can also be copied into the library
     edit = body("useModelEdit")
-    assert "!isLibraryName" not in edit and "!library ?" in edit and "Edit a copy…" in edit
+    assert 'library ? "library" : "methods"' in edit and "project_method: true" in edit and "Edit a copy…" in edit
     # a flow's unit and type are shown, not typed
     form = body("FlowForm")
     assert 'row("unit"' not in form and "info.unit" in form

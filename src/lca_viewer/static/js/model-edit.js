@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Edit mode of an impact model window: a model of the methods library takes its fields and factors, staged; a method of the project is copied into the library to be edited.
+// Edit mode of an impact model window: its fields and factors, staged, of a model of the methods library or an impact method of the project (which can also be copied into the library).
 import { useContext, useEffect, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { PROJECT, serverRequest } from "./api.js";
@@ -16,7 +16,7 @@ export {
 
 const isLibraryName = (name) => !!name && (name[0] === "library" || String(name[0]).startsWith("library/"));
 
-// The factor of one flow of the library model, in its field: ``factor`` as the library holds it
+// The factor of one flow of the model, in its field: ``factor`` as the model holds it
 function FactorField({ factor, working }) {
   const key = modelFactorKey(factor);
   const typed = working.form.factors[key];
@@ -44,12 +44,11 @@ function useModelEdit(method, windowKey) {
   const name = method?.name;
   const library = isLibraryName(name);
   const origin = ctx.origin;
-  const blocked = !origin ? "Open a Brightway project to edit it"
-    : !library ? "An impact method of the project is not edited in place: ⋯ › Edit a copy…" : null;
+  const blocked = !origin ? "Open a Brightway project to edit it" : null;
   const button = editButton(ctx, windowKey, blocked);
   const editing = !!button?.on;
   useEditKey(windowKey, button);
-  const [read, setRead] = useState(null);  // { of, held } | { of, error }: the library's model
+  const [read, setRead] = useState(null);  // { of, held } | { of, error }: the model as it is kept
   const [adding, setAdding] = useState("emission");
   const [copy, setCopy] = useState(null);  // { message } | { error }
   const of = JSON.stringify([name, origin?.folder, origin?.project, ctx.applied]);
@@ -61,8 +60,9 @@ function useModelEdit(method, windowKey) {
     return () => { live = false; };
   }, [editing, of]);
   const held = editing && read?.of === of ? read.held : null;
-  const working = useObjectWorking(ctx, held ? { kind: "model", database: "library", code: held.id,
-    base: { name: held.name, unit: held.unit, description: held.description }, open: { model: name } } : null);
+  const working = useObjectWorking(ctx, held ? { kind: "model", database: library ? "library" : "methods", code: held.id,
+    base: { name: held.name, unit: held.unit, description: held.description, ...(library ? {} : { project_method: true }) },
+    open: { model: name } } : null);
   useEffect(() => setCopy(null), [name?.join("|")]);
 
   const byNode = new Map();
@@ -72,8 +72,8 @@ function useModelEdit(method, windowKey) {
   const cell = !working ? null : (item) => {
     const found = byNode.get(item.node) || [];
     if (found.length === 1) return html`<${FactorField} factor=${found[0]} working=${working} />`;
-    return html`<span class="muted" title=${found.length ? "The sum of several factors of the model: edit them in Settings › Methods library"
-      : "Not a factor of the library's model any more: build the project again"}>${fmt(item.a.max)}</span>`;
+    return html`<span class="muted" title=${found.length ? "The sum of several factors of the model: not edited here"
+      : "Not a factor of the model any more: build the project again"}>${fmt(item.a.max)}</span>`;
   };
 
   const add = (node) => working.change((form) => {
@@ -122,11 +122,12 @@ function useModelEdit(method, windowKey) {
   const meta = working?.form.meta;
   const row = (label, changed, field) => html`<tr class=${changed ? "changed" : ""}><th>${label}</th><td>${field}</td></tr>`;
   const panel = !editing ? null : read?.of === of && read.error ? html`<div class="edit-state warn">Not editable: ${read.error}</div>`
-    : !working ? html`<div class="edit-state">Reading the model of the library…</div>` : html`
+    : !working ? html`<div class="edit-state">Reading the model…</div>` : html`
     <div class="model-edit">
       <table class="kv">
-        ${row("Name", meta.name !== undefined, html`<${Field} value=${meta.name ? meta.name.join("|") : working.base.name.join(" | ")} label="Name of the model, its parts separated by |"
-          onValue=${(text) => working.change((form) => { form.meta.name = text.split("|"); })} />`)}
+        ${row("Name", meta.name !== undefined, !library ? working.base.name.join(" | ")
+          : html`<${Field} value=${meta.name ? meta.name.join("|") : working.base.name.join(" | ")} label="Name of the model, its parts separated by |"
+            onValue=${(text) => working.change((form) => { form.meta.name = text.split("|"); })} />`)}
         ${row("Unit", meta.unit !== undefined, html`<${Field} value=${meta.unit ?? working.base.unit} label="Unit of the model"
           onValue=${(text) => working.change((form) => { form.meta.unit = text; })} />`)}
         ${row("Description", meta.description !== undefined, html`<${Field} multiline value=${meta.description ?? working.base.description} label="Description of the model"
@@ -149,7 +150,8 @@ function useModelEdit(method, windowKey) {
               onClick=${() => working.change((form) => { delete form.factors[key]; })}>×</button></span></td></tr>`)}
       </table>`}
       ${working.problem && html`<div class="edit-state warn">Not staged: ${working.problem}.</div>`}
-      <p class="muted small">A model of the methods library, used by every build that has it. The factors of the table are on this project's flows; those on other flows are edited in <i>Settings › Methods library</i>.</p>
+      <p class="muted small">${library ? html`A model of the methods library, used by every build that has it. The factors of the table are on this project's flows; those on other flows are edited in <i>Settings › Methods library</i>.`
+        : "An impact method of the project: Apply changes it in the Brightway project. To keep it as it is, discard and use ⋯ › Edit a copy…"}</p>
     </div>`;
   return { button, editing, changed: !!working?.changed, cell: cell, panel, menu, status };
 }
