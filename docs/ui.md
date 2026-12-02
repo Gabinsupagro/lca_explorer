@@ -342,11 +342,11 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   left sidebar; the status bar has no icon of its own for it any more (the sidebar's panel bar and Ctrl/⌘ + ← do it).
 - **Settings** (a dialog; the Settings icon of the left sidebar's foot, or *Colours…* under *Color by*, which opens its *Colours*): the
   sections at the left, as in an editor's settings, the settings of the one chosen at the right, each with one muted
-  line saying what it does. *View options*: the default view of a new process tab (*Display*, *Cut-off*, *Organise
-  by*, *Group by*, *Color by*, *Rows*, and the *Columns* of its *List* display; `defaultView`, `defaultStart` in
-  `js/rows.js`), and whether a new tab starts with it or with the last tab's; the sections and columns of the
-  *Exchanges* panel; and the columns of *Used by*, *Alternatives* and *Uncharacterised flows* (`SETTINGS_LISTS` in
-  `js/dialogs.js`). A list's columns there are no second default: they are the one choice the list keeps, so Settings
+  line saying what it does. *View options*: whether a new process tab starts with the default view or with the
+  last tab's, then three sections that fold: **Explore**, the default view of the tree (*Display*, *Cut-off*,
+  *Organise by*, *Group by*, *Color by*, *Rows*; `defaultView`, `defaultStart` in `js/rows.js`); **Columns**, those of
+  the tree's *List* display, of the *Exchanges* panel, and of *Used by*, *Alternatives* and *Uncharacterised flows*
+  (`SETTINGS_LISTS` in `js/dialogs.js`); and **Exchanges panel**, its sections. A list's columns there are no second default: they are the one choice the list keeps, so Settings
   and its columns menu change the same thing, and a list drawn follows at once; *Default settings* shows its columns of
   a first start again. Decision: a default apart from the list's own choice would have had no effect on a list once
   its columns had been changed. The other lists keep their columns menu only. (The name display has no section: it is

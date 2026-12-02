@@ -1248,7 +1248,7 @@ def test_the_exchanges_panel_setting_chooses_the_sections():
     dialogs = body("SettingsDialog") + body("ViewSettings")
     assert '"exchangeSections"' in APP.split("const SECTION_SETTINGS")[1].split(";")[0]
     assert "exchangeSections: useSetting(\"exchangeSections\")" in dialogs
-    assert "<h4>Exchanges panel</h4>" in dialogs and 'label="Sections"' in dialogs
+    assert 'title="Exchanges panel"' in dialogs and 'label="Sections"' in dialogs
     assert 'value=${exchangeSections === "form" ? "form" : "nested"}' in dialogs
     assert 'setExchangeSections(k === "form" ? "form" : null)' in dialogs  # the default is saved as null
     panel = body("ProcessExchanges")

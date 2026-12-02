@@ -41,7 +41,9 @@ def test_settings_lists_declare_the_columns_of_the_lists():
 
 def test_view_options_choose_the_columns():
     view = body("ViewSettings")
-    assert 'name="Columns"' in view and "set({ columns:" in view
+    explore, columns = view.split('title="Columns"')
+    assert 'title="Explore"' in explore and 'name="Display"' in explore and 'name="Columns"' not in explore
+    assert 'name="Tree"' in columns and "SETTINGS_LISTS.map(" in columns and "set({ columns:" in view
     assert "chooseList(list.key, chooseColumns(" in view
     # a saved choice that does not read is the built-in one; the columns of the lists go back with Default settings
     assert "Array.isArray(view.columns)" in body("defaultView")

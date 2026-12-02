@@ -16,7 +16,7 @@ import { fieldLabel, FLOW_FIELD_LABELS } from "./query.js";
 import { SourceIcon } from "./icons.js";
 import { Modal } from "./overlays.js";
 import { MenuSelect } from "./menus.js";
-import { NumberInput } from "./controls.js";
+import { Fold, NumberInput } from "./controls.js";
 import { ImpactModelList, methodNamed, modelCycle } from "./picks.js";
 import { chooseColumns, columnShown, NO_CHOICE, readColumnChoice, saveColumnChoice } from "./list.js";
 import { defaultRuleSet, PaletteSwitch, PRESETS, ruleKey } from "./rules.js";
@@ -233,7 +233,6 @@ function ViewSettings({ info, settings, listColumns, chooseList, onReset, change
     return html`<span class="setting-row">${list.columns.map((c) => html`<${Switch} key=${c.key} label=${c.label}
       on=${shown.includes(c.key)} onChange=${(on) => turn(c.key, on)} />`)}</span>`;
   };
-  const [exchangeList, ...otherLists] = SETTINGS_LISTS;
   return html`
     <${SectionHead} title="View options" note="The view a new process tab starts with (a tab opened from another starts with that one's). Each tab changes its own in its view options."
       onReset=${onReset} changed=${changed} />
@@ -241,64 +240,67 @@ function ViewSettings({ info, settings, listColumns, chooseList, onReset, change
       <${Choices} label="A new tab starts with" value=${newTab === "last" ? "last" : "default"} onChange=${(k) => setNewTab(k === "last" ? "last" : null)}
         options=${[["default", "Default view", "The view options below"], ["last", "Last tab's", "The view options of the tab changed last"]]} />
     <//>
-    <${Setting} name="Display" hint="How the tree shows: a list, boxes and arrows, or bands as wide as their impact.">
-      <${Choices} label="Display" value=${view.display} onChange=${(display) => set({ display })} options=${DISPLAYS} />
-    <//>
-    <${Setting} name="Columns" hint="What the List display shows after the product. A tab changes its own: Columns ▾ under Display, or a right-click on the headers.">
-      <span class="setting-columns">
-        <span class="setting-row">${columnSwitches(COLUMNS.filter((c) => !c.exchange))}</span>
-        <span class="setting-row"><span class="muted">Exchange data</span> ${columnSwitches(COLUMNS.filter((c) => c.exchange))}</span>
-      </span>
-    <//>
-    <${Setting} name="Cut-off" hint="The smallest rows go to others, with those without impact; 0 shows every row.">
-      <span class="setting-row">
-        <${NumberInput} value=${view.cutoff} min=${0} step="any" onValue=${(cutoff) => set({ cutoff: Math.max(0, cutoff) })} aria-label="Cut-off" class="cutoff-input" />
-        <${MenuSelect} label="Cut-off by" value=${view.cutoffBasis} onChange=${(cutoffBasis) => set({ cutoffBasis })}
-          options=${Object.entries(CUTOFF_MODES).map(([k, m]) => ({ value: k, label: `${m.unit} ${m.label}`, title: m.hint }))} />
-      </span>
-    <//>
-    <${Setting} name="Organise by" hint="Headings in the list, nothing grouped: one choice for the rows below a process, one for the direct emissions.">
-      <span class="setting-row">
-        <${MenuSelect} label="Organise the processes by" value=${view.organize || "none"} onChange=${(organize) => set({ organize })}
-          options=${[none, ...[...new Set([...Object.keys(ORGANIZE).filter((k) => k !== "activity_type" || !info
+    <${Fold} id="settings.view.explore" title="Explore">
+      <${Setting} name="Display" hint="How the tree shows: a list, boxes and arrows, or bands as wide as their impact.">
+        <${Choices} label="Display" value=${view.display} onChange=${(display) => set({ display })} options=${DISPLAYS} />
+      <//>
+      <${Setting} name="Cut-off" hint="The smallest rows go to others, with those without impact; 0 shows every row.">
+        <span class="setting-row">
+          <${NumberInput} value=${view.cutoff} min=${0} step="any" onValue=${(cutoff) => set({ cutoff: Math.max(0, cutoff) })} aria-label="Cut-off" class="cutoff-input" />
+          <${MenuSelect} label="Cut-off by" value=${view.cutoffBasis} onChange=${(cutoffBasis) => set({ cutoffBasis })}
+            options=${Object.entries(CUTOFF_MODES).map(([k, m]) => ({ value: k, label: `${m.unit} ${m.label}`, title: m.hint }))} />
+        </span>
+      <//>
+      <${Setting} name="Organise by" hint="Headings in the list, nothing grouped: one choice for the rows below a process, one for the direct emissions.">
+        <span class="setting-row">
+          <${MenuSelect} label="Organise the processes by" value=${view.organize || "none"} onChange=${(organize) => set({ organize })}
+            options=${[none, ...[...new Set([...Object.keys(ORGANIZE).filter((k) => k !== "activity_type" || !info
+              || info.group_by_fields.includes(k)), ...recordedFields(info?.group_by_fields)])]
+              .map((k) => ({ value: k, label: organizeLabel(k), title: ORGANIZE_HINTS[k] }))]} />
+          <${MenuSelect} label="Organise the flows by" value=${view.organizeFlows || "none"} onChange=${(organizeFlows) => set({ organizeFlows })}
+            options=${[{ ...none, label: "Flows: none" }, ...Object.entries(ORGANIZE_FLOWS).map(([k, label]) => ({ value: k, label: `Flows: ${label.toLowerCase()}`, title: ORGANIZE_FLOWS_HINTS[k] }))]} />
+        </span>
+      <//>
+      <${Setting} name="Group by" hint="One row for the rows that share a rule, a product or a field: one grouping of the processes, one of the flows.">
+        <span class="setting-row">
+          <${Switch} label="Rules" on=${view.groupByRules !== false} onChange=${(groupByRules) => set({ groupByRules })} />
+          <${MenuSelect} label="Group the processes by" value=${grouping.processes || "none"} onChange=${(k) => set(processGrouping(k === "none" ? null : k))}
+            options=${[none, { value: "product", label: "Product", title: "Suppliers of one product" },
+              ...(info?.group_by_fields || []).map((f) => ({ value: f, label: fieldLabel(f, false) }))]} />
+          <${MenuSelect} label="Group the flows by" value=${grouping.flows || "none"} onChange=${(k) => set(flowGrouping(k === "none" ? null : k))}
+            options=${[{ ...none, label: "Flows: none" }, ...["name", "compartment", "subcompartment"].map((f) => ({ value: f, label: `Flows: ${FLOW_FIELD_LABELS[f]}` }))]} />
+        </span>
+      <//>
+      <${Setting} name="Color by" hint="Rows, bars and groups coloured by their rule, their exchange type or a field (their colours: Colours).">
+        <${MenuSelect} label="Color by" value=${colorMode} onChange=${(k) => set(k === "none" ? { groupColors: false } : { groupColors: true, colorBy: k })}
+          options=${[none, ...[...new Set([...Object.keys(COLOR_MODES).filter((k) => k !== "activity_type" || !info
             || info.group_by_fields.includes(k)), ...recordedFields(info?.group_by_fields)])]
-            .map((k) => ({ value: k, label: organizeLabel(k), title: ORGANIZE_HINTS[k] }))]} />
-        <${MenuSelect} label="Organise the flows by" value=${view.organizeFlows || "none"} onChange=${(organizeFlows) => set({ organizeFlows })}
-          options=${[{ ...none, label: "Flows: none" }, ...Object.entries(ORGANIZE_FLOWS).map(([k, label]) => ({ value: k, label: `Flows: ${label.toLowerCase()}`, title: ORGANIZE_FLOWS_HINTS[k] }))]} />
-      </span>
+            .map((k) => ({ value: k, label: colorModeLabel(k) }))]} />
+      <//>
+      <${Setting} name="Rows" hint="Hide the others rows; show a process made of only one process as that process.">
+        <span class="setting-row">
+          <${Switch} label="Hide others" on=${!!view.hideOthers} onChange=${(hideOthers) => set({ hideOthers })} />
+          <${Switch} label="Collapse singletons" on=${!!view.collapseSingletons} onChange=${(collapseSingletons) => set({ collapseSingletons })} />
+        </span>
+      <//>
     <//>
-    <${Setting} name="Group by" hint="One row for the rows that share a rule, a product or a field: one grouping of the processes, one of the flows.">
-      <span class="setting-row">
-        <${Switch} label="Rules" on=${view.groupByRules !== false} onChange=${(groupByRules) => set({ groupByRules })} />
-        <${MenuSelect} label="Group the processes by" value=${grouping.processes || "none"} onChange=${(k) => set(processGrouping(k === "none" ? null : k))}
-          options=${[none, { value: "product", label: "Product", title: "Suppliers of one product" },
-            ...(info?.group_by_fields || []).map((f) => ({ value: f, label: fieldLabel(f, false) }))]} />
-        <${MenuSelect} label="Group the flows by" value=${grouping.flows || "none"} onChange=${(k) => set(flowGrouping(k === "none" ? null : k))}
-          options=${[{ ...none, label: "Flows: none" }, ...["name", "compartment", "subcompartment"].map((f) => ({ value: f, label: `Flows: ${FLOW_FIELD_LABELS[f]}` }))]} />
-      </span>
+    <${Fold} id="settings.view.columns" title="Columns">
+      <p class="setting-hint settings-note">What each shows after its first column. A tab's tree takes these when it is new; a list's are the same choice as its own columns menu (a right-click on its headers).</p>
+      <${Setting} name="Tree" hint="The List display of Explore. A tab changes its own: Columns ▾ under Display, or a right-click on the headers.">
+        <span class="setting-columns">
+          <span class="setting-row">${columnSwitches(COLUMNS.filter((c) => !c.exchange))}</span>
+          <span class="setting-row"><span class="muted">Exchange data</span> ${columnSwitches(COLUMNS.filter((c) => c.exchange))}</span>
+        </span>
+      <//>
+      ${SETTINGS_LISTS.map((list) => html`<${Setting} key=${list.key} name=${list.name} hint=${list.hint}>${listSwitches(list)}<//>`)}
     <//>
-    <${Setting} name="Color by" hint="Rows, bars and groups coloured by their rule, their exchange type or a field (their colours: Colours).">
-      <${MenuSelect} label="Color by" value=${colorMode} onChange=${(k) => set(k === "none" ? { groupColors: false } : { groupColors: true, colorBy: k })}
-        options=${[none, ...[...new Set([...Object.keys(COLOR_MODES).filter((k) => k !== "activity_type" || !info
-          || info.group_by_fields.includes(k)), ...recordedFields(info?.group_by_fields)])]
-          .map((k) => ({ value: k, label: colorModeLabel(k) }))]} />
-    <//>
-    <${Setting} name="Rows" hint="Hide the others rows; show a process made of only one process as that process.">
-      <span class="setting-row">
-        <${Switch} label="Hide others" on=${!!view.hideOthers} onChange=${(hideOthers) => set({ hideOthers })} />
-        <${Switch} label="Collapse singletons" on=${!!view.collapseSingletons} onChange=${(collapseSingletons) => set({ collapseSingletons })} />
-      </span>
-    <//>
-    <h4>Exchanges panel</h4>
-    <${Setting} name="Sections" hint="The sections of a process's Exchanges: the technosphere and the elementary flows, nested, or the sections of the process form.">
-      <${Choices} label="Sections" value=${exchangeSections === "form" ? "form" : "nested"} onChange=${(k) => setExchangeSections(k === "form" ? "form" : null)}
-        options=${[["nested", "Technosphere and elementary", "Products, inputs, waste and avoided products; resources and emissions by compartment"],
-          ["form", "As the process form", "The sections of the process form: products, inputs, emissions, waste, avoided products"]]} />
-    <//>
-    <${Setting} name="Columns" hint=${exchangeList.hint}>${listSwitches(exchangeList)}<//>
-    <h4>Other lists</h4>
-    <p class="setting-hint settings-note">The columns each list shows, the same choice as its own columns menu (a right-click on its headers): changing one changes the other.</p>
-    ${otherLists.map((list) => html`<${Setting} key=${list.key} name=${list.name} hint=${list.hint}>${listSwitches(list)}<//>`)}`;
+    <${Fold} id="settings.view.exchanges" title="Exchanges panel">
+      <${Setting} name="Sections" hint="The sections of a process's Exchanges: the technosphere and the elementary flows, nested, or the sections of the process form.">
+        <${Choices} label="Sections" value=${exchangeSections === "form" ? "form" : "nested"} onChange=${(k) => setExchangeSections(k === "form" ? "form" : null)}
+          options=${[["nested", "Technosphere and elementary", "Products, inputs, waste and avoided products; resources and emissions by compartment"],
+            ["form", "As the process form", "The sections of the process form: products, inputs, emissions, waste, avoided products"]]} />
+      <//>
+    <//>`;
 }
 
 // Between the defaults and the database open: take its picks as the defaults, or give it the defaults now
