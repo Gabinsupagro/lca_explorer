@@ -1,15 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Exchanges: their metadata (uncertainty, pedigree), the exchange window, the *Exchanges* panel.
+// Exchanges: the *Exchanges* panel.
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { request } from "./api.js";
 import { fmtAmount, plural, unit } from "./format.js";
 import { loadSetting } from "./prefs.js";
 import { flowTitleNames, processNames, secondaryName } from "./names.js";
-import { FlowIcon } from "./icons.js";
-import { ListColumnsContext, ListView } from "./list.js";
-import { FloatingWindow, windowKeys } from "./windows.js";
+import { ListView } from "./list.js";
 import { AddExchange, DATASET_SECTIONS, diffMarks, EditState, exchangeKeys, Field, usersOf } from "./edit.js";
 import { EditorContext, WindowsContext } from "./state.js";
 import { emptyQuery, newCondition } from "./query.js";
@@ -17,86 +15,11 @@ import { NodePicker } from "./search.js";
 import { UnitField } from "./suggest.js";
 import { pedigreeText, pedigreeTip, uncertaintySummary, uncertaintyText } from "./uncertainty.js";
 import { ExchangeEditor } from "./exchange-editor.js";
-import { ProcessWindow } from "./process-window.js";
+import { DetailRow, FlowExchange, InputExchange } from "./exchange-detail.js";
 
 export {
-  ExchangeMeta, ExchangeWindow, hasExchangeMeta, NO_ROWS, ProcessExchanges, suppliedTo
+  ProcessExchanges, suppliedTo
 };
-
-// ---------------------------------------------------------------- chart panel
-// ---------------------------------------------------------------- exchange metadata (info window)
-const hasExchangeMeta = (e) => e.comment || e.pedigree || e.formula || e["uncertainty type"] > 1;
-
-function ExchangeMeta({ e }) {
-  const uncertainty = uncertaintyText(e);
-  return html`
-    <div class="exchange-meta">
-      ${e.comment && html`<p class="text">${e.comment.trim()}</p>`}
-      <table class="kv">
-        ${uncertainty && html`<tr><th>Uncertainty</th><td>${uncertainty}</td></tr>`}
-        ${e.pedigree && html`<tr><th>Pedigree</th><td title="Data quality scores, 1 (best) to 5">
-          ${pedigreeTip(e.pedigree)}</td></tr>`}
-        ${e.formula && html`<tr><th>Formula</th><td class="mono">${e.formula}</td></tr>`}
-        ${e["variable name"] && html`<tr><th>Variable</th><td class="mono">${e["variable name"]}</td></tr>`}
-      </table>
-    </div>`;
-}
-
-// i on a flow: its exchange in the dataset of the process emitting it (amount, comment, uncertainty, pedigree,
-// formula), one per process (a merged or grouped emitter) and per flow (a substance over several compartments)
-const NO_ROWS = new Map();
-// An exchange in a floating window of the workspace: of a flow in datasets (``FlowExchangeWindow``), or the input of a
-// process in a tree (``ProcessWindow`` with ``target.exchange``, and what the tree gave it: ``target.context``)
-function ExchangeWindow({ target, info, method, float }) {
-  const common = { target, win: float.win, onClose: float.onClose, onBack: float.onBack };
-  if (target.flow !== undefined) return html`<${FlowExchangeWindow} ...${common} method=${method} methods=${info.methods}
-      onOpen=${(index) => float.follow({ index, row: null })} onFlow=${float.follow} />`;
-  return html`<${ProcessWindow} ...${common} windowKey=${float.key} model=${info} method=${method} methodInfo=${info.methods[method]}
-      rootImpact=${target.context?.rootImpact ?? 0} onFollow=${float.follow} onOpenTab=${float.openTab} onUseAsRoot=${float.useInTab} />`;
-}
-
-function FlowExchangeWindow({ target, win, method, methods, onClose, onOpen, onFlow, onBack }) {
-  const flowIds = target.flows?.length ? target.flows : [target.flow];
-  const [found, setFound] = useState(null);
-  const [error, setError] = useState(null);
-  const body = useRef(null);
-  const activities = (target.activities || []).join(",");
-  useEffect(() => {
-    let live = true;
-    setFound(null);
-    Promise.all(flowIds.map((f) => request(`/api/flow/${f}?method=${method}&activities=${activities}`)))
-      .then((list) => live && setFound(list)).catch((e) => live && setError(e.message));
-    return () => { live = false; };
-  }, [flowIds.join(","), activities, method]);
-  const first = found?.[0];
-  const sections = (found || []).flatMap((f) => f.exchanges.filter((x) => x.amount !== 0 || x.exchanges.length).map((x) => ({ flow: f, ...x })));
-  const single = sections.length === 1 ? sections[0] : null;
-  return html`
-    <${FloatingWindow} target=${target} win=${win} label="Exchange" className="flow-window exchange-window" onClose=${onClose} onBack=${onBack}
-      onKeyDown=${windowKeys({ tabs: [], shown: null, setTab: () => {}, body, onClose, exchange: true })}
-      head=${{ nameClass: "flow-title", mark: first && html`<${FlowIcon} resource=${first.resource} size=${13} /> `,
-        name: single ? html`Exchange of <a href="#" title="The flow (Space)" onClick=${(e) => { e.preventDefault(); onFlow({ flow: single.flow.index }); }}>${single.flow.name}</a>
-            in ${single.activity.name} <span class="loc-chip">${single.activity.location}</span>`
-          : first ? html`Exchanges of <a href="#" title="The flow (Space)" onClick=${(e) => { e.preventDefault(); onFlow({ flow: first.index, flows: target.flows, labels: target.labels }); }}>${first.name}</a>` : "…",
-        subtitle: first && `Exchange · ${single ? single.flow.place || "no compartment" : `${sections.length} exchanges`} · ${unit(first.unit)}` }}>
-      ${error && html`<div class="error">${error}</div>`}
-      <div class="info-body" ref=${body}>
-        ${found && sections.length === 0 && html`<p class="text muted">No exchange of this flow in these datasets.</p>`}
-        ${sections.map(({ flow, activity, exchanges, amount }) => html`
-          <section key=${`${flow.index}-${activity.index}`}>
-            ${!single && html`<h4>${flow.place} in <a href="#" onClick=${(e) => { e.preventDefault(); onOpen(activity.index); }}>${activity.name}</a>
-              <span class="loc-chip">${activity.location}</span></h4>`}
-            <table class="kv"><tr><th>Amount</th><td>${fmtAmount(exchanges[0]?.amount ?? amount)} ${unit(exchanges[0]?.unit || flow.unit)}
-              <span class="muted">${exchanges[0] ? "as recorded in the dataset" : "per operation of the process (matrix)"}</span></td></tr></table>
-            ${exchanges.length === 0 ? html`<p class="text muted">${flow.exchanges_available
-              ? "No comment or uncertainty recorded for this exchange."
-              : flow.exchanges_pending ? "Reading the exchanges of the project (comments, uncertainty)… open it again in a moment."
-              : "This model has no exchange metadata — rebuild it to see comments and uncertainty."}</p>`
-              : exchanges.map((e) => (hasExchangeMeta(e) ? html`<${ExchangeMeta} e=${e} />` : html`<p class="text muted">No comment or uncertainty recorded for this exchange.</p>`))}
-          </section>`)}
-      </div>
-    <//>`;
-}
 
 // The processes in whose dataset a row (or a bundle's members) is an input: the nearest
 // process or merged row above it, past group and others rows
@@ -229,17 +152,6 @@ function NameField({ value, onValue, onDone }) {
   return html`<span class="grow" data-value=${value} onKeyDownCapture=${keys} onFocusOut=${onDone}>
     <${Field} value=${value} label="Product name" size="1" inputRef=${input} onValue=${onValue} /></span>`;
 }
-// A row under a row of the list, across its columns. Its keys are its own; Esc: ``onLeave(row)``, the row above it
-function DetailRow({ onLeave, children }) {
-  const columns = useContext(ListColumnsContext);
-  const leave = (e) => {
-    if (e.key !== "Escape") return;
-    e.preventDefault(); e.stopPropagation();
-    onLeave(e.currentTarget.previousElementSibling);
-  };
-  return html`<tr class="exchange-detail" onKeyDownCapture=${leave} onKeyDown=${(e) => e.stopPropagation()} onContextMenu=${(e) => e.stopPropagation()}>
-    <td colspan=${columns?.length || 1}>${children}</td></tr>`;
-}
 // The keys of a row being edited and of the fields in it (not of the search in its name). On the row: → into its first
 // field. In a field: ↑/↓, and Enter but in a comment, the same column of the row above or below; ← and → past the end
 // of its text (or with all of it selected) the field before or after; Esc back to the row
@@ -280,13 +192,13 @@ function rowFieldKeys(e) {
     if (field) { go(field); return; }
   }
 }
-// ``onOpen(row, e)``: the window of its process or flow; ``onExchange(row, e)``: its exchange window; ``onUse(row, inTab)``:
+// ``onOpen(row, e)``: the window of its process or flow; ``method``: the impact model of the window; ``onUse(row, inTab)``:
 // Enter (double-click) on a process or a flow (Ctrl/⌘: in a new tab). Its keys are those of the lists of the windows (``windowKeys``, and in a
 // tab the docked window's).
 // Its columns after the name are chosen as in every list (right-click on the headers), kept in the browser under
 // ``exchangeColumns``: the location or compartment after the name (``place``), the amount, the unit, the comment; the
 // uncertainty, the pedigree and the formula are hidden at first. Right after the name of a row, its buttons: (i), its
-// details (the exchange window).
+// details, open under it (Esc closes them): its exchange as built.
 // ``edit``: the dataset as it is edited (``useWorking``), in a window in edit mode (``windowKey``): the same list, the
 // amount and the comment of every row typed in place. Each row shows ⇄ and ×: ⇄ (a double-click, Enter) searches
 // another process or flow in the place of its name, filtered on its product (a flow: its name) to start with; × removes
@@ -294,9 +206,9 @@ function rowFieldKeys(e) {
 // double-click types its name. The fields of an exchange open under its row only by its (i) (or i, which
 // enters them), in a frame around both. One more exchange from the line under the list. Keys: ``rowFieldKeys``. With
 // ``edit.readOnly``, the dataset as staged, read (a dataset window).
-function ProcessExchanges({ index, info, exchanges, edit, windowKey, onOpen, onExchange, onUse }) {
+function ProcessExchanges({ index, info, exchanges, edit, method, windowKey, onOpen, onUse }) {
   const ctx = useContext(EditorContext);
-  const [unfolded, setUnfolded] = useState(null);  // the key of the row whose fields are open under it
+  const [unfolded, setUnfolded] = useState(null);  // the key of the row whose exchange (its fields) is open under it
   const focusNew = useRef(false);  // an exchange was added: its amount takes the focus
   const [naming, setNaming] = useState(null);  // the key of the row whose name is being searched (a product: typed)
   const namingRow = useRef(null);  // its row, which takes the focus back
@@ -360,16 +272,15 @@ function ProcessExchanges({ index, info, exchanges, edit, windowKey, onOpen, onE
       placeholder=${`${r.name}: type to search another ${r.kind === "flow" ? "flow" : "process"}`} startingFilters=${startingFilters(r)} autoFocus onClose=${stopNaming}
       onPick=${(node) => set(r, { node })} />`);
   };
-  // The details of a row, its (i): the exchange window; in edit mode all its fields, under it
-  const detailed = (r) => (fields ? !r.product && r.mark !== "removed" : !r.own && r.index !== undefined);
-  const details = (r, e) => (fields ? toggle(r) : onExchange(r, e));
+  // The details of a row, its (i), open under it: its exchange; in edit mode all its fields
+  const detailed = (r) => (fields ? !r.product && r.mark !== "removed" : !r.own && r.index !== undefined && index !== undefined);
   // The buttons of a row, right after its name: (i) where it has details; in edit mode ⇄ and × on every row (a removed
   // one: ↺)
   const actions = (r) => {
     const button = (label, sign, run, disabled, rest = {}) => html`<button type="button" aria-label=${label} title=${label} disabled=${disabled} ...${rest}
       onClick=${(e) => { e.stopPropagation(); run(e); }} onDblClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => e.stopPropagation()}>${sign}</button>`;
-    const info = detailed(r) && (fields || onExchange) && button("The exchange: amount, comment, uncertainty, pedigree (i)", "i", (e) => details(r, e), false,
-      { class: "info-btn", "aria-label": `Details of ${r.name}`, "aria-expanded": fields ? unfolded === r.key : undefined });
+    const info = detailed(r) && button("The exchange: amount, comment, uncertainty, pedigree (i)", "i", () => toggle(r), false,
+      { class: "info-btn", "aria-label": `Details of ${r.name}`, "aria-expanded": unfolded === r.key });
     if (!fields) return info ? html`<span class="row-actions">${info}</span>` : "";
     if (r.mark === "removed") return html`<span class="row-actions">${button("Put this exchange back", "↺", () => restore(r))}</span>`;
     if (r.product) {
@@ -399,11 +310,16 @@ function ProcessExchanges({ index, info, exchanges, edit, windowKey, onOpen, onE
   const pedigreeCell = exchangeCell((r) => opened(r, pedigreeText(r.typed.pedigree), "Pedigree"));
   const formulaCell = exchangeCell((r) => (!fields ? r.typed.formula
     : html`<${Field} value=${r.typed.formula} label=${`Formula of ${r.name}`} onValue=${(formula) => set(r, { formula })} />`));
-  // Under a row: all the fields of its exchange (Esc: closed, the focus back on its row)
+  // The dataset the exchanges are of, as the parent of an input
+  const own = () => [{ index, name: info.name, location: info.location, database: info.database, code: info.code }];
+  const read = (r) => (r.kind === "flow" ? html`<${FlowExchange} flows=${[r.index]} activities=${[index]} method=${method} />`
+    : html`<${InputExchange} supplier=${r.index} parents=${own()} method=${method} />`);
+  // Under a row: its exchange, in edit mode all its fields (Esc: closed, the focus back on its row)
   const below = (r) => {
-    if (!fields || unfolded !== r.key || r.product || r.mark === "removed") return null;
-    return html`<${DetailRow} key=${r.key} onLeave=${(row) => { setUnfolded(null); row?.focus({ preventScroll: true }); }}>
-      <${ExchangeEditor} exchange=${r.typed} held=${edit.base?.exchanges.find((x) => x.id === r.typed.id)} onChange=${(values) => set(r, values)} /><//>`;
+    if (unfolded !== r.key || !detailed(r)) return null;
+    return html`<${DetailRow} key=${`d:${r.key}`} onClose=${() => setUnfolded(null)}>
+      ${fields ? html`<${ExchangeEditor} exchange=${r.typed} held=${edit.base?.exchanges.find((x) => x.id === r.typed.id)} onChange=${(values) => set(r, values)} />`
+        : read(r)}<//>`;
   };
   // The window of the process or flow of a row being edited. A row linked since the build has no index: its process is
   // looked up by its database and code
@@ -443,10 +359,10 @@ function ProcessExchanges({ index, info, exchanges, edit, windowKey, onOpen, onE
   return html`
     <${ListView} key=${`dataset-${index ?? "new"}-${layout}`} noun="exchange" rows=${rows} rowKey=${(r) => r.key} sections=${sections}
       className=${`exchange-list ${fields ? "fields" : ""}`} empty="The dataset records no exchange." match=${(r) => `${r.name} ${r.full} ${r.comment || ""}`}
-      filter=${built.length ? built.length > 8 : undefined} rowClass=${(r) => `${r.mark || ""} ${fields && unfolded === r.key ? "unfolded" : ""}`}
+      filter=${built.length ? built.length > 8 : undefined} rowClass=${(r) => `${r.mark || ""} ${unfolded === r.key ? "unfolded" : ""}`}
       hint=${fields ? "Double-click or Enter: swap it (a product: rename it) · Right-click or Space: its window · →: its fields · i: its details" : undefined}
       onOpen=${fields ? openWindow : opens(onOpen)} onUse=${edit ? (fields ? startNaming : undefined) : opens(onUse)}
-      onInfo=${fields ? enter : onExchange ? details : undefined} hasInfo=${detailed} infoButton=${false} below=${below}
+      onInfo=${fields ? enter : toggle} hasInfo=${detailed} infoButton=${false} below=${below}
       rowProps=${fields ? rowProps : undefined} rowIndent=${1}
       columns=${columns} columnsKey="exchangeColumns" />
     ${fields && html`<${AddExchange} working=${edit} onAdd=${() => { focusNew.current = true; }} />`}

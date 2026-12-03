@@ -1256,7 +1256,17 @@ textarea.field.text-field { height: auto; resize: vertical; overflow: auto; whit
 .list-view.exchange-list table.plist.sectioned tbody tr.exchange-detail.exchange-detail > td {
   box-shadow: inset 2px 0 0 var(--edit), inset -2px 0 0 var(--edit), inset 0 -2px 0 var(--edit); }
 .cell-open { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-/* Under a row being edited: all the fields of its exchange */
+/* The exchange read under a row (its (i)): not the cells of the table around it */
+.exchange-info { max-width: 720px; text-align: left; }
+.exchange-info h4 { margin: 6px 0 2px; }
+:is(.list-view table.plist, .tree table, .contributors-list table) .exchange-info table.kv :is(th, td) {
+  height: auto; position: static; white-space: normal; overflow: visible; border: 0; background: none; box-shadow: none; text-align: left; cursor: auto; }
+:is(.tree, .contributors-list) tr.exchange-detail > td {
+  position: static; white-space: normal; overflow: visible; text-align: left; padding: 4px 8px 8px 24px; background: var(--hover); cursor: auto; }
+/* Its (i) stays shown while it is open (a hidden button would lose the focus) */
+:is(.info-body, .list-view) tr.exchange.unfolded .info-btn, .tree tr.unfolded .row-actions { visibility: visible; }
+.tree tr.unfolded .row-actions { display: flex; }
+/* Under a row: its exchange; being edited, all its fields */
 .list-view table.plist tr.exchange-detail > td { height: auto; white-space: normal; padding: 4px 8px 8px 24px; background: var(--hover); }
 table.exchange-editor th { width: 1%; white-space: nowrap; padding-right: 10px; }
 table.exchange-editor td { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
