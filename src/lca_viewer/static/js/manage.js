@@ -11,7 +11,6 @@ import { flowTitleNames, processNames } from "./names.js";
 import { emptyQuery, fieldLabel, toPredicate } from "./query.js";
 import { EditorContext, SETTINGS } from "./state.js";
 import { savePreference } from "./prefs.js";
-import { GearIcon } from "./icons.js";
 import { EmptyState, Modal, Popover } from "./overlays.js";
 import { MenuButton, MenuSelect } from "./menus.js";
 import { ListView, toggled } from "./list.js";
@@ -242,7 +241,7 @@ function RemoveModels({ models, origin, onRemove, onCancel }) {
       ${own.length > 0 ? html`
         <p>${own.length === 1 ? "The model and its factors are" : `${count(own.length)} models and their factors are`} deleted from the Brightway project.
           This cannot be undone.</p>
-        <label class="row"><input type="checkbox" checked=${keep} onChange=${(e) => setKeep(e.target.checked)} /> Keep a copy in the methods library
+        <label class="check"><input type="checkbox" checked=${keep} onChange=${(e) => setKeep(e.target.checked)} /> Keep a copy in the methods library
           <span class="muted small">(one the library has under the same name is left as it is)</span></label>` : html`
         <p>A model of the methods library: it leaves the project at its next build, and stays in the library.</p>`}
       <div class="form-actions"><button type="submit" class="danger">Remove</button><button type="button" onClick=${onCancel}>Cancel</button></div>
@@ -260,7 +259,9 @@ function ManageMethodsDialog({ origin, onAdded, onWritten, open, onClose }) {
   const [stamp, setStamp] = useState(0);
   const [error, setError] = useState(null);
   const [adding, setAdding] = useState(null);  // the kind of AddModels open
-  const [form, setForm] = useState(null);  // { kind: "rename" | "remove" | "edit", at: a row's key, models }
+  const [form, setForm] = useState(null);  // { kind: "rename" | "edit", at: a row's key, models }
+  const [chosen, setChosen] = useState(() => new Set());  // the keys of the models ticked, to be removed
+  const [confirming, setConfirming] = useState(false);  // their removal asked
   const [job, setJob] = useState(null);  // models being computed
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -294,45 +295,52 @@ function ManageMethodsDialog({ origin, onAdded, onWritten, open, onClose }) {
       const own = models.filter((m) => m.project);
       if (keep && own.length) await serverRequest("/api/library/methods/copy", { folder: origin.folder, project: origin.project, methods: own.map((m) => m.name) });
       await change(models.map((m) => ({ op: "remove", name: m.name })));
+      setChosen(new Set()); setConfirming(false);
     } catch (e) { setError(e.message); setBusy(false); }
   };
   const methods = listing?.methods || [];
   const toCompute = (models) => models.filter((m) => m.project && !m.built);
+  const picked = methods.filter((m) => chosen.has(key(m)));
+  const check = { has: (m) => chosen.has(key(m)), set: (models, on) => setChosen((now) => {
+    const next = new Set(now);
+    for (const m of models) { if (on) next.add(key(m)); else next.delete(key(m)); }
+    return next;
+  }) };
   const below = (at) => form?.at === at && html`<tr class="form-row" key=${`form:${at}`}><td colspan=${columns.length + 1}>
     ${form.kind === "rename" ? html`<${RenameFolder} models=${form.models} depth=${form.depth} onRename=${change} onCancel=${() => setForm(null)} />`
-      : form.kind === "remove" ? html`<${RemoveModels} models=${form.models} origin=${origin} onRemove=${(keep) => remove(form.models, keep)} onCancel=${() => setForm(null)} />`
       : html`<${ModelEditor} name=${form.models[0].name} origin=${origin} onClose=${() => setForm(null)} onChanged=${changed}
           onRenamed=${(name) => setForm({ kind: "edit", at: name.join("\u001f"), models: [{ name, project: true }] })} />`}</td></tr>`;
   const edit = (m) => {
     if (!m.project) { savePreference("libraryPanel", "library"); SETTINGS.open?.("library"); return; }  // edited where it is kept
     setForm(form?.kind === "edit" && form.at === key(m) ? null : { kind: "edit", at: key(m), models: [m] });
   };
-  const menu = (items) => html`<${MenuButton} label=${html`<${GearIcon} />`} className="gear-btn" title="Options" items=${items} />`;
   const cell = (children) => html`<span class="row-actions-cell" onClick=${(e) => e.stopPropagation()} onDblClick=${(e) => e.stopPropagation()}>${children}</span>`;
   const columns = [
     { key: "unit", label: "Unit", kind: "unit", width: 90, cell: (m) => (m.unit ? unit(m.unit) : "") },
     { key: "state", label: "In the app", width: 120, title: "Whether the project open shows the model",
       cell: (m) => (!m.project ? html`<span class="muted small" title="A model of the methods library the project was built with">from library</span>`
         : m.built ? "✓" : cell(html`<button class="link" disabled=${running || rebuildNeeded} onClick=${() => compute([m])}
-            title=${rebuildNeeded ? "The rebuild computes it" : "Compute its impacts and show it, without building again"}>Compute</button>`)) },
-    { key: "actions", label: "", kind: "actions", width: 96,
-      cell: (m) => cell(html`<button disabled=${busy} onClick=${() => edit(m)} title=${m.project ? "Its name, unit and factors" : "Edit it in the methods library"}>Edit</button>
-        ${menu([
-          ...(m.project ? [{ label: "Rename…", run: () => setForm({ kind: "rename", at: key(m), models: [m], depth: m.name.length }) }] : []),
-          { label: "Remove…", danger: true, run: () => setForm({ kind: "remove", at: key(m), models: [m] }) },
-        ])}`),
+            title=${rebuildNeeded ? "The rebuild computes it" : "Compute its impacts and show it, without building again"}>Compute</button>`)),
+      folder: (node) => {
+        const left = toCompute(methods.filter(under(node.path)));
+        return left.length > 0 && cell(html`<button class="link" disabled=${running || rebuildNeeded} onClick=${() => compute(left)}
+          title=${rebuildNeeded ? "The rebuild computes them" : "Compute the impacts of those not shown, without building again"}>Compute ${count(left.length)}</button>`);
+      } },
+    { key: "actions", label: "", kind: "actions", width: 72,
+      cell: (m) => cell(html`<button disabled=${busy} onClick=${() => edit(m)}
+        title=${m.project ? "Its name, unit, description and factors" : "Edit it in the methods library"}>Edit</button>`),
       folder: (node, rowKey) => {
-        const inside = methods.filter(under(node.path));
-        const own = inside.filter((m) => m.project);
-        return cell(menu([
-          { label: "Rename…", disabled: !own.length, run: () => setForm({ kind: "rename", at: rowKey, models: own, depth: node.path.length }) },
-          ...(toCompute(inside).length ? [{ label: `Compute ${count(toCompute(inside).length)}`, disabled: running || rebuildNeeded, run: () => compute(toCompute(inside)) }] : []),
-          { label: "Remove…", danger: true, run: () => setForm({ kind: "remove", at: rowKey, models: inside }) },
-        ]));
+        const own = methods.filter(under(node.path)).filter((m) => m.project);
+        return own.length > 0 && cell(html`<button disabled=${busy} title="Rename the folder: the first parts of the names of its models"
+          onClick=${() => setForm(form?.at === rowKey ? null : { kind: "rename", at: rowKey, models: own, depth: node.path.length })}>Rename</button>`);
       } },
   ];
-  const footer = html`
+  const footer = confirming && picked.length ? html`
+    <${RemoveModels} models=${picked} origin=${origin} onRemove=${(keep) => remove(picked, keep)} onCancel=${() => setConfirming(false)} />` : html`
     <div class="row">
+      <button class="danger" disabled=${!picked.length || busy} onClick=${() => setConfirming(true)}
+        title="Remove the models ticked from the project">${`Remove ${picked.length || ""} ${picked.length === 1 ? "model" : "models"}`}</button>
+      ${picked.length > 0 && html`<button class="link" onClick=${() => setChosen(new Set())}>Untick all</button>`}
       ${rebuildNeeded && html`<button class="primary" onClick=${() => { ctx.rebuild(); onClose(); }}>Rebuild and reopen</button>
         <span class="muted small">The changes of the project show once it is built again.</span>`}
       ${running && html`<span class="spinner" aria-hidden="true"></span><span class="muted small">${job.message}</span>`}
@@ -341,7 +349,8 @@ function ManageMethodsDialog({ origin, onAdded, onWritten, open, onClose }) {
     </div>`;
   return html`
     <${Modal} title="Manage methods" className="manage-dialog" onClose=${onClose} footer=${footer}>
-      <p class="muted small">The impact methods of the project ${origin.project}. Changes are written into the Brightway project.</p>
+      <p class="muted small">The impact methods of the project ${origin.project}. Tick models to remove them; <i>Edit</i> renames a model
+        and changes its unit and factors. Changes are written into the Brightway project.</p>
       <div class="row">
         <${MenuButton} label="Add models ▾" className="" title="Add impact models to the project" items=${[
           { label: "From the methods library…", title: "Models kept by the app (Settings › Methods library)", run: () => setAdding("library") },
@@ -352,7 +361,7 @@ function ManageMethodsDialog({ origin, onAdded, onWritten, open, onClose }) {
       ${adding && html`<${AddModels} key=${adding} kind=${adding} origin=${origin} onDone=${changed} onCancel=${() => setAdding(null)} />`}
       ${error && html`<div class="error">${error}</div>`}
       ${!listing ? !error && html`<${EmptyState} busy>Reading the impact methods of the project…<//>` : html`
-        <${FolderTree} items=${methods} pathOf=${(m) => m.name} itemKey=${key} openKey="manageMethodsFolders" columns=${columns}
+        <${FolderTree} items=${methods} pathOf=${(m) => m.name} itemKey=${key} openKey="manageMethodsFolders" columns=${columns} check=${check}
           match=${(m) => `${m.name.join(" ")} ${m.unit}`} below=${(m) => below(key(m))} folderBelow=${(node, rowKey) => below(rowKey)} onUse=${edit}
           tip=${(m) => named(m.name)} hint="Double-click or Enter: edit it (its name, unit and factors)" />`}
     <//>`;
