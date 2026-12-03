@@ -593,15 +593,22 @@ mkdir -p data/brightway && export BRIGHTWAY2_DIR=$PWD/data/brightway
 uv run --no-dev --extra brightway --extra fast lca-viewer serve --open
 ```
 
-The app opens in your browser at **http://localhost:8765** (or 8766, 8767… if another program already
-uses that port: the terminal says which). It stops with its browser tab: closing the last tab of the app
+The app opens at **http://localhost:8765** (or 8766, 8767… if another program already
+uses that port: the terminal says which), in a window of its own: Chrome (or Edge, or Chromium) opens it as an app
+window, with no tabs, address bar or toolbar, and the app's icon (`lca_viewer.appwindow`). With none of them, or
+with `--tab`, it opens in a tab of your default browser. The page is also an installable web app (its
+`manifest.json`). It stops with its window: closing the last window or tab of the app
 asks first (the browser's own "Leave site?"), and once it is closed the app stops a few seconds later, after
 an import or a build under way finishes (a reload does not stop it). A browser that quits, crashes or closes the
 tab without a word is noticed too: a tab not heard of for 30 s counts as closed (2½ minutes for a tab hidden in the
 background, which browsers slow down), so the app stops within about 40 s then. Closing the tab is how the app is shut down (the page has no
 button for it); Ctrl+C in the terminal stops it too. The terminal shows the app's port and process id (PID).
 `lca_explorer.cmd` runs it in the background instead, with its output in `data/server.log`: its terminal only shows
-the port and PID, and closes by itself when the app stops (closing it, or Ctrl+C there, leaves the app running). It starts with no database:
+the port and PID, and closes by itself when the app stops (closing it, or Ctrl+C there, leaves the app running).
+On Windows, **LCA Explorer in the Start menu** (offered by the setup, or `lca_explorer.cmd shortcut`) runs the same
+launcher through `uvw`, with `--no-console`: no terminal shows, only the app's window, and closing that window
+stops the app. Clicked while the app runs, it opens a window on it. If the app is not set up yet, it opens
+`lca_explorer.cmd` in a terminal to set it up; if the app fails to start, a message box shows the end of its log. It starts with no database:
 load one from **Projects**, or import one with **+ Add database** (see above). Next time, only this step is
 needed.
 

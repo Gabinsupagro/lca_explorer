@@ -198,9 +198,11 @@ def serve(args) -> None:
         import threading
         import webbrowser
 
+        from .appwindow import open_window
+
         host = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
-        print(f"Port {args.port}, PID {os.getpid()}: stops when you close its browser tabs, or with Ctrl+C")
-        threading.Timer(1.5, webbrowser.open, [f"http://{host}:{args.port}"]).start()
+        print(f"Port {args.port}, PID {os.getpid()}: stops when you close its window, or with Ctrl+C")
+        threading.Timer(1.5, webbrowser.open if args.tab else open_window, [f"http://{host}:{args.port}"]).start()
     server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="warning",
                                            timeout_graceful_shutdown=5))
     lifetime = None
@@ -563,8 +565,9 @@ def main(argv=None) -> None:
     p.add_argument("--port", type=int,
                    help=f"Port to serve on (default: {DEFAULT_PORT}, or the next free one if another program uses it)")
     p.add_argument("--reload", action="store_true", help="Restart automatically when the Python code changes (development)")
-    p.add_argument("--open", action="store_true", help="Open the app in the browser once it is ready, and stop when its last tab "
-                        "is closed (not for a server reached through SSH)")
+    p.add_argument("--open", action="store_true", help="Open the app in a window of its own (Chrome or Edge) once it is "
+                        "ready, and stop when its last window or tab is closed (not for a server reached through SSH)")
+    p.add_argument("--tab", action="store_true", help="With --open: a tab of the default browser instead of a window")
     p.set_defaults(func=serve)
 
     args = parser.parse_args(argv)

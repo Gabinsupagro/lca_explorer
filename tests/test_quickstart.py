@@ -94,6 +94,65 @@ def test_launcher_sets_up_only_when_needed(tmp_path, monkeypatch):
     assert calls == [("setup", ["--yes"]), ("serve", []), ("stopped",)]
 
 
+def test_launcher_from_the_start_menu_shows_only_the_app(tmp_path, monkeypatch):
+    """--no-console (the Start menu's shortcut): no terminal to keep open, a window on an app
+    already running, a terminal only for a setup."""
+    bootstrap, launch, python = installed_app(tmp_path, monkeypatch)
+    calls = []
+
+    class Server:
+        pid = 1234
+
+        def wait(self):
+            calls.append("waited")
+
+    monkeypatch.setattr(launch, "NO_CONSOLE", True)
+    monkeypatch.setattr(bootstrap, "sync", lambda: 0)
+    monkeypatch.setattr(launch, "app_answers", lambda url: 1234)
+    monkeypatch.setattr(launch, "start_in_background", lambda python, args: calls.append("serve") or Server())
+    monkeypatch.setattr(launch, "wait_until_ready", lambda server: "http://localhost:8765")
+    monkeypatch.setattr(launch, "open_window", lambda url: calls.append(("window", url)))
+    monkeypatch.setattr(launch.subprocess, "Popen", lambda command, **options: calls.append(("terminal", command)))
+
+    monkeypatch.setattr(launch, "running_app", lambda: None)
+    assert launch.main([]) == 0
+    # never set up: lca_explorer.cmd in a terminal of its own, which sets up
+    assert calls == [("terminal", ["cmd", "/c", str(launch.ROOT / "lca_explorer.cmd")])]
+    calls.clear()
+    bootstrap.LAST.write_text(str(python), encoding="utf-8")
+    assert launch.main([]) == 0
+    assert calls == ["serve"]  # the server opens the window; nothing waits for it to stop
+    calls.clear()
+    monkeypatch.setattr(launch, "running_app", lambda: (8765, 1234))
+    assert launch.main([]) == 0
+    assert calls == [("window", "http://localhost:8765")]
+
+
+def test_start_menu_shortcut_runs_the_launcher_with_uvw(tmp_path, monkeypatch):
+    bootstrap, _ = scripts()
+    uv = tmp_path / "bin" / "uv.exe"
+    uv.parent.mkdir()
+    uv.write_text("")
+    (tmp_path / "bin" / "uvw.exe").write_text("")
+    monkeypatch.setattr(bootstrap, "find_uv", lambda: str(uv))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    scripts_run = []
+    monkeypatch.setattr(bootstrap.subprocess, "run", lambda command, **options: scripts_run.append(command[-1])
+                        or argparse.Namespace(returncode=0, stderr=""))
+    link = bootstrap.start_menu_shortcut()
+    assert link == tmp_path / "appdata" / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "LCA Explorer.lnk"
+    script, = scripts_run
+    assert f"$s.TargetPath = '{tmp_path / 'bin' / 'uvw.exe'}'" in script
+    assert 'launch.py" --no-console' in script
+    assert "static\\icon.ico" in script.replace("/", "\\")
+    (tmp_path / "bin" / "uvw.exe").unlink()  # an uv without uvw
+    try:
+        bootstrap.start_menu_shortcut()
+        raise AssertionError("no shortcut without uvw")
+    except OSError:
+        pass
+
+
 def test_launcher_runs_only_this_folder_or_a_chosen_python(tmp_path, monkeypatch):
     bootstrap, launch, python = installed_app(tmp_path, monkeypatch)
     assert launch.app_python() == (None, False)  # never set up
@@ -119,6 +178,7 @@ def test_setup_installs_into_the_folder_or_the_chosen_python(tmp_path, monkeypat
     monkeypatch.setattr(bootstrap, "sync", lambda: calls.append("sync") or 0)
     monkeypatch.setattr(bootstrap, "install_into", lambda p: calls.append(("install", p)) or 0)
     monkeypatch.setattr(bootstrap, "add_command", lambda: calls.append("command"))
+    monkeypatch.setattr(bootstrap, "add_shortcut", lambda: None)  # tested on its own
     monkeypatch.setattr(bootstrap.subprocess, "run",
                         lambda command, **options: calls.append(command) or argparse.Namespace(returncode=0))
     assert bootstrap.main(["--yes"]) == 0

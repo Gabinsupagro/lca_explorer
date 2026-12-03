@@ -22,6 +22,7 @@ LAST = ROOT / "data" / "python.txt"  # written by lca-viewer setup: the Python, 
 WINDOWS = os.name == "nt"
 EXTRAS = ("brightway", "fast")  # "fast" is empty where Intel MKL has no package (see pyproject.toml)
 YES = False  # set by main() from --yes
+NO_WINDOW = {}  # set by launch.py when it has no console: the programs run here get no window either
 
 
 def venv_python() -> Path:
@@ -70,7 +71,7 @@ def probe(python):
     try:
         # -I: the current folder and PYTHONPATH must not make a package look installed
         out = subprocess.run([str(python), "-I", "-X", "utf8", "-c", code], capture_output=True, text=True,
-                             encoding="utf-8", env=env_vars(python), timeout=60)
+                             encoding="utf-8", env=env_vars(python), timeout=60, **NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if out.returncode:
@@ -104,9 +105,9 @@ def sync() -> int:
     command = [uv, "sync", "--frozen", "--no-dev", "--inexact", "--managed-python"]
     for extra in EXTRAS:
         command += ["--extra", extra]
-    done = subprocess.run(command, cwd=ROOT, env=env_vars()).returncode
+    done = subprocess.run(command, cwd=ROOT, env=env_vars(), **NO_WINDOW).returncode
     if done == 0 and not runs_this_folder(probe(venv_python())):  # a .venv moved or copied with its folder
-        done = subprocess.run(command + ["--reinstall-package", "lca-viewer"], cwd=ROOT, env=env_vars()).returncode
+        done = subprocess.run(command + ["--reinstall-package", "lca-viewer"], cwd=ROOT, env=env_vars(), **NO_WINDOW).returncode
     return done
 
 
@@ -172,7 +173,20 @@ def main(argv) -> int:
                           cwd=ROOT, env=env_vars(python)).returncode
     if done == 0:
         add_command()
+        if WINDOWS:
+            add_shortcut()
     return done
+
+
+def add_shortcut() -> None:
+    """Offers the Start menu's LCA Explorer (:func:`start_menu_shortcut`)."""
+    answer = "" if YES else input("\nAdd LCA Explorer to the Start menu? [Y/n] ").strip()
+    if answer[:1].lower() == "n":
+        return
+    try:
+        print("Added %s." % start_menu_shortcut())
+    except OSError as e:
+        print("The Start menu shortcut could not be added (%s): lca_explorer.cmd shortcut tries again." % e)
 
 
 def with_folder(path_value: str, folder: str):
@@ -204,6 +218,29 @@ def add_to_windows_path(folder: str, key_name: str = "Environment") -> bool:
     ctypes.windll.user32.SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, "Environment",
                                              SMTO_ABORTIFHUNG, 5000, ctypes.byref(ctypes.c_ulong()))
     return True
+
+
+def start_menu_shortcut() -> Path:
+    """The Start menu's ``LCA Explorer``, with the app's icon: it runs the launcher with ``uvw``
+    (uv with no console) and ``--no-console``, so that only the app's window shows. The app stops
+    when that window closes, as always."""
+    uv = find_uv()
+    uvw = uv and Path(uv).with_name("uvw.exe")
+    if uvw is None or not uvw.is_file():
+        raise OSError("uvw.exe was not found next to uv")
+    link = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "LCA Explorer.lnk"
+    arguments = 'run --no-project --managed-python --python 3.12 "%s" --no-console' % (ROOT / "scripts" / "launch.py")
+    fields = {"TargetPath": str(uvw), "Arguments": arguments, "WorkingDirectory": str(ROOT),
+              "IconLocation": str(ROOT / "src" / "lca_viewer" / "static" / "icon.ico"),
+              "Description": "LCA Explorer: starts the app in a window of its own; closing it stops the app"}
+    quote = lambda text: "'" + text.replace("'", "''") + "'"  # noqa: E731  (a PowerShell string)
+    script = "$s = (New-Object -ComObject WScript.Shell).CreateShortcut(%s); %s; $s.Save()" % (
+        quote(str(link)), "; ".join("$s.%s = %s" % (k, quote(v)) for k, v in fields.items()))
+    done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                          capture_output=True, text=True, **NO_WINDOW)
+    if done.returncode:
+        raise OSError(done.stderr.strip() or "PowerShell could not write the shortcut")
+    return link
 
 
 def write_unix_command(bin_dir: Path, root: Path) -> Path:

@@ -9,6 +9,12 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **The app opens in a window of its own**: Chrome's or Edge's app window, without tabs, address bar or toolbar,
+  with its own icon (a white *exp* on black). Closing the window stops the app, as closing its last tab did.
+  `--tab` opens a browser tab as before; with neither Chrome nor Edge installed, so does the default browser.
+- **LCA Explorer in the Start menu** (Windows): the setup offers it, `lca_explorer.cmd shortcut` adds it later. It
+  starts the app with no terminal; closing the app's window stops it.
+- The page is an installable web app (a manifest and its icons).
 - **The *Processes* panel** of the left sidebar lists all the processes of the project, as *Biosphere* lists the flows;
   words and filters narrow it. A double-click (Enter) opens a process in a new tab, on *Explore*; a right-click (Space)
   in a floating window. The sidebar has no tree of its own any more.

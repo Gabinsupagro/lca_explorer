@@ -92,10 +92,13 @@ own code. The setup then offers to make `lca_explorer` a command of every new te
 folder on your user PATH, on macOS and Linux it writes a small `lca_explorer` script in `~/.local/bin` (and says
 how to put that folder on your PATH if it is not). From then on, `lca_explorer` alone starts the app. Every
 run then starts the app and opens http://localhost:8765 (or the next free port, if another program uses
-8765). The app runs in the background (its output goes to `data/server.log`) and stops once you close its last
-tab. The terminal stays open meanwhile, showing the app's port and process id (PID), and closes by itself when the
-app stops; closing it earlier does not stop the app. Run again while it runs,
-`lca_explorer.cmd` opens a tab on it. Extra arguments go to `lca-viewer serve` (`--port 8800`);
+8765) in a window of its own: Chrome's or Edge's app window, with no tabs or address bar (a tab of your default
+browser if neither is installed, or with `--tab`). The app runs in the background (its output goes to
+`data/server.log`) and stops once you close its window. The terminal stays open meanwhile, showing the app's port
+and process id (PID), and closes by itself when the app stops; closing it earlier does not stop the app. Run again
+while it runs, `lca_explorer.cmd` opens a window on it. On Windows the setup also offers **LCA Explorer in the Start
+menu** (`lca_explorer.cmd shortcut` adds it later): it starts the app with no terminal at all, and closing the
+app's window stops it. Extra arguments go to `lca-viewer serve` (`--port 8800`);
 `lca_explorer.cmd setup` runs the setup again. To run the app in a Python environment of yours instead (one with
 your own Brightway, say; Python 3.10 or later): `lca_explorer.cmd setup --python <path of its python>`, again after
 each update.

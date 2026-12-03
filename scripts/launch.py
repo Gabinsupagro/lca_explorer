@@ -7,6 +7,7 @@ installed, so it uses the standard library only.
     lca_explorer.cmd setup        run the setup again
     lca_explorer.cmd setup --python PATH
                                   install the app into an environment of yours, and run it there
+    lca_explorer.cmd shortcut     add LCA Explorer to the Start menu (Windows)
     lca_explorer.cmd --port 8800  other arguments go to ``lca-viewer serve``
 
 Before each start, the app's environment (``.venv``) is brought to ``uv.lock``, so that an update
@@ -15,7 +16,15 @@ of the folder needs no setup.
 The app runs in the background, its output in data/server.log, and stops when its last browser
 tab closes. The terminal stays open while it runs, to show its address and process id (PID), and
 closes by itself once the app stops; closing it earlier leaves the app running.
-Started again while it runs, lca_explorer opens a tab on it instead.
+Started again while it runs, lca_explorer opens a window on it instead.
+
+The app opens in a window of its own (Chrome or Edge, ``lca_viewer.appwindow``); ``--tab`` opens a
+tab of the default browser instead.
+
+Started with ``--no-console`` (by ``uvw``: the Start menu's LCA Explorer, which the setup adds on Windows),
+nothing shows but the app's window: no terminal, and none for the update of ``.venv``. If the app
+is not set up yet, lca_explorer.cmd opens in a terminal to do it; if it fails to start, a message
+box says why.
 """
 
 import json
@@ -25,13 +34,17 @@ import subprocess
 import sys
 import time
 import urllib.request
-import webbrowser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(ROOT / "src"))
 
 import bootstrap  # noqa: E402  (same folder)
+from lca_viewer.appwindow import open_window  # noqa: E402  (standard library only)
+
+# --no-console: started by uvw from the Start menu, where nobody reads a console
+NO_CONSOLE = False
 
 LOG = ROOT / "data" / "server.log"
 PORTS = range(8765, 8815)  # where ``lca-viewer serve`` looks for a free port
@@ -140,8 +153,27 @@ def update(python, own) -> bool:
     return bootstrap.install_into(python) == 0
 
 
+def tell(text):
+    """A message box, when there is no console to print ``text`` to."""
+    if NO_CONSOLE and os.name == "nt":
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, text, "LCA Explorer", 0x10)
+
+
 def main(args) -> int:
+    if args[:1] == ["shortcut"]:
+        try:
+            print("Added %s: it starts LCA Explorer in a window of its own." % bootstrap.start_menu_shortcut())
+        except (OSError, KeyError) as e:
+            print("The Start menu shortcut could not be added: %s" % e)
+            return 1
+        return 0
     python, own = app_python()
+    if NO_CONSOLE and python is None:  # the setup asks questions: in a terminal
+        subprocess.Popen(["cmd", "/c", str(ROOT / "lca_explorer.cmd")], cwd=ROOT,
+                         creationflags=subprocess.CREATE_NEW_CONSOLE)
+        return 0
     wants_setup = args[:1] == ["setup"]
     serve_args = [] if wants_setup else args
     just_set_up = python is None or wants_setup
@@ -159,11 +191,11 @@ def main(args) -> int:
         if running:
             url = "http://localhost:%d" % running[0]
             print("LCA Explorer is already running (port %d, PID %s): opening it at %s" % (running + (url,)))
-            webbrowser.open(url)
+            open_window(url)
             return 0
     if not just_set_up and not update(python, own):
         return 1
-    print("\nLCA_explorer will open in a browser window...")
+    print("\nLCA Explorer will open in a window of its own...")
     server = start_in_background(python, serve_args)
     try:
         url = wait_until_ready(server)
@@ -175,13 +207,16 @@ def main(args) -> int:
         print("LCA Explorer stopped while starting:\n")
         print("\n".join(lines[-25:]) or "(no output)")
         print("\nThe whole log: %s" % LOG)
+        tell("LCA Explorer stopped while starting:\n\n%s\n\nThe whole log: %s" % ("\n".join(lines[-12:]), LOG))
         return 1
     port = url.rsplit(":", 1)[1]
     # The app's own process id: on Windows a .venv's python.exe starts another process, which serves
     pid = app_answers("http://127.0.0.1:" + port) or server.pid
     print("LCA Explorer is running at %s (port %s, PID %s); its log: %s" % (url, port, pid, LOG))
-    print("It stops when you close its last browser tab, and this window then closes by itself.")
-    print("This window only shows where the app runs: closing it does not stop the app.")
+    print("It stops when you close its window, and this terminal then closes by itself.")
+    print("This terminal only shows where the app runs: closing it does not stop the app.")
+    if NO_CONSOLE:
+        return 0
     try:
         server.wait()
     except KeyboardInterrupt:  # Ctrl+C here leaves the app running, like closing the window
@@ -190,4 +225,11 @@ def main(args) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    argv = sys.argv[1:]
+    if "--no-console" in argv:
+        argv.remove("--no-console")
+        NO_CONSOLE = True
+        if sys.stdout is None:  # no console at all, rather than a hidden one
+            sys.stdout = sys.stderr = open(os.devnull, "w")
+            bootstrap.NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+    sys.exit(main(argv))
