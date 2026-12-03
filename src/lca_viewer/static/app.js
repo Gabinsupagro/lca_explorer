@@ -705,9 +705,10 @@ function App() {
   };
   const leftShown = leftWidthFor(leftWidth);
   watchStates.current = windowIds.some(compareOf);
-  // The Rules panel is filled by process tabs (their slots groups-<id>): with a flow, model or compare window in focus it
-  // shows the process tab last in focus (else the first open one). It says so (PanelsFollow)
-  const panelsFollow = !!focusedTab && treeless(focusedTab);
+  // The Rules panel is filled by process windows, tabs or floating (their slots groups-<id>): with a window with no tree
+  // in focus (flow, model, compare, exchange, dataset) it shows the one last in focus (else the first open one). It says
+  // so (PanelsFollow)
+  const panelsFollow = focusedTab ? treeless(focusedTab) : !!focusedFloat;
   if (focusedTab && !panelsFollow) processFocus.current = [focusedTab, ...processFocus.current.filter((id) => id !== focusedTab)];
   processFocus.current = processFocus.current.filter((id) => windowIds.includes(id));
   const panelTab = !panelsFollow ? focusedTab : processFocus.current[0] ?? windowIds.find((id) => !treeless(id)) ?? null;
@@ -822,7 +823,7 @@ function App() {
       <${TitleBar} version=${version} nav=${nav} />
       <div class="body">
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
-          <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote}
+          <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${windowIds} focusedTab=${panelTab} follow=${followNote}
             loaded=${loaded} onSettings=${() => setSettingsOpen(true)} onProjects=${(use) => setProjectsOpen(use ? { use } : true)}
             onCompare=${() => floatCompare({ entries: [] })}
             processes=${{ onOpenTab: (p) => openFound("process", p), onWindow: (p, e) => floatFound("process", p, e) }}

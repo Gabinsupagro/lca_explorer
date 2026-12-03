@@ -42,7 +42,8 @@ groups; the parts still add up to the total. A flow rule can test the exchange t
 panel's preview counts the processes that may match (`query.without_exchange`).
 Named groups are applied first, then group-by rules, each in list order (so
 a broad "group by location" never swallows a group the user named); a child
-goes to the first group claiming it, and groups of one child are not created.
+goes to the first group claiming it, and groups of one child are not created, except by a named flow rule (its
+group is how the rule shows under *direct emissions*, where it often matches a single flow).
 A group that hides an expanded member opens by itself. Group rows can be expanded to show members;
 members keep their real node ids, so expansion state survives regrouping.
 

@@ -317,6 +317,29 @@ def test_first_match_stops_the_grouping_below_the_row_a_rule_took(flows_model):
     assert any(r.kind == "group" for r in view.rows())
 
 
+def test_first_match_flow_rules_group_below_the_row_a_rule_took(flows_model):
+    market = GroupRule(name="market", predicate={"field": "name", "op": "eq", "value": "market for wheat"})
+    air = GroupRule(name="to air", predicate={"field": "compartment", "op": "eq", "value": "air"}, target="flows")
+    view = View(Tree(flows_model, 0), rules=[market, air], attribution="first_match")
+    for _ in range(3):  # the market, its farms, their direct emissions
+        for r in view.rows():
+            if r.expandable:
+                view.expand(r.id)
+    assert any(r.kind == "group" and r.rule_group == "to air" for r in view.rows())
+
+
+def test_a_flow_rule_groups_a_single_flow(flows_model):
+    one = GroupRule(name="N2O", predicate={"field": "name", "op": "eq", "value": "Dinitrogen monoxide"}, target="flows")
+    view = View(Tree(flows_model, 0), rules=[one])
+    for _ in range(3):  # the market, its farms, their direct emissions
+        for r in view.rows():
+            if r.expandable and r.kind != "group":
+                view.expand(r.id)
+    groups = [r for r in view.rows() if r.kind == "group"]
+    assert groups and all(r.label == "N2O" and len(r.node_members) == 1 for r in groups)
+    assert np.allclose(sum(r.impacts for r in view.frontier()), view.tree.root.impacts)
+
+
 def test_flow_contributors_are_the_emitting_processes(flows_model):
     from fastapi.testclient import TestClient
     from lca_viewer.server import create_app

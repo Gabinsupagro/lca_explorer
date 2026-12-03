@@ -100,7 +100,7 @@ class ViewState(BaseModel):
     expanded: list[str] = []
     rules: list[dict] = []
     attribution: str = "direct"
-    """``first_match``: the rules do not group below the first row a rule takes (see ``View.attribution``)."""
+    """``first_match``: the process rules do not group below the first row a rule takes (see ``View.attribution``)."""
     colour_rules: list[dict] = []
     """The rules that colour the rows (each row says which of them matches it, grouped or not), whether or not they group."""
     cutoff: float = 0.0

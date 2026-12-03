@@ -17,8 +17,8 @@ export {
   LeftSidebar, PanelsFollow
 };
 
-// Over the Rules panel while it shows the rules of another tree than that of the window in focus: with a flow, model or
-// compare window in focus, those of the process tab last in focus (``title``: its title, null for a tab with no process
+// Over the Rules panel while it shows the rules of another tree than that of the window in focus: with a window with no
+// tree in focus (flow, model, compare, exchange, dataset), those of the process window last in focus (``title``: its title, null for a tab with no process
 // yet), or, with no process tab open (``title`` undefined), what it is for
 function PanelsFollow({ title }) {
   if (title === undefined) return html`
@@ -27,7 +27,7 @@ function PanelsFollow({ title }) {
       <p>Open a process in a tab (the search, Ctrl/⌘ + K, or the dock icon of a floating process window) to see them here.</p>
     <//>`;
   const name = title ? `${title.name}${title.location ? ` (${title.location})` : ""}` : "an empty tab";
-  return html`<${EmptyState} inline title="A flow, model or compare window is in focus: this panel is that of a process tab">
+  return html`<${EmptyState} inline title="The window in focus has no tree: this panel is that of a process window">
     Showing <strong>${name}</strong>, the last process in focus<//>`;
 }
 

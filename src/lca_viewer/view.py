@@ -76,7 +76,7 @@ class GroupRule:
     one group) or a group-by (``by``: children are partitioned by the value of
     that field). Named groups are applied first, then group-bys, each in list
     order; a child goes to the first group that claims it. Groups of a single
-    child are not created.
+    child are not created, except by a named flow rule.
 
     With ``target="flows"`` the rule bundles the elementary flows under direct
     emissions rows instead of processes; its predicate and field then refer to
@@ -153,8 +153,9 @@ class View:
     expanded: set[str] = field(default_factory=set)
     rules: list[GroupRule] = field(default_factory=list)
     attribution: str = "direct"
-    """``first_match``: the rules stop grouping below the first row a rule takes, as the contributions attribute the
-    whole supply chain of that row to the rule; ``direct``: they group all the way down."""
+    """``first_match``: the process rules stop grouping below the first row a rule takes, as the contributions attribute
+    the whole supply chain of that row to the rule (flow rules still bundle the flows of its direct emissions rows);
+    ``direct``: they group all the way down."""
     colour_rules: list[GroupRule] = field(default_factory=list)
     """Rules that only colour (see :meth:`matching_rule`), not group."""
     cutoff: float = 0.0
@@ -368,14 +369,14 @@ class View:
         for rule in ordered:
             if rule.disabled or (rule.target == "flows") != flows or rule.scope not in (ROOT_SCOPE, parent.id) or not free:
                 continue
-            if parent.claimed and rule.scope == ROOT_SCOPE and not rule.plain:
-                continue  # first match: below the row a rule took, the rules group no more
+            if parent.claimed and not flows and rule.scope == ROOT_SCOPE and not rule.plain:
+                continue  # first match: below the row a rule took, the process rules group no more (flow rules do)
             if flows and rule.owner is not None and not self._owned(rule, parent.sources):
                 continue
             if rule.predicate is not None:
                 hits = self._hits(rule, free, index)
                 members = [c for c, hit in zip(free, hits) if hit]
-                if len(members) > 1:
+                if len(members) > 1 or (members and flows):  # a flow rule shows its group even of one flow
                     made = self._group_row(rule.name or "group", members, parent, depth)
                     made.rule_group = None if rule.plain else rule.name or "group"
                     rows.append(made)

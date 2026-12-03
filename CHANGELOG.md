@@ -9,6 +9,10 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- Fixed: with *First match* attribution, **flow rules group the direct emissions** also below a process that a rule
+  took (they showed nowhere under it).
+- A **flow rule makes its group even for a single flow**, so it shows in the tree (processes still need two).
+- Fixed: the ***Rules* panel went blank** with a floating window in focus.
 - **The *Processes* panel** of the left sidebar lists all the processes of the project, as *Biosphere* lists the flows;
   words and filters narrow it. A double-click (Enter) opens a process in a new tab, on *Explore*; a right-click (Space)
   in a floating window. The sidebar has no tree of its own any more.
