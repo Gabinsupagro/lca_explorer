@@ -745,6 +745,48 @@ def dataset_parts(con, database: str, code: str) -> dict:
             "products": [e["input"] for e in functional], "own": own}
 
 
+def change_stamp(database_file, change: dict) -> str | None:
+    """A fingerprint of what a staged change writes over: the dataset it edits or deletes (its node, its exchanges and
+    the nodes of its products), or the elementary flow, as the project's SQLite file holds it (read only). None when
+    the change writes over nothing (a new dataset, an impact model); ``"gone"`` when what it is about is not there."""
+    kind = change.get("kind")
+    database, code = change.get("database"), change.get("code")
+    if kind not in ("edit", "delete", "flow") or not (database and code):
+        return None
+    path = Path(database_file)
+    with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
+        def node(key):
+            row = _fetch(con, key)
+            return row and [*row[:6], plain(_project_data(row[6]))]
+
+        if kind == "flow" or change.get("flow"):
+            held = node((database, code))
+        else:
+            try:
+                parts = dataset_parts(con, database, code)
+            except ValueError:
+                return "gone"
+            exchanges = sorted(parts["exchanges"], key=lambda e: e["id"])
+            held = [node(parts["key"]), [plain(e) for e in exchanges], [node(k) for k in parts["products"]]]
+    if held is None:
+        return "gone"
+    return hashlib.sha1(json.dumps(held, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def changed_since_staged(database_file, changes: list[dict]) -> list[str]:
+    """The titles of the staged changes whose dataset (or flow) is not as it was when they were staged: writing them
+    would undo, or build on, what was written meanwhile (by another program, a notebook). Changes staged before the
+    app kept a stamp are not checked."""
+    return [c.get("title") or c.get("kind") for c in changes
+            if c.get("stamp") and change_stamp(database_file, c) != c["stamp"]]
+
+
+def stale_message(titles: list[str]) -> str:
+    listed = ", ".join(titles[:5]) + (f" and {len(titles) - 5} more" if len(titles) > 5 else "")
+    return (f"Changed in Brightway since staged: {listed}. Nothing was written: discard "
+            f"{'this change' if len(titles) == 1 else 'these changes'} and edit again")
+
+
 USERS_SHOWN = 30  # a popular ecoinvent process has thousands of users: only the first are listed
 
 

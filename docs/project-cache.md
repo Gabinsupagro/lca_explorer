@@ -377,7 +377,7 @@ Each phase is usable on its own.
 - Products in a database of their own, and the multifunctional backend: check that a product always falls in the
   segment of the process that makes it.
 - Datasets made in the app (Edit mode) change one foreground database. Its segment alone is rebuilt, so check
-  how long *Apply* then takes on a large foreground database.
+  how long *Update Brightway* then takes on a large foreground database.
 
 ## Measured
 

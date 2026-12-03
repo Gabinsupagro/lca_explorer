@@ -729,6 +729,18 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 .status-bar button.status-notice.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
 .status-bar button.status-notice.primary:disabled { opacity: .6; }
 .status-bar button.status-notice.staged-notice { background: var(--selected); }
+/* Under the title bar: a preview (the app and Brightway differ), then how the rebuilt results compare with it */
+.app-top { min-width: 0; }
+.preview-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 5px 12px;
+  background: var(--selected); border-bottom: 2px solid var(--accent); }
+.preview-banner.matches { background: var(--accent-soft); }
+.preview-banner .spacer { flex: 1; }
+.preview-more { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12px; }
+.preview-more .load-job { flex: 1; margin-top: 0; }
+.preview-left { margin: 0; padding-left: 16px; max-height: 120px; overflow: auto; }
+/* Results of a preview: not those of Brightway */
+.tree tr.previewed .label::after { content: " ◆"; color: var(--accent); font-size: 9px; }
+.chip.previewed { background: var(--selected); border: 1px solid var(--accent); }
 /* Whole product system: what a group is made of, and the ⌖ of a process (the tree, at it) */
 table.results tr.clickable { cursor: pointer; }
 table.results tr.clickable:hover td { background: var(--hover); }

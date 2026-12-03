@@ -29,10 +29,12 @@ from __future__ import annotations
 
 import math
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import uuid4
 
 from .query import makes_waste
-from .sources import EXCHANGE_CORE, FLOW_TYPES, UNCERTAINTY_PARAMETERS, exchange_fields, plain, process_fields, product_fields
+from .sources import (EXCHANGE_CORE, FLOW_TYPES, UNCERTAINTY_PARAMETERS, changed_since_staged, exchange_fields, plain,
+                      process_fields, product_fields, stale_message)
 
 UNCERTAINTY_KEYS = ("uncertainty type", "loc", "scale", "shape", "minimum", "maximum", "negative", "scale without pedigree")
 
@@ -1041,6 +1043,10 @@ def apply_changes(project: str, changes: list[dict]) -> dict:
         pass
 
     bd.projects.set_current(project, update=False)
+    # Nothing is written over a dataset that is no longer as it was when the change was staged
+    stale = changed_since_staged(Path(bd.projects.dir) / "lci" / "databases.db", changes)
+    if stale:
+        raise ValueError(stale_message(stale))
     created, touched = [], []
     try:
         with _atomic():

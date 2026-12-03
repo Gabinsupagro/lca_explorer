@@ -44,6 +44,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/uncertainty.js` | Uncertainty and pedigree of exchanges: types, parameters, words, checks | `uncertaintyText`, `uncertaintySummary`, `UNCERTAINTY_TYPES`, `PEDIGREE` |
 | `js/object-forms.js` | The edited form of a flow and of a library impact model: read, diff, staged change | `OBJECT_KINDS`, `FLOW_FIELD_KEYS`, `flowBase`, `modelFactorKey` |
 | `js/edit.js` | Editing: the working copies of datasets and their diff, the fields of the windows being edited, the *New process* dialog, the *Changes* panel | `useWorking`, `Field`, `EditState`, `AddExchange`, `NewProcessDialog`, `ChangesPanel`, `datasetMenu`, `quickEdit` |
+| `js/preview.js` | *Preview* and *Update Brightway*: the actions on the staged changes, the banner of a preview, how the rebuild compares with it | `PreviewBanner`, `StagedActions` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
 | `js/steps.js` | The changes of a tree as data (its undo history): their names, those that cancel or update one, their order, moved and removed | `describeEdit`, `orderKeys`, `replaySteps`, `withoutGroup`, `withoutMerge`, `withoutName`, `withoutProductChange`, `updateCutoffStep` |
 | `js/steps-panel.js` | The *Steps* panel of a tree: the breadcrumb of its changes, moved and removed; where the panel stands | `StepsPanel`, `stepsPlace`, `useStepsPlace` |

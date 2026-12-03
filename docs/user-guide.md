@@ -406,9 +406,22 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
   by hand (an amount typed back) leaves the list; **×** discards one, *Discard all* all of them. A click on a name opens
   its window. The staged changes are kept by the server (`data/staged`), so they survive a reload; the icon of the
   panel counts them, and while the panel is hidden the status bar says how many there are.
-- **Apply** writes them all in one transaction. *Apply and rebuild* then builds the project again if the changes
-  affect it (it keeps being served until the new one is ready) and shows it. A failed apply makes nothing: the error
-  says which change, and they stay staged.
+- **Preview** (the *Changes* panel) shows the results with the changed amounts, **in the app only**: nothing is written
+  to Brightway, so notebooks and Activity Browser do not see it. It takes a few seconds, ecoinvent included. While it
+  shows, a banner under the title bar says how many changes are not in Brightway, the results that changed are marked
+  ◆, and *Discard preview* goes back (the changes stay staged). Edited a change since? *Preview again*.
+  - Previewed: amounts of exchanges, amounts of products and allocation percentages of existing datasets.
+  - Left out, and named in the banner: new and deleted datasets; added, removed and replaced exchanges; added and
+    removed co-products; elementary flows and impact models. So is a dataset whose stored exchanges no longer give the
+    built results (rebuild first).
+  - Changes of names, comments and other fields do not change results: the preview does not show them.
+- **Update Brightway** writes the staged changes in one transaction, processes the databases and builds the project
+  again (it keeps being served until the new one is ready). This **can take several minutes on large databases**. A
+  failed update makes nothing: the error says which change, and they stay staged. After a preview, the banner then says
+  whether the rebuilt results match it, and for which processes they differ.
+- **Changed elsewhere?** A dataset or flow that another program wrote since you staged a change of it is not written
+  over: neither previewed nor updated. Discard that change and edit it again. (Changes of impact models, and changes
+  staged by an earlier version, are not checked.)
 - **⋯** of a process window being edited: *Delete* (staged like any change; *Undo delete* takes it back, and the changes staged before on that process are gone). A process another one uses cannot be
   deleted (unless that one is staged for deletion, earlier in the list).
 - **New process** and **New from template…** (the buttons of the *Changes* panel): a name, a location and a database of
@@ -425,12 +438,12 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
 - **Any process can be edited**, ecoinvent's included (lock the databases you want to keep as they are). Only what you
   change is written: exchanges are changed one by one, and the rest stays as it was. Edited processes keep their
   products' identity, so the datasets using them stay linked and their results follow. A product another dataset uses
-  cannot be removed. A tab finds its process by name and location: after one of them is changed and applied, choose
+  cannot be removed. A tab finds its process by name and location: after one of them is changed and written, choose
   the process again.
 - **Impacts that may be wrong are greyed out**: in a window being edited once staged changes affect its database
   (theirs, and the databases using them), and everywhere when the project changed since it was built. The status
   bar then shows **Rebuild required**, and *Projects* marks the project *outdated*.
-  The tree and the impacts are those of the last build.
+  The tree and the impacts are those of the last build, unless a preview is shown.
 - **Lock a database** (*Projects*, the padlock of its row): nothing in it can be edited, deleted or added to,
   whichever database is open when one of its processes is reached.
   The lock is kept by the server (`data/locks.json`) and enforced when changes are staged and again when they are

@@ -137,7 +137,7 @@ function DatasetWindow({ target, windowKey, win, onClose, onBack }) {
         subtitle: form && `${create ? "New process" : "Dataset"} · ${working.entry.database}` }}>
       <${PanelBar} panels=${panels} current=${tab} setCurrent=${setTab} label="Panels of the process" />
       <div class="info-body" ref=${body}>
-        ${working?.gone ? html`<p class="muted">This new process is not staged any more: it was applied or discarded.</p>`
+        ${working?.gone ? html`<p class="muted">This new process is not staged any more: it was written to Brightway or discarded.</p>`
           : working?.error ? html`<div class="error">${working.error}</div>`
           : !form ? html`<${EmptyState} busy>Reading the dataset…<//>`
           : tab === "exchanges" ? html`<section><${ProcessExchanges} info=${info} edit=${edit} windowKey=${windowKey} /></section>`
@@ -228,7 +228,9 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   const staged = !!info && ctx.staged.some((c) => c.kind !== "create" && c.database === dataset.database && c.code === dataset.code);
   const locked = !!info && (ctx.locked.includes(info.database) || !!working?.locked);
   const button = editButton(ctx, windowKey, { ready: !!info, locked });
-  const stale = editing && !!info && ctx.affected.includes(info.database);  // the changes staged affect these results
+  // the changes staged affect these results, and no preview of all of them shows what they give
+  const shownByPreview = !!ctx.preview && !ctx.preview.stale && !ctx.preview.left_out.length;
+  const stale = editing && !!info && ctx.affected.includes(info.database) && !shownByPreview;
   const inDataset = (meta) => ({ locked: ctx.locked.includes(meta.database), change: (patch) => quickEdit(ctx, meta.database, meta.code, patch) });
   const row = target.row;
   const renamed = target.context ? target.context.renamed : target.direct ? rowsById.get(row?.parent)?.custom : row?.custom;  // a name given to its row (✎)
@@ -369,7 +371,8 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
         mark: html`<${ProcessIcon} size=${13} />`,
         name: `${target.direct ? "Direct emissions of " : ""}${renamed || (info ? processTitle(info) : "…")}`,
         chips: html`${info && html`<span class="loc-chip">${info.location}</span>`}
-          ${staged && html`<span class="chip staged" title="A change of this process is staged: the tree and the impacts are those of the last build">changes staged</span>`}
+          ${staged && html`<span class="chip staged" title=${ctx.preview ? "A change of this process is staged: not in Brightway" : "A change of this process is staged: the tree and the impacts are those of the last build"}>changes staged</span>`}
+          ${ctx.preview && info?.previewed && html`<span class="chip previewed" title="These results are those of a preview of the staged changes, not of Brightway">◆ preview</span>`}
           ${editing && locked && html`<span class="chip" title="Its database is locked">🔒 locked</span>`}`,
         // the header line (the name display, *Names*); of an exchange window, what its exchange is of
         subtitle: info && (exchange ? `Exchange · ${info.reference_product} · ${unit(info.unit)}` : processHeaderLine(info, production)),
