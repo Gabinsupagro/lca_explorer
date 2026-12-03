@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The left sidebar (glossary 1.1): `LeftSidebar` (its vertical panel bar and its foot), `PanelsFollow`. Its *Processes* panel is processes.js's, its *Biosphere* panel biosphere.js's, its *Changes* panel edit.js's.
-import { useContext } from "preact/hooks";
+import { useContext, useRef } from "preact/hooks";
 import { html } from "./html.js";
 import { EditorContext } from "./state.js";
 import { CompareIcon, SettingsIcon } from "./icons.js";
 import { EmptyState } from "./overlays.js";
-import { PANEL_TIPS, PanelBar } from "./controls.js";
+import { PANEL_TIPS, PanelBar, useKeptScroll } from "./controls.js";
 import { MethodMenu } from "./picks.js";
 import { ProjectSelector } from "./projects.js";
 import { ChangesPanel } from "./edit.js";
@@ -17,8 +17,8 @@ export {
   LeftSidebar, PanelsFollow
 };
 
-// Over the Rules panel while it shows the rules of another tree than that of the window in focus: with a flow, model or
-// compare window in focus, those of the process tab last in focus (``title``: its title, null for a tab with no process
+// Over the Rules panel while it shows the rules of another tree than that of the window in focus: with a window with no
+// tree in focus (flow, model, compare, exchange, dataset), those of the process window last in focus (``title``: its title, null for a tab with no process
 // yet), or, with no process tab open (``title`` undefined), what it is for
 function PanelsFollow({ title }) {
   if (title === undefined) return html`
@@ -27,7 +27,7 @@ function PanelsFollow({ title }) {
       <p>Open a process in a tab (the search, Ctrl/⌘ + K, or the dock icon of a floating process window) to see them here.</p>
     <//>`;
   const name = title ? `${title.name}${title.location ? ` (${title.location})` : ""}` : "an empty tab";
-  return html`<${EmptyState} inline title="A flow, model or compare window is in focus: this panel is that of a process tab">
+  return html`<${EmptyState} inline title="The window in focus has no tree: this panel is that of a process window">
     Showing <strong>${name}</strong>, the last process in focus<//>`;
 }
 
@@ -50,6 +50,8 @@ function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, foc
   const methods = picks.method < info.methods.length;
   const editor = useContext(EditorContext);
   const choose = (id) => { if (id === tab && open) setOpen(false); else { setTab(id); setOpen(true); } };
+  const panels = useRef(null);
+  useKeptScroll(panels, open && tab);  // each panel keeps where it was scrolled while another is shown
   return html`
     <div class="sidebar-main">
       <${PanelBar} vertical shown=${open} className="sidebar-bar" label="Panels of the left sidebar" current=${tab} setCurrent=${choose}
@@ -57,7 +59,7 @@ function LeftSidebar({ info, picks, tab, setTab, open = true, setOpen, tabs, foc
           tip: `${PANEL_TIPS[id]} ${id === tab && open ? "Click: hide the panel" : "Click: show it"} (Ctrl/⌘ + ← hides or shows it).` }))}
         tools=${html`<button class="sidebar-compare" onClick=${onCompare} aria-label="New comparison"
           title="New comparison: a compare window with an empty comparison list"><${CompareIcon} /></button>`} />
-      <div class="sidebar-panels" style=${{ display: open ? "" : "none" }}>
+      <div class="sidebar-panels" ref=${panels} style=${{ display: open ? "" : "none" }}>
         <div class="sidebar-column" style=${{ display: tab === "processes" ? "" : "none" }}>
           <${ProcessesPanel} info=${info} shown=${open && tab === "processes"} ...${processes} onManage=${onManage && (() => onManage("processes"))} />
         </div>

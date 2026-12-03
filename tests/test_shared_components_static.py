@@ -48,7 +48,7 @@ def test_one_menu():
     assert "menu context" not in APP and "column-menu" not in APP
     assert "<${MenuList}" in body("MenuButton") and "<${MenuList}" in body("ContextMenu")
     assert "<${ContextMenu}" in body("ColumnMenu") and "<${ContextMenu}" in body("useContextMenu")
-    assert "useContextMenu()" in body("useProcessMenu")
+    assert "useContextMenu()" in body("ContributionList")  # a group or merged row: rename, ungroup
     assert "<${MenuButton}" in body("SaveMenu") and "useEffect" not in body("SaveMenu")
     for name in ["SetMenu", "PaletteSwitch", "ProjectSelector"]:
         assert "<${MenuSelect}" in body(name) and "<select" not in body(name), name

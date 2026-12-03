@@ -154,18 +154,34 @@ function App() {
   current.current = { layout, focus, floating, floatFocus };
   // ---- the focus history: what back and forward of the title bar go through (js/titlebar.js)
   const [trail, setTrail] = useState({ list: [], at: -1 });
-  const openIn = (entry) => windowOf(entry, current.current.floating,
-    current.current.layout ? panesOf(current.current.layout).flatMap((p) => p.tabs) : []);
+  // What a window showed before, by its id (a tab, a floating window with a state of its own): ``list`` the serials of
+  // what it has shown, ``at`` the one shown, ``snaps`` the state of each of the others. ``mounts``: a window is made
+  // anew when what it shows is another, ``contentStamp`` is raised at each change (for the focus history)
+  const content = useRef({});
+  const [mounts, setMounts] = useState({});
+  const [contentStamp, setContentStamp] = useState(0);
+  const serialOf = (id) => { const h = content.current[id]; return h ? h.list[h.at] : 0; };
+  // An entry of the focus history: a window, and which of what it showed
+  const entryOf = (id) => (serialOf(id) ? `${id}#${serialOf(id)}` : id);
+  const allTabIds = () => (current.current.layout ? panesOf(current.current.layout).flatMap((p) => p.tabs) : []);
+  // The window an entry is in, and what of it: "window#serial", null once closed or dropped
+  const openIn = (entry) => {
+    const [id, serial = "0"] = String(entry).split("#");
+    const win = windowOf(id, current.current.floating, allTabIds());
+    const h = content.current[id];
+    return win !== null && (h ? h.list.includes(+serial) : serial === "0") ? `${win}#${serial}` : null;
+  };
   const focusedEntry = () => {
     const { layout: shown, focus: pane, floating: windows, floatFocus: float } = current.current;
     const w = float && windows.find((x) => x.key === float);
-    if (float) return w ? w.id ?? w.key : null;
-    return shown ? panesOf(shown).find((p) => p.id === pane)?.active ?? null : null;
+    if (float) return w ? (w.id ? entryOf(w.id) : w.key) : null;
+    const tab = shown ? panesOf(shown).find((p) => p.id === pane)?.active : null;
+    return tab ? entryOf(tab) : null;
   };
   // Taken once the pointer is up: a press on a tab of another pane focuses the pane, its former tab shown, until the click
   const pressed = useRef(false);
   const visit = () => { if (!pressed.current && current.current.layout) setTrail((t) => visitTrail(t, focusedEntry(), openIn)); };
-  useEffect(() => { visit(); }, [layout, focus, floating, floatFocus]);
+  useEffect(() => { visit(); }, [layout, focus, floating, floatFocus, contentStamp]);
   useEffect(() => {
     const down = () => { pressed.current = true; };
     const up = () => { pressed.current = false; setTimeout(visit); };
@@ -372,6 +388,60 @@ function App() {
       setFocus(paneOfTab(next, id).id);
       return next;
     });
+  }
+  // ---- what a window shows, replaced: a double-click (Enter) in it, and back
+  const snapshot = (id) => ({ state: states.current[id], start: starts.current[id], title: titles[id] });
+  const remount = (id) => setMounts((m) => ({ ...m, [id]: (m[id] || 0) + 1 }));
+  // What window ``id`` shows is left for something else: kept, to come back to
+  function leaveContent(id) {
+    const h = content.current[id] || (content.current[id] = { list: [0], at: 0, snaps: {}, next: 1 });
+    h.snaps[h.list[h.at]] = snapshot(id);
+    h.list = [...h.list.slice(0, h.at + 1), h.next++].slice(-30);
+    h.at = h.list.length - 1;
+    setContentStamp((n) => n + 1);
+  }
+  // Window ``id`` shows again what it showed as ``serial``, as it was left
+  function showContent(id, serial) {
+    const h = content.current[id];
+    if (!h || h.list[h.at] === serial || !h.list.includes(serial)) return;
+    h.snaps[h.list[h.at]] = snapshot(id);
+    h.at = h.list.indexOf(serial);
+    const { state, start } = h.snaps[serial];
+    if (state) states.current[id] = state; else delete states.current[id];
+    starts.current[id] = start;
+    remount(id);
+    setContentStamp((n) => n + 1);
+    persist();
+  }
+  // ← of a window's header: what it showed before; the title bar's back steps back with it
+  const backOf = (id) => {
+    const h = content.current[id];
+    if (!h || h.at <= 0) return null;
+    return () => {
+      const serial = h.list[h.at - 1];
+      const entry = serial ? `${id}#${serial}` : id;
+      setTrail((t) => (t.at > 0 && t.list[t.at - 1] === entry ? { ...t, at: t.at - 1 } : t));
+      showContent(id, serial);
+    };
+  };
+  // ``root`` (a process, a flow, a model: what ``startFrom`` takes) in window ``from`` itself, in place of what it shows;
+  // from a window that shows none of its own (an exchange's), in the tab of the pane in focus
+  function replaceIn(from, root) {
+    const own = paneOfTab(current.current.layout, from) || current.current.floating.some((w) => w.id === from);
+    const id = own ? from : panesOf(current.current.layout).find((p) => p.id === current.current.focus).active;
+    const shown = states.current[id] || starts.current[id] || {};
+    if (root.index !== undefined && !treeless(id) && ROOT_SETTERS[id]) {  // another process: the tree stays
+      if (shown.root?.index === root.index) return;
+      if (shown.root) leaveContent(id);
+      ROOT_SETTERS[id](root);
+      return;
+    }
+    if (root.flow !== undefined && flowOf(id)?.flow === root.flow) return;
+    if (root.model && modelOf(id)?.method === root.model.method) return;
+    if (!isEmptyTab(id)) leaveContent(id);
+    delete states.current[id];
+    starts.current[id] = startFrom(null, root);
+    remount(id);
   }
   // ---- floating windows
   // What a floating window shows of ``target``, opened from window ``from``: { id } (a process, a flow, an impact model:
@@ -619,8 +689,10 @@ function App() {
 
   // The picks the tabs follow, with the changes the menus make (a name taken by another set gets a number)
   const freshName = (name, sets) => { let n = name, k = 1; while (n in sets) n = `${name} ${++k}`; return n; };
+  // A rule set by name, the default one for a view that chose none (or one since deleted)
+  const setNameOf = (name) => (name && name in picks.sets ? name : picks.defaultSet);
   const picksApi = picks && {
-    ...picks, rules: picks.sets[picks.set],
+    ...picks, rules: picks.sets[picks.defaultSet], setName: setNameOf, rulesOf: (name) => picks.sets[setNameOf(name)],
     setMethod: (method) => setPicks((l) => ({ ...l, method })),
     setChartMethods: (chartMethods) => setPicks((l) => ({ ...l, chartMethods })),
     setAttribution: (attribution) => setPicks((l) => ({ ...l, attribution })),
@@ -630,23 +702,34 @@ function App() {
     setPalette: (palette) => setPicks((l) => ({ ...l, palette, ruleColors: {} })),
     addPalette: (name, colors) => setPicks((l) => { const n = freshName(name, { ...RULE_PALETTES, ...l.palettes }); return { ...l, palettes: { ...l.palettes, [n]: colors }, palette: n, ruleColors: {} }; }),
     pickColor: (key, color) => setPicks((l) => { const { [key]: old, ...rest } = l.ruleColors || {}; return { ...l, ruleColors: color ? { ...rest, [key]: color } : rest }; }),
-    setRules: (rules) => setPicks((l) => ({ ...l, sets: { ...l.sets, [l.set]: rules } })),
+    setRulesOf: (name, rules) => setPicks((l) => ({ ...l, sets: { ...l.sets, [name]: rules } })),
+    // the set edited in the Rules panel; ``useByDefault``: it is the default from now on
     chooseSet: (set) => setPicks((l) => ({ ...l, set })),
-    // The rules of a view file as a set of their own, now in use
-    loadSet: (name, rules) => setPicks((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: rules } }; }),
+    useByDefault: () => setPicks((l) => ({ ...l, defaultSet: l.set })),
+    // The rules of a view file (or of Settings) as a set of their own: its name
+    loadSet: (name, rules) => {
+      const n = freshName(name, picks.sets);
+      setPicks((l) => ({ ...l, set: n, sets: { ...l.sets, [n]: rules } }));
+      return n;
+    },
     // The settings of a first start (the defaults of Settings): the method, the models shown together, the rules and the palette, and the panels
     // (the names are the app's settings: the name display, in the panels of the left sidebar)
     resetDefaults: () => {
       setPicks((l) => { const d = defaultPicks(info); return { ...l, method: d.method, chartMethods: d.chartMethods,
-        sets: { ...l.sets, [d.set]: d.rules }, set: d.set, palette: "auto", ruleColors: {}, attribution: "first_match" }; });
+        sets: { ...l.sets, [d.set]: d.rules }, set: d.set, defaultSet: d.set, palette: "auto", ruleColors: {}, attribution: "first_match" }; });
       setLeftOpen(FIRST_PANELS.leftOpen); setLeftWidth(null);
     },
     addSet: (name, copy) => setPicks((l) => { const n = freshName(name, l.sets); return { ...l, set: n, sets: { ...l.sets, [n]: copy ? l.sets[l.set] : [] } }; }),
     renameSet: (name) => setPicks((l) => {
       const n = freshName(name, l.sets);
-      return { ...l, set: n, sets: Object.fromEntries(Object.entries(l.sets).map(([k, v]) => [k === l.set ? n : k, v])) };
+      return { ...l, set: n, defaultSet: l.defaultSet === l.set ? n : l.defaultSet, renamed: { from: l.set, to: n },
+        sets: Object.fromEntries(Object.entries(l.sets).map(([k, v]) => [k === l.set ? n : k, v])) };
     }),
-    deleteSet: () => setPicks((l) => { const { [l.set]: gone, ...sets } = l.sets; return { ...l, sets, set: Object.keys(sets)[0] }; }),
+    deleteSet: () => setPicks((l) => {
+      const { [l.set]: gone, ...sets } = l.sets;
+      const defaultSet = l.defaultSet === l.set ? Object.keys(sets)[0] : l.defaultSet;
+      return { ...l, sets, set: defaultSet, defaultSet };
+    }),
     // Show the Methods or Rules panel
     show: (what) => { setLeftTab(what); setLeftOpen(true); },
     // The colours (Settings › Colours)
@@ -705,9 +788,10 @@ function App() {
   };
   const leftShown = leftWidthFor(leftWidth);
   watchStates.current = windowIds.some(compareOf);
-  // The Rules panel is filled by process tabs (their slots groups-<id>): with a flow, model or compare window in focus it
-  // shows the process tab last in focus (else the first open one). It says so (PanelsFollow)
-  const panelsFollow = !!focusedTab && treeless(focusedTab);
+  // The Rules panel is filled by process windows, tabs or floating (their slots groups-<id>): with a window with no tree
+  // in focus (flow, model, compare, exchange, dataset) it shows the one last in focus (else the first open one). It says
+  // so (PanelsFollow)
+  const panelsFollow = focusedTab ? treeless(focusedTab) : !!focusedFloat;
   if (focusedTab && !panelsFollow) processFocus.current = [focusedTab, ...processFocus.current.filter((id) => id !== focusedTab)];
   processFocus.current = processFocus.current.filter((id) => windowIds.includes(id));
   const panelTab = !panelsFollow ? focusedTab : processFocus.current[0] ?? windowIds.find((id) => !treeless(id)) ?? null;
@@ -731,13 +815,14 @@ function App() {
       onDock: w.id ? (place) => dockWindow(w.key, place) : null, follow: (next) => followWindow(w.key, next),
       openTab: (found) => openTab(focus, startFrom(null, found)),
       // Use in this tab: the process of the tab of the pane in focus
-      useInTab: (found) => { const tab = activeTabOf(focus); if (ROOT_SETTERS[tab] && !treeless(tab)) ROOT_SETTERS[tab](found); else openTab(focus, startFrom(tab, found)); } };
+      useInTab: (found) => replaceIn(null, found) };
     if (w.target?.dataset) {
       return html`<${DatasetWindow} key=${w.key} windowKey=${w.key} target=${{ ...w.at, ...w.target }} win=${win} onClose=${float.onClose} onBack=${float.onBack} />`;
     }
     if (!w.id) return html`<${ExchangeWindow} key=${w.key} target=${w.target} info=${info} method=${picks.method} float=${float} />`;
     const id = w.id;
-    const props = { key: id, id, info, initial: initialOf(id), visible: true, onSave, onTitle, float, onOpenTab: openTabFrom };
+    const props = { key: `${id}:${mounts[id] || 0}`, id, info, initial: initialOf(id), visible: true, onSave, onTitle, float, onOpenTab: openTabFrom,
+      onReplace: replaceIn, onLeave: leaveContent, onBack: backOf(id) };
     return flowOf(id) ? h(FlowTab, props) : modelOf(id) ? h(ModelTab, props) : compareOf(id) ? compareTab(id, props)
       : h(TabTree, { ...props, onNewTab: () => actions.add(focus), onCloseTab: () => closeWindow(w.key) });
   }
@@ -757,13 +842,13 @@ function App() {
     <${PaneView} key=${pane.id} pane=${pane} focused=${pane.id === focus} multiple=${allTabs.length > 1 && panesOf(layout).length > 1}
       titles=${titles} dragging=${dragging} drop=${drop} setDrop=${setDrop} actions=${actions}>
       ${pane.tabs.map((id) => flowOf(id) ? html`
-        <${FlowTab} key=${id} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active} onSave=${onSave} onTitle=${onTitle}
+        <${FlowTab} key=${`${id}:${mounts[id] || 0}`} id=${id} onReplace=${replaceIn} onBack=${backOf(id)} info=${info} initial=${initialOf(id)} visible=${id === pane.active} onSave=${onSave} onTitle=${onTitle}
           onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />` : modelOf(id) ? html`
-        <${ModelTab} key=${id} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active} onSave=${onSave} onTitle=${onTitle}
+        <${ModelTab} key=${`${id}:${mounts[id] || 0}`} id=${id} onReplace=${replaceIn} onBack=${backOf(id)} info=${info} initial=${initialOf(id)} visible=${id === pane.active} onSave=${onSave} onTitle=${onTitle}
           onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />` : compareOf(id)
-        ? compareTab(id, { key: id, id, info, initial: initialOf(id), visible: id === pane.active, onSave, onTitle }) : html`
-        <${TabTree} key=${id} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active}
-          onSave=${onSave} onTitle=${onTitle}
+        ? compareTab(id, { key: id, id, info, initial: initialOf(id), visible: id === pane.active, onSave, onTitle, onOpenTab: openTabFrom }) : html`
+        <${TabTree} key=${`${id}:${mounts[id] || 0}`} id=${id} info=${info} initial=${initialOf(id)} visible=${id === pane.active}
+          onSave=${onSave} onTitle=${onTitle} onReplace=${replaceIn} onLeave=${leaveContent} onBack=${backOf(id)}
           onNewTab=${(from) => actions.add(paneOfTab(layout, from).id)} onCloseTab=${(from) => actions.close(from)}
           onOpenTab=${(from, root, place) => openTab(place?.pane ?? paneOfTab(layout, from).id, startFrom(from, root), place?.zone)} />`)}
     <//>`;
@@ -774,19 +859,24 @@ function App() {
       || (snap.state?.compare && { name: "Compare", location: "window" })).filter(Boolean);
     return { at, label: list.length > 1 ? `${list.length} tabs: ${roots.map((r) => r.name).join(", ")}` : roots[0] ? `${roots[0].name} (${roots[0].location})` : "An empty tab" };
   }).reverse();
-  // Back and forward: the window each goes to, by its name
+  // Back and forward: the window each goes to, by the name of what it showed
   const windowName = (entry) => {
-    const win = openIn(entry);
+    const [id, serial = "0"] = String(entry).split("#");
+    const win = windowOf(id, floating, allTabIds());
     const float = floating.find((w) => w.key === win);
     if (float && !float.id) return float.target.dataset ? "a dataset window" : "an exchange window";
-    const { main, qual } = tabTitleNames(titles[float ? float.id : win]);
+    const shown = float ? float.id : win;
+    const title = +serial === serialOf(shown) ? titles[shown] : content.current[shown]?.snaps[serial]?.title;
+    const { main, qual } = tabTitleNames(title);
     return qual ? `${main} (${qual})` : main;
   };
   const backAt = trailStep(trail, -1, openIn), forwardAt = trailStep(trail, 1, openIn);
   function goTrail(at) {
     if (at === null) return;
-    const win = openIn(trail.list[at]);
+    const [id, serial = "0"] = String(trail.list[at]).split("#");
+    const win = windowOf(id, floating, allTabIds());
     setTrail({ ...trail, at });
+    showContent(floating.find((w) => w.key === win)?.id ?? win, +serial);
     if (document.activeElement?.closest?.(".floating-window")) document.activeElement.blur();
     const float = floating.find((w) => w.key === win);
     if (float) {  // to the front, with the keyboard
@@ -822,7 +912,7 @@ function App() {
       <${TitleBar} version=${version} nav=${nav} />
       <div class="body">
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
-          <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote}
+          <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${windowIds} focusedTab=${panelTab} follow=${followNote}
             loaded=${loaded} onSettings=${() => setSettingsOpen(true)} onProjects=${(use) => setProjectsOpen(use ? { use } : true)}
             onCompare=${() => floatCompare({ entries: [] })}
             processes=${{ onOpenTab: (p) => openFound("process", p), onWindow: (p, e) => floatFound("process", p, e) }}
@@ -844,7 +934,7 @@ function App() {
         <button class="status-field" onClick=${() => picksApi.show("methods")} title=${methodLabel(info.methods[picks.method])}>
           <span class="status-label">Model</span><span class="status-text">${methodSummary(info, picks.method, picks.chartMethods)}</span></button>
         <button class="status-field" onClick=${() => picksApi.show("groups")} title="The rule set shared by all tabs">
-          <span class="status-label">Rules</span><span class="status-text">${picks.set} · ${picksApi.rules.filter((r) => !r.disabled).length}</span></button>`)}
+          <span class="status-label">Rules</span><span class="status-text">${picks.defaultSet} · ${picksApi.rules.filter((r) => !r.disabled).length}</span></button>`)}
       </div>
     </div>
     <//>

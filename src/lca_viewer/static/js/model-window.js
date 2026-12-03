@@ -9,7 +9,7 @@ import { PicksContext, TabUseContext, WindowsContext } from "./state.js";
 import { familyKey, methodLabel, methodTitle } from "./names.js";
 import { ModelIcon } from "./icons.js";
 import { EmptyState, Popover } from "./overlays.js";
-import { Fold } from "./controls.js";
+import { Fold, useKeptScroll } from "./controls.js";
 import { ListView } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
 import { editKeys } from "./edit.js";
@@ -198,7 +198,7 @@ const modelTitle = (info, method) => ({ name: info.methods[method] ? methodTitle
 // (``method``: an index of ``info.methods``). It has floating windows of its own, as a flow tab: a flow opened from its
 // rows opens its window there, then the flow's processes, models… in one history (and the impact model window of the
 // Methods panel while it has the focus). Its title: { name, model: method } (the status bar shows "Model · ‹title›").
-function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab, float }) {
+function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab, onReplace, onBack, float }) {
   const picks = useContext(PicksContext);
   const windows = useContext(WindowsContext);
   const openLink = (target) => (float ? float.follow(target) : windows.open(target, id));
@@ -208,23 +208,23 @@ function ModelTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTa
   const kept = useRef({ organize: start.organize || "" });
   const save = (shown = method) => onSave(id, { model: { method: shown, ...kept.current } });
   useEffect(() => { if (m) onTitle(id, modelTitle(model, method)); }, [m, picks.nameFormat]);
-  // A double-click (Enter) on a row: a model becomes the model of this tab (its *Organize by* kept);
-  // a process or a flow opens in a new tab
+  // A double-click (Enter) on a row: what it names takes the place of this model, another model with its *Organize by*
+  // kept (← comes back); Ctrl/⌘: a new tab
+  const open = (inTab) => (inTab ? onOpenTab : onReplace);
   const use = {
-    process: (index) => activityOf(index, picks.method).then((found) => { onOpenTab(id, found); }).catch(() => {}),
-    flow: (target) => { onOpenTab(id, target); },
-    model: (next, inTab) => {
-      if (inTab) onOpenTab(id, { model: { method: next } });
-      else if (next !== method) { setMethod(next); save(next); }
-    },
+    process: (index, inTab) => activityOf(index, picks.method).then((found) => { open(inTab)(id, found); }).catch(() => {}),
+    flow: (target, inTab) => open(inTab)(id, target),
+    model: (next, inTab) => open(inTab)(id, { model: inTab ? { method: next } : { method: next, ...kept.current } }),
   };
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
+  const view = useRef(null);
+  useKeptScroll(view, visible);  // behind another tab, it keeps where its parts were scrolled
   return html`
     <${TabUseContext.Provider} value=${use}>
-    <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
+    <div class="tab-view" ref=${view} style=${{ display: visible ? "" : "none" }}>
       ${!m ? html`<${EmptyState}>This model is not in this project.<//>` : html`
         <${ModelWindow} docked=${!float} windowKey=${float?.key ?? id} target=${{ category: method, ...(float ? float.target : {}) }} info=${model} initial=${kept.current}
-          win=${float?.win} onClose=${float?.onClose} onBack=${float?.onBack} onOpenTab=${float ? (root, place) => float.onDock(place) : undefined}
+          win=${float?.win} onClose=${float?.onClose} onBack=${onBack || float?.onBack} onOpenTab=${float ? (root, place) => float.onDock(place) : undefined}
           onState=${(state) => { kept.current = state; save(); }}
           onFlow=${(target, e) => openLink({ ...target, ...at(e) })} />`}
     </div>

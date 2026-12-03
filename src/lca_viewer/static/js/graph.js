@@ -287,7 +287,7 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
   }
   // Re-fit when the process, the orientation or the layout changes, not on every expand
   useEffect(() => fit(true), [rootId, orientation, sankey]);
-  // Centre once on a node found from elsewhere ("Go to in tree"), when it has been laid out
+  // Centre once on a node found from elsewhere (the ⌖ of a process in Impacts), when it has been laid out
   const centredOn = useRef(null);
   useEffect(() => {
     const node = focus && focus !== centredOn.current && graph.nodes.find((n) => n.rows.some((r) => r.id === focus));

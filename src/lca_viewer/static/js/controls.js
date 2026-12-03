@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Small controls: `NumberInput`, `RenameInput`, `Chart`, `Fold` (section), `PanelBar`, `TabButton`, `useSettled`.
+// Small controls: `NumberInput`, `RenameInput`, `Chart`, `Fold` (section), `PanelBar`, `TabButton`, `useSettled`, `useKeptScroll`, `usePanelScroll`.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { count, fmtAxis } from "./format.js";
@@ -10,7 +10,7 @@ import { Chevron, PanelIcon } from "./icons.js";
 import { useTip } from "./overlays.js";
 
 export {
-  baseOption, Chart, Fold, NumberInput, PANEL_TIPS, PanelBar, RenameInput, useSettled
+  baseOption, Chart, Fold, NumberInput, PANEL_TIPS, PanelBar, RenameInput, useKeptScroll, usePanelScroll, useSettled
 };
 
 // Inline editor of a row's name: Enter or leaving the field saves, Esc cancels; an empty
@@ -134,6 +134,83 @@ function useSettled(value, ms = 250) {
     return () => clearTimeout(timer);
   }, [value]);
   return settled;
+}
+
+// The scroll events of the element of ``ref`` (``capture``: also those of the elements in it), to ``listen``; the element
+// may come later than the component (once its data are read), or be another
+function useListener(ref, listen, capture) {
+  const on = useRef(null);
+  useEffect(() => {
+    if (on.current === ref.current) return;
+    on.current?.removeEventListener("scroll", listen, capture);
+    on.current = ref.current;
+    on.current?.addEventListener("scroll", listen, capture);
+  });
+  useEffect(() => () => on.current?.removeEventListener("scroll", listen, capture), []);
+}
+
+// Where a view hidden by ``display: none`` stood in each of its scrolling parts (a docked window behind another tab, a
+// panel of the left sidebar not shown, a panel of a window not shown): the browser forgets it, so it is noted as they
+// scroll and given back when the view shows again. ``box``: the ref of the view's element; ``shown``: what is shown
+// (falsy: hidden), the scrolls given back each time it changes to another shown value. Several views may share the
+// element (the panels of a sidebar): each scrolling element is kept on its own.
+function useKeptScroll(box, shown) {
+  const kept = useRef(new Map());  // scrolling element → [top, left]
+  const showing = useRef(shown);
+  showing.current = shown;
+  const note = useRef((e) => {
+    const t = e.target;
+    if (showing.current && t instanceof Element && t.isConnected && t.offsetParent !== null) kept.current.set(t, [t.scrollTop, t.scrollLeft]);
+  });
+  useListener(box, note.current, true);
+  useLayoutEffect(() => {
+    if (!shown) return;
+    for (const [t, [top, left]] of kept.current) {
+      if (!t.isConnected) { kept.current.delete(t); continue; }
+      if (t.offsetParent === null) continue;  // still hidden (another panel of the same element)
+      if (t.scrollTop !== top) t.scrollTop = top;
+      if (t.scrollLeft !== left) t.scrollLeft = left;
+    }
+  }, [shown]);
+}
+
+// The panels of a window share one scrolling body (``body``: its ref): each panel shown again is where it was left
+// (``shown``: the panel's id); another object (``of``) starts them all from the top.
+function usePanelScroll(body, shown, of) {
+  const places = useRef({});
+  const panel = useRef(shown);
+  const going = useRef(false);  // on its way back to a place (its content still coming): the scrolls are not noted
+  panel.current = shown;
+  const note = useRef((e) => {
+    const el = e.currentTarget;
+    if (!going.current && el.offsetParent !== null) places.current[panel.current] = el.scrollTop;
+  });
+  useListener(body, note.current, false);
+  useLayoutEffect(() => { places.current = {}; }, [of]);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return undefined;
+    going.current = true;
+    const stop = scrollBack(el, places.current[shown] || 0, () => { going.current = false; });
+    return () => { stop(); going.current = false; };
+  }, [shown, of]);
+}
+// Scrolls ``el`` back to ``top``, again at each frame while its content is still too short for it (a panel whose rows are
+// read, a chart drawn), for 3 s at most; a wheel, a press or a key of the user stops it. ``done()`` once it stops; returns
+// what stops it at once
+function scrollBack(el, top, done) {
+  let frame = 0;
+  const until = performance.now() + 3000;
+  const input = ["wheel", "pointerdown", "keydown", "touchstart"];
+  const stop = () => { cancelAnimationFrame(frame); input.forEach((n) => el.removeEventListener(n, stop)); done(); };
+  const step = () => {
+    el.scrollTop = top;
+    if (Math.abs(el.scrollTop - top) <= 1 || performance.now() > until) { stop(); return; }
+    frame = requestAnimationFrame(step);
+  };
+  input.forEach((n) => el.addEventListener(n, stop, { passive: true }));
+  step();
+  return stop;
 }
 
 // The one panel bar: the panels of a window or a sidebar, or the sub-panels of a panel. ``panels``: { id, label,

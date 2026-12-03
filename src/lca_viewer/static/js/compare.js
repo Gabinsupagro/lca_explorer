@@ -4,26 +4,26 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { resizable } from "./column-resize.js";
-import { request, useGet } from "./api.js";
+import { activityOf, request, useGet } from "./api.js";
 import { downloadCsv, fmt, fmtAmount, fmtAxis, pct, truncate, unit } from "./format.js";
-import { PicksContext, WindowsContext } from "./state.js";
+import { PicksContext, TabUseContext, WindowsContext } from "./state.js";
 import { methodLabel, methodRow, nameStamp, processCell, processLabel, processNames } from "./names.js";
 import { colorOf, cssVar, PALETTE, paletteStamp } from "./colors.js";
 import { cutoffValue, flowRulesOf, frontier, pick, TREE_OPTIONS, withLabels } from "./rows.js";
 import { EmptyState, Notice, Popover } from "./overlays.js";
 import { ExportMenu, MenuButton } from "./menus.js";
-import { baseOption, Chart, Fold, PanelBar } from "./controls.js";
+import { baseOption, Chart, Fold, PanelBar, useKeptScroll } from "./controls.js";
 import { CompareIcon, PanelIcon } from "./icons.js";
 import { ListView, pointOf } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
 import { ProcessSearch } from "./search.js";
 import { preferredStart, preferredView, sameJson } from "./picks.js";
 import { compareTitle, newId, processTitleOf } from "./workspace.js";
-import { namedGroups } from "./rules.js";
-import { apiCut, CutField, LIST_CUTS } from "./impacts.js";
+import { namedGroups, RuleSetSelect } from "./rules.js";
+import { AttributionSwitch, apiCut, CutField, LIST_CUTS } from "./impacts.js";
 
 export {
-  addEntries, chosenOf, compareAll, compareLabels, compareStep, CompareTab, removeEntries
+  addEntries, chosenOf, compareAll, compareLabels, compareStep, CompareTab, removeEntries, useTabOpening
 };
 
 // ---------------------------------------------------------------- the compare window
@@ -72,7 +72,7 @@ function compareLabels(tabs) {
 // ---------------------------------------------------------------- the comparison list
 // The entries of a compare window: { id, win, state }. ``state``: what the entry keeps of a process and its tree, enough
 // to compare it by itself: { root (its names and its key), amount, the tree's options, cut-off, expanded rows, own rules
-// (those of its tree; the workspace's rule set applies to every entry), pins, moved rows, merges, substitutions, names,
+// (those of its tree), the order of its steps, its rule set, pins, moved rows, merges, substitutions, names,
 // layout (the build its positions are of) }. ``win``: the process window it came from (its id; null: added by a search
 // or from alternatives): while that window is open the entry follows it, and once closed keeps its last state.
 function entryState(s) {
@@ -81,6 +81,7 @@ function entryState(s) {
     cutoff: s.cutoff, cutoffBasis: s.cutoffBasis, expanded: s.expanded || [],
     rules: (s.rules || []).filter((r) => r.scope !== "*"), pinned: s.pinned || [], others: s.others || [],
     merges: s.merges || [], ungrouped: s.ungrouped || [], substitutions: s.substitutions || {}, labels: s.labels || {},
+    stepOrder: s.stepOrder || [], ruleSet: s.ruleSet || null,
     layout: s.layout,
   };
 }
@@ -145,15 +146,17 @@ async function relocate(state, info) {
     substitutions: {}, labels: {}, layout: info.layout };
 }
 
-// The tree of an entry, as /api/rows is asked for it (the method is the comparison's; ``shared``: the workspace's rules)
-const treeBody = (s, shared, method, attribution) => {
-  const rules = [...shared, ...(s.rules || [])];
+// The tree of an entry, as /api/rows is asked for it, as Explore shows it (the method is the comparison's; the rule set
+// is the entry's own)
+const treeBody = (s, picks, method) => {
+  const shared = picks.rulesOf(s.ruleSet), own = s.rules || [];
   return {
-    root: [s.root.index], amount: s.amount, expanded: s.expanded || [], rules: [...(s.groupByRules === false ? [] : rules), ...flowRulesOf(s)], cutoff: cutoffValue(s.cutoff, s.cutoffBasis),
+    root: [s.root.index], amount: s.amount, expanded: s.expanded || [], rules: [...(s.groupByRules === false ? [] : shared), ...own, ...flowRulesOf(s)],
+    steps: s.stepOrder || [], group_flows: s.groupFlows !== false, cutoff: cutoffValue(s.cutoff, s.cutoffBasis),
     cutoff_basis: s.cutoffBasis || "parent", method, methods: [], pinned: s.pinned || [], others: s.others || [], merges: s.merges || [],
     ungrouped: s.ungrouped || [], substitutions: s.substitutions || {}, group_products: !!s.groupProducts, collapse_singletons: !!s.collapseSingletons,
-    colour_rules: rules,
-    attribution,
+    colour_rules: [...shared, ...own],
+    attribution: "first_match",
   };
 };
 
@@ -474,6 +477,7 @@ const COMPARE_TITLES = {
 // all. A right-click opens the process's window; its buttons list its alternatives (``altOf``) and take it out.
 // ``missing``: the ids of the entries whose process is not in the database any more; ``windows``: the process windows open
 function ComparisonList({ entries, missing, windows, compare, setCompare, altOf, setAltOf, openProcess }) {
+  const use = useContext(TabUseContext);  // a double-click (Enter): the process in a new tab
   const usable = entries.filter((e) => !missing.has(e.id));
   const { chosen, baseline } = compareSelection(usable, compare);
   const { short: labels, full: fullLabels, common } = compareLabels(entries);
@@ -494,7 +498,8 @@ function ComparisonList({ entries, missing, windows, compare, setCompare, altOf,
       <${ListView} className="compare-list" noun="process" rows=${entries} rowKey=${(e) => e.id} mark=${mark} selectable=${false}
         empty="The comparison list is empty." filterLabel="Filter the processes" match=${(e) => fullLabels[e.id]}
         onOpen=${(e, event) => !missing.has(e.id) && openProcess(e.state.root.index, event)}
-        hint="The mark: compared (✓), the baseline (★) or not compared (x steps it) · Right-click or Space: the process's window"
+        onUse=${use && ((e) => !missing.has(e.id) && use.process(e.state.root.index, true))}
+        hint="The mark: compared (✓), the baseline (★) or not compared (x steps it) · Right-click or Space: the process's window · Double-click or Enter: in a new tab"
         rowClass=${(e) => `compare-row ${chosen.includes(e) ? "" : "off"}`}
         columns=${[
           { key: "name", label: common ? `Process · ${common}` : "Process", sort: false, value: (e) => labels[e.id], tip: (e) => fullLabels[e.id],
@@ -536,6 +541,7 @@ function ComparisonAdd({ info, entries, windows, add, addProcess }) {
 // The alternatives of an entry (as the *Alternatives* panel of its process: the other processes of its product, in its
 // unit, lowest impact first), each with a tick: in the comparison list or not. One added takes the entry's amount.
 function ComparisonAlternatives({ info, entry, entries, add, remove, openProcess, onClose }) {
+  const use = useContext(TabUseContext);  // a double-click (Enter): the process in a new tab
   const method = useContext(PicksContext).method;
   const [all, setAll] = useState(false);
   const { root, amount } = entry.state;
@@ -559,7 +565,8 @@ function ComparisonAlternatives({ info, entry, entries, add, remove, openProcess
       ${error ? html`<div class="error">${error}</div>` : !data ? html`<${EmptyState} busy>Reading the alternatives…<//>` : html`
         <${ListView} key=${`${entry.id}-${root.index}`} className="compare-alternative-list" noun="process" rows=${data.alternatives} rowKey=${(a) => a.index}
           mark=${mark} selectable=${false} empty="No other process makes this product in this unit." filterLabel="Filter the alternatives"
-          onOpen=${(a, event) => openProcess(a.index, event)} hint="The tick: in the comparison list · Right-click or Space: the process's window"
+          onOpen=${(a, event) => openProcess(a.index, event)} onUse=${use && ((a) => use.process(a.index, true))}
+          hint="The tick: in the comparison list · Right-click or Space: the process's window · Double-click or Enter: in a new tab"
           columns=${[
             { key: "name", label: `Processing ${data.product}`, value: processLabel, cell: (a) => processCell(a, "loc-chip"),
               tip: (a) => `${a.name} (${a.location}) · ${a.database}` },
@@ -579,15 +586,15 @@ function ComparisonView({ info, entries, missing, compare, setCompare, active, b
   const usable = entries.filter((e) => !missing.has(e.id));
   const { labels, chosen, baseline } = compareSelection(usable, compare);
   const base = Math.max(0, chosen.indexOf(baseline));
-  // The method(s) and the group rules are those of the workspace (the Methods and Rules panel)
+  // The method(s) are those of the workspace (the Methods panel); the rule set of By rule is chosen here
   const picks = useContext(PicksContext);
   const method = picks.method;
   const rule = picks.attribution;
   const panel = compare.panel || "groups";
 
-  // The groups of the comparison: the rule set of the workspace (named rules on processes, and on elementary flows
-  // as flow groups, as in the Rules contribution); they are changed in the Rules panel
-  const rules = picks.rules;
+  // The groups of the comparison: those of its rule set (named rules on processes, and on elementary flows as flow
+  // groups, as in the Rules contribution); they are changed in the Rules panel
+  const rules = picks.rulesOf(compare.ruleSet);
   const { groups, flowGroups, flowOwners, order, ruleOf } = useMemo(() => namedGroups(rules), [rules]);
   // The methods of the heat map: those shown together
   const heatMethods = picks.chartMethods;
@@ -599,7 +606,7 @@ function ComparisonView({ info, entries, missing, compare, setCompare, active, b
   const body = { entries: chosen.map((t) => ({ root: t.state.root.index, amount: t.state.amount })), method, methods: heatMethods, rule,
     basis: basis === "flows" ? "flows" : basis === "activities" ? "activities" : "groups", cut: apiCut(cut), groups: basis === "groups" ? groups : {}, flow_groups: basis === "groups" ? flowGroups : {}, flow_owners: basis === "groups" ? flowOwners : {},
     order: basis === "groups" ? order : [] };
-  const trees = basis === "tree" ? chosen.map((t) => treeBody(t.state, rules, method, rule)) : null;
+  const trees = basis === "tree" ? chosen.map((t) => treeBody(t.state, picks, method)) : null;
   // (the names given to the rows of a tree are no part of what is asked, but of what is shown)
   const key = JSON.stringify([body, trees, trees && chosen.map((t) => t.state.labels || {})]);
   // An entry saved with another layout of the database (it was built again) has its positions to be found again
@@ -649,6 +656,10 @@ function ComparisonView({ info, entries, missing, compare, setCompare, active, b
         ${(units.length > 1 || (substituted.length > 0 && basis !== "tree")) && html`<div class="compare-info">
           ${units.length > 1 && html`<p class="warning">The processes are in ${units.join(", ")}: compare them only if they deliver an equivalent function.</p>`}
           ${substituted.length > 0 && basis !== "tree" && html`<p class="warning">Substitutions made in ${substituted.map((t) => labels[t.id]).join(", ")} are not applied here, only in the Explore view.</p>`}
+        </div>`}
+        ${basis === "groups" && panel !== "methods" && html`<div class="view-group" role="group" aria-label="Rules of the comparison">
+          <span class="view-group-label">Rule set</span><${RuleSetSelect} picks=${picks} value=${compare.ruleSet} onChange=${(ruleSet) => set({ ruleSet })} />
+          <${AttributionSwitch} rule=${rule} setRule=${picks.setAttribution} />
         </div>`}
         ${chosen.length < 2 ? html`<${EmptyState}>Tick at least two processes to compare.<//>`
           : error ? html`<div class="error">${error}</div>`
@@ -712,13 +723,24 @@ function CompareWindow({ id, target, win, docked, info, entries, missing, window
     <//>`;
 }
 
+// What a double-click (Enter) on a row does in a window that shows no tree (a compare window): a process, a flow or an
+// impact model in a new tab, from ``id``'s pane (``onOpenTab(from, root)``); null without a way to open tabs
+function useTabOpening(id, onOpenTab) {
+  const method = useContext(PicksContext).method;
+  if (!onOpenTab) return null;
+  return {
+    process: (index) => activityOf(index, method).then((found) => onOpenTab(id, found)).catch(() => {}),
+    flow: (target) => onOpenTab(id, target),
+    model: (m) => onOpenTab(id, { model: { method: m } }),
+  };
+}
 // A compare window with its state, as a tab or floating. Its state: { compare: { from, entries, chosen, baseline, panel,
 // basis, cut, mode, target, sorted } }: ``entries`` the comparison list (its own: opening or closing a process window
 // changes none), ``chosen`` the compared entries (their ids; none: all) and ``baseline``; ``from``: the process window
 // whose compare icon opened it. ``tabs``: the process windows open ({ id, state, floating }). Its title: { compare:
 // true, name, process: the baseline's } (the status bar shows "Compare · ‹process›"). The *Methods* panel opens the
 // impact model window of the window in focus: a compare window answers too.
-function CompareTab({ id, info, initial, visible, onSave, onTitle, tabs, float }) {
+function CompareTab({ id, info, initial, visible, onSave, onTitle, onOpenTab, tabs, float }) {
   const windows = useContext(WindowsContext);
   const [compare, setCompare] = useState(() => comparisonOf(initial?.state?.compare || initial?.compare || {}, tabs));
   // The entries of an open window follow it, and keep what it showed last once it is closed
@@ -742,10 +764,17 @@ function CompareTab({ id, info, initial, visible, onSave, onTitle, tabs, float }
   const of = compareSelection(entries.filter((e) => !missing.has(e.id)), compare).baseline?.state.root || null;
   const title = compareTitle(of);
   useEffect(() => onTitle(id, title), [JSON.stringify(title)]);
+  const view = useRef(null);
+  useKeptScroll(view, visible);  // behind another tab, it keeps where its parts were scrolled
+  // A double-click (Enter) on a row of its lists: the process, flow or impact model in a new tab (a compare window shows
+  // none of them itself)
+  const use = useTabOpening(id, onOpenTab);
   return html`
-    <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
+    <${TabUseContext.Provider} value=${use}>
+    <div class="tab-view" ref=${view} style=${{ display: visible ? "" : "none" }}>
       <${CompareWindow} id=${id} docked=${!float} target=${float ? float.target : {}} win=${float?.win} onClose=${float?.onClose} onBack=${float?.onBack}
         onDock=${float?.onDock} info=${info} entries=${entries} missing=${missing} windows=${tabs} compare=${compare} setCompare=${setCompare}
         active=${visible} of=${of} />
-    </div>`;
+    </div>
+    <//>`;
 }

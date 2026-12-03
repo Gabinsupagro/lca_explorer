@@ -25,6 +25,25 @@ from .tree import DIRECT, Node, Tree
 
 ROOT_SCOPE = "*"
 
+# The steps of a tree that are not one hand-made merge or group (whose step is the id of the row it makes)
+RULES_STEP = "rules"
+PRODUCT_STEP = "product"
+CUTOFF_STEP = "cutoff"
+
+
+def merge_step(merge: dict) -> str:
+    return f"{merge['scope']}/m:{'+'.join(map(str, sorted(merge['products'])))}"
+
+
+def rule_step(rule: "GroupRule") -> str:
+    """The step a rule is part of: the rules of the Rules panel are one step; a grouping of the view options is its own
+    ("by:location", "by:flows:compartment"), as is a hand-made group (a rule scoped to one row)."""
+    if rule.plain:
+        return f"by:flows:{rule.by}" if rule.target == "flows" else f"by:{rule.by}"
+    if rule.scope != ROOT_SCOPE:
+        return f"{rule.scope}/g:{rule.name}"
+    return RULES_STEP
+
 
 CUTOFF_BASES = ("top", "total", "parent", "cumulative")
 
@@ -72,11 +91,13 @@ def below_cutoff(magnitudes: list[float], basis: str, cutoff: float, total: floa
 class GroupRule:
     """Bundle children of nodes in ``scope`` (a node id, or ``"*"`` for all nodes).
 
+    When a rule applies, relative to merges, the other groupings and the cut-off, is its step (``rule_step``).
+
     Either a named group (``name`` + ``predicate``: matching children go into
     one group) or a group-by (``by``: children are partitioned by the value of
     that field). Named groups are applied first, then group-bys, each in list
-    order; a child goes to the first group that claims it. Groups of a single
-    child are not created.
+    order; a child goes to the first group that claims it. A named rule makes its
+    group even of one child; a group-by and a hand-made group (``scope``, on processes) need two.
 
     With ``target="flows"`` the rule bundles the elementary flows under direct
     emissions rows instead of processes; its predicate and field then refer to
@@ -148,13 +169,28 @@ class Row:
 
 
 @dataclass
+class _Siblings:
+    """The children of one row while the steps are applied to them (``View._group``)."""
+
+    parent: Row
+    depth: int
+    rows: list[Row]
+    free: list[Node]
+    flow_sources: list[tuple[int, float]] | None
+    rest: Row | None = None
+    made: dict[str, Row] = field(default_factory=dict)
+    regroup: dict[str, str] = field(default_factory=dict)  # member node id -> the product group it was ungrouped from
+
+
+@dataclass
 class View:
     tree: Tree
     expanded: set[str] = field(default_factory=set)
     rules: list[GroupRule] = field(default_factory=list)
     attribution: str = "direct"
-    """``first_match``: the rules stop grouping below the first row a rule takes, as the contributions attribute the
-    whole supply chain of that row to the rule; ``direct``: they group all the way down."""
+    """``first_match``: the process rules stop grouping below the first row a rule takes, as the contributions attribute
+    the whole supply chain of that row to the rule (flow rules still bundle the flows of its direct emissions rows);
+    ``direct``: they group all the way down."""
     colour_rules: list[GroupRule] = field(default_factory=list)
     """Rules that only colour (see :meth:`matching_rule`), not group."""
     cutoff: float = 0.0
@@ -186,6 +222,13 @@ class View:
     collapse_singletons: bool = False
     """A process made of only one process (a single input, no emissions of its own, e.g. a market of one supplier) is
     shown as that process, and so on down the chain (``Row.chain``): the impacts are the same, the tree is shorter."""
+    group_flows: bool = True
+    """The elementary flows of a process are below one "direct emissions" row, before any step. Off, they are rows beside
+    its inputs, and the steps and "others" apply to both together."""
+    steps: list[str] = field(default_factory=list)
+    """The order of the steps (``merge_step``, ``rule_step``, ``PRODUCT_STEP``, ``CUTOFF_STEP``); those left out take
+    their default place (``_step_order``)."""
+
 
     def __post_init__(self):
         self._activities = derived_activities(self.tree.model)
@@ -221,6 +264,8 @@ class View:
             "substitutions": self.substitutions,
             "group_products": self.group_products,
             "collapse_singletons": self.collapse_singletons,
+            "group_flows": self.group_flows,
+            "steps": self.steps,
         }
 
     @classmethod
@@ -242,13 +287,17 @@ class View:
             substitutions={k: int(v) for k, v in data.get("substitutions", {}).items()},
             group_products=bool(data.get("group_products", False)),
             collapse_singletons=bool(data.get("collapse_singletons", False)),
+            group_flows=bool(data.get("group_flows", True)),
+            steps=list(data.get("steps", [])),
         )
 
     def reveal(self, row_id: str) -> str | None:
         """Expand, open groups and pin rows so that ``row_id`` is visible; returns the
         deepest row of its path that could be shown (a merge can absorb the rest)."""
         parts = row_id.split("/")
-        for i in range(1, len(parts)):
+        # the rows above it; without "Group flows" there is no direct emissions row above a flow
+        lengths = [i for i in range(1, len(parts) + 1) if self.group_flows or i == len(parts) or parts[i - 1] != str(DIRECT)]
+        for i in lengths[:-1]:
             self.expand("/".join(parts[:i]))
         contains = lambda r, i: r.id == i or any(m.id == i for m in getattr(r, "node_members", []))
         for _ in range(4 * len(parts)):  # each pass opens at least one group or others row
@@ -257,7 +306,7 @@ class View:
             visible = {r.id for r in rows} | set(shown_as)
             if row_id in visible:
                 return shown_as.get(row_id, row_id)
-            target = next("/".join(parts[:i]) for i in range(1, len(parts) + 1) if "/".join(parts[:i]) not in visible)
+            target = next("/".join(parts[:i]) for i in lengths if "/".join(parts[:i]) not in visible)
             changed = False
             for r in rows:
                 if r.kind == "group" and not r.expanded and contains(r, target):
@@ -273,7 +322,7 @@ class View:
         rows = self.rows()
         shown_as = self._shown_as(rows)
         visible = {r.id for r in rows} | set(shown_as)
-        shown = [i for i in range(1, len(parts) + 1) if "/".join(parts[:i]) in visible]
+        shown = [i for i in lengths if "/".join(parts[:i]) in visible]
         return shown_as.get("/".join(parts[: shown[-1]]), "/".join(parts[: shown[-1]])) if shown else None
 
     @staticmethod
@@ -331,8 +380,7 @@ class View:
             children = self._substituted(self._merged_children(row))
         else:
             children = self._substituted(self.tree.children(row.node))
-        rows = self._group(children, row)
-        return self._apply_cutoff(rows, row)
+        return self._group(children, row)
 
     def _merged_children(self, row: Row) -> list[Node]:
         """Union of the members' inputs (and direct emissions); a product used by
@@ -348,89 +396,200 @@ class View:
         return [Node((row.id, product), amount, impacts) for product, (amount, impacts) in combined.items()]
 
     def _group(self, children: list[Node], parent: Row) -> list[Row]:
+        """The rows below ``parent``: its children taken through the steps, in order (``_step_order``), each step taking
+        only what the previous ones left. With ``group_flows``, the direct emissions row holds the flows from the start;
+        without it, the flows are children as the inputs are."""
         depth = parent.depth + 1
+        direct = [c for c in children if c.is_direct]
         free = [c for c in children if not c.is_direct]
+        flow_sources = parent.sources
+        if parent.kind in ("process", "merged"):
+            flow_sources = self._sources(parent)
+            if not self.group_flows:
+                free += [f for c in direct for f in self.tree.flows(c, flow_sources)]
+        self._note_exchanges(free + direct, parent)
         rows: list[Row] = []
+        if self.group_flows:
+            for c in direct:
+                if np.any(c.impacts != 0):
+                    row = self._process_row(c, parent.id, depth)
+                    row.sources = flow_sources
+                    rows.append(row)
+        state = _Siblings(parent, depth, rows, free, flow_sources)
+        order = self._step_order(parent)
+        for at, step in enumerate(order):
+            # what a later merge or hand-made group takes is left to it: picked by hand, it is not grouped or cut first
+            held = self._held(state, order[at + 1:])
+            state.free = [c for c in state.free if id(c) not in held]
+            if step == CUTOFF_STEP:
+                self._cut(state)
+            elif step == RULES_STEP:
+                shared = [r for r in self.rules if r.scope == ROOT_SCOPE and not r.plain]
+                for rule in [r for r in shared if r.by is None] + [r for r in shared if r.by is not None]:
+                    self._apply_rule(rule, state, step)
+            elif step == PRODUCT_STEP:
+                self._by_product(state)
+            else:
+                for merge in self.merges:
+                    if merge["scope"] == parent.id and merge_step(merge) == step:
+                        self._merge(merge, state, step)
+                for rule in self.rules:
+                    if rule_step(rule) == step:
+                        self._apply_rule(rule, state, step)
+            state.free += held.values()
+        return self._finish(state)
+
+    def _held(self, state: "_Siblings", later: list[str]) -> dict[int, Node]:
+        """The free children that the merges and hand-made groups of the steps ``later`` take, by ``id``."""
+        held: dict[int, Node] = {}
         for merge in self.merges:
-            if merge["scope"] != parent.id:
+            if merge["scope"] == state.parent.id and merge_step(merge) in later:
+                products = set(merge["products"])
+                held.update((id(c), c) for c in state.free if c.flow is None and c.product in products)
+        for rule in self.rules:
+            if rule.scope == state.parent.id and not rule.plain and not rule.disabled and rule.predicate is not None                     and rule_step(rule) in later:
+                flows = rule.target == "flows"
+                free = [c for c in state.free if (c.flow is not None) == flows]
+                if free:
+                    index = (lambda c: c.flow) if flows else (lambda c: c.product)
+                    held.update((id(c), c) for c, hit in zip(free, self._hits(rule, free, index)) if hit)
+        return held
+
+    def _step_order(self, parent: Row) -> list[str]:
+        """The steps that apply below ``parent``: those of ``steps`` in its order, the others at their default place
+        (merges and hand-made groups, the rules, the groupings of the view options, group by product, the cut-off)."""
+        default = [merge_step(m) for m in self.merges if m["scope"] == parent.id]
+        default += [rule_step(r) for r in self.rules if r.scope == parent.id and not r.plain]
+        default.append(RULES_STEP)
+        default += [rule_step(r) for r in self.rules if r.plain]
+        if self.group_products:
+            default.append(PRODUCT_STEP)
+        default.append(CUTOFF_STEP)
+        default = list(dict.fromkeys(default))
+        order = [s for s in dict.fromkeys(self.steps) if s in default]
+        for i, step in enumerate(default):
+            if step in order:
                 continue
-            products = set(merge["products"])
-            members = [c for c in free if c.product in products]
-            if len(members) > 1:
-                rows.append(self._merged_row(members, parent, depth))
-                free = [c for c in free if c.product not in products]
-        # Under a direct row the children are elementary flows, grouped by flow rules only
-        flows = parent.kind == "direct"
+            # after the closest step before it by default that is there already
+            before = [order.index(s) for s in default[:i] if s in order]
+            order.insert(max(before) + 1 if before else 0, step)
+        return order
+
+    def _take(self, state: "_Siblings", step: str, row: Row, members: list[Node]) -> None:
+        taken = {id(c) for c in members}
+        state.free = [c for c in state.free if id(c) not in taken]
+        state.rows.append(row)
+
+    def _merge(self, merge: dict, state: "_Siblings", step: str) -> None:
+        products = set(merge["products"])
+        members = [c for c in state.free if c.flow is None and c.product in products]
+        if len(members) > 1:
+            self._take(state, step, self._merged_row(members, state.parent, state.depth), members)
+
+    def _apply_rule(self, rule: GroupRule, state: "_Siblings", step: str) -> None:
+        parent = state.parent
+        flows = rule.target == "flows"
+        free = [c for c in state.free if (c.flow is not None) == flows]
+        if rule.disabled or rule.scope not in (ROOT_SCOPE, parent.id) or not free:
+            return
+        if parent.claimed and not flows and rule.scope == ROOT_SCOPE and not rule.plain:
+            return  # first match: below the row a rule took, the process rules group no more (flow rules do)
+        if flows and rule.owner is not None and not self._owned(rule, state.flow_sources):
+            return
         table = self._flows if flows else self._activities
         index = (lambda c: c.flow) if flows else (lambda c: c.product)
-        self._note_exchanges(children, parent)
-        ordered = [r for r in self.rules if r.by is None] + [r for r in self.rules if r.by is not None]
-        for rule in ordered:
-            if rule.disabled or (rule.target == "flows") != flows or rule.scope not in (ROOT_SCOPE, parent.id) or not free:
-                continue
-            if parent.claimed and rule.scope == ROOT_SCOPE and not rule.plain:
-                continue  # first match: below the row a rule took, the rules group no more
-            if flows and rule.owner is not None and not self._owned(rule, parent.sources):
-                continue
-            if rule.predicate is not None:
-                hits = self._hits(rule, free, index)
-                members = [c for c, hit in zip(free, hits) if hit]
-                if len(members) > 1:
-                    made = self._group_row(rule.name or "group", members, parent, depth)
-                    made.rule_group = None if rule.plain else rule.name or "group"
-                    rows.append(made)
-                    free = [c for c, hit in zip(free, hits) if not hit]
-            elif rule.by is not None:
-                if rule.by in EXCHANGE_FIELDS:
-                    at = EXCHANGE_FIELDS.index(rule.by)
-                    value_of = lambda c: str(self._exchanges.get(c.id, ("", ""))[at])  # noqa: E731
-                else:
-                    # a classification this database does not record groups nothing apart
-                    column = table[rule.by] if rule.by in table or not rule.by.startswith(CLASSIFICATION) else None
-                    value_of = (lambda c: "") if column is None else (lambda c: str(column.iat[index(c)]))  # noqa: E731
-                buckets: dict[str, list[Node]] = {}
-                for c in free:
-                    buckets.setdefault(value_of(c), []).append(c)
-                free = []
-                for value, members in buckets.items():
-                    if len(members) > 1:
-                        # flows read better by value alone: "air", "Carbon dioxide, fossil"
-                        name = (value or f"no {rule.by}") if flows else f"{rule.by}: {value}"
-                        made = self._group_row(name, members, parent, depth)
-                        made.rule_group = None if rule.plain else rule.by
-                        rows.append(made)
-                    else:
-                        free.extend(members)
-        regroup: dict = {}  # member node id -> the product group it was ungrouped from
-        if self.group_products and not flows and len(free) > 1:
-            products = self._activities["reference_product"]
-            buckets = {}
+        if rule.predicate is not None:
+            members = [c for c, hit in zip(free, self._hits(rule, free, index)) if hit]
+            # a rule of the Rules panel shows its group even of one row; a hand-made group needs two
+            if len(members) > 1 or (members and (flows or rule.scope == ROOT_SCOPE)):
+                made = self._group_row(self._group_name(rule.name or "group", state, flows), members, parent,
+                                       state.depth, label=rule.name or "group")
+                made.rule_group = None if rule.plain else rule.name or "group"
+                made.sources = state.flow_sources if flows else None
+                self._take(state, step, made, members)
+        elif rule.by is not None:
+            if rule.by in EXCHANGE_FIELDS:
+                at = EXCHANGE_FIELDS.index(rule.by)
+                value_of = lambda c: str(self._exchanges.get(c.id, ("", ""))[at])  # noqa: E731
+            else:
+                # a classification this database does not record groups nothing apart
+                column = table[rule.by] if rule.by in table or not rule.by.startswith(CLASSIFICATION) else None
+                value_of = (lambda c: "") if column is None else (lambda c: str(column.iat[index(c)]))  # noqa: E731
+            buckets: dict[str, list[Node]] = {}
             for c in free:
+                buckets.setdefault(value_of(c), []).append(c)
+            for value, members in buckets.items():
+                if len(members) > 1:
+                    # flows read better by value alone: "air", "Carbon dioxide, fossil"
+                    name = (value or f"no {rule.by}") if flows else f"{rule.by}: {value}"
+                    made = self._group_row(self._group_name(name, state, flows), members, parent, state.depth, label=name)
+                    made.rule_group = None if rule.plain else rule.by
+                    made.sources = state.flow_sources if flows else None
+                    self._take(state, step, made, members)
+
+    @staticmethod
+    def _group_name(name: str, state: "_Siblings", flows: bool) -> str:
+        """``name``, made different from that of a group of the same siblings (a process and a flow rule of one name)."""
+        taken = {r.id for r in state.rows}
+        unique, n = name, 1
+        while f"{state.parent.id}/g:{unique}" in taken:
+            n += 1
+            unique = f"{name} (flows)" if flows and n == 2 else f"{name} ({n})"
+        return unique
+
+    def _by_product(self, state: "_Siblings") -> None:
+        products = self._activities["reference_product"]
+        buckets: dict[str, list[Node]] = {}
+        for c in state.free:
+            if c.flow is None:
                 buckets.setdefault(str(products.iat[c.product]), []).append(c)
-            free = []
-            for product, members in buckets.items():
-                group_id = f"{parent.id}/g:product:{product}"
-                if len(members) > 1 and group_id not in self.ungrouped:
-                    group = self._group_row(f"product:{product}", members, parent, depth, label=product)
-                    group.by_product = True
-                    rows.append(group)
-                else:
-                    free.extend(members)
-                    if len(members) > 1:
-                        regroup.update((m.id, group_id) for m in members)
-        for c in free:
-            row = self._process_row(c, parent.id, depth)
-            row.regroup = regroup.get(c.id)
+        for product, members in buckets.items():
+            if len(members) < 2:
+                continue
+            group_id = f"{state.parent.id}/g:product:{product}"
+            if group_id in self.ungrouped:
+                state.regroup.update((m.id, group_id) for m in members)
+                continue
+            group = self._group_row(f"product:{product}", members, state.parent, state.depth, label=product)
+            group.by_product = True
+            self._take(state, PRODUCT_STEP, group, members)
+
+    def _free_row(self, state: "_Siblings", node: Node) -> Row:
+        """The row of a child no step has grouped (one object, whichever step asks first)."""
+        row = state.made.get(node.id)
+        if row is None:
+            row = state.made[node.id] = self._process_row(node, state.parent.id, state.depth)
+            if node.flow is not None:
+                row.sources = state.flow_sources
+        return row
+
+    def _cut(self, state: "_Siblings") -> None:
+        """The cut-off step: of the rows so far, those under the cut-off (or moved) go to "others"; the later steps
+        group only what is left."""
+        free_rows = [self._free_row(state, c) for c in state.free]
+        kept = self._apply_cutoff(state.rows + free_rows, state.parent)
+        if kept and kept[-1].kind == "others":
+            state.rest = kept.pop()
+        stays = {id(r) for r in kept}
+        state.rows = [r for r in state.rows if id(r) in stays]
+        state.free = [c for c, r in zip(state.free, free_rows) if id(r) in stays]
+
+    def _finish(self, state: "_Siblings") -> list[Row]:
+        rows = list(state.rows)
+        for c in state.free:
+            row = self._free_row(state, c)
+            row.regroup = state.regroup.get(c.id)
             rows.append(row)
-        if flows:
-            for r in rows:
-                r.sources = parent.sources
-        for c in children:
-            if c.is_direct and np.any(c.impacts != 0):
-                direct = self._process_row(c, parent.id, depth)
-                direct.sources = self._sources(parent)
-                rows.append(direct)
-        return rows
+        # a row made after the cut-off and moved to others by hand goes there all the same
+        late = [r for r in rows if r.id in self.others]
+        if late:
+            for r in late:
+                r.moved = True
+            rows = [r for r in rows if r.id not in self.others]
+            members = (state.rest.members if state.rest else []) + late
+            state.rest = self._others_row(members, state.parent)
+        rows.sort(key=lambda r: -abs(r.impacts[self.method]))
+        return rows + [state.rest] if state.rest else rows
 
     def _substituted(self, children: list[Node]) -> list[Node]:
         """Inputs the user replaced (``substitutions``) take the supply chain of their new
@@ -469,24 +628,32 @@ class View:
                 kept.append(r)
         # A single row below the cut-off is shown as itself; moved rows always go to "others"
         if len(hidden) > 1 or forced:
-            flows = parent.sources is not None  # under a direct row, or a group of its flows
-            noun = ("flow" if flows else "process") if len(hidden) == 1 else ("flows" if flows else "processes")
-            rest = Row(
-                id=f"{parent.id}/rest",
-                parent=parent.id,
-                depth=parent.depth + 1,
-                kind="others",
-                label=f"others ({len(hidden)} {noun})",
-                amount=0.0,
-                unit="",
-                impacts=sum(r.impacts for r in hidden),
-                expandable=True,
-                expanded=f"{parent.id}/rest" in self.expanded,
-                members=hidden,
-                sources=parent.sources,
-            )
-            return kept + [rest]
+            return kept + [self._others_row(hidden, parent)]
         return rows
+
+    def _others_row(self, hidden: list[Row], parent: Row) -> Row:
+        flows = [r.kind == "flow" or (r.kind == "group" and r.sources is not None) for r in hidden]
+        if all(flows):
+            noun = "flow" if len(hidden) == 1 else "flows"
+        elif any(flows):
+            noun = "processes and flows"
+        else:
+            noun = "process" if len(hidden) == 1 else "processes"
+        sources = next((r.sources for r, f in zip(hidden, flows) if f), None) if all(flows) else None
+        return Row(
+            id=f"{parent.id}/rest",
+            parent=parent.id,
+            depth=parent.depth + 1,
+            kind="others",
+            label=f"others ({len(hidden)} {noun})",
+            amount=0.0,
+            unit="",
+            impacts=sum(r.impacts for r in hidden),
+            expandable=True,
+            expanded=f"{parent.id}/rest" in self.expanded,
+            members=hidden,
+            sources=parent.sources if parent.sources is not None else sources,
+        )
 
     def _bottom_contributors(self, rows: list[Row]) -> list[bool]:
         """Flags the smallest rows (``rows`` sorted by decreasing |impact|) under the cut-off (see :func:`below_cutoff`):

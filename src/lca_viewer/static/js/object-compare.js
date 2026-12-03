@@ -11,12 +11,12 @@ import { PALETTE } from "./colors.js";
 import { CompareIcon } from "./icons.js";
 import { EmptyState, Notice, Popover } from "./overlays.js";
 import { MenuButton } from "./menus.js";
-import { Fold, PanelBar } from "./controls.js";
+import { Fold, PanelBar, useKeptScroll } from "./controls.js";
 import { ListView, pointOf } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
 import { findModels, useFound } from "./search.js";
 import { newId } from "./workspace.js";
-import { addEntries, chosenOf, compareAll, compareStep, removeEntries } from "./compare.js";
+import { addEntries, chosenOf, compareAll, compareStep, removeEntries, useTabOpening } from "./compare.js";
 import { CATEGORY_LIMIT, CATEGORY_ORGANIZE, organizeFlows, UnlinkedFlows } from "./model-window.js";
 
 export {
@@ -178,6 +178,7 @@ const MARK_TITLES = {
 };
 
 function ObjectList({ kind, info, entries, missing, windows, compare, setCompare, onWindow }) {
+  const use = useContext(TabUseContext);  // a double-click (Enter): the flow or impact model in a new tab
   const usable = entries.filter((e) => !missing.has(e.id));
   const { chosen, baseline } = chosenOf(usable, compare);
   const labels = entryLabels(kind, entries, info);
@@ -198,7 +199,8 @@ function ObjectList({ kind, info, entries, missing, windows, compare, setCompare
       <${ListView} className="compare-list" noun=${noun} rows=${entries} rowKey=${(e) => e.id} mark=${mark} selectable=${false}
         empty="The comparison list is empty." filterLabel=${`Filter the ${noun}s`} match=${(e) => labels[e.id]}
         onOpen=${(e, event) => !missing.has(e.id) && onWindow(e, event)}
-        hint=${`The mark: compared (✓), the baseline (★) or not compared (x steps it) · Right-click or Space: the ${noun}'s window`}
+        onUse=${use && ((e) => !missing.has(e.id) && (kind === "model" ? use.model(indexOfModel(info, e.state.name)) : use.flow({ flow: e.state.flow })))}
+        hint=${`The mark: compared (✓), the baseline (★) or not compared (x steps it) · Right-click or Space: the ${noun}'s window · Double-click or Enter: in a new tab`}
         rowClass=${(e) => `compare-row ${chosen.includes(e) ? "" : "off"}`}
         columns=${[
           { key: "name", label: kind === "flow" ? "Flow" : "Impact model", sort: false, value: (e) => labels[e.id],
@@ -477,7 +479,7 @@ function ObjectCompareWindow({ id, kind, target, win, docked, info, entries, mis
 // A compare window of flows or impact models with its state, as a tab or floating: { compare: { kind: "flow" |
 // "model", from, entries, chosen, baseline, panel, organize } }. ``windows``: the windows open of that kind
 // ({ id, state, floating }; the state of a flow window is its flow, of an impact model window its model)
-function ObjectCompareTab({ id, info, initial, visible, onSave, onTitle, windows, float }) {
+function ObjectCompareTab({ id, info, initial, visible, onSave, onTitle, onOpenTab, windows, float }) {
   const [compare, setCompare] = useState(() => seeded(initial?.state?.compare || initial?.compare, windows, info));
   const { kind } = compare;
   const entries = followWindows(kind, compare.entries, windows, info);
@@ -499,10 +501,16 @@ function ObjectCompareTab({ id, info, initial, visible, onSave, onTitle, windows
   const { baseline } = chosenOf(entries.filter((e) => !missing.has(e.id)), compare);
   const title = objectCompareTitle(kind, baseline ? entryLabels(kind, entries, info)[baseline.id] : "");
   useEffect(() => onTitle(id, title), [JSON.stringify(title)]);
+  const view = useRef(null);
+  useKeptScroll(view, visible);  // behind another tab, it keeps where its parts were scrolled
+  // A double-click (Enter) on a row of its lists: the flow or impact model in a new tab
+  const use = useTabOpening(id, onOpenTab);
   return html`
-    <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
+    <${TabUseContext.Provider} value=${use}>
+    <div class="tab-view" ref=${view} style=${{ display: visible ? "" : "none" }}>
       <${ObjectCompareWindow} id=${id} kind=${kind} docked=${!float} target=${float ? float.target : {}} win=${float?.win} onClose=${float?.onClose}
         onBack=${float?.onBack} onDock=${float?.onDock} info=${info} entries=${entries} missing=${missing} windows=${windows} compare=${compare}
         setCompare=${setCompare} active=${visible} />
-    </div>`;
+    </div>
+    <//>`;
 }

@@ -604,8 +604,11 @@ def test_floating_windows_stay_open_until_closed():
 
 def test_a_tab_goes_back_to_the_process_shown_before():
     tab = body("TabTree")
-    assert "undoSteps.findLastIndex((s) => s.edits.root.index !== root.index)" in tab
-    assert "onBack=${goBack || (float ? float.onBack : null)}" in tab
+    app = body("App")
+    # what a window shows is replaced, and left to come back to: from ← of its header and the title bar
+    assert "leaveContent(id)" in body("App") and "showContent(" in app and "onBack=${backOf(id)}" in app
+    assert "onReplace(id, row.meta)" in tab
+    assert "onBack=${onBack || (float ? float.onBack : null)}" in tab
     assert "onBack=${onBack}" in body("DockedWindow")
 
 
@@ -623,11 +626,52 @@ def test_row_gestures_are_the_same_everywhere():
     assert 'row.kind === "flow" && row.flow && tabUse' in body("TabTree")  # a flow of the tree: a flow tab
 
 
+def test_the_lists_of_impacts_and_the_members_take_the_row_gestures():
+    # Impacts: a process or a flow listed (By process, By flow) or a contributor (By rule, By flow) is used by a
+    # double-click as a row of the tree, and its right-click opens its window, no menu
+    assert "useProcessMenu" not in APP and "Go to in tree" not in APP
+    assert "onUse=${use && ((c, inTab) => use.process(c.index, inTab))}" in body("ProcessContributions")
+    flows = body("FlowContribution")
+    assert "onUse=${use && ((it, inTab) => use.flow(flowTarget(it), inTab))}" in flows and "rowMenu" not in flows
+    rows = body("useContributorRows")
+    assert "dblUse(use && ((inTab) => use.process(c.index, inTab)))" in rows and "onInfo(c.index, e.clientX, e.clientY)" in rows
+    assert "goTo(c)" in rows  # its ⌖: the tree, at it
+    for name in ["GlobalPanel", "FlowContribution"]:
+        assert "contributorRows.props(c)" in body(name) and "onDblClick=${() => goTo(c)}" not in body(name), name
+    assert "setExploreStamp((n) => n + 1);  // the window shows Explore" in body("TabTree")
+    members = body("MembersWindow")  # a click selects a member; its right-click: its window
+    assert "onClick: (e) => { if (!e.target.closest(\"input\")) setChosen(key); }" in members
+    assert "onContextMenu: (e) => { e.preventDefault(); onMember(member); }" in members and "dblUse(onUse" in members
+    assert "onUse=${useRow}" in body("TabTree")
+    # the comparison lists: a double-click opens the process, flow or model in a new tab
+    for name in ["CompareTab", "ObjectCompareTab"]:
+        assert "<${TabUseContext.Provider} value=${use}>" in body(name) and "useTabOpening(id, onOpenTab)" in body(name), name
+    for name in ["ComparisonList", "ComparisonAlternatives", "ObjectList"]:
+        assert "onUse=${use && (" in body(name), name
+
+
+def test_a_window_keeps_where_it_was_scrolled():
+    # display: none loses the scroll of a view: a docked window behind another tab, a panel of the left sidebar
+    for name in ["TabTree", "FlowTab", "ModelTab", "CompareTab", "ObjectCompareTab"]:
+        assert "useKeptScroll(" in body(name), name
+    assert "useKeptScroll(panels, open && tab)" in body("LeftSidebar")
+    # the panels of a window share one body: each is shown where it was left
+    assert "usePanelScroll(body, shown, target.index)" in body("ProcessWindow") and "scrollTo(0, 0)" not in body("ProcessWindow")
+    assert "usePanelScroll(body, shown, current)" in body("FlowWindow")
+    assert "requestAnimationFrame(step)" in body("scrollBack")  # back where it was once its content has come
+    # a panel of the sidebar out of sight keeps its list (not read again, not drawn again)
+    for name in ["ProcessesPanel", "BiospherePanel"]:
+        assert ", !shown);" in body(name), name
+    assert "if (paused) return { found: answer.found" in body("useFound")
+
+
 def test_each_tab_says_what_a_double_click_does_there():
     for name in ["TabTree", "FlowTab", "ModelTab"]:
         assert "<${TabUseContext.Provider} value=" in body(name), name
-    assert "const [method, setMethod] = useState(start.method);" in body("ModelTab")  # a model replaces the tab's
-    assert "else if (target.flow !== current) setCurrent(target.flow);" in body("FlowTab")  # a flow replaces the tab's
+    # a double-click replaces what the tab shows, a process, a flow or a model alike; Ctrl/⌘: a new tab
+    for name in ["FlowTab", "ModelTab"]:
+        assert "const open = (inTab) => (inTab ? onOpenTab : onReplace);" in body(name), name
+    assert "(inTab ? onOpenTab : onReplace)(id" in body("TabTree")
     for name in ["FlowPanels", "ModelView", "ProcessWindow"]:
         assert "useContext(TabUseContext)" in body(name), name
     assert "use.model(f.method, inTab)" in body("FlowPanels") and "use.process(p.index, inTab)" in body("FlowPanels")

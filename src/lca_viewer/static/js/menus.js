@@ -101,7 +101,7 @@ function MenuButton({ items, label = "⋯", title = "Actions of this window", cl
     <span class="menu-button" ref=${box}>
       <button class=${className} disabled=${disabled} onClick=${toggle} aria-haspopup="menu" aria-label=${ariaLabel ?? title} aria-expanded=${!!at} title=${title}
         onKeyDown=${(e) => { if (e.key === "ArrowDown" && !at) { e.preventDefault(); e.stopPropagation(); toggle(e); } }}>${label}</button>
-      ${at && html`<${MenuList} items=${items} anchor=${at} label=${menuLabel ?? ariaLabel ?? title} owner=${box} onClose=${() => setAt(null)} />`}
+      ${at && html`<${MenuList} items=${typeof items === "function" ? items() : items} anchor=${at} label=${menuLabel ?? ariaLabel ?? title} owner=${box} onClose=${() => setAt(null)} />`}
     </span>`;
 }
 // The menu at the pointer (a right-click): ``at`` { x, y }; an item's ``run`` is given ``at``
