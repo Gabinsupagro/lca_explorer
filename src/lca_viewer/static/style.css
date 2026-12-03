@@ -261,6 +261,7 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .manage-dialog .dialog-body { flex: 1; min-height: 0; overflow: auto; }
 .manage-pick { max-height: 280px; overflow: auto; }
 .manage-pick-name input { vertical-align: middle; margin: 0 6px 0 0; }
+.tree-name .tree-check { vertical-align: middle; margin: 0 4px 0 0; }
 .manage-pick-name .found-qual { margin-left: 8px; }
 .manage-dialog button.link:disabled { opacity: .45; cursor: default; text-decoration: none; }
 .panel-action { flex: none; margin: 6px 0; }
@@ -915,6 +916,7 @@ table.results tr.muted td { color: var(--muted); }
 .dialog-body { overflow: auto; padding: 4px 16px 12px; }
 .dialog-footer { flex: none; border-top: 1px solid var(--border); padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
 .dialog-footer .load-job { margin-top: 0; }
+.dialog-footer .project-form { margin: 0; }
 .dialog.dialog-page { width: auto; max-width: 820px; max-height: none; margin: 24px auto; overflow: visible; box-shadow: none; }
 .dialog-page > .dialog-body { overflow: visible; padding: 4px 20px 16px; }
 table.shortcuts { border-collapse: collapse; width: 100%; }

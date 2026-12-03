@@ -111,7 +111,10 @@ def test_the_panels_manage_what_they_list_in_dialogs():
     assert "<${ManageMethodsDialog}" in app and "<${ManageNodesDialog}" in app
     methods = body("ManageMethodsDialog")
     assert '<${Modal} title="Manage methods"' in methods and "<${FolderTree}" in methods
-    assert all(label in methods for label in ("From the methods library…", "From CSV files…", "Rename…", "Remove…", "Rebuild and reopen"))
+    assert all(label in methods for label in ("From the methods library…", "From CSV files…", ">Rename</button>", ">Edit</button>", "Rebuild and reopen"))
+    # the models to remove are ticked, as the processes and flows; each keeps its Edit button
+    assert "check=${check}" in methods and "<${RemoveModels} models=${picked}" in methods and "GearIcon" not in methods
+    assert "check.set(held, !all)" in body("FolderTree")
     assert "Keep a copy in the methods library" in body("RemoveModels")
 
 

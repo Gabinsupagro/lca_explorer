@@ -477,9 +477,11 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   - **Manage dialogs** (`js/manage.js`), one under the list of each of these panels, on the project open (decision, by
     the user, 2026-12-02: as the *Projects* dialog manages projects, limited to the one open).
     - *Manage methods*: every impact model of the Brightway project, and those of the methods library it was built
-      with, in folders by their names. *Add models* (library, CSV files, another project, empty), *Rename…* (a model, or
-      the first parts of all those of a folder), *Edit* (name, unit, description, factors), *Remove…* (a copy kept in
-      the methods library unless unticked). They **write into the Brightway project** at once
+      with, in folders by their names. Selected as *Manage processes*: models are ticked (a folder's box ticks all it
+      holds), then *Remove N models* in the footer asks once (a copy kept in the methods library unless unticked).
+      Each row keeps its button: *Edit* on a model (name, unit, description, factors), *Rename* on a folder (the first
+      parts of the names of all its models). *Add models* (library, CSV files, another project, empty). They **write
+      into the Brightway project** at once
       (`lca_viewer/project_methods.py`, in a process of its own: `lca-viewer impact-methods`), which makes the build
       out of date. The names the next build takes are kept beside the project cache (`.wanted-methods.json`), so that a
       model renamed or added is in it whichever button builds. *Compute* reads and solves a model the project was not

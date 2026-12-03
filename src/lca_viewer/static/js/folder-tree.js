@@ -51,8 +51,9 @@ function folderTree(items, pathOf) {
 // it holds. ``columns``: { key, label, kind?, width?, title?, cell(item), folder?(items) }; ``itemKey``; ``pathOf``;
 // ``openKey``: where the browser keeps the folders open; ``match(item)``: what the filter box searches; ``below(item)``
 // and ``folderBelow(path)``: a row drawn under a model or a folder (a form, an editor); ``onVisible(items)``: told the
-// models shown; ``onFiltered(items)``: told those the filter keeps; ``tools``: beside the filter box
-function FolderTree({ items, pathOf, itemKey, openKey, columns, match, below, folderBelow, onUse, onVisible, onFiltered, tip, hint, tools, empty = "No impact model.", className = "" }) {
+// models shown; ``onFiltered(items)``: told those the filter keeps; ``tools``: beside the filter box; ``check``: a box
+// before each name, { has(item), set(items, on) } (a folder's ticks all it holds)
+function FolderTree({ items, pathOf, itemKey, openKey, columns, match, below, folderBelow, onUse, onVisible, onFiltered, tip, hint, tools, check, empty = "No impact model.", className = "" }) {
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState(null);
   const [open, setOpen] = useState(() => { try { return new Set(JSON.parse(loadPreference(openKey, "[]"))); } catch { return new Set(); } });
@@ -81,7 +82,16 @@ function FolderTree({ items, pathOf, itemKey, openKey, columns, match, below, fo
   const visible = rows.slice(0, TREE_LIMIT).filter((r) => !r.folder);
   const stamp = visible.map((r) => r.key).join(SEPARATOR);
   useEffect(() => { onVisible?.(visible.map((r) => r.item)); }, [stamp]);
-  const name = (r) => html`<span class="tree-name" style=${{ paddingLeft: `${r.depth * 16}px` }}>
+  const box = (r) => {
+    if (!check) return "";
+    const held = r.folder ? r.folder.items : [r.item];
+    const ticked = held.filter(check.has).length;
+    const all = ticked > 0 && ticked === held.length;
+    return html`<input type="checkbox" class="tree-check" checked=${all} ref=${(el) => el && (el.indeterminate = ticked > 0 && !all)}
+      aria-label=${r.folder ? `Tick the models of ${r.label}` : `Tick ${r.label}`}
+      onClick=${(e) => e.stopPropagation()} onDblClick=${(e) => e.stopPropagation()} onChange=${() => check.set(held, !all)} />`;
+  };
+  const name = (r) => html`<span class="tree-name" style=${{ paddingLeft: `${r.depth * 16}px` }}>${box(r)}
     ${r.folder ? html`<span class="tree-chevron"><${Chevron} open=${r.unfolded} /></span><b>${r.label}</b>
       <span class="muted small">${plural(r.folder.items.length, "model")}</span>` : html`<span class="tree-chevron"></span>${r.label}`}</span>`;
   return html`
