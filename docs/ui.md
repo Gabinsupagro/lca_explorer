@@ -242,8 +242,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     row that takes the focus.
     *add* is a line under the list. Until the dataset is read, the panel shows the built database's.
     Decision (replaced): a *replace* button opening a search in the row; every name an input at all times; SD² the one
-    uncertainty typed. The exchange window edits an amount
-    (`Editable`, `quickEdit`). Decision (replaced): a dialog form (`DatasetForm`), then tables of fields of their own
+    uncertainty typed. The exchange read under a row of the
+    tree edits an amount while the tab is edited (`Editable`, `quickEdit`). Decision (replaced): a dialog form (`DatasetForm`), then tables of fields of their own
     (`DatasetExchanges`, `DatasetInformation`) whose layout differed from View's.
   - **Database-agnostic fields** (`information.js`, `fields.js`): the app names no field of any database, as
     Brightway does not. Besides what Brightway holds of every node (`sources.NODE_CORE`), whatever a dataset records is
@@ -542,8 +542,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   product exchange; of a flow those of the model and, read from its Brightway project, the other fields of its record
   (`fields` of `/api/flow/{index}`). The recipe is split at ·: a part whose tokens are all empty is dropped with its
   words, an empty token leaves no brackets or separator, and a field a process does not record is empty (no `{token}`
-  left as typed, since fields differ from one dataset to the next). An exchange window and a dataset window keep their
-  own line. Decision: a recipe, as the names, rather than an ordered list of fields: one editor, and words and units
+  left as typed, since fields differ from one dataset to the next). A dataset window keeps its own
+  line. Decision: a recipe, as the names, rather than an ordered list of fields: one editor, and words and units
   can be written around the fields. Decision: the other fields of a flow are read from the project when asked for, not
   kept in the build: the databases built before have them too. Decision: the builder alone, no
   preset buttons (*Product / Activity / Custom*, *Full / Substance / Custom*): the presets were recipes the builder
@@ -648,8 +648,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   rows it bundles — which then also replace it in the chart); click selects;
   a double-click or Enter uses a process or a flow (see *Row clicks*: it takes the place of what the tab shows; Ctrl/⌘ + double-click or Ctrl/⌘+Enter in a new tab);
   right-click or Space opens its **window** — the **(i)** shown on the hovered
-  row, or **i**, opens the window of its *exchange* (comment and uncertainty)
-  — whatever the kind: the activity window below for a process or direct
+  row, or **i**, opens its *exchange* (comment and uncertainty) under the row
+  — a window whatever the kind: the activity window below for a process or direct
   emissions, the flow window for an elementary flow, and a **members window**
   for a bundle (others, group, merged; nothing opens on hover or on a plain
   click, which only selects). Members windows follow the *Name display*;
@@ -713,8 +713,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   ; **Ctrl/⌘ + ←** hides or shows the left sidebar's panel;
   **e** turns the edit mode of the process, flow or impact model window in focus on or off (a Brightway-built
   database; the tree's **e** is below); **c** opens the compare window of that window, of its kind; **s** opens
-  the search (as Ctrl/⌘ + K). The key of the
-  exchange window is **i** (info), which was **c** before.
+  the search (as Ctrl/⌘ + K). The key of a
+  row's exchange is **i** (info), which was **c** before.
 
   | Key | Action |
   |---|---|
@@ -803,10 +803,13 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 
   ![View settings](img/view-settings.png)
 - **Right-click a process** (list or tree view) or **Space**: the activity
-  window, with panels *Explore*, *Exchanges*, *Characterisation*, *Used by*, *Alternatives* and *Information*. **i**, or the **(i)** of a row, opens instead the **exchange
-  window**: only the amount and impact in this tree, the path from the root,
+  window, with panels *Explore*, *Exchanges*, *Characterisation*, *Used by*, *Alternatives* and *Information*. **i**, or the **(i)** of a row, opens instead its **exchange
+  under the row** (`exchange-detail.js`): the amount and impact in this tree, the path from the root,
   and the comment, uncertainty and pedigree of the parent's input of this
-  product. **Right-click is the same on every row of the process pane and of the windows**: it opens the window
+  product. **Esc** closes it, before anything else takes the key (the window, the tree's selection), as **i** or
+  the (i) again do. One is open at a time in a list (in the rows that expand, *Used by* and *Alternatives*, one per
+  row); the *Graph* and *Sankey* displays, which have no rows, show none. Decision (by the user, replaced): the
+  exchange had a floating window of its own; it now opens as the fields of an exchange do in edit mode. **Right-click is the same on every row of the process pane and of the windows**: it opens the window
   of the row's process or flow (the members window for a bundle), never a menu; the exchange the row stands for
   (comment, uncertainty, pedigree) is reached with its **(i)** (or **i**) only. Decision: a flow row of the tree
   offered a menu (*Flow…*, *Exchange…*) and an emitter of the flow window opened its exchange on a right-click,
@@ -862,7 +865,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   (`exchangeColumns`). There the right-click does not open the row of filter boxes of the other lists (`ListView`'s
   `onHeaderMenu`): the filter box above is enough for one dataset. A row's right-click (or Space) opens the window of
   its process or flow (in a tab: a window; in a window: in its place, ← comes back), its (i), right after the name
-  (always shown), the exchange window; its double-click (or Enter) makes a process the process of the tab and opens a
+  (always shown), the exchange under the row (Esc closes it); its double-click (or Enter) makes a process the process of the tab and opens a
   flow in a flow tab (*Row clicks*). In edit mode these gestures are others (*Processes are edited in their windows*).
   Decisions (replaced): a last column *See details* for the (i); the (i) before the name, which moved the names of the
   rows without one (products) out of line.
@@ -900,20 +903,19 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   process. Its defaults differ from the tab's: *Split by flow type* on, every input
   listed (cut-off); its options (above its list) are the header, Collapse, Reset view, *Group
   by product* and *Split by flow type* only. Space, **i** and the **(i)** of a
-  process or flow row replace the window with that process's, that exchange's or
-  that flow's window (←/Backspace comes back, the explorer then starts afresh);
+  process or flow row replace the window with that process's, or that flow's
+  window (←/Backspace comes back, the explorer then starts afresh; an exchange opens under its row);
   **Enter** makes the process the process of the tab, **Ctrl/⌘+Enter** of a new tab. *Reference product exchange* (the other fields
   its database records of it, such as production volume or properties) is in *Information*; comments,
   uncertainty (distribution, σ with and without pedigree), pedigree scores, formula
-  and variable name of an exchange are in its exchange window. Exchanges are stored in the cached
+  and variable name of an exchange are in the exchange read under its row. Exchanges are stored in the cached
   model (`exchanges.sqlite`, 105 MB for ecoinvent 3.9.1, read one activity
   at a time); a model built before this has none — rebuild it to see them.
   The activity window opens on *Explore*; *Information* (what the process is, its description and the reference product
   exchange) comes last; empty panels are not shown. **Information** starts with *Product*, *Unit* (the unit and
   what it measures: "kg · mass", "MJ · energy", "m2·a · land occupation", from `UNITS` and `QUANTITIES`),
   *Activity* and *Location* as plain text with its name ("FR · France", "RER · Europe", "GLO · Global": `location_name`
-  of `/api/activity/{index}`, from `codes.py`, as the filter builder's names). Then *Fields of the dataset* and *Description*, whatever the database records. The exchange window has no
-  panels or actions. Rows followed inside a window (a supplier, a user, an
+  of `/api/activity/{index}`, from `codes.py`, as the filter builder's names). Then *Fields of the dataset* and *Description*, whatever the database records.  Rows followed inside a window (a supplier, a user, an
   exchange, a flow's emitter) replace it and are kept in a
   history: **←** next to × (or **Backspace**) goes back; opening a window
   from outside, or closing it, starts a new history.
@@ -1212,8 +1214,7 @@ alike. Where an earlier part of this file describes a component of its own, the 
   a tab (`TabTree`, `FlowTab`, `ModelTab`) with ``float``: a floating process window has its tree, its view options and
   the *Impacts* panel with all its sub-panels, as a tab. A compare window is one too. Docking it (the **dock icon** of
   its header, or dragged to a tab bar or the edge of a pane) moves that window, with its state, into the pane. A link inside a floating window replaces it in
-  place (← comes back); a link inside a tab opens a floating window. An exchange window
-  takes what its tree knows of the row (`target.context`: the processes it is an input of, its path, its name).
+  place (← comes back); a link inside a tab opens a floating window. 
   A press in a floating window gives it the focus: the status bar, the keys, the search and the *Rules* panel act on
   it, and a floating process window can be compared like a tab. Floating windows are kept with the workspace.
   The tool windows stay with the tree they act on (`useWindowStack`), drawn on the page (`PagePortal`). Decision

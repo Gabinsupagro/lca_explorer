@@ -387,7 +387,7 @@ function useWorking(ctx, target) {
     change: (patch) => { if (!locked && !deleted) editDraft(ctx, entry, patch); }, discard: () => discard(ctx, entry) };
 }
 
-// Change one thing in a dataset (any process of it) from outside its panels (an exchange window).
+// Change one thing in a dataset (any process of it) from outside its panels (a row's exchange).
 // Rejects when the database is locked, or when the change cannot be staged.
 async function quickEdit(ctx, database, code, patch) {
   const read = await serverRequest(datasetUrl(ctx.origin, database, code));
@@ -465,7 +465,7 @@ function Field({ value, onValue, label, className = "", multiline = false, input
     : html`<input ...${all} />`;
 }
 
-// An amount of an exchange window being edited: staged on Enter or on leaving it (``onCommit(text)``: a promise)
+// An amount of a row's exchange being edited: staged on Enter or on leaving it (``onCommit(text)``: a promise)
 function Editable({ value, onCommit, label }) {
   const [text, setText] = useState(String(value));
   const staged = useRef(String(value));

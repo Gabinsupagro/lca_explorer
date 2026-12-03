@@ -9,6 +9,8 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **An exchange opens under its row** (**i** or the (i)), no longer in a floating window; **Esc** closes it.
+
 - **The same clicks on every row**: click selects, right-click opens the window, double-click uses it in the tab
   (Ctrl/⌘: a new tab), now also in *Impacts* (*By process*, *By flow*, the processes of a group or flow), the members
   window and the comparison lists. *Go to in tree* is the **⌖** of a process listed in *Impacts*, and shows *Explore*.

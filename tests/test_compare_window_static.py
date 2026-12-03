@@ -258,7 +258,7 @@ def test_floating_windows_dock_by_an_icon_of_their_header():
     assert 'label: "Open in new tab"' not in body("ProcessWindow") + body("FlowWindow") + body("ModelWindow")
     assert "menu=" not in body("FlowWindow") and "menu=" not in body("CompareWindow")
     assert "${menu.length > 0 && html`<${MenuButton} items=${menu} />`}" in body("WindowHeader")
-    assert "menu=${info && !exchange ? datasetMenu(" in body("ProcessWindow")
+    assert "menu=${info ? datasetMenu(" in body("ProcessWindow")
     # Ctrl/⌘+Enter stays
     for name in ["FlowWindow", "ModelWindow", "CompareWindow"]:
         assert '(e.ctrlKey || e.metaKey) && e.key === "Enter"' in body(name), name

@@ -962,7 +962,7 @@ def test_one_colour_per_kind_of_window():
     assert "--category" not in CSS  # models take --kind-model
     assert "--flow-color" not in APP and "--flow-color" not in CSS  # a flow's colour no longer follows its type
     assert 'kind-${kindOfTitle(titles[id])}' in body("PaneView")
-    assert 'className="flow-window exchange-window"' in APP
+    assert "exchange-window" not in APP  # an exchange is read under its row, not in a window
 
 
 def test_the_focused_card_is_framed_and_its_tab_title_shown_in_full():
@@ -1184,8 +1184,9 @@ def test_floating_windows_belong_to_the_workspace_not_to_a_tab():
     tree = body("TabTree")
     assert "return float ? float.follow(next) : windows.open(next, id);" in tree
     assert "objectWindow" not in APP and "embedded" not in tree and "PLAIN_VIEW" not in APP
-    # an exchange of a tree row takes what its tree knows of it
-    assert "context: { parents: row.kind === \"process\" ? suppliedTo(row, rowsById) : [], path, rootImpact," in tree
+    # the exchange of a tree row is read under it, with what the tree knows of it; Esc closes it
+    assert "parents=${row.kind === \"process\" ? suppliedTo(row, rowsById) : []}" in tree
+    assert 'document.addEventListener("keydown", onKey, true)' in body("DetailRow")
 
 
 def test_a_floating_process_window_is_the_window_of_a_tab():

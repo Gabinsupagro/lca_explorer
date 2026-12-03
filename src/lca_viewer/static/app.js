@@ -23,7 +23,6 @@ import { defaultPicks, initPicks, methodNamed, methodSummary, savePicks } from "
 import { ManageMethodsDialog, ManageNodesDialog } from "./js/manage.js";
 import { ProjectsDialog, takeModelToOpen } from "./js/projects.js";
 import { bwQuery, NewProcessDialog } from "./js/edit.js";
-import { ExchangeWindow } from "./js/exchanges.js";
 import { FlowTab } from "./js/flow-window.js";
 import { ObjectCompareTab, objectCompareTitle } from "./js/object-compare.js";
 import { ModelTab, modelTitle } from "./js/model-window.js";
@@ -445,9 +444,8 @@ function App() {
   }
   // ---- floating windows
   // What a floating window shows of ``target``, opened from window ``from``: { id } (a process, a flow, an impact model:
-  // a state of its own, which a tab could have) or { target } (an exchange)
+  // a state of its own, which a tab could have)
   async function windowContent(target, from) {
-    if (target.exchange) return { target };
     const id = newId("t");
     if (target.category !== undefined) starts.current[id] = { model: { method: target.category } };
     else if (target.flow !== undefined) {
@@ -807,7 +805,7 @@ function App() {
   // A new tab opened from window ``from`` (a tab: in its pane; a floating window: in the pane in focus)
   const openTabFrom = (from, root, place) => openTab(place?.pane ?? (layout && paneOfTab(layout, from)?.id) ?? focus, startFrom(from, root), place?.zone);
   // One floating window: a window with a state of its own (``TabTree``, ``FlowTab``, ``ModelTab``, ``CompareTab``,
-  // floating), or an exchange
+  // floating), or a dataset window
   function renderFloating(w) {
     const win = { rect: w.rect, restored: w.restored, raised: w.raised, onRect: (rect) => moveWindow(w.key, rect),
       onFocus: () => setFloatFocus(w.key) };
@@ -819,7 +817,6 @@ function App() {
     if (w.target?.dataset) {
       return html`<${DatasetWindow} key=${w.key} windowKey=${w.key} target=${{ ...w.at, ...w.target }} win=${win} onClose=${float.onClose} onBack=${float.onBack} />`;
     }
-    if (!w.id) return html`<${ExchangeWindow} key=${w.key} target=${w.target} info=${info} method=${picks.method} float=${float} />`;
     const id = w.id;
     const props = { key: `${id}:${mounts[id] || 0}`, id, info, initial: initialOf(id), visible: true, onSave, onTitle, float, onOpenTab: openTabFrom,
       onReplace: replaceIn, onLeave: leaveContent, onBack: backOf(id) };
@@ -864,7 +861,7 @@ function App() {
     const [id, serial = "0"] = String(entry).split("#");
     const win = windowOf(id, floating, allTabIds());
     const float = floating.find((w) => w.key === win);
-    if (float && !float.id) return float.target.dataset ? "a dataset window" : "an exchange window";
+    if (float && !float.id) return "a dataset window";
     const shown = float ? float.id : win;
     const title = +serial === serialOf(shown) ? titles[shown] : content.current[shown]?.snaps[serial]?.title;
     const { main, qual } = tabTitleNames(title);
