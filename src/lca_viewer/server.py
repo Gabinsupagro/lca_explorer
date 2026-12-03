@@ -421,6 +421,7 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         return layouts[n]
 
     classifications = sorted(c for c in activities.columns if str(c).startswith(CLASSIFICATION))
+    previewed = getattr(model, "previewed", None)  # of a preview of staged changes (preview.py)
 
     def offered(fields: list[str]) -> list[str]:
         """``fields`` without those this database does not record, its other classifications before ``database``."""
@@ -465,7 +466,9 @@ def create_app(model: BuiltDatabase, title: str = "", default_root: str | None =
         values.update({f: None for f in recorded if values[f] == ""})
         # models built before the column existed have none: not multifunctional as far as they know
         return {"index": int(i), **{f: (None if v is None or pd.isna(v) else str(v)) for f, v in values.items()},
-                "multifunctional": bool(r.get("multifunctional", False))}
+                "multifunctional": bool(r.get("multifunctional", False)),
+                # a preview: its results are not those of Brightway
+                **({"previewed": True} if previewed is not None and previewed[i] else {})}
 
     def flow_result(i: int) -> dict:
         """A flow as a result of the search: what its name display, its tooltip, its row and its tab use."""
@@ -1692,7 +1695,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                 key, n = f"{model_key(path)}-{n}", n + 1
             route = Mount(f"/db/{key}", app=sub)
             app.router.routes.insert(0, route)  # before the "not loaded" page of /db/<key>/
-            loaded[key] = {"key": key, "title": title, "path": path, "activities": model.size, "route": route, "model": model}
+            loaded[key] = {"key": key, "title": title, "path": path, "activities": model.size, "route": route, "model": model,
+                           "app": sub, "default_root": default_root}
         return key
 
     for m in preload:
@@ -2322,6 +2326,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         m = loaded.get(key)
         if m is None:
             raise ValueError(f"{key} is not loaded")
+        drop_preview(m)  # a preview has the methods it was made with
         model = m["model"]
         origin = getattr(model, "project_cache", None)
         entry = origin and next((e for e in entries() if Path(e["path"]).resolve() == m["path"]), None)
@@ -3012,7 +3017,98 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             affected = sources.affected_databases(p, touched)
         except (StopIteration, FileNotFoundError):
             affected = touched
-        return {"changes": changes, "affected": affected, "locked": locked_read(folder, project)}
+        m = previewing(folder, project)
+        shown = m and {**m["preview"]["summary"], "stale": m["preview"]["signature"] != signature(changes)}
+        return {"changes": changes, "affected": affected, "locked": locked_read(folder, project), "preview": shown,
+                "compared": compared.get((folder, project))}
+
+    # ------------------------------------------------ preview: the staged amounts in the app only (preview.py)
+
+    compared: dict[tuple, dict] = {}  # (folder, project) -> a preview against the database built after the update
+    preview_lock = threading.Lock()
+
+    def signature(changes: list[dict]) -> str:
+        """What a preview was made of: it is out of date once the staged changes say something else."""
+        import json
+
+        return json.dumps(sorted((c["id"], c["kind"], c.get("database"), c.get("code"), c.get("spec")) for c in changes))
+
+    def database_file(folder: str, project: str) -> Path:
+        return sources.project_dir(folder, project) / "lci" / "databases.db"
+
+    def previewing(folder: str, project: str) -> dict | None:
+        """The open database of a project that shows a preview."""
+        return next((m for m in list(loaded.values()) if (m.get("preview") or {}).get("origin") == (folder, project)), None)
+
+    def drop_preview(m: dict | None) -> None:
+        """Back to the database as built."""
+        if m and m.pop("preview", None):
+            m["route"].app = m["app"]
+
+    def check_unchanged(folder: str, project: str, changes: list[dict]) -> None:
+        try:
+            stale = sources.changed_since_staged(database_file(folder, project), changes)
+        except (FileNotFoundError, ValueError, sqlite3.Error) as e:
+            raise HTTPException(400, str(e)) from None
+        if stale:
+            raise HTTPException(409, sources.stale_message(stale))
+
+    @app.post("/api/brightway/preview")
+    def preview_changes(req: StagedRequest):
+        """Show the staged amounts in the open project, without writing anything to Brightway. ``nothing``: what is
+        staged, when none of it can be previewed."""
+        from . import preview
+
+        folder = folder_of(req.folder)
+        project_in(folder, req.project)
+        with preview_lock:
+            changes = staged_read(folder, req.project)
+            if not changes:
+                raise HTTPException(400, "No change is staged")
+            if any(j["status"] == "running" and j["_target"] == ("apply", folder, req.project) for j in list(jobs.values())):
+                raise HTTPException(409, "Brightway is being updated")
+            found = {Path(c["path"]).resolve(): c for c in entries()}
+            open_ = next(((m, found[m["path"]]) for m in list(loaded.values())
+                          if m["path"] in found and built_from(found[m["path"]]) == (folder, req.project)), None)
+            if open_ is None:
+                raise HTTPException(400, f"Open {req.project} to preview its changes")
+            m, entry = open_
+            model = m["model"]
+            if model.exchanges_pending:
+                raise HTTPException(409, "The exchanges are still being read: preview in a moment")
+            why = outdated(entry, folder, req.project, model=model)
+            if why:
+                raise HTTPException(409, f"Rebuild first ({why}): a preview starts from the project as built")
+            check_unchanged(folder, req.project, changes)
+            try:
+                result = preview.preview(model, changes, database_file(folder, req.project))
+            except (FileNotFoundError, ValueError, sqlite3.Error) as e:
+                raise HTTPException(400, str(e)) from None
+            if result.model is None:
+                drop_preview(m)
+                return {**staged_view(folder, req.project, changes), "nothing": result.left_out}
+            app_ = create_app(result.model, title=m["title"], default_root=m["default_root"])
+            summary = {"changes": len(changes), "left_out": result.left_out, "processes": result.changed,
+                       "affected": result.affected, "seconds": round(result.seconds, 2)}
+            compared.pop((folder, req.project), None)
+            m["preview"] = {"origin": (folder, req.project), "signature": signature(changes), "model": result.model,
+                            "summary": summary}
+            m["route"].app = app_
+        return staged_view(folder, req.project, changes)
+
+    @app.post("/api/brightway/preview/discard")
+    def discard_preview(req: StagedRequest):
+        """Back to the results of the project as built; the changes stay staged."""
+        folder = folder_of(req.folder)
+        with preview_lock:
+            drop_preview(previewing(folder, req.project))
+        return staged_view(folder, req.project)
+
+    @app.post("/api/brightway/compared/dismiss")
+    def dismiss_compared(req: StagedRequest):
+        folder = folder_of(req.folder)
+        compared.pop((folder, req.project), None)
+        return staged_view(folder, req.project)
 
     def check_model(spec: dict, folder: str, project: str) -> None:
         """A change of an impact model that can be made: ``{"id" (of the library) or "project_method" (its name),
@@ -3101,13 +3197,26 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         change["title"] = change.get("title") or change["kind"]
         same = lambda c: c["id"] == change["id"] or (change["kind"] != "create" and c["kind"] != "create"
                                                    and (c.get("database"), c.get("code")) == (change.get("database"), change.get("code")))
-        kept = [c for c in staged_read(folder, req.project) if not same(c)]
+        before = staged_read(folder, req.project)
+        kept = [c for c in before if not same(c)]
+        # What it writes over, as it is now (checked before writing): a change edited again keeps the first one
+        change.pop("stamp", None)
+        stamp = next((c.get("stamp") for c in before if same(c) and c["kind"] == change["kind"]), None)
+        if stamp is None:
+            try:
+                stamp = sources.change_stamp(database_file(folder, req.project), change)
+            except (FileNotFoundError, ValueError, sqlite3.Error):
+                stamp = None
+        if stamp:
+            change["stamp"] = stamp
         return staged_view(folder, req.project, staged_write(folder, req.project, [*kept, change]))
 
     @app.post("/api/brightway/staged/remove")
     def unstage(req: StagedRequest):
         folder = folder_of(req.folder)
         kept = [c for c in staged_read(folder, req.project) if req.id and c["id"] != req.id]
+        if not kept:  # nothing staged: nothing to preview
+            drop_preview(previewing(folder, req.project))
         return staged_view(folder, req.project, staged_write(folder, req.project, kept))
 
     @app.post("/api/brightway/apply")
@@ -3124,6 +3233,8 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
         if not changes:
             raise HTTPException(400, "No change is staged")
         check_unlocked(folder, req.project, {d for c in changes for d in touched_by(c)})  # locked since they were staged
+        check_unchanged(folder, req.project, changes)  # written by another program since they were staged
+        compared.pop((folder, req.project), None)
 
         def done_with(made: list[dict]) -> None:
             staged_write(folder, req.project, [c for c in staged_read(folder, req.project) if c not in made])
@@ -3134,6 +3245,13 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             for c in models:  # checked first: nothing is written if one cannot be
                 check_model(c["spec"], folder, req.project)
             job["message"] = f"Making {len(changes)} change{'s' if len(changes) > 1 else ''} in {req.project}"
+            m = previewing(folder, req.project)
+            held = None  # what a preview of these very changes showed, to compare with what is rebuilt
+            if m and m["preview"]["signature"] == signature(changes):
+                from . import preview
+
+                held = preview.snapshot(m["preview"]["model"]), bool(m["preview"]["summary"]["left_out"])
+                job["compares"] = True  # the page opens the rebuilt project once compared
             if others:
                 with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
                     json.dump(others, f)
@@ -3149,6 +3267,7 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
             for c in [c for c in models if c not in own]:
                 write_model(c["spec"])
                 done_with([c])
+            drop_preview(previewing(folder, req.project))  # written: Brightway is no longer what the preview started from
             done = {"applied": len(changes), "message": f"{len(changes)} change{'s' if len(changes) > 1 else ''} made"}
             affected = staged_view(folder, req.project, changes)["affected"]
             done["affected"] = affected
@@ -3160,6 +3279,12 @@ def create_server(data=None, preload: list[dict] = ()) -> FastAPI:
                     done.update(run(job, LoadRequest(brightway=folder, project=req.project, rebuild=bool(affected or own), reopen=True)))
                 except ValueError as e:
                     raise ValueError(f"The changes were made, but building {req.project} failed: {e}") from None
+                if held and done.get("key") in loaded:
+                    from . import preview
+
+                    job["message"] = "Comparing the rebuilt results with the preview"
+                    compared[(folder, req.project)] = {**preview.compare(held[0], loaded[done["key"]]["model"]),
+                                                       "left_out": held[1]}
             return done
 
         return start(f"{req.project}", ("apply", folder, req.project), work)

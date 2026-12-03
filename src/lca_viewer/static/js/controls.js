@@ -95,7 +95,7 @@ const PANEL_TIPS = {
   processes: "The processes of the project: search them, open one in a tab (double-click) or in a floating window (right-click).",
   biosphere: "The elementary flows of the project: search them, open one in a tab (double-click) or in a floating window (right-click).",
   methods: "The indicator of the tree and charts, and the ones to show together.",
-  changes: "The changes staged in the project: review and apply them.",
+  changes: "The changes staged in the project: review them, preview them, update Brightway.",
   global: "The score split by your rules over the whole product system, to see what each rule weighs.",
 };
 

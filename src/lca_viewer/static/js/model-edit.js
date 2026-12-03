@@ -151,7 +151,7 @@ function useModelEdit(method, windowKey) {
       </table>`}
       ${working.problem && html`<div class="edit-state warn">Not staged: ${working.problem}.</div>`}
       <p class="muted small">${library ? html`A model of the methods library, used by every build that has it. The factors of the table are on this project's flows; those on other flows are edited in <i>Settings › Methods library</i>.`
-        : "An impact method of the project: Apply changes it in the Brightway project. To keep it as it is, discard and use ⋯ › Edit a copy…"}</p>
+        : "An impact method of the project: Update Brightway changes it in the project. To keep it as it is, discard and use ⋯ › Edit a copy…"}</p>
     </div>`;
   return { button, editing, changed: !!working?.changed, cell: cell, panel, menu, status };
 }

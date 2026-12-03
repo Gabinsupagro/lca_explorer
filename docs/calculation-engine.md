@@ -64,6 +64,33 @@ re-importing or adding a foreground database can reorder them. Saved views
 must therefore translate paths to activity `(database, code)` keys when
 persisted (TODO, phase 4).
 
+## Decision: preview staged amounts without writing them
+
+*Preview* (2026-12-03, `lca_viewer/preview.py`) computes the results with changed amounts in the app's model only.
+Writing the project and running `process()` takes minutes on large databases; rejected: writing SQLite and skipping
+`process()` (the project would be inconsistent).
+
+- For each edited process, its columns of `A` and `B` are computed twice from the exchanges stored in the project
+  (read-only SQLite), as `process()` and the allocation of `multifunctional` would. As stored, they must give the built
+  columns (otherwise the change is left out); with the new amounts, their difference goes into the model.
+- `G` is corrected, not solved again. With `A' = A + dA` (columns `J`) and `A^T G = U^T`:
+  `A'^T (G' - G) = dU^T - dA^T G`, zero outside the rows `J`. One factorisation of `A'`, and as many solves as the
+  fewer of the changed processes and the impact methods.
+- After *Update Brightway*, the previewed `G` is compared with the rebuilt one (relative difference above 1e-5 is
+  reported).
+
+Measured 2026-12-03 on a copy of a project with agribalyse 3.1, ecoinvent 3.10.1 and two foreground databases (42,210
+processes; desktop PC with pypardiso):
+
+| | time |
+|---|---|
+| preview, 1 change, 25 impact methods (up to 21,667 processes affected) | 1.0–1.2 s, then 0.9–1.0 s to serve it |
+| preview, 1 change, 600 methods | 1.7–2.1 s, then 0.8–0.9 s |
+| preview, 18 changes, 25 methods (34,633 processes affected) | 1.35 s |
+| the same 18 changes written and processed by Brightway, then the project rebuilt | 364 s + 37 s |
+
+The preview of the 18 changes and the rebuild agreed on all 42,210 processes (largest relative difference 9.5e-9).
+
 ## Model independence
 
 `BuiltDatabase` only holds `A`, `B`, characterisation vectors and metadata

@@ -178,7 +178,18 @@ def test_the_left_sidebar_only_tracks_the_changes():
     # changes not shown are said in the status bar, which moves nothing of the page
     assert 'class="status-notice staged-notice"' in app and "staged-warning" not in APP + CSS
     assert "diffForms(base, form)" in body("Change")
-    assert "apply(true)" in body("ChangesPanel") and "apply(false)" in body("ChangesPanel")
+    assert "<${StagedActions}" in body("ChangesPanel")
+
+
+def test_staged_changes_are_previewed_or_written_into_brightway():
+    actions, banner = body("StagedActions"), body("PreviewBanner")
+    assert "previewChanges(ctx)" in actions and "updateBrightway(ctx)" in actions
+    assert "not in Brightway" in banner and "Discard preview" in banner and "preview.left_out" in banner
+    assert "updateBrightway(ctx)" in banner and "previewChanges(ctx)" in banner
+    # the tooltips say what a preview does not do, and what an update costs
+    assert "several minutes on large databases" in APP and "notebooks, Activity Browser" in APP
+    assert "<${PreviewBanner} />" in body("App")
+    assert '? "previewed" : ""' in body("Tree") and ".tree tr.previewed" in CSS
 
 
 def test_a_new_process_is_made_from_the_changes_panel_empty_or_from_a_template():

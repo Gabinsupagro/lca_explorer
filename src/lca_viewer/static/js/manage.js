@@ -380,7 +380,7 @@ const NODE_COLUMNS = {
 };
 
 // The *Manage processes* and *Manage flows* (``flows``) dialogs: those of one database of the project, ticked and
-// deleted. A deletion is a staged change (*Changes*): nothing is written until *Apply*. What a process still uses
+// deleted. A deletion is a staged change (*Changes*): nothing is written until *Update Brightway*. What a process still uses
 // cannot be deleted; a locked database cannot be changed.
 function ManageNodesDialog({ flows = false, info, origin, open, onClose, onShowChanges }) {
   const ctx = useContext(EditorContext);
@@ -449,13 +449,13 @@ function ManageNodesDialog({ flows = false, info, origin, open, onClose, onShowC
     <div class="row">
       <button class="danger" disabled=${!picked.length || busy || locked} onClick=${stageAll}>
         ${busy ? "Staging…" : `Delete ${picked.length || ""} ${picked.length === 1 ? noun : flows ? "flows" : "processes"}`}</button>
-      ${deletions.length > 0 && html`<span class="muted small">${plural(deletions.length, "deletion")} staged: written by <i>Apply</i>.</span>
+      ${deletions.length > 0 && html`<span class="muted small">${plural(deletions.length, "deletion")} staged: written by <i>Update Brightway</i>.</span>
         <button onClick=${() => { onShowChanges(); onClose(); }}>Open Changes</button>`}
     </div>`;
   return html`
     <${Modal} title=${flows ? "Manage flows" : "Manage processes"} className="manage-dialog" onClose=${onClose} footer=${footer}>
       <p class="muted small">Delete ${flows ? "elementary flows from a biosphere database" : "processes from a database"} of ${origin.project}.
-        A deletion is staged: nothing is written until <i>Apply</i> in the <i>Changes</i> panel.${" "}
+        A deletion is staged: nothing is written until <i>Update Brightway</i>, in the <i>Changes</i> panel.${" "}
         ${flows ? "A flow a process exchanges cannot be deleted; impact models keep their factor on a deleted flow, which then counts for nothing."
           : "A process another process uses cannot be deleted."}</p>
       <div class="row">
@@ -485,7 +485,7 @@ function ManageNodesDialog({ flows = false, info, origin, open, onClose, onShowC
                 checked=${chosen.has(id(n)) || !!stagedFor(n)} onChange=${() => toggle(n)} /> <${FoundName} names=${flows ? flowNames(n) : processNames(n)} /></label>` },
             ...NODE_COLUMNS[kind],
             { key: "staged", label: "", kind: "actions", sort: false, width: 90, value: () => "",
-              cell: (n) => stagedFor(n) && html`<button class="link" title="To be deleted by Apply" onClick=${(e) => { e.stopPropagation(); ctx.unstage(stagedFor(n).id); }}>Undo</button>` },
+              cell: (n) => stagedFor(n) && html`<button class="link" title="To be deleted by Update Brightway" onClick=${(e) => { e.stopPropagation(); ctx.unstage(stagedFor(n).id); }}>Undo</button>` },
           ]} />`}
     <//>`;
 }

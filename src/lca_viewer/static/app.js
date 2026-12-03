@@ -23,6 +23,7 @@ import { defaultPicks, initPicks, methodNamed, methodSummary, savePicks } from "
 import { ManageMethodsDialog, ManageNodesDialog } from "./js/manage.js";
 import { ProjectsDialog, takeModelToOpen } from "./js/projects.js";
 import { bwQuery, NewProcessDialog } from "./js/edit.js";
+import { PreviewBanner } from "./js/preview.js";
 import { ExchangeWindow } from "./js/exchanges.js";
 import { FlowTab } from "./js/flow-window.js";
 import { ObjectCompareTab, objectCompareTitle } from "./js/object-compare.js";
@@ -292,6 +293,7 @@ function App() {
     windowsApi.open({ ...target, edit: true, ...(e?.clientY ? { x: sidebarEdge() + 16, y: Math.max(60, e.clientY - 80) } : {}) });
   };
   const editor = { origin, refreshInfo, openObject, staged: stagedChanges, locked: stagedView.locked, affected: stagedView.affected, outdated, rebuild,
+    preview: stagedView.preview, compared: stagedView.compared, showStaged: showStagedView,
     stage, unstage, unstageAll, findStaged: (test) => stagedRef.current.find(test), applied, refreshOutdated: refreshLoaded,
     onApplied: () => { setApplied((n) => n + 1); refreshEditor(); refreshLoaded(); },
     isEditing: (key) => editingWindows.has(key), setEditing, showChanges, openDataset,
@@ -664,13 +666,13 @@ function App() {
         ${rebuilding?.status === "running" ? "Rebuilding…" : "Rebuild required"}</button>`}
       ${rebuilding?.status === "failed" && html`<${Status} kind="failed" title=${rebuilding.error}>Rebuild failed<//>`}
       ${!!origin && stagedChanges.length > 0 && !(leftOpen && leftTab === "changes") && html`<button class="status-notice staged-notice" onClick=${showChanges}
-        title="Not applied to the project yet: review and apply them in the Changes panel">⚠ ${stagedChanges.length} staged change${stagedChanges.length === 1 ? "" : "s"}</button>`}
+        title="Not in Brightway yet: preview them or update Brightway in the Changes panel">⚠ ${stagedChanges.length} staged change${stagedChanges.length === 1 ? "" : "s"}</button>`}
       ${arriving.parts.length ? html`<${Status} kind="busy"
         title="The tree and the impacts are ready. The build is still reading the exchanges of the processes (their comments, uncertainty and pedigree): they show in the tree and the windows once read.">Reading exchanges…<//>`
         : arriving.error && html`<${Status} kind="failed" title=${arriving.error}>Exchanges not read<//>`}
     </footer>`;
   // Impact methods added to the project open: the page reads its info again
-  const adder = origin && PROJECT ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); }).catch((e) => setError(e.message)) } : null;
+  const adder = origin && PROJECT ? { origin, onAdded: () => request("/api/info").then((i) => { clearAnswers(); setInfo(i); refreshEditor(); }).catch((e) => setError(e.message)) } : null;
   // Settings, drawn after the page and its dialogs (over Projects when opened from there)
   const settingsDialog = settingsOpen && html`<${SettingsDialog} info=${info} picks=${picksApi} section=${settingsOpen}
     onClose=${() => { setSettingsOpen(false); window.dispatchEvent(new CustomEvent("library-changed")); }} />`;
@@ -819,7 +821,10 @@ function App() {
       ${origin && ["processes", "flows"].map((what) => html`<${ManageNodesDialog} key=${what} flows=${what === "flows"} info=${info} origin=${origin}
         open=${managing === what} onClose=${() => setManaging(null)} onShowChanges=${showChanges} />`)}
       ${settingsDialog}
-      <${TitleBar} version=${version} nav=${nav} />
+      <div class="app-top">
+        <${TitleBar} version=${version} nav=${nav} />
+        <${PreviewBanner} />
+      </div>
       <div class="body">
         <aside class=${`left-sidebar ${leftOpen ? "" : "hidden"}`} style=${{ width: leftOpen ? `${leftShown}px` : "" }}>
           <${LeftSidebar} info=${info} picks=${picksApi} tab=${leftTab} setTab=${setLeftTab} open=${leftOpen} setOpen=${setLeftOpen} tabs=${allTabs} focusedTab=${panelTab} follow=${followNote}

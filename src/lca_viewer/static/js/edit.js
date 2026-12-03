@@ -13,11 +13,12 @@ import { nodeLabel, NodePicker } from "./search.js";
 import { LocationField } from "./suggest.js";
 import { pedigreeText, uncertaintyProblem, uncertaintySummary, UNCERTAINTY_FIELDS } from "./uncertainty.js";
 import { OBJECT_KINDS } from "./object-forms.js";
+import { StagedActions } from "./preview.js";
 
 export {
   AddExchange, bwQuery, ChangesPanel, DATASET_SECTIONS, datasetMenu, datasetUrl, diffMarks, Editable,
   editButton, editKeys, EditState, exchangeKeys, Field, NewProcessDialog, notNumber, patchExchange, quickEdit,
-  stageDeletion, usersOf, useEditKey, useObjectWorking, useWorking
+  settleDrafts, stageDeletion, usersOf, useEditKey, useObjectWorking, useWorking
 };
 
 // ---------------------------------------------------------------- a dataset as it is edited
@@ -276,6 +277,13 @@ async function send(key) {
   if (drafts.get(key)?.form === draft.form) { drafts.delete(key); draftsChanged(); }
   return null;
 }
+// Stage what is being typed for the project; throws if some of it cannot be staged
+async function settleDrafts(ctx) {
+  const typed = () => [...drafts.keys()].filter((key) => key.startsWith(scopeOf(ctx)));
+  for (const key of typed()) await flushDraft(key);
+  await staging;
+  if (typed().length) throw new Error("Finish or discard the changes that are not staged first.");
+}
 function dropDraft(key) {
   clearTimeout(timers.get(key));
   timers.delete(key);
@@ -338,7 +346,7 @@ function useEditKey(windowKey, button) {
   }, [windowKey]);
 }
 
-// The dataset the project holds, read again once changes are applied
+// The dataset the project holds, read again once changes are written
 function useDataset(ctx, database, code) {
   const key = ctx.origin && database && code ? `${ctx.origin.folder}\n${ctx.origin.project}\n${database}\n${code}` : null;
   const [state, setState] = useState({});
@@ -580,7 +588,7 @@ function NewProcessDialog({ from, pickTemplate, onClose }) {
   }
   const footer = html`
     <div class="form-actions">
-      <span class="muted small">${missing ? `To create it: ${missing}.` : "It is staged: nothing is written until you apply it."}</span>
+      <span class="muted small">${missing ? `To create it: ${missing}.` : "It is staged: nothing is written until Brightway is updated."}</span>
       <span class="spacer"></span>
       <button onClick=${onClose}>Cancel</button>
       <button class="primary" disabled=${!!missing || busy} onClick=${create}>Create</button>
@@ -696,36 +704,15 @@ function changesOf(ctx, all) {
 }
 
 // The *Changes* panel: a new process, empty or from a template, and what is staged, tracked as git shows changes, with
-// *Apply*, which writes it all together into the project.
+// *Preview* and *Update Brightway* (preview.js).
 function ChangesPanel() {
   const ctx = useContext(EditorContext);
   const all = useDrafts();
-  const [job, setJob] = useState(null);
-  const [showLog, setShowLog] = useState(false);
   const [error, setError] = useState(null);
-  useEffect(() => {
-    if (!job || job.status !== "running") return;
-    const timer = setTimeout(() => serverRequest(`/api/jobs/${job.id}`).then((j) => {
-      setJob(j);
-      if ((j.status === "done" || j.ready) && j.key) openProject(j.key);  // the results of what was written
-      else if (j.status !== "running") ctx.onApplied();  // made, not rebuilt: what is out of date now shows
-    }).catch((e) => setJob({ ...job, status: "failed", error: e.message })), 700);
-    return () => clearTimeout(timer);
-  }, [job]);
   const origin = ctx.origin;
   if (!origin) return html`<${EmptyState}>Open a Brightway project (<em>Browse projects…</em>) to edit its processes, flows and impact models: their changes show here.<//>`;
   const changes = changesOf(ctx, all);
   const blocked = changes.filter((c) => c.draft && (c.draft.error || problemsFor(c.draft).length));
-  const running = job?.status === "running";
-  async function apply(rebuild) {
-    setError(null);
-    setShowLog(false);
-    for (const c of changes.filter((x) => x.draft)) await flushDraft(c.key);
-    await staging;
-    if (changesOf(ctx, drafts).some((c) => c.draft)) { setError("Finish or discard the changes that are not staged first."); return; }
-    serverRequest("/api/brightway/apply", { folder: origin.folder, project: origin.project, rebuild })
-      .then(setJob).catch((e) => setJob({ status: "failed", error: e.message, log: [] }));
-  }
   async function discardAll() {
     if (!window.confirm(`Discard the ${changes.length} change${changes.length > 1 ? "s" : ""}?`)) return;
     setError(null);
@@ -736,7 +723,7 @@ function ChangesPanel() {
   return html`
     <div class="changes-panel">
       <h3>Changes <span class="muted">· ${origin.project}</span>
-        <${Popover} text="Edit a process, a flow or an impact model in its window (the pencil at its top right; ⋯ to delete a process), or make a process with the buttons below: each change is staged and listed here. Apply writes them together, into the project and the methods library. Impacts are those of the last build." label="About the changes" /></h3>
+        <${Popover} text="Edit a process, a flow or an impact model in its window (the pencil at its top right; ⋯ to delete a process), or make a process with the buttons below: each change is staged and listed here. Preview shows the results with the changed amounts, in this app only. Update Brightway writes the changes into the project and the methods library and builds it again." label="About the changes" /></h3>
       <div class="new-process-buttons">
         <button onClick=${() => ctx.newProcess()} title="A new process, empty: named, then filled in in its window">+ New process</button>
         <button onClick=${() => ctx.newProcess(undefined, true)} title="A new process that starts as a copy of an existing one, searched in the project">New from template…</button>
@@ -749,29 +736,12 @@ function ChangesPanel() {
         </div>`}
       <div class="changes-head">
         <h4>Staged changes <span class="muted">${changes.length}</span></h4>
-        ${changes.length > 0 && html`<button class="link" disabled=${running} onClick=${discardAll}>Discard all</button>`}
+        ${changes.length > 0 && html`<button class="link" onClick=${discardAll}>Discard all</button>`}
       </div>
       ${changes.length === 0 && html`<p class="muted small">No change. Edit a process, flow or impact model in its window: the pencil at its top right (e).</p>`}
       <ul class="change-list">${changes.map((c) => (OBJECT_KINDS[c.entry.kind] ? html`<${ObjectChange} key=${c.key} item=${c} />`
         : html`<${Change} key=${c.key} item=${c} />`))}</ul>
-      ${ctx.affected.length > 0 && html`<p class="muted small">Databases to build again once these are applied: ${ctx.affected.join(", ")}.</p>`}
-      <div class="edit-apply">
-        ${job && html`
-          <div class=${`load-job ${job.status}`}>
-            <div class="load-job-head">
-              ${running && html`<span class="spinner" aria-hidden="true"></span>`}
-              <span>${job.status === "failed" ? html`<b>It failed.</b> ${job.error}` : job.message}</span>
-              ${job.log?.length > 0 && html`<button class="link" onClick=${() => setShowLog(!showLog)}>${showLog ? "Hide details" : "Details"}</button>`}
-            </div>
-            ${showLog && html`<pre class="load-log">${job.log.slice(-40).join("\n")}</pre>`}
-          </div>`}
-        <div class="form-actions">
-          <button disabled=${!changes.length || !!blocked.length || running} onClick=${() => apply(false)}
-            title="Write the staged changes into the project (those of models of the methods library: into the library). It is then out of date: build it again when you want to see the new results">Apply</button>
-          <button class="primary" disabled=${!changes.length || !!blocked.length || running} onClick=${() => apply(true)}
-            title="Write the staged changes into the project in one go, then build it again (the databases they affect) and show it">
-            Apply ${changes.length || ""} and rebuild</button>
-        </div>
-      </div>
+      ${ctx.affected.length > 0 && html`<p class="muted small">Databases built again when Brightway is updated: ${ctx.affected.join(", ")}.</p>`}
+      <${StagedActions} changes=${changes.length} blocked=${!!blocked.length} />
     </div>`;
 }

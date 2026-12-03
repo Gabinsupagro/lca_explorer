@@ -207,7 +207,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   switch or badge turns it on. Decision (replaced): Edit as a mode of the whole app (the top bar's mode switch, then
   the left sidebar's *Edit* panel).
   - **Flows and impact models** (`js/flow-edit.js`, `js/model-edit.js`, `js/object-forms.js`): as processes, the
-    same panels keep their rows and take fields, and changes are staged, listed in *Changes* and applied.
+    same panels keep their rows and take fields, and changes are staged, listed in *Changes*, then previewed or written (*Update Brightway*).
     - A flow is written in its biosphere database, in place: name, compartments, CAS number, synonyms, formula and
       any other field; not its unit or type, which its factors and exchanges are in. A locked database disables the
       pencil. A rebuild is needed for the project to show it.
@@ -265,14 +265,21 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     words and formulas, since descriptions are mostly plain text.
   - **Staged by itself** (`editDraft` → `send`): each keystroke changes a *working copy* (`drafts`, in `edit.js`, so
     that typing draws only the panels), staged 600 ms later, one request at a time. A copy that cannot be staged
-    (`problemsOf`) stays a draft, says why in its window and its row of the list, and disables *Apply*; one equal to
+    (`problemsOf`) stays a draft, says why in its window and its row of the list, and disables *Preview* and *Update Brightway*; one equal to
     the project's dataset unstages (`diffForms` empty). Decision: no *Stage* button (git's second step): chosen by the
-    user, who applies from one list.
+    user, who writes them from one list.
   - **The changes as git shows them** (`diffForms`): each dataset as lines of text (process fields, products,
     exchanges), compared with the form it was staged from (`base`, kept in the staged change; read again for a change
     staged before). The text is made by the page: nothing is a text file or a git repository on disk. The left
-    sidebar's *Changes* panel (`ChangesPanel`) lists them, with *Apply*; it only tracks changes.
+    sidebar's *Changes* panel (`ChangesPanel`) lists them, with *Preview* and *Update Brightway*; it only tracks changes.
     While it is hidden the status bar counts them (`.staged-notice`: a button there moves nothing of the page).
+  - **Preview, then Update Brightway** (`js/preview.js`; decided by the user, 2026-12-03). *Preview* swaps the app
+    served under `/db/<key>/` for one on a model with the staged amounts (`preview.py`; nothing written), then the page
+    is loaded again, as every answer it holds may have changed (the workspace is restored; windows leave edit mode).
+    `PreviewBanner`, under the title bar, stays as long as the app and Brightway differ: what is left out, *Preview
+    again* once the changes are edited, *Update Brightway*, *Discard preview*. Rows (`.previewed`) and window headers
+    mark the results that changed. After an update the same place says how the rebuild compares with the preview.
+    Decision (rejected): writing SQLite and skipping `process()`, which leaves the project inconsistent.
   - **A new process** (`NewProcessDialog`: *+ New process* and *New from template…* in the *Changes* panel, or *New
     process from this one…* in a window's menu): a name, a location, a database and, optionally, a **template**, an
     existing process of the project it starts as a copy of (`formOf(read, true)`: no ids, no product codes). *Create*
@@ -282,7 +289,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     window with *Exchanges* and *Information* only, opened in edit mode. Decision (replaced, by the user): *New process
     from this one…* in the menu (*New from template…* of the *Changes* panel does it).
   - `EditorContext` carries what the windows, the panes and the sidebar need (project, staged changes, locked
-    databases, which windows are edited, apply and open).
+    databases, which windows are edited, preview, open).
   - An exchange's source is changed on its row (its name, or **⇄** for an alternative: the exchange keeps its id,
     amount, comment and uncertainty; `editing._update_exchange` links it to the new process or flow). Decision
     (replaced, with the *Alternatives* panel of edit mode): *use instead* there, which staged that replacement in the
@@ -295,8 +302,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   and asks `/api/info` again every 1.5 s; once read, the tabs ask their rows again and the Exchanges panel its
   exchanges (`exchangesStamp`). Until then the Exchanges panel and a flow's exchanges say they are being read, not
   that the model has none; *Exchanges not read* (the reason in its tooltip) when the build failed after opening.
-  Decision: the jobs that build a project (*Build and open*, *Rebuild required*, *Apply* in the *Changes* panel) open it at
-  `ready`, not when the job ends: the tree is there seconds earlier, the rest arrives in place.
+  Decision: the jobs that build a project (*Build and open*, *Rebuild required*, *Update Brightway*) open it at
+  `ready`, not when the job ends: the tree is there seconds earlier, the rest arrives in place. An update that follows
+  a preview opens it at the end, once compared.
 - **Search results** (2026-12-01; the pickers' too): a process is named by the name display, its main part on the
   first line and its secondary part in grey on a second one, nothing else. Its tooltip (`processTip`) says what tells
   two results apart, now that a search covers every database of the project: *Product*, *Process*, *Unit*, *Activity
@@ -486,7 +494,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
       built with, without building (`/api/methods/add`). A model of the library in the build only is removed from the
       next build, and edited in *Settings › Methods library*.
     - *Manage processes* and *Manage flows*: the processes of a database, or the flows of a biosphere database, ticked
-      and deleted as **staged changes** (kind `delete`, with `flow` for a flow): nothing is written until *Apply*.
+      and deleted as **staged changes** (kind `delete`, with `flow` for a flow): nothing is written until *Update Brightway*.
       Refused for what another process uses or exchanges, and in a locked database. Searched as the panels (`PanelSearch`; filters on what the project's file gives without opening the datasets;
       metadata columns chosen from the headers). Impact models keep their factor on
       a deleted flow, which counts for nothing.

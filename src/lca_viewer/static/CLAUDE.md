@@ -44,6 +44,7 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/uncertainty.js` | Uncertainty and pedigree of exchanges: types, parameters, words, checks | `uncertaintyText`, `uncertaintySummary`, `UNCERTAINTY_TYPES`, `PEDIGREE` |
 | `js/object-forms.js` | The edited form of a flow and of a library impact model: read, diff, staged change | `OBJECT_KINDS`, `FLOW_FIELD_KEYS`, `flowBase`, `modelFactorKey` |
 | `js/edit.js` | Editing: the working copies of datasets and their diff, the fields of the windows being edited, the *New process* dialog, the *Changes* panel | `useWorking`, `Field`, `EditState`, `AddExchange`, `NewProcessDialog`, `ChangesPanel`, `datasetMenu`, `quickEdit` |
+| `js/preview.js` | *Preview* and *Update Brightway*: the actions on the staged changes, the banner of a preview, how the rebuild compares with it | `PreviewBanner`, `StagedActions` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
 | `js/steps.js` | The steps of a tree as data: their names, and the changes that cancel or update one (*Breadcrumb*) | `describeEdit`, `withoutGroup`, `withoutMerge`, `withoutName`, `withoutProductChange`, `updateCutoffStep` |
 | `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |
