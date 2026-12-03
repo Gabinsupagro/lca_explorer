@@ -47,9 +47,10 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
 | `js/steps.js` | The changes of a tree as data (its undo history): their names, those that cancel or update one, their order, moved and removed | `describeEdit`, `orderKeys`, `replaySteps`, `withoutGroup`, `withoutMerge`, `withoutName`, `withoutProductChange`, `updateCutoffStep` |
 | `js/steps-panel.js` | The *Steps* panel of a tree: the breadcrumb of its changes, moved and removed; where the panel stands | `StepsPanel`, `stepsPlace`, `useStepsPlace` |
+| `js/exchange-detail.js` | The (i) of a row: its exchange, read under it | `DetailRow`, `InputExchange`, `FlowExchange`, `ExchangeMeta` |
 | `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |
 | `js/exchange-editor.js` | Under a row being edited: all its fields | `ExchangeEditor` |
-| `js/exchanges.js` | Exchanges: exchange window, *Exchanges* panel | `ProcessExchanges`, `ExchangeWindow`, `ExchangeMeta` |
+| `js/exchanges.js` | Exchanges: the *Exchanges* panel | `ProcessExchanges`, `suppliedTo` |
 | `js/model-edit.js` | Edit mode of an impact model window: library models, *Edit a copy…* | `useModelEdit`, `FactorField` |
 | `js/flow-edit.js` | Edit mode of a flow window | `useFlowEdit`, `FlowForm` |
 | `js/flow-window.js` | The flow window and flow tab | `FlowTab` |

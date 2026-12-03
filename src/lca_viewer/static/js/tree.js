@@ -20,6 +20,7 @@ import { EmptyState, PagePortal, Popover } from "./overlays.js";
 import { ContextMenu, MenuButton } from "./menus.js";
 import { RenameInput } from "./controls.js";
 import { dblUse, rowHint } from "./list.js";
+import { DetailRow } from "./exchange-detail.js";
 import { ToolWindow } from "./windows.js";
 
 export {
@@ -41,7 +42,7 @@ function ColumnMenu({ at, columns, onChange, onClose, onReset, options = COLUMNS
 
 const GROUP_LOCKED = "Grouped by a rule (Rules panel): the group stays while the rule is active. Disable or remove the rule to ungroup.";
 
-function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, onRevert, view, focus, renaming, onStartRename, onRename, onColumns, defaultColumns }) {
+function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, onRevert, view, focus, renaming, onStartRename, onRename, onColumns, defaultColumns, detail, renderDetail, onCloseDetail }) {
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const [columnMenu, setColumnMenu] = useState(null);  // where the columns menu is open: { x, y }
   const shown = new Set(view.columns);
@@ -81,7 +82,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
             return html`
               <${Fragment} key=${r.id}>
               ${heading && html`<tr class="section"><td colspan=${span} style=${{ "--depth": r.depth }}><span style=${{ paddingLeft: `${r.depth * 16 + 18}px` }}>${heading}</span></td></tr>`}
-              <tr data-id=${r.id} ...${dragProcess(r.kind === "process" || r.kind === "direct" ? r.meta?.index : null)} class="${r.kind} ${selection.has(r.id) ? "selected" : ""} ${focus === r.id ? "focus" : ""} ${colors.has(r.id) ? "in-group" : ""}"
+              <tr data-id=${r.id} ...${dragProcess(r.kind === "process" || r.kind === "direct" ? r.meta?.index : null)} class="${r.kind} ${detail === r.id ? "unfolded" : ""} ${selection.has(r.id) ? "selected" : ""} ${focus === r.id ? "focus" : ""} ${colors.has(r.id) ? "in-group" : ""}"
                   style=${colors.has(r.id) ? { "--group-color": colors.get(r.id) } : null}
                   onClick=${(e) => onSelect(r, e.ctrlKey || e.metaKey || e.shiftKey)}
                   ...${dblUse(onUse && ((inTab) => onUse(r, inTab)))}
@@ -105,7 +106,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
                         </span>`}
                     <span class=${`row-actions ${renaming === r.id ? "renaming" : ""}`}>
                       ${hasDetails(r) && html`
-                        <button class="info-btn" title="Comment and uncertainty of the exchange; the process: right-click" aria-label="Details"
+                        <button class="info-btn" title="Comment and uncertainty of the exchange (i); the process: right-click" aria-label="Details" aria-expanded=${detail === r.id}
                           onClick=${(e) => { e.stopPropagation(); onInfo(r, e, true); }}>i</button>`}
                       ${labelKey(r) && html`
                         <button class="rename-btn" title="Rename in this view — the database is not changed" aria-label="Rename"
@@ -147,6 +148,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
                 </td>`}
                 ${extra.map((c) => html`<td key=${c.id} class="comment" title=${columnText(c, r)}>${columnText(c, r)}</td>`)}
               </tr>
+              ${detail === r.id && html`<${DetailRow} span=${span} onClose=${onCloseDetail}>${renderDetail(r)}<//>`}
               <//>`;
           })}
         </tbody>

@@ -4,7 +4,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { activityOf, goTo, request } from "./api.js";
-import { count, download, fmt } from "./format.js";
+import { count, download, fmt, pct } from "./format.js";
 import { loadPreference } from "./prefs.js";
 import {
   EditorContext, keyboardOwner, PicksContext, ROOT_SETTERS, setKeyboardOwner, TAB_API,
@@ -16,7 +16,7 @@ import {
 import { colorLegend } from "./colors.js";
 import {
   CUTOFF_DEFAULTS, CUTOFF_MODES, cutoffValue, DEFAULT_COLUMNS, DEFAULT_CUTOFF, DEFAULT_VIEW, defaultStart, defaultView, flowRulesOf, inOthers,
-  labelKey, movable, oneGrouping, organizing, ownerOf, pick, selectedProcessTotals, shareBasisOf, splitRows,
+  labelKey, movable, oneGrouping, organizing, ownerOf, pick, rowAmount, selectedProcessTotals, shareBasisOf, splitRows,
   STEP_OPTIONS, TREE_OPTIONS, withLabels, withOrganize, withoutOthers
 } from "./rows.js";
 import { ResetIcon } from "./icons.js";
@@ -32,6 +32,7 @@ import { GraphDisplay } from "./graph.js";
 import { GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewStrip } from "./tree.js";
 import { StepsPanel, useStepsPlace } from "./steps-panel.js";
 import { suppliedTo } from "./exchanges.js";
+import { FlowExchange, InputExchange } from "./exchange-detail.js";
 import {
   FlowContribution, GlobalPanel, ImpactsPanels, MultiIndicator, ProcessContributions, TreeExport,
   UncharacterisedPanel
@@ -120,7 +121,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onRep
   }, [view, display, orientation]);
   const [undo, setUndo] = useState(null);
   // The members of its others, merged and group rows: tool windows of its own (``useWindowStack``); the objects (a
-  // process, a flow, a model, an exchange) open in the floating windows of the workspace (``WindowsContext``), or, in a
+  // process, a flow, a model) open in the floating windows of the workspace (``WindowsContext``), or, in a
   // floating window, in place (← comes back)
   const stack = useWindowStack();
   const floating = stack.floating;
@@ -129,19 +130,13 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onRep
     const next = withContext(target);
     return float ? float.follow(next) : windows.open(next, id);
   };
-  // What the window of a row needs of this tree goes along: an exchange, its row's place in the tree; a flow, the
-  // process of this window as its scope
+  // What the window of a flow needs of this tree goes along: the process of this window as its scope
   function withContext(target) {
-    const { row } = target;
-    if (target.exchange && row) {
-      const path = [];
-      for (let r = row; r; r = rowsById.get(r.parent)) if (r.meta && r.kind === "process") path.unshift(r.meta.name);
-      return { ...target, context: { parents: row.kind === "process" ? suppliedTo(row, rowsById) : [], path, rootImpact,
-        renamed: target.direct ? rowsById.get(row.parent)?.custom : row.custom } };
-    }
     if (target.flow !== undefined && !target.scope && root) return { ...target, scope: { index: root.index, name: root.name, location: root.location, amount } };
     return target;
   }
+  // The row whose exchange is open under it (its (i), or i), in the List display
+  const [detail, setDetail] = useState(null);
   const [focus, setFocus] = useState(null);
   const focusTimer = useRef(null);
   const [expanded, setExpanded] = useState(new Set());
@@ -592,17 +587,35 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onRep
   const showFlowInfo = (target, e) => { e.preventDefault(); openInfo({ ...target, x: e.clientX, y: e.clientY }); };
   // The window of a row: a process (or direct emissions: its emitter), a flow, or the
   // members of a bundle (others, merged, group); null when there is nothing to show
-  // ``exchange``: a process's exchange (comment, uncertainty) rather than its activity
-  function infoTargetOf(row, exchange = false) {
+  function infoTargetOf(row) {
     if (row.kind === "others" || row.kind === "merged" || row.kind === "group") return { bundle: row.id };
-    if (row.kind === "flow") return { flow: row.flow.index, activities: (row.emitters || []).map((m) => m.index), exchange };
-    return row.meta ? { index: row.meta.index, row, direct: row.kind === "direct", exchange } : null;
+    if (row.kind === "flow") return { flow: row.flow.index, activities: (row.emitters || []).map((m) => m.index) };
+    return row.meta ? { index: row.meta.index, row, direct: row.kind === "direct" } : null;
   }
+  // A right-click opens the window of the row's process or flow, as everywhere; its exchange (``exchange``: its (i) or i)
+  // opens under it, in the List display (a bundle: its members)
   function showInfo(row, e, exchange = false) {
     e.preventDefault();
-    // A right-click opens the window of the row's process or flow, as everywhere; its exchange is its (i) (or i)
-    const target = infoTargetOf(row, exchange);
-    if (target) openInfo({ ...target, x: e.clientX, y: e.clientY });
+    const target = infoTargetOf(row);
+    if (!target) return;
+    if (exchange && !target.bundle) setDetail((open) => (open === row.id ? null : row.id));
+    else openInfo({ ...target, x: e.clientX, y: e.clientY });
+  }
+  // What is open under a row: a flow, its exchange in the datasets emitting it; a process, the input of its product in
+  // the dataset above it, with its place in this tree
+  function rowExchange(row) {
+    if (row.kind === "flow") {
+      return html`<${FlowExchange} flows=${[row.flow.index]} activities=${(row.emitters || []).map((m) => m.index)} method=${method}
+        onOpen=${(index, e) => openInfo({ index, row: null, x: e.clientX, y: e.clientY })} />`;
+    }
+    const path = [];
+    for (let r = row; r; r = rowsById.get(r.parent)) if (r.meta && r.kind === "process") path.unshift(r.meta.name);
+    return html`<${InputExchange} supplier=${row.meta.index} parents=${row.kind === "process" ? suppliedTo(row, rowsById) : []} method=${method}
+        editing=${!!editor.origin && editor.isEditing(float ? float.key : id)}>
+      ${row.kind === "process" && html`<tr><th>Amount</th><td>${rowAmount(row)}</td></tr>`}
+      <tr><th>Impact</th><td>${fmt(row.impacts[0])} ${info.methods[method].unit} (${pct(rootImpact ? row.impacts[0] / rootImpact : 0)} of the total)</td></tr>
+      <tr><th>Path</th><td>${path.join(" → ")}</td></tr>
+    <//>`;
   }
   // A visible row, or one bundled in an others row (bundle windows follow the rows)
   const findRow = (rowId) => rowsById.get(rowId) || data.rows.flatMap((r) => r.members || []).find((m) => m.id === rowId);
@@ -902,8 +915,9 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onRep
         return true;
       case " ":
       case "i": {
-        // Space: the row's window (the activity); i: its exchange (info: comment, uncertainty)
+        // Space: the row's window (the activity); i: its exchange (comment, uncertainty), under the row
         const el = treeSection.current?.querySelector(`[data-id="${CSS.escape(row.id)}"]`)?.getBoundingClientRect();
+        if (key === "i" && display !== "list" && !infoTargetOf(row)?.bundle) return false;  // no row to open it under
         showInfo(row, { preventDefault() {}, clientX: el ? el.left + 40 : 200, clientY: el ? el.bottom : 200 }, key === "i");
         return true;
       }
@@ -1004,7 +1018,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onRep
             ${groupLocked(bundle) && html`<button disabled title=${GROUP_LOCKED}>Ungroup</button>`}`}
         onMember=${(part) => follow(part.flow !== undefined
           ? { flow: part.flow, activities: (bundle.emitters || []).map((m) => m.index) }
-          : { index: part.index, row: null, parents: suppliedTo(bundle, rowsById) })}
+          : { index: part.index, row: null })}
         onUse=${(part, inTab) => (part.flow !== undefined ? tabUse.flow({ flow: part.flow }, inTab) : tabUse.process(part.index, inTab))} />`;
     return null;
   }
@@ -1070,6 +1084,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onRep
           ${display === "list"
             ? html`<${Tree} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
                 renaming=${renaming} onStartRename=${startRename} onRename=${rename}
+                detail=${detail} renderDetail=${rowExchange} onCloseDetail=${() => setDetail(null)}
                 onUngroup=${ungroup} onRegroup=${regroup} ungroupable=${ungroupable} groupLocked=${groupLocked} onMergeGroup=${(r) => mergeRows([r])} onUnpin=${unpin} onPin=${pinSelected} onMoveToOthers=${moveSelectedToOthers} onInfo=${showInfo} onUse=${useRow} onUnmerge=${unmerge} onRevert=${revertInput} view=${view} focus=${focus}
                 onColumns=${(columns) => setView({ ...view, columns })} defaultColumns=${defaultColumns} />`
             : html`<${GraphDisplay} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
@@ -1127,7 +1142,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onRep
       ${root
         ? html`<${ProcessWindow} windowKey=${float ? float.key : id} docked=${!float} active=${visible} tree=${treeNode} target=${{ index: root.index, row: null, ...(float ? float.target : {}) }}
             win=${float ? float.win : {}} model=${info} onDock=${float ? float.onDock : undefined}
-            method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${float ? float.onClose : () => {}} onBack=${onBack || (float ? float.onBack : null)}
+            method=${method} methodInfo=${methodInfo} rowsById=${rowsById} onClose=${float ? float.onClose : () => {}} onBack=${onBack || (float ? float.onBack : null)}
             onUseAsRoot=${float ? float.useInTab : (found) => onReplace(id, found)} onOpenTab=${(r, place) => onOpenTab(id, r, place)} root=${root} amount=${amount}
             onFollow=${(next) => openInfo(next)} onGoTo=${(index) => goTo(index)}
             explore=${exploreStamp} onDown=${() => {  // ↓ on the panel selection: back to the tree, on its top row

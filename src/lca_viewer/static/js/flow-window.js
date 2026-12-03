@@ -14,6 +14,7 @@ import { EmptyState } from "./overlays.js";
 import { PanelBar, useKeptScroll, usePanelScroll } from "./controls.js";
 import { ListView } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
+import { DetailRow, FlowExchange } from "./exchange-detail.js";
 import { editKeys } from "./edit.js";
 import { FlowForm, useFlowEdit } from "./flow-edit.js";
 
@@ -62,17 +63,18 @@ function flowHead(info) {
 }
 
 // The panels of a flow (window and tab): ``shown`` is the panel; ``onActivity(index, e)``: a process opened (its window),
-// ``onExchange(flow, activity)``: its exchange of this flow (the (i) of an emitter); ``onFlow(index)``: another flow of
+// the (i) of an emitter: its exchange of this flow, under it; ``onFlow(index)``: another flow of
 // the same substance; ``onModel(method, e)``: the impact model window of a method that characterises it (the cycle process →
 // flow → model → flow…)
-function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, onExchange, onFlow, onModel, edit, body }) {
+function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, onFlow, onModel, edit, body }) {
   const use = useContext(TabUseContext);  // a double-click (Enter) on a row
   const [all, setAll] = useState(false);
+  const [detail, setDetail] = useState(null);  // the emitter whose exchange is open under it
   const root = scoped && scope ? `&root=${scope.index}&amount=${scope.amount ?? 1}` : "";
   const index = info.index;
   const emitters = useGet(`/api/flow/${index}/emitters?limit=${all ? 2000 : 50}${root}`, shown === "emitters");
   const same = useGet(`/api/flow/${index}/same-substance?method=${method}`, shown === "same");
-  useEffect(() => setAll(false), [index]);
+  useEffect(() => { setAll(false); setDetail(null); }, [index]);
   const u = unit(info.unit);
   const error = emitters.error || same.error;
   const d = info.description || {};
@@ -98,7 +100,10 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
           ${!emitters.data ? html`<${EmptyState} busy>Reading the exchanges…<//>` : html`
             <${ListView} key=${`emitters-${index}`} columnsKey="emittersColumns" noun="process" empty="No process of the project has an exchange of this flow."
               rows=${emitters.data.emitters} rowKey=${(p) => p.index} drag=${(p) => dragProcess(p.index)}
-              onOpen=${(p, e) => onActivity(p.index, e)} onInfo=${onExchange ? (p, e) => onExchange(index, p, e) : null}
+              onOpen=${(p, e) => onActivity(p.index, e)} onInfo=${(p) => setDetail((k) => (k === p.index ? null : p.index))}
+              rowClass=${(p) => (detail === p.index ? "unfolded" : "")}
+              below=${(p) => detail === p.index && html`<${DetailRow} key=${`d:${p.index}`} onClose=${() => setDetail(null)}>
+                <${FlowExchange} flows=${[index]} activities=${[p.index]} method=${method} /><//>`}
               onUse=${use && ((p, inTab) => use.process(p.index, inTab))}
               columns=${[
                 { key: "name", label: "Process", value: (p) => p.name, chip: (p) => html`<span class="loc-chip">${p.location}</span>`,
@@ -157,10 +162,10 @@ function FlowPanels({ info, shown, method, methods, scope, scoped, onActivity, o
 // which keeps its flow and panel: ``current`` / ``setCurrent``, ``panel`` / ``setPanel``). ``target.flows``: several
 // flows of one substance (compartment chips). Floating, it docks: the dock icon of its header, Ctrl/⌘+Enter, or dragged
 // by its header to a tab bar or the edge of a pane (``onOpenTab``). Its panels open: a process (``onOpen(index, e)``), an
-// exchange (``onExchange(target, e)``), an impact model (``onModel(method, e)``), another flow of the same substance
+// impact model (``onModel(method, e)``), another flow of the same substance
 // (``onFlow(index, e)``; by default it replaces this one, in place). ``onInfo(info)``: the flow, once read.
 function FlowWindow({ target, windowKey, win, docked, current: keptFlow, setCurrent: setKeptFlow, panel, setPanel, onInfo, method, methods, chartMethods, scope,
-  onClose, onOpen, onExchange, onModel, onFlow, onOpenTab, onBack }) {
+  onClose, onOpen, onModel, onFlow, onOpenTab, onBack }) {
   const [ownFlow, setOwnFlow] = useState(target.flow);
   const [ownPanel, setOwnPanel] = useState(target.tab || null);
   const [current, setCurrent] = setKeptFlow ? [keptFlow, setKeptFlow] : [ownFlow, setOwnFlow];
@@ -201,13 +206,12 @@ function FlowWindow({ target, windowKey, win, docked, current: keptFlow, setCurr
       ${info && html`
         <${PanelBar} panels=${tabs} current=${shown} setCurrent=${setTab} label="Panels of the flow" />
         <${FlowPanels} info=${info} shown=${shown} method=${method} methods=${methods} chartMethods=${chartMethods} scope=${scope} scoped=${scoped}
-          onActivity=${onOpen} onFlow=${onFlow || setCurrent} onModel=${onModel} edit=${edit} body=${body}
-          onExchange=${(f, p, e) => onExchange({ flow: f, activities: [p.index], exchange: true }, e)} />`}
+          onActivity=${onOpen} onFlow=${onFlow || setCurrent} onModel=${onModel} edit=${edit} body=${body} />`}
     <//>`;
 }
 
 // A flow as a tab: its flow window docked in the pane (no tree). Its state: { flow: { flow, name, place, unit, resource,
-// scope, tab } }. It has floating windows of its own, as a process tab: a process, an exchange or a model opened from
+// scope, tab } }. It has floating windows of its own, as a process tab: a process or a model opened from
 // its panels (and the impact model window of the Methods panel while it has the focus), followed from one to the next
 // in one history.
 function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab, onReplace, onBack, float }) {
@@ -246,7 +250,6 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
         method=${start.method ?? picks.method} methods=${model.methods} chartMethods=${picks.chartMethods} scope=${scope}
         onFlow=${(flow, e) => openLink({ flow, ...at(e) })}
         onOpen=${(index, e) => openLink({ index, row: null, ...at(e) })}
-        onExchange=${(target, e) => openLink({ ...target, ...at(e) })}
         onModel=${(category, e) => openLink({ category, ...at(e) })} />
     </div>
     <//>`;

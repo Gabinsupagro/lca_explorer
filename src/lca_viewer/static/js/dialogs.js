@@ -44,7 +44,7 @@ const SHORTCUTS = [
     ["←", "Collapse the row; if already collapsed, go to its parent"],
     ["Tree view, root on top", "← → go across the processes (siblings), ↓ expands (then goes to the first child), ↑ collapses (then goes to the parent)"],
     ["Space", "Open (or close) the window of the process or flow (also a right-click)"],
-    ["i", "Open (or close) the window of its exchange (info): comment and uncertainty"],
+    ["i", "Open (or close) its exchange under the row: comment and uncertainty (Esc closes it)"],
     ["Enter", "Show the process in the tab; a flow opens in a flow tab (also a double-click)"],
     ["e", "Open the window of the selected process in edit mode, on its exchanges (the tab's own process: its edit mode on or off)"],
     ["t / w", "A new tab like this one, and the search to fill it / close this tab"],
