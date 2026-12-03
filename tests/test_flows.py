@@ -317,6 +317,29 @@ def test_first_match_stops_the_grouping_below_the_row_a_rule_took(flows_model):
     assert any(r.kind == "group" for r in view.rows())
 
 
+def test_first_match_flow_rules_group_below_the_row_a_rule_took(flows_model):
+    market = GroupRule(name="market", predicate={"field": "name", "op": "eq", "value": "market for wheat"})
+    air = GroupRule(name="to air", predicate={"field": "compartment", "op": "eq", "value": "air"}, target="flows")
+    view = View(Tree(flows_model, 0), rules=[market, air], attribution="first_match")
+    for _ in range(3):  # the market, its farms, their direct emissions
+        for r in view.rows():
+            if r.expandable:
+                view.expand(r.id)
+    assert any(r.kind == "group" and r.rule_group == "to air" for r in view.rows())
+
+
+def test_a_flow_rule_groups_a_single_flow(flows_model):
+    one = GroupRule(name="N2O", predicate={"field": "name", "op": "eq", "value": "Dinitrogen monoxide"}, target="flows")
+    view = View(Tree(flows_model, 0), rules=[one])
+    for _ in range(3):  # the market, its farms, their direct emissions
+        for r in view.rows():
+            if r.expandable and r.kind != "group":
+                view.expand(r.id)
+    groups = [r for r in view.rows() if r.kind == "group"]
+    assert groups and all(r.label == "N2O" and len(r.node_members) == 1 for r in groups)
+    assert np.allclose(sum(r.impacts for r in view.frontier()), view.tree.root.impacts)
+
+
 def test_flow_contributors_are_the_emitting_processes(flows_model):
     from fastapi.testclient import TestClient
     from lca_viewer.server import create_app
@@ -397,3 +420,56 @@ def test_global_api_with_flow_groups(flows_model):
     listed = client.post("/api/global/contributors", json={**body, "group": "N2O"}).json()
     assert listed["flow_group"] and not listed["cumulative"] and listed["count"] == 2
     assert listed["total"] == pytest.approx(result["N2O"][0])
+
+
+def test_without_group_flows_the_flows_are_rows_beside_the_inputs(flows_model):
+    view = View(Tree(flows_model, 1), group_flows=False)
+    view.expand("1")
+    rows = view.rows()
+    assert not [r for r in rows if r.kind == "direct"]
+    flows = [r for r in rows if r.kind == "flow"]
+    assert flows and all(r.parent == "1" and r.id.startswith("1/-1/f") and r.sources for r in flows)
+    assert np.allclose(sum(r.impacts for r in view.frontier()), view.tree.root.impacts)
+    # a flow is revealed without a direct emissions row above it
+    assert View(Tree(flows_model, 1), group_flows=False).reveal(flows[0].id) == flows[0].id
+    assert not View.from_dict(flows_model, view.to_dict()).group_flows
+
+
+def test_one_others_row_for_processes_and_flows(flows_model):
+    view = View(Tree(flows_model, 0), group_flows=False)
+    view.expand("0")
+    view.expand("0/1")
+    rows = view.rows()
+    first = next(r for r in rows if r.parent == "0/1" and r.kind == "flow")
+    view.others = {first.id}
+    rest = next(r for r in view.rows() if r.id == "0/1/rest")
+    assert rest.label == "others (1 flow)" and rest.sources
+
+
+def test_the_steps_apply_in_their_order(flows_model):
+    air = GroupRule(name="air rule", predicate={"field": "compartment", "op": "eq", "value": "air"}, target="flows")
+    by_name = GroupRule(by="name", target="flows", plain=True)
+
+    def groups(**kwargs):
+        view = View(Tree(flows_model, 1), rules=[air, by_name], group_flows=False, **kwargs)
+        view.expand("1")
+        return {r.label: len(r.node_members) for r in view.rows() if r.kind == "group"}
+
+    assert groups() == {"air rule": 3}  # the rules first: nothing left of a substance
+    got = groups(steps=["by:flows:name", "rules"])
+    assert got == {"Carbon dioxide, fossil": 2, "air rule": 1}
+
+
+
+def test_a_cut_off_moved_up_leaves_its_others_out_of_the_later_steps(flows_model):
+    every = GroupRule(name="every flow", predicate={"field": "name", "op": "contains", "value": ""}, target="flows")
+
+    def members(steps):
+        view = View(Tree(flows_model, 1), rules=[every], group_flows=False, steps=steps, cutoff=1, cutoff_basis="top")
+        view.expand("1")
+        return sum(len(r.node_members) for r in view.rows() if r.kind == "group")
+
+    assert members([]) == 4  # water has a factor in the second method: a flow row, though 0 here
+    assert members(["cutoff", "rules"]) == 1
+
+

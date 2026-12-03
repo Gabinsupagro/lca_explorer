@@ -100,7 +100,7 @@ class ViewState(BaseModel):
     expanded: list[str] = []
     rules: list[dict] = []
     attribution: str = "direct"
-    """``first_match``: the rules do not group below the first row a rule takes (see ``View.attribution``)."""
+    """``first_match``: the process rules do not group below the first row a rule takes (see ``View.attribution``)."""
     colour_rules: list[dict] = []
     """The rules that colour the rows (each row says which of them matches it, grouped or not), whether or not they group."""
     cutoff: float = 0.0
@@ -114,6 +114,10 @@ class ViewState(BaseModel):
     group_products: bool = False
     collapse_singletons: bool = False
     """A process made of only one process is shown as that process (see ``View.collapse_singletons``)."""
+    group_flows: bool = True
+    """The elementary flows below one "direct emissions" row; off, beside the inputs (see ``View.group_flows``)."""
+    steps: list[str] = []
+    """The order of the steps of the tree (see ``View.steps``)."""
     methods: list[int] = []
     """Methods whose impacts are returned, in this order (default: ``method`` only)."""
     labels: dict[str, str] = {}

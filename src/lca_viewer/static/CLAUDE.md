@@ -21,13 +21,13 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/state.js` | **Shared state** (see below): contexts, the tabs' registries, the keyboard owner, the dragged process | `EditorContext`, `TabUseContext`, `WindowsContext`, `PicksContext`, `TAB_API`, … |
 | `js/names.js` | Name display: impact models, processes, flows; recipes; header lines of windows; chart labels | `methodLabel`, `methodTitle`, `processNames`, `processTitle`, `flowTitleNames`, `processHeaderLine`, `flowHeaderLine`, `nameItems`, `RecipeEditor`, `applyNaming` |
 | `js/colors.js` | Colours: the rule palette, *Color by*, legends | `colorOf`, `colorFor`, `groupColors`, `PALETTE`, `cssVar`, `applyPalette` |
-| `js/rows.js` | Rows of the tree as data: columns, default view, cut-off, sections, *Organise by*, grouping, others, frontier | `COLUMNS`, `DEFAULT_VIEW`, `defaultView`, `defaultStart`, `cutoffValue`, `splitRows`, `frontier`, `groupingOf` |
+| `js/rows.js` | Rows of the tree as data: columns, default view, cut-off, sections, *Section by*, grouping, others, frontier | `COLUMNS`, `DEFAULT_VIEW`, `defaultView`, `defaultStart`, `cutoffValue`, `splitRows`, `frontier`, `groupingOf` |
 | `js/query.js` | Conditions on fields (search filters, rules, list filters) | `QueryBuilder`, `newCondition`, `toPredicate`, `describePredicate`, `parseQuery`, `writeQuery`, `OPS` |
 | `js/icons.js` | Icons and panel icons | `*Icon`, `Chevron`, `PanelIcon` |
 | `js/overlays.js` | Overlays and feedback: portals, popover, tips, notice, status, empty state, dialog (`Modal`) | `Popover`, `useTip`, `Notice`, `Status`, `EmptyState`, `Modal`, `Portal`, `PagePortal` |
 | `js/menus.js` | Menus and the export menu | `MenuButton`, `ContextMenu`, `useContextMenu`, `MenuSelect`, `ExportMenu` |
 | `js/filters.js` | The builder of the lists: groups of conditions (all, any, none), sort keys, the defaults saved for a list (*Default ▾*) | `FilterGroup`, `SortEditor`, `DefaultsMenu`, `useDefault`, `groupTest`, `emptyGroup`, `storedGroup`, `restoredGroup` |
-| `js/controls.js` | Small controls: number input, rename input, chart, section (`Fold`), panel bar | `NumberInput`, `RenameInput`, `Chart`, `Fold`, `PanelBar`, `PANEL_TIPS`, `useSettled` |
+| `js/controls.js` | Small controls: number input, rename input, chart, section (`Fold`), panel bar; where a hidden view or a panel was scrolled | `NumberInput`, `RenameInput`, `Chart`, `Fold`, `PanelBar`, `PANEL_TIPS`, `useSettled`, `useKeptScroll`, `usePanelScroll` |
 | `js/list.js` | The list (`ListView`): columns, filter box, marks, share gauges; row gestures | `ListView`, `NameCell`, `dblUse`, `pointOf`, `rowHint` |
 | `js/windows.js` | Windows: floating, docked, tool window, header, keys, docking, window history, focus field | `Window`, `FloatingWindow`, `ToolWindow`, `windowKeys`, `useWindowStack`, `FocusField` |
 | `js/search.js` | The search of the page, the head of a panel's search, the search of a process in a box, the picker, the search of impact models | `GlobalSearch`, `PanelSearch`, `CountLine`, `NamesFoot`, `ProcessSearch`, `NodePicker`, `useFound`, `findModels` |
@@ -46,7 +46,8 @@ imports the other way (cycles) are used only inside functions, never while the m
 | `js/edit.js` | Editing: the working copies of datasets and their diff, the fields of the windows being edited, the *New process* dialog, the *Changes* panel | `useWorking`, `Field`, `EditState`, `AddExchange`, `NewProcessDialog`, `ChangesPanel`, `datasetMenu`, `quickEdit` |
 | `js/preview.js` | *Preview* and *Update Brightway*: the actions on the staged changes, the banner of a preview, how the rebuild compares with it | `PreviewBanner`, `StagedActions` |
 | `js/graph.js` | The *Graph* and *Sankey* displays of the tree | `GraphDisplay` |
-| `js/steps.js` | The steps of a tree as data: their names, and the changes that cancel or update one (*Breadcrumb*) | `describeEdit`, `withoutGroup`, `withoutMerge`, `withoutName`, `withoutProductChange`, `updateCutoffStep` |
+| `js/steps.js` | The changes of a tree as data (its undo history): their names, those that cancel or update one, their order, moved and removed | `describeEdit`, `orderKeys`, `replaySteps`, `withoutGroup`, `withoutMerge`, `withoutName`, `withoutProductChange`, `updateCutoffStep` |
+| `js/steps-panel.js` | The *Steps* panel of a tree: the breadcrumb of its changes, moved and removed; where the panel stands | `StepsPanel`, `stepsPlace`, `useStepsPlace` |
 | `js/tree.js` | The *List* display of the tree, its columns menu, members, saved views, view bar, the view options strip | `Tree`, `MembersWindow`, `SaveMenu`, `ViewBar`, `ViewStrip` |
 | `js/exchange-editor.js` | Under a row being edited: all its fields | `ExchangeEditor` |
 | `js/exchanges.js` | Exchanges: exchange window, *Exchanges* panel | `ProcessExchanges`, `ExchangeWindow`, `ExchangeMeta` |

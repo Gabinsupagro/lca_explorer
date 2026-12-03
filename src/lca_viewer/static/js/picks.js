@@ -8,7 +8,7 @@ import { count, plural, truncate } from "./format.js";
 import { loadOption, loadPreference, loadSetting, saveOption, savePreference, saveSetting } from "./prefs.js";
 import { DEFAULT_NAME_FORMAT, DEFAULT_RECIPE, familyKey, flowHeaderLine, flowTitleNames, METHOD_TOKENS, methodLabel, methodPath, nameFormat, namingOf, processHeaderLine, RecipeEditor, sameRecipe } from "./names.js";
 import { RULE_PALETTES } from "./colors.js";
-import { DEFAULT_VIEW, defaultStart, defaultView, oneGrouping, withOrganize } from "./rows.js";
+import { DEFAULT_VIEW, defaultStart, defaultView, pick, STEP_OPTIONS, withOrganize } from "./rows.js";
 import { currentRule, defaultRuleSet } from "./rules.js";
 import { Popover } from "./overlays.js";
 import { MenuButton } from "./menus.js";
@@ -133,18 +133,20 @@ function ReferenceMenu({ info, value, onChange, choices, exclude }) {
 // The impact methods and the group rules are chosen once for the workspace and shared by all tabs (the Methods and
 // Rules panel on the left). The options of the view (display, cut-off, colours, columns…) belong to each tab
 // (the view options strip, key v). Methods: the *active* method (tree, charts, totals) and the ones *shown together* (the several
-// methods chart, the heat map). Rules: named sets, one of them active; rules scoped to a row of one tree stay in
-// their tab. Kept per project in ``localStorage``, by method name (positions change when a model is rebuilt).
+// methods chart, the heat map). Rules: named sets, one of them the default (``defaultSet``; ``set``: the one edited in
+// the Rules panel), each view choosing its own; rules scoped to a row of one tree stay in their tab. Kept per project in ``localStorage``, by method name (positions change when a model is rebuilt).
 const PICKS_KEY = `${STORAGE_KEY}.lens`;  // the key of the browser storage keeps its first name
 const RECIPE_PREFERENCES = { main: "recipeMain", secondary: "recipeSecondary", flowMain: "recipeFlowMain", flowSecondary: "recipeFlowSecondary" };
 // What a new tab starts with (Settings › View options, *A new tab starts with*): the default view (``defaultView``,
 // ``defaultStart``), or the view options of the last tab changed (kept by ``saveViewPreferences``). A tab restored when
 // the page opens (``restored``) keeps only part of its view (its cut-off and grouping): the rest is the last tab's.
 const fromLastTab = (restored) => restored || loadSetting("newTab", "default") === "last";
-const preferredView = (restored) => (fromLastTab(restored) ? oneGrouping(withOrganize({
+// A new tab takes no other tab's steps: what changes its tree is that of the default view, whatever the rest is taken from
+// (a tab restored then takes its own, ``restoreTab``)
+const preferredView = (restored) => (fromLastTab(restored) ? { ...withOrganize({
   ...Object.fromEntries(Object.entries(DEFAULT_VIEW).map(([key, fallback]) => [key, loadOption(key, fallback)])),
   recipe: Object.fromEntries(Object.entries(RECIPE_PREFERENCES).map(([part, key]) => [part, loadPreference(key, DEFAULT_RECIPE[part])])),
-}, { splitByType: loadPreference("splitByType", "0") === "1", ...(loadPreference("organize", "") ? { organize: true } : {}) })) : defaultView());
+}, { splitByType: loadPreference("splitByType", "0") === "1", ...(loadPreference("organize", "") ? { organize: true } : {}) }), ...pick(defaultView(), STEP_OPTIONS) } : defaultView());
 // Its display and cut-off; the last tab's display, if so (its cut-off is not kept)
 const preferredStart = (restored) => (fromLastTab(restored) ? { ...defaultStart(), display: loadPreference("display", defaultStart().display) } : defaultStart());
 // The names are not a preference of the tabs any more (they are the name display, an app setting): ``naming`` and the recipe
@@ -224,7 +226,9 @@ function initPicks(info, seed) {
   const sets = Object.fromEntries(Object.entries(kept).map(([name, rules]) => [name, rules.map(currentRule)]));
   return {
     method, chartMethods: chart ? chart.filter((k) => k >= 0) : familyOf(info, method), sets, set: stored?.set in sets ? stored.set : Object.keys(sets)[0],
-    attribution: stored?.attribution === "direct" ? "direct" : "first_match",  // of the impacts to the rules: the Rules contribution and Compare
+    // before, the set in use was the default
+    defaultSet: stored?.defaultSet in sets ? stored.defaultSet : stored?.set in sets ? stored.set : Object.keys(sets)[0],
+    attribution: stored?.attribution === "direct" ? "direct" : "first_match",  // of the impacts to the rules: By rule and Compare (Explore: first match)
     nameFormat: defaultNameFormat(),  // the names are the app's settings (the name display)
     naming: defaultNaming() || { recipe: { ...DEFAULT_RECIPE } },
     palettes: stored?.palettes && typeof stored.palettes === "object" ? stored.palettes : {},  // the user's own: name -> colours
@@ -236,7 +240,7 @@ function initPicks(info, seed) {
 function savePicks(info, picks) {
   try {
     localStorage.setItem(PICKS_KEY, JSON.stringify({ method: info.methods[picks.method]?.name,
-      chartMethods: picks.chartMethods.map((k) => info.methods[k]?.name).filter(Boolean), sets: picks.sets, set: picks.set,
+      chartMethods: picks.chartMethods.map((k) => info.methods[k]?.name).filter(Boolean), sets: picks.sets, set: picks.set, defaultSet: picks.defaultSet,
       attribution: picks.attribution, palette: picks.palette, palettes: picks.palettes, ruleColors: picks.ruleColors }));
   } catch { /* storage unavailable */ }
 }

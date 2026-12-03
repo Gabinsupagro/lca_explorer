@@ -37,17 +37,19 @@ const wordsOf = (text) => text.toLowerCase().split(/\s+/).filter(Boolean);
 
 // The answer of ``/api/search`` to ``asked`` (null: nothing is asked), asked once it has stopped changing for a moment:
 // { found: { total, results } (the last answer, while the next one is on its way: ``stale``), error, stale }
-function useFound(asked) {
+function useFound(asked, paused = false) {
   const key = asked ? JSON.stringify(asked) : null;
   const [answer, setAnswer] = useState({ key: null, found: null, error: null });
   useEffect(() => {
-    if (!key) return;
+    if (!key || paused) return;
     let live = true;
     const timer = setTimeout(() => request("/api/search", JSON.parse(key))
       .then((found) => live && setAnswer({ key, found, error: null }))
       .catch((e) => live && setAnswer({ key, found: null, error: e.message })), 200);
     return () => { live = false; clearTimeout(timer); };
-  }, [key]);
+  }, [key, paused]);
+  // paused (a panel out of sight): nothing is asked, what was found stays (its list, and where it was scrolled)
+  if (paused) return { found: answer.found, error: answer.error, stale: false };
   return key ? { found: answer.found, error: answer.error, stale: answer.key !== key } : { found: null, error: null, stale: false };
 }
 

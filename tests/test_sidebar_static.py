@@ -87,7 +87,7 @@ def test_the_panels_of_the_left_sidebar():
 def test_the_processes_panel_lists_the_processes_and_opens_them():
     panel = body("ProcessesPanel")
     # all of them while nothing is typed
-    assert 'useFound(shown ? { text: text.trim(), predicate, limit: LIMIT } : null)' in panel
+    assert 'useFound({ text: text.trim(), predicate, limit: LIMIT }, !shown)' in panel  # out of sight: kept, not asked
     assert "<${PanelSearch}" in panel and "<${TabTree}" not in panel
     # a click selects; a double-click (Enter) opens a tab, a right-click (Space) a floating window, as the flows
     assert "onUse=${(p) => onOpenTab(p)} onOpen=" in panel and "onSelect" not in panel
@@ -111,7 +111,10 @@ def test_the_panels_manage_what_they_list_in_dialogs():
     assert "<${ManageMethodsDialog}" in app and "<${ManageNodesDialog}" in app
     methods = body("ManageMethodsDialog")
     assert '<${Modal} title="Manage methods"' in methods and "<${FolderTree}" in methods
-    assert all(label in methods for label in ("From the methods library…", "From CSV files…", "Rename…", "Remove…", "Rebuild and reopen"))
+    assert all(label in methods for label in ("From the methods library…", "From CSV files…", ">Rename</button>", ">Edit</button>", "Rebuild and reopen"))
+    # the models to remove are ticked, as the processes and flows; each keeps its Edit button
+    assert "check=${check}" in methods and "<${RemoveModels} models=${picked}" in methods and "GearIcon" not in methods
+    assert "check.set(held, !all)" in body("FolderTree")
     assert "Keep a copy in the methods library" in body("RemoveModels")
 
 

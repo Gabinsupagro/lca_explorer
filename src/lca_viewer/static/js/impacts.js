@@ -17,7 +17,7 @@ import { cutoffValue } from "./rows.js";
 import { EmptyState, Modal, Popover } from "./overlays.js";
 import { ExportMenu, MenuButton, useContextMenu } from "./menus.js";
 import { baseOption, Chart, Fold, NumberInput, PANEL_TIPS, PanelBar, RenameInput, useSettled } from "./controls.js";
-import { ListView, pointOf, toggled } from "./list.js";
+import { dblUse, ListView, pointOf, toggled } from "./list.js";
 import { useDefault } from "./filters.js";
 import { ReferenceMenu, useReferenceMethod } from "./picks.js";
 import { namedGroups } from "./rules.js";
@@ -277,7 +277,7 @@ function combineRows(items, others, every, combined, keyOf) {
 // once some are made one): the row made stands for its rows in the list, the chart and the CSV file; a group row folds
 // and unfolds on a click, a merged row is chosen as any row; right-click or Space: rename it, ungroup or unmerge it
 function ContributionList({ items: listed, others: unlisted, every, combined, setCombined, total, count, what, unitLabel, cut, setCut,
-                            keyOf, label: ownLabel, name: ownName, chosen, onChoose, head, columns = [], rowProps, onOpen, below, csv,
+                            keyOf, label: ownLabel, name: ownName, chosen, onChoose, head, columns = [], rowProps, onOpen, onUse, below, csv,
                             exportName, tableClass = "", controls, detail, defaults }) {
   const chartRef = useRef(null);
   const box = useRef(null);
@@ -364,7 +364,8 @@ function ContributionList({ items: listed, others: unlisted, every, combined, se
         <${ListView} key=${what} columnsKey=${`contributionColumns.${what}`} ownerDefaults=${defaults} className=${`contribution-list ${tableClass}`} noun=${what.replace(/s$/, "")} rows=${items} rowKey=${rowKey} foot=${foot}
           selected=${chosen ?? null} onSelect=${select} below=${(it, on) => on && below?.(it)}
           rowProps=${(it) => (it.combined ? { title: madeOf(it) } : rowProps?.(it))} onOpen=${openRow}
-          hint=${(it) => (!it.combined ? "Click: what it is made of · Right-click or Space: its window"
+          onUse=${onUse && ((it, inTab) => !it.combined && onUse(it, inTab))}
+          hint=${(it) => (!it.combined ? `Click: what it is made of · Right-click or Space: its window${onUse ? " · Double-click or Enter: use it in this tab (Ctrl/⌘: a new tab)" : ""}`
             : `${it.combined.kind === "group" ? "Click: unfold or fold" : "Click: what it is made of"} · Right-click or Space: rename, ${undoWord(it).toLowerCase()}`)}
           filterLabel=${`Filter the ${what}`} filter=${listed.length > 1 || combined.length > 0 || undefined}
           nameWidth=${combined.length ? 260 : undefined}
@@ -392,6 +393,7 @@ function ContributionList({ items: listed, others: unlisted, every, combined, se
 // tree): /api/global/contributors with no group (everything is "other"). A click on a process opens the elementary flows
 // its contribution is made of.
 function ProcessContributions({ info, root, amount, method, onInfo }) {
+  const use = useContext(TabUseContext);  // a double-click (Enter) on a process
   const defaults = useDefault("impacts.processes", PROCESSES_DEFAULT, impactsDefault(PROCESSES_DEFAULT));
   const { cut } = defaults.value;
   const setCut = (next) => defaults.setValue((v) => ({ ...v, cut: next }));
@@ -424,22 +426,34 @@ function ProcessContributions({ info, root, amount, method, onInfo }) {
         onChoose=${(c) => setChosen(chosen === keyOf(c) ? null : keyOf(c))}
         head=${html`Process <span class="muted">· direct contributions</span>`}
         name=${(c) => processCell(c, "loc-chip")}
-        rowProps=${(c) => ({ ...dragProcess(c.index), title: `${c.reference_product ?? ""} | ${c.name} | ${c.location}: click for the flows it is made of, right-click for its details` })}
+        rowProps=${(c) => ({ ...dragProcess(c.index), title: `${c.reference_product ?? ""} | ${c.name} | ${c.location}` })}
         onOpen=${onInfo && ((c, e) => { const [x, y] = pointOf(e); onInfo(c.index, x, y); })}
+        onUse=${use && ((c, inTab) => use.process(c.index, inTab))}
         below=${flowsOf} csv=${{ header: ["process", "location"], cells: (c) => [c.name, c.location] }} />
     </div>`;
 }
 
 // ---------------------------------------------------------------- global grouping panel
-// The right-click menu of a process listed in a contribution: go to it in the tree, its window, its exchange of the flow
-function useProcessMenu(goTo, onInfo, onExchange) {
-  const menu = useContextMenu();
-  const open = (e, item) => menu.open(e, [
-    { label: "Go to in tree", run: () => goTo(item) },
-    { label: "Details…", run: (at) => onInfo(item.index, at.x, at.y) },
-    ...(onExchange ? [{ label: "Exchange…", run: (at) => onExchange(item, at) }] : []),
-  ]);
-  return { open, element: menu.element };
+// A process of the contributors of a group (By rule) or of a flow (By flow), with the gestures of a row of a list
+// (docs/glossary.md, *Row*): a click selects it, a right-click (``onInfo``) opens its window, a double-click uses it in the
+// tab (``use``; Ctrl/⌘: a new tab). Its tools, at the end of its name: ⌖ shows it in the tree (``goTo``), (i) its
+// exchange of the flow (``onExchange``)
+function useContributorRows({ onInfo, goTo, onExchange, reset }) {
+  const use = useContext(TabUseContext);
+  const [chosen, setChosen] = useState(null);
+  useEffect(() => setChosen(null), [reset]);
+  const stop = (e) => e.stopPropagation();
+  const props = (c) => ({
+    class: chosen === c.index ? "selected" : undefined,
+    onClick: () => setChosen(c.index),
+    onContextMenu: (e) => { e.preventDefault(); onInfo(c.index, e.clientX, e.clientY); },
+    ...dblUse(use && ((inTab) => use.process(c.index, inTab))),
+  });
+  const tools = (c) => html`<span class="contributor-tools" onDblClick=${stop}>
+    <button type="button" class="link" title="Show it in the tree (Explore)" aria-label="Show it in the tree" onClick=${(e) => { stop(e); goTo(c); }}>⌖</button>
+    ${onExchange && html`<button type="button" class="info-btn" title="Its exchange of this flow: amount, comment, uncertainty" aria-label="The exchange"
+      onClick=${(e) => { stop(e); onExchange(c, { x: e.clientX, y: e.clientY }); }}>i</button>`}</span>`;
+  return { props, tools };
 }
 // A small product system, attributed to the rules both ways, side by side: direct (each process's own emissions go to its own
 // rule) and first match (the first process of a rule on a path takes its whole product system)
@@ -522,7 +536,8 @@ function AttributionSwitch({ rule, setRule }) {
     </div>`;
 }
 
-function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, onLocate, onInfo }) {
+// ``ruleSetSelect``: the choice of the rule set applied (``RuleSetSelect``); ``rules``: its rules
+function GlobalPanel({ info, root, amount, method, rules, ruleSetSelect, view, rule, setRule, onLocate, onInfo }) {
   // Named rules on activities are activity groups, named rules on elementary flows flow groups; they go by the order of the rules
   const { groups, flowGroups, flowOwners, order, ruleOf } = useMemo(() => namedGroups(rules), [rules]);
   const k = method;
@@ -545,7 +560,7 @@ function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, o
   const total = entries.reduce((s, [, v]) => s + v, 0);
   const choose = (name) => setGroup(name === group ? null : name);
   const goTo = (c) => onLocate(c.index, { groups, rule });
-  const menu = useProcessMenu(goTo, onInfo);
+  const contributorRows = useContributorRows({ onInfo, goTo, reset: group });
   const ofTotal = (v) => pct(total ? v / total : 0);
   const ofGroup = (v) => pct(contributors?.total ? v / contributors.total : 0);
   const methodName = methodTitle(info.methods[k]);
@@ -596,17 +611,15 @@ function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, o
               ? `Processes emitting these flows outside the process groups${rule === "first_match" ? " and their product systems" : ""} (their own emissions).`
               : contributors.cumulative
               ? "Each process with its product system (the first process of the group on each path)."
-              : `Each process's own emissions${group === "other" && Object.keys(flowGroups).length ? ", without the flows of the flow groups" : ""}.`} Click for its window; right-click or double-click to go to it in the tree.`} />
+              : `Each process's own emissions${group === "other" && Object.keys(flowGroups).length ? ", without the flows of the flow groups" : ""}.`} Right-click one for its window, double-click to use it in this tab (Ctrl/⌘: a new tab), ⌖ to show it in the tree.`} />
             <div class="contributors-list">
               <table ref=${resizable("groupContributors")}>
                 <thead><tr><th>Process</th><th class="num">${unit}</th><th class="pct">of group</th><th class="pct">of total</th></tr></thead>
                 <tbody>
                   ${contributors.contributors.map((c) => html`
                     <tr key=${c.index} ...${dragProcess(c.index)} title=${`${c.reference_product} | ${c.name} | ${c.location}`}
-                        onClick=${(e) => e.detail < 2 && onInfo(c.index, e.clientX, e.clientY)}
-                        onContextMenu=${(e) => menu.open(e, c)}
-                        onDblClick=${() => goTo(c)}>
-                      <td>${processCell(c)}</td>
+                        ...${contributorRows.props(c)}>
+                      <td>${processCell(c)}${contributorRows.tools(c)}</td>
                       <td class="num">${fmt(c.impact)}</td><td class="pct">${ofGroup(c.impact)}</td><td class="pct">${ofTotal(c.impact)}</td>
                     </tr>`)}
                   ${contributors.others.count > 0 && html`
@@ -621,11 +634,10 @@ function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, o
         </div>`;
   return html`
     <div class="panel">
-      <div class="view-group" role="group" aria-label="Attribution">
-        <span class="view-group-label">Attribution rule</span>
-        <b>${rule === "first_match" ? "First match" : "Direct"}</b>
-        <${AttributionHelp} />
+      <div class="view-group" role="group" aria-label="Rule set">
+        <span class="view-group-label">Rule set</span>${ruleSetSelect}
       </div>
+      <${AttributionSwitch} rule=${rule} setRule=${setRule} />
       ${error && html`<div class="error">${error}</div>`}
       ${result && html`
         <${Fold} id="impacts.global.table" title="Table">
@@ -646,7 +658,6 @@ function GlobalPanel({ info, root, amount, method, rules, view, rule, setRule, o
           <${Chart} exportRef=${chartRef} option=${option} height=${height}
             onClick=${(e) => choose(e.componentType === "yAxis" ? e.value : e.name)} />
         <//>`}
-      ${menu.element}
     </div>`;
 }
 
@@ -737,6 +748,7 @@ function UncharacterisedPanel({ info, root, amount, method, chartMethods, onFlow
 // The whole inventory of the process, characterised: which substances make the
 // score. Clicking a flow lists the processes emitting it.
 function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlowInfo, rules, setRules }) {
+  const use = useContext(TabUseContext);  // a double-click (Enter) on a flow
   // The rows: by substance, by compartment, by subcompartment, alone or together; none: one row per flow
   const defaults = useDefault("impacts.flows", FLOWS_DEFAULT, impactsDefault(FLOWS_DEFAULT));
   const { grouped, cut } = defaults.value;
@@ -775,9 +787,8 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
   // Right-click a substance or flow: its window (factors, metadata); a process emitting
   // it: also its exchange of that flow (comment, uncertainty)
   const flowTarget = (it) => ({ flow: it.flows[0], flows: it.flows, labels: it.compartments || [it.compartment] });
-  const menu = useProcessMenu(goTo, onInfo, (c, at) =>
-    onFlowInfo({ flow: c.flow, activities: [c.index], exchange: true }, { preventDefault() {}, clientX: at.x, clientY: at.y }));
-  const rowMenu = useContextMenu();
+  const contributorRows = useContributorRows({ onInfo, goTo, reset: flow,
+    onExchange: (c, at) => onFlowInfo({ flow: c.flow, activities: [c.index], exchange: true }, { preventDefault() {}, clientX: at.x, clientY: at.y }) });
   const methodUnit = info.methods[method].unit;
   const total = result?.total || 0;
   const ofTotal = (v) => pct(total ? v / total : 0);
@@ -810,15 +821,15 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
       </div>
       ${contributorsError && html`<div class="error">${contributorsError}</div>`}
       ${contributors && html`
-        <${Popover} text="Processes of the product system emitting it, by their own emissions. Right-click one: go to it in the tree, its details, or its exchange of this flow." label="About the emitters" />
+        <${Popover} text="Processes of the product system emitting it, by their own emissions. Right-click one for its window, double-click to use it in this tab (Ctrl/⌘: a new tab); ⌖ shows it in the tree, (i) its exchange of this flow." label="About the emitters" />
         <div class="contributors-list">
           <table ref=${resizable("flowContributors")}>
             <thead><tr><th>Process</th>${amounts && html`<th class="num">${unit(flow.unit)}</th>`}<th class="num">${methodUnit}</th><th class="pct">of ${flow.combined ? "row" : "flow"}</th><th class="pct">of total</th></tr></thead>
             <tbody>
               ${contributors.contributors.map((c) => html`
                 <tr key=${c.index} ...${dragProcess(c.index)} title=${`${c.reference_product} | ${c.name} | ${c.location}`}
-                    onContextMenu=${(e) => menu.open(e, c)} onDblClick=${() => goTo(c)}>
-                  <td>${processCell(c)}</td>
+                    ...${contributorRows.props(c)}>
+                  <td>${processCell(c)}${contributorRows.tools(c)}</td>
                   ${amounts && html`<td class="num">${fmtAmount(c.amount)}</td>`}<td class="num">${fmt(c.impact)}</td>
                   <td class="pct">${ofFlow(c.impact)}</td><td class="pct">${ofTotal(c.impact)}</td>
                 </tr>`)}
@@ -849,15 +860,9 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
           head=${html`${!keys.length ? "Flow" : withName ? "Substance" : keys.join(", ")} <span class="muted">· click for the processes emitting it</span>`}
           name=${nameCell}
           columns=${[{ head: "amount", cell: (it) => (it.unit ? `${fmtAmount(it.amount)} ${unit(it.unit)}` : ""), csv: (it) => it.amount }]}
-          rowProps=${() => ({ title: "Click for the processes emitting it, right-click: the flow, or who emits it in this product system" })}
-          onOpen=${(it, e) => { const [x, y] = pointOf(e); rowMenu.open({ preventDefault() {}, clientX: x, clientY: y }, [
-              { label: "Flow…", title: "The flow: its factors, who emits it, its intensity (Space)", run: (m) => onFlowInfo(flowTarget(it), { preventDefault() {}, clientX: m.x, clientY: m.y }) },
-              { label: "Emitted by…", title: "The processes with an exchange of it, in the product system of this process (i)",
-                run: (m) => onFlowInfo({ ...flowTarget(it), tab: "emitters" }, { preventDefault() {}, clientX: m.x, clientY: m.y }) },
-            ]); }}
+          onOpen=${(it, e) => { const [x, y] = pointOf(e); onFlowInfo(flowTarget(it), { preventDefault() {}, clientX: x, clientY: y }); }}
+          onUse=${use && ((it, inTab) => use.flow(flowTarget(it), inTab))}
           csv=${{ header: ["name", "compartment", "unit"], cells: (it) => [it.name, it.compartment, it.unit] }}
           detail=${details} />`}
-      ${menu.element}
-      ${rowMenu.element}
     </div>`;
 }

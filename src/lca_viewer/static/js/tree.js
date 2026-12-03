@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The List display of the tree (`Tree`), its columns menu, members of a row (`MembersWindow`), saved views (`SaveMenu`), the view bar, the view options strip (`ViewStrip`) and the breadcrumb of the steps (`Breadcrumb`).
+// The List display of the tree (`Tree`), its columns menu, members of a row (`MembersWindow`), saved views (`SaveMenu`), the view bar and the view options strip (`ViewStrip`).
 import { Fragment } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
@@ -23,7 +23,7 @@ import { dblUse, rowHint } from "./list.js";
 import { ToolWindow } from "./windows.js";
 
 export {
-  Breadcrumb, ColumnMenu, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, ViewStrip
+  ColumnMenu, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewBar, ViewStrip
 };
 
 // ---------------------------------------------------------------- tree
@@ -52,7 +52,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
   const colors = useMemo(() => groupColors(rows, view), [rows, view.groupColors, view.colorBy, paletteStamp]);
   const box = useRef(null);
   const scrolledTo = useRef(null);
-  // Scroll once to a row found from elsewhere ("Go to in tree"), when it has been rendered
+  // Scroll once to a row found from elsewhere (the ⌖ of a process in Impacts), when it has been rendered
   useEffect(() => {
     const el = focus && focus !== scrolledTo.current && box.current?.querySelector(`[data-id="${CSS.escape(focus)}"]`);
     if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); scrolledTo.current = focus; }
@@ -69,7 +69,7 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
           ${extra.map((c) => html`<th key=${c.id} title=${c.hint}>${c.label}</th>`)}</tr></thead>
         <tbody>
           ${rows.map((r) => {
-            // Organise by: a heading where the section of the rows below a row changes
+            // Section by: a heading where the section of the rows below a row changes
             // (again when the rows come back from the rows below a sibling)
             const section = r.depth > 0 ? sectionOf(r, view) : null;
             const returned = previous.depth > r.depth;
@@ -165,10 +165,19 @@ function Tree({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onU
 // ``onMember(member)``: a member's window. For an others row: ``rows`` (the tree's), ``cutoff``, ``cutoffBasis``,
 // ``pinned`` / ``setPinned``, ``others`` / ``setOthers``, ``view``; for a merged or group row: ``methodInfo``,
 // ``actions`` (Merge, Unmerge, Ungroup).
-function MembersWindow({ target, win, row, rows = [], rootImpact, onMember, onClose, onBack, ...more }) {
+function MembersWindow({ target, win, row, rows = [], rootImpact, onMember, onUse, onClose, onBack, ...more }) {
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
-  const { head, footer, help, list } = row.kind === "others" ? othersMembers(row, byId, rows, rootImpact, onMember, more)
-    : rowMembers(row, rootImpact, onMember, more);
+  // The gestures of a member, as of any row (docs/glossary.md, *Row*): a click selects it, a right-click opens its window
+  // (``onMember``: in this window, ← comes back), a double-click uses it in the tab (``onUse(member, inTab)``)
+  const [chosen, setChosen] = useState(null);
+  const gestures = (key, member) => ({
+    class: `member ${chosen === key ? "selected" : ""}`,
+    onClick: (e) => { if (!e.target.closest("input")) setChosen(key); },
+    onContextMenu: (e) => { e.preventDefault(); onMember(member); },
+    ...dblUse(onUse && ((inTab) => onUse(member, inTab))),
+  });
+  const { head, footer, help, list } = row.kind === "others" ? othersMembers(row, byId, rows, rootImpact, gestures, more)
+    : rowMembers(row, rootImpact, gestures, more);
   return html`
     <${ToolWindow} target=${target} win=${win} label="Members" className="members-window" onClose=${onClose} onBack=${onBack}
       head=${head} footer=${footer}>
@@ -178,7 +187,7 @@ function MembersWindow({ target, win, row, rows = [], rootImpact, onMember, onCl
 }
 
 // The members of an others row: the rows it holds, and the rows of the same parent restored from it (pinned)
-function othersMembers(rest, byId, rows, rootImpact, onMember, { cutoff, cutoffBasis, pinned, setPinned, others, setOthers, view }) {
+function othersMembers(rest, byId, rows, rootImpact, gestures, { cutoff, cutoffBasis, pinned, setPinned, others, setOthers, view }) {
   const parent = byId.get(rest.parent);
   const shownPins = rows.filter((r) => r.parent === rest.parent && r.pinned);
   const items = [...shownPins, ...rest.members].sort((a, b) => Math.abs(b.impacts[0]) - Math.abs(a.impacts[0]));
@@ -204,7 +213,7 @@ function othersMembers(rest, byId, rows, rootImpact, onMember, { cutoff, cutoffB
     footer: html`
       <button onClick=${() => setShown(rest.members.map((m) => m.id), true)}>Show all</button>
       <button disabled=${!shownPins.length} onClick=${() => setShown(shownPins.map((m) => m.id), false)}>Hide restored</button>`,
-    help: `Tick a ${things} to restore it in the tree and the chart; untick to put it back in others. Click one for its details.`,
+    help: `Tick a ${things} to restore it in the tree and the chart; untick to put it back in others. Right-click one for its window, double-click to use it in the tab.`,
     list: html`
       <div class="details-list others">
         <table>
@@ -214,8 +223,7 @@ function othersMembers(rest, byId, rows, rootImpact, onMember, { cutoff, cutoffB
               const amount = rowAmount(r);
               const shown = pinned.has(r.id) && !others.has(r.id);
               return html`
-                <tr key=${r.id} class="member" onClick=${(e) => !e.target.closest("input") && onMember(r)}
-                    onContextMenu=${(e) => { e.preventDefault(); onMember(r); }}>
+                <tr key=${r.id} ...${gestures(r.id, r)}>
                   <td><input type="checkbox" checked=${shown} aria-label="Restore: show in tree and chart" title="Restore: show in tree and chart"
                         onChange=${(e) => setShown([r.id], e.target.checked)} /></td>
                   <td class="name-cell" title=${r.label}>${names.main}${names.qual && html` <span class="loc">${names.qual}</span>`}</td>
@@ -233,7 +241,7 @@ function othersMembers(rest, byId, rows, rootImpact, onMember, { cutoff, cutoffB
 
 // The members of a merged or group row (processes, or flows for a group of flows): their amounts and impacts, and their
 // shares of the row
-function rowMembers(row, rootImpact, onMember, { methodInfo, actions }) {
+function rowMembers(row, rootImpact, gestures, { methodInfo, actions }) {
   const parts = [...row.parts].sort((a, b) => Math.abs(b.impacts[0]) - Math.abs(a.impacts[0]));
   // Amounts only add up (and have a share) when every member delivers the same product
   const sameUnit = !!row.unit;
@@ -245,7 +253,7 @@ function rowMembers(row, rootImpact, onMember, { methodInfo, actions }) {
     head: { name: html`${row.custom || row.label} <span class="tag-chip">${kind.toLowerCase()}</span>`,
       subtitle: `${parts.length} ${things} · ${fmt(total)} ${methodInfo.unit} (${pct(rootImpact ? total / rootImpact : 0)} of the total)` },
     footer: actions,
-    help: `Each member's amount and impact, and its share of the ${kind.toLowerCase()} row.${sameUnit ? "" : ` The ${things} differ in kind: amounts do not add up.`} Click one for its details.`,
+    help: `Each member's amount and impact, and its share of the ${kind.toLowerCase()} row.${sameUnit ? "" : ` The ${things} differ in kind: amounts do not add up.`} Right-click one for its window, double-click to use it in the tab.`,
     list: html`
       <div class="details-list parts">
         <table ref=${resizable("members")}>
@@ -255,8 +263,7 @@ function rowMembers(row, rootImpact, onMember, { methodInfo, actions }) {
           </tr></thead>
           <tbody>
             ${parts.map((p) => html`
-              <tr key=${p.index ?? `f${p.flow}`} class="member" onClick=${() => onMember(p)}
-                  onContextMenu=${(e) => { e.preventDefault(); onMember(p); }}
+              <tr key=${p.index ?? `f${p.flow}`} ...${gestures(p.index ?? `f${p.flow}`, p)}
                   title=${p.flow !== undefined ? `${p.name} | ${p.location}` : `${p.reference_product} | ${p.name} | ${p.location}`}>
                 <td class="name-cell">${p.name} <span class="loc">${p.location}</span></td>
                 <td class="num">${amountOf(p)}</td>
@@ -275,29 +282,32 @@ function rowMembers(row, rootImpact, onMember, { methodInfo, actions }) {
   };
 }
 
-function SaveMenu({ disabled, onSave, onLoad, onCopy, onDefaults, icon }) {
+function SaveMenu({ disabled, onSave, onLoad, onCopy, onDefaults, sources, icon }) {
   const file = useRef(null);
   return html`
     <span class="split">
       <button disabled=${disabled} onClick=${onSave} aria-label="Save the view" title="Save the view: process, tree, settings, rules, methods">${icon ? html`<${DiskIcon} />` : "Save"}</button>
-      <${MenuButton} className="split-arrow" label="▾" title="Load a view, copy it" menuLabel="View" items=${[
+      <${MenuButton} className="split-arrow" label="▾" title="Load a view, copy it" menuLabel="View" items=${() => [
         { label: "Load view…", run: () => file.current.click() },
         { label: "Copy view as JSON", disabled, run: onCopy },
         ...(onDefaults ? [{ separator: true }, { label: "Default settings", run: onDefaults,
-          title: "As at a first start: list, no cut-off, nothing grouped, direct emissions organised by compartment, full names, no colours, three columns; climate change as method, its family shown together, the default rules; the left sidebar closed, the sidebars' widths fitted to the window" }] : []),
+          title: "As at a first start: list, no cut-off, flows grouped and nothing else, flows under compartment headings, full names, no colours, three columns; climate change as method, its family shown together, the default rules; the left sidebar closed, the sidebars' widths fitted to the window" }] : []),
+        // the view options of another process window open here (a tab or a floating one), read when the menu opens
+        ...(sources ? [{ separator: true }, { heading: "Copy view options from" }, ...sources()] : []),
       ]} />
       <input type="file" accept=".json,application/json" ref=${file} style="display:none" aria-label="View file"
              onChange=${(e) => { const f = e.target.files[0]; e.target.value = ""; if (f) onLoad(f); }} />
     </span>`;
 }
 
-// ---------------------------------------------------------------- view bar (group by, organize, colours)
+// ---------------------------------------------------------------- view bar (section by, group by, colours)
 // The headers say what the buttons are for, so the buttons are one word
 // The colours under Color by, at most this many (the Settings dialog lists them all)
 const LEGEND_MAX = 14;
 // ``legend``: the colours in use in the tree (colorLegend); ``onPick(key, colour)``: a colour picked; ``onColours``: the Settings dialog;
-// ``section``: only that one (organize, group, color, rows: a section of the view options strip), else all of them
-function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, onColours = () => {}, section }) {
+// ``section``: only that one (organize, group, color, rows: a section of the view options strip), else all of them;
+// ``ruleSet``: the choice of the rule set *Rules* applies
+function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, onColours = () => {}, section, ruleSet }) {
   const set = (patch) => setView({ ...view, ...patch });
   const toggle = (key, label, title, on = !!view[key]) => html`
     <button class=${on ? "primary" : ""} onClick=${() => set({ [key]: !on })} aria-pressed=${on} title=${title}>${label}</button>`;
@@ -312,18 +322,18 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
   const item = (on, label, run, title) => ({ key: label, label: `${on ? "✓ " : "   "}${label}`, run, title });
   // The By… menus show what they apply
   const groupMore = [byProcesses && byProcesses !== "product" && fieldLabel(byProcesses, false), ["compartment", "subcompartment"].includes(byFlows) && FLOW_FIELD_LABELS[byFlows]].filter(Boolean);
-  const processFields = ["location", ...recordedFields(fields)];  // what Organise by and Color by offer of the processes
+  const processFields = ["location", ...recordedFields(fields)];  // what Section by and Color by offer of the processes
   const organizeMore = [view.organize && !["none", "type"].includes(view.organize) && fieldLabel(view.organize, false),
     ["subcompartment", "type"].includes(view.organizeFlows) && `flows: ${ORGANIZE_FLOWS[view.organizeFlows].toLowerCase()}`].filter(Boolean);
   const moreLabel = (chosen) => (chosen.length ? `By ${chosen.join(", ")} ▾` : "By…");
   const colorMode = colorModeOf(view);
-  const colorBy = (mode) => set(colorMode === mode ? { groupColors: false } : { colorBy: mode, groupColors: true });
+  const colorBy = (mode) => set(colorMode === mode ? { groupColors: false, colorBy: "group" } : { colorBy: mode, groupColors: true });
   const colorMore = !["none", "group", "type"].includes(colorMode) ? [fieldLabel(colorMode, false)] : [];
   const shownLegend = legend.slice(0, LEGEND_MAX);
   const sections = {
     organize: html`
-      <div class="view-group" role="group" aria-label="Organise by">
-        <span class="view-group-label">Organise by</span>
+      <div class="view-group" role="group" aria-label="Section by">
+        <span class="view-group-label">Section by</span>
         ${choice(view.organize === "type", ORGANIZE.type, ORGANIZE_HINTS.type, () => organize("organize", "type"))}
         ${choice(view.organizeFlows === "compartment", ORGANIZE_FLOWS.compartment, ORGANIZE_FLOWS_HINTS.compartment, () => organize("organizeFlows", "compartment"))}
         <${MenuButton} label=${moreLabel(organizeMore)} className=${organizeMore.length ? "primary" : ""}
@@ -336,7 +346,10 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
     group: html`
       <div class="view-group" role="group" aria-label="Group by">
         <span class="view-group-label">Group by</span>
-        ${toggle("groupByRules", "Rules", "By your rules (the Rules panel)", view.groupByRules !== false)}
+        <span class="split rules-split">
+          ${toggle("groupByRules", "Rules", "By your rules (the Rules panel)", view.groupByRules !== false)}
+          ${ruleSet}
+        </span>
         ${choice(byProcesses === "product", "Product", "Suppliers of one product", () => groupProcesses("product"))}
         ${choice(byFlows === "name", "Substance", "Flows of a substance", () => groupFlows("name"))}
         <${MenuButton} label=${moreLabel(groupMore)} className=${groupMore.length ? "primary" : ""}
@@ -367,6 +380,7 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
     rows: html`
       <div class="view-group" role="group" aria-label="Rows">
         <span class="view-group-label">Rows</span>
+        ${toggle("groupFlows", "Group flows", "The elementary flows of a process below one direct emissions row; off: beside its inputs", view.groupFlows !== false)}
         ${toggle("hideOthers", "Hide others", "No others rows in the tree")}
         ${toggle("collapseSingletons", "Collapse singletons", "A process made of only one process (a market of one supplier…) shows as that process, down the chain")}
       </div>`,
@@ -378,7 +392,7 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
 // The displays of the tree: [key, label, hint]
 const DISPLAYS = [["list", "List", "Table"], ["graph", "Graph", "Boxes"], ["sankey", "Sankey", "Bands"]];
 // The sections of the view options, in the strip's order
-const VIEW_SECTIONS = [["display", "Display"], ["cutoff", "Cut-off"], ["organize", "Organise by"], ["group", "Group by"],
+const VIEW_SECTIONS = [["display", "Display"], ["cutoff", "Cut-off"], ["organize", "Section by"], ["group", "Group by"],
   ["color", "Color by"], ["rows", "Rows"]];
 // What each section of the view options is set to: a list of short names (empty: nothing chosen)
 function viewSettings(view, display, cutoffText) {
@@ -392,7 +406,7 @@ function viewSettings(view, display, cutoffText) {
       grouping.processes && (grouping.processes === "product" ? "Product" : fieldLabel(grouping.processes, false)),
       grouping.flows && (grouping.flows === "name" ? "Substance" : flowField(grouping.flows))],
     color: [colorMode !== "none" && colorModeLabel(colorMode)],
-    rows: [view.hideOthers && "Hide others", view.collapseSingletons && "Collapse singletons"],
+    rows: [view.groupFlows === false && "Flows not grouped", view.hideOthers && "Hide others", view.collapseSingletons && "Collapse singletons"],
   };
   return Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, v.filter(Boolean)]));
 }
@@ -457,34 +471,4 @@ function ViewStrip({ display, setDisplay, cutoff, cutoffText, actions, bar, stri
           onReset=${defaultColumns && (() => setColumns(defaultColumns))} />
       <//>`}
     </div>`;
-}
-
-// ---------------------------------------------------------------- breadcrumb
-// The steps of the tree, at the foot of Explore: the process it started from, then each change of the tree (merge,
-// group, others, pin, cut-off, rename, reset…). ``crumbs``: { label, detail, target, ahead }, ``target`` the count of
-// steps after it; ``at``: the target of the tree shown; ``onGo(crumb)``: back or forward to it. The steps undone are ahead
-// (greyed) until the next change. The oldest fold into "… (n)" (a menu) when the strip has no room for them.
-const CRUMB_WIDTH = 110;  // px: about one crumb and its separator
-function Breadcrumb({ crumbs, at, onGo }) {
-  const box = useRef(null);
-  const [room, setRoom] = useState(6);
-  useEffect(() => {
-    const el = box.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(() => setRoom(Math.max(3, Math.floor(el.clientWidth / CRUMB_WIDTH))));
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
-  const folded = crumbs.length > room ? crumbs.slice(0, crumbs.length - room + 1) : [];
-  const shown = crumbs.slice(folded.length);
-  const crumb = (c) => html`
-    <button key=${c.target} class=${`crumb${c.target === at ? " current" : ""}${c.ahead ? " ahead" : ""}`}
-      aria-current=${c.target === at ? "step" : undefined} title=${`${c.detail}${c.target === at ? "" : c.ahead ? " (undone: click to redo)" : " (click to go back to it)"}`}
-      onClick=${() => c.target !== at && onGo(c)}>${c.label}</button>`;
-  return html`
-    <nav class="breadcrumb" ref=${box} aria-label="Steps of the tree">
-      ${folded.length > 0 && html`<${MenuButton} label=${`… (${folded.length})`} className="crumb" title="The earlier steps" menuLabel="Earlier steps"
-        items=${folded.map((c) => ({ key: c.target, label: c.label, title: c.detail, checked: c.target === at, run: () => c.target !== at && onGo(c) }))} />`}
-      ${shown.map((c, i) => html`${(i > 0 || folded.length > 0) && html`<span class="crumb-sep" aria-hidden="true">›</span>`}${crumb(c)}`)}
-    </nav>`;
 }

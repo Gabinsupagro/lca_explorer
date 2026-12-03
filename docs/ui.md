@@ -155,7 +155,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   - The impact methods and the group rules are those of the workspace (see **Methods and Rules** below).
   - Three panels, each with CSV export. The first two split the bars the same way, chosen with the switch
     *Breakdown* (shared by both):
-    - *By rule*: the named rules of the workspace's rule set (process rules as groups, flow rules as flow groups, as in
+    - *By rule*: the named rules of the comparison's rule set (*Rule set* selector, the default until chosen; process rules as groups, flow rules as flow groups, as in
       *By rule* of a window's *Impacts* panel), and the attribution (*own emissions of each group*, or *whole product
       system below the first match*, see [grouping.md](grouping.md)). The rules are edited in the *Rules* panel on the
       left: the same rule set as in the tabs, so a change there is seen in them and the other way round. A compared
@@ -353,7 +353,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     floating windows alike, in order, kept until the page is reloaded (the last 50). Choosing a window after going back
     drops those ahead, as in a browser. A **closed window is dropped** from it (the closed tabs bring it back). A window
     keeps its place when docked or undocked. A floating window is **one** entry whatever links were followed in it:
-    those are its own **window history**, with its own ← (and Backspace). Going to a floating window brings it to the
+    those are its own **window history**, with its own ← (and Backspace). What a window showed before a double-click
+    (Enter) replaced it is an entry too: back shows it again as it was left. Going to a floating window brings it to the
     front with the keys; going to a tab shows it in its pane. The sidebar's panels and dialogs are
     not windows and are not in it. The tooltips name the window each goes to; with none, the arrow is disabled. A press
     is taken once the pointer is up, so a click on a tab of another pane does not record the tab that pane showed.
@@ -374,7 +375,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 - **Status bar** (bottom of the page): at the left the **focus field**: the focused window, the active tab of the
   pane in focus or the floating window that has the focus (*Process · name (location)*, *Flow · name (compartment)*, *Model · method*; read from the
   tab's title, `focusLabel`, the name as the tab has it by the *Name display*, `tabTitleNames`; a long name ends in an ellipsis) as plain text (no click, no pointer), then the
-  main model and the rule set, each a grey field with its label, set apart by dividers (see *Look*). At the right: the
+  main model and the default rule set, each a grey field with its label, set apart by dividers (see *Look*). At the right: the
   notices of the project (*Rebuild required*, *Rebuild failed*, the staged changes, *Reading exchanges…* / *Exchanges
   not read*). On the welcome page the bar holds the *Settings* button. No icons: the Settings icon is in the left sidebar's foot, and the keys and the source code
   (`SOURCE_URL`, as the AGPL asks) are in Settings (*Shortcuts*, *About*): the status bar had an icon for each.
@@ -382,7 +383,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   focus shows.
   The **view options** belong to each process tab: the **view options strip** at the top of its *Explore* panel
   (`ViewStrip`, `js/tree.js`), docked tab and floating process window alike. One line of icons, one per section and in
-  this order: *Display* (its icon is the display shown: List / Graph / Sankey), *Cut-off* (with its value), *Organise
+  this order: *Display* (its icon is the display shown: List / Graph / Sankey), *Cut-off* (with its value), *Section
   by*, *Group by*, *Color by*, *Rows* (a dot when something is chosen); each icon's tip names the section and what it
   is set to. A click on an icon shows that section's choices under the line (*Display*: List, Graph, Sankey), one
   section at a time; a click again or Esc hides them. With the *List* display, *Display* also has *Columns ▾*: the
@@ -393,25 +394,27 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   view options. Decision: the options were the top of the right sidebar's first panel (those of the tab in focus only),
   then a tool window of their own (2026-11), which hid the tree it changed; in the strip they sit above the tree they
   change, and take one line. *Group by*: *Rules*, a switch that
-  applies or not the rules of the Rules panel to the tree, which keep their place in the panel (adding a rule,
+  applies or not the rules of the rule set chosen beside it to the tree, which keep their place in the panel (adding a rule,
   or grouping rows, while it is off switches it on, since the group would not show); group by
-  product, …: one grouping of the processes and one of the flows, since the first leaves nothing for the next), *Organise
+  product, …: one grouping of the processes and one of the flows, since the first leaves nothing for the next), *Section
   by* (headings without grouping: the processes by type, location or a field the database records (activity type, ISIC
   division, CPC section, another classification), the direct emissions by compartment,
   subcompartment or type; none when grouped by the same field), *Color by* (one mode, like a switch: *Rules*, *Type*, or
   in *By…* location, those fields, compartment of the flows; under it the colours in use, a click on a swatch picks
-  another, *Colours…* opens the Settings dialog), *Rows* (hide others, collapse singletons), columns). Decision: *Rules*
+  another, *Colours…* opens the Settings dialog), *Rows* (group flows, hide others, collapse singletons), columns). Decision: *Rules*
   is both in *Group by* and in *Color by*, two switches: rows can be grouped by the rules, coloured by them, or both. Each tab has its own options, so in a
   split the panes can show the same process in a list and as a Sankey; the options follow the
   pane clicked. A new tab starts with the **default view** of Settings (*View options*), or, if Settings says so, with
-  the options of the last tab changed; a tab opened from another keeps that one's cut-off. The tabs have no header any more: the options were above each tree, and now
+  the display and columns of the last tab changed. What changes the tree (grouping, *Rows*, cut-off, rule set)
+  (and the section and colours) never comes from another tab; *Save ▾ › Copy view options from* takes those of another process window (a tab or a
+  floating one), with its view options. The tabs have no header any more: the options were above each tree, and now
   are in one place. Settings › *Shortcuts* lists the keys. The main model and the rule set in use open the
   left sidebar; the status bar has no icon of its own for it any more (the sidebar's panel bar and Ctrl/⌘ + ← do it).
 - **Settings** (a dialog; the Settings icon of the left sidebar's foot, or *Colours…* under *Color by*, which opens its *Colours*): the
   sections at the left, as in an editor's settings, the settings of the one chosen at the right, each with one muted
   line saying what it does. *View options*: whether a new process tab starts with the default view or with the
   last tab's, then three sections that fold: **Explore**, the default view of the tree (*Display*, *Cut-off*,
-  *Organise by*, *Group by*, *Color by*, *Rows*; `defaultView`, `defaultStart` in `js/rows.js`); **Columns**, those of
+  *Section by*, *Group by*, *Steps panel* (right or bottom), *Color by*, *Rows*; `defaultView`, `defaultStart` in `js/rows.js`); **Columns**, those of
   the tree's *List* display, of the *Exchanges* panel, and of *Used by*, *Alternatives* and *Uncharacterised flows*
   (`SETTINGS_LISTS` in `js/dialogs.js`); and **Exchanges panel**, its sections. A list's columns there are no second default: they are the one choice the list keeps, so Settings
   and its columns menu change the same thing, and a list drawn follows at once; *Default settings* shows its columns of
@@ -429,7 +432,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   Decision: one place for what was spread over the status bar's icons (colours, shortcuts, source) and for the
   defaults that were the built-in ones only (or the last tab's).
 - **First start** (nothing kept in the browser): the plain reading first, complexity when asked for. A tab is a list
-  with *Amount*, *Impact* and *Share*, no cut-off, nothing grouped, the direct emissions organised by compartment, processes named by their product, no colours; the left
+  with *Amount*, *Impact* and *Share*, no cut-off, nothing grouped, flows under compartment headings, processes named by their product, no colours; the left
   sidebar's panel is hidden (its panel bar shown), a tab's window on *Explore* (the tree, under the view options strip, with no section shown). The left
   sidebar is 380 px, its panel bar included, until dragged. Constants `DEFAULT_VIEW`, `DEFAULT_CUTOFF` (`js/rows.js`) and `FIRST_PANELS`
   (`app.js`). Decision: a preference is written when the user changes it, not at the first render, so a default never
@@ -485,9 +488,11 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   - **Manage dialogs** (`js/manage.js`), one under the list of each of these panels, on the project open (decision, by
     the user, 2026-12-02: as the *Projects* dialog manages projects, limited to the one open).
     - *Manage methods*: every impact model of the Brightway project, and those of the methods library it was built
-      with, in folders by their names. *Add models* (library, CSV files, another project, empty), *Rename…* (a model, or
-      the first parts of all those of a folder), *Edit* (name, unit, description, factors), *Remove…* (a copy kept in
-      the methods library unless unticked). They **write into the Brightway project** at once
+      with, in folders by their names. Selected as *Manage processes*: models are ticked (a folder's box ticks all it
+      holds), then *Remove N models* in the footer asks once (a copy kept in the methods library unless unticked).
+      Each row keeps its button: *Edit* on a model (name, unit, description, factors), *Rename* on a folder (the first
+      parts of the names of all its models). *Add models* (library, CSV files, another project, empty). They **write
+      into the Brightway project** at once
       (`lca_viewer/project_methods.py`, in a process of its own: `lca-viewer impact-methods`), which makes the build
       out of date. The names the next build takes are kept beside the project cache (`.wanted-methods.json`), so that a
       model renamed or added is in it whichever button builds. *Compute* reads and solves a model the project was not
@@ -519,7 +524,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   its impact model window; the family box ticks or
   unticks the family but the main model. Decision: one control in place of a tick and a radio at
   the right of the row, as the main model is always one of those shown. *Rules* lists the **rule sets** (*New*, *Copy*, *Rename*,
-  *Delete*); one is in use, and its rules are built below the list (the form that was in
+  *Delete*); one is edited, its rules built below the list, and one is the **default** (*Use by default*), where
+  each tree and each *By rule* start (the form that was in
   the right sidebar's *Rules* panel, now here: it shows the rules of the tab in focus). The **Rule set** header and
   **Active rules** carry an (i) with what the texts said; a rule shows one line of its text, the whole
   rule in a tooltip. Rules limited to one row of a tree (from older views) mean
@@ -650,15 +656,15 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   (a process into its inputs, direct emissions into flows, a group into its
   members, a merged process into the union of its inputs, others into the
   rows it bundles — which then also replace it in the chart); click selects;
-  a double-click or Enter uses a process or a flow (see *Row clicks*: a process becomes the process of the tab, a flow
-  opens in a flow tab; Ctrl/⌘ + double-click or Ctrl/⌘+Enter in a new tab);
+  a double-click or Enter uses a process or a flow (see *Row clicks*: it takes the place of what the tab shows; Ctrl/⌘ + double-click or Ctrl/⌘+Enter in a new tab);
   right-click or Space opens its **window** — the **(i)** shown on the hovered
   row, or **i**, opens the window of its *exchange* (comment and uncertainty)
   — whatever the kind: the activity window below for a process or direct
   emissions, the flow window for an elementary flow, and a **members window**
   for a bundle (others, group, merged; nothing opens on hover or on a plain
   click, which only selects). Members windows follow the *Name display*;
-  clicking or right-clicking a member opens its own window (← comes back).
+  their members take the row gestures: a click selects, a right-click opens its own window (← comes back), a
+  double-click uses it in the tab.
   - *Others*: what the row contains and why (below cut-off / moved);
     ticking a member **restores** it: shown again in the tree and the chart
     ("restored ×" chip to undo; *Show all* / *Hide restored*) — also how to show
@@ -674,12 +680,22 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   product*), no merges and no custom names. Changing the cut-off clears pins and moved rows; a cut-off of 0 bundles no
   row in *others* (only the rows moved there by hand are in it).
   Both show a notice saying what they removed; Ctrl/⌘+Z brings it back.
-  **Breadcrumb** (2026-11-29): each change of the tree is a **step**, named by what it did (*Merge (2)*, *Group: …*,
-  *Others: 3 rows*, *Cut-off 1 %*, *Reset*…), in a strip at the foot of *Explore*, beside the export. A click goes back
-  to the tree right after that step; the steps undone stay greyed ahead (a click redoes them) until the next change.
-  Ctrl/⌘+Z also undoes the changes that are not of the tree (impact model, view options): they are no crumb. Decision:
-  the strip at the foot, not above the tree, so the tree does not move as steps are added; the steps are the undo
-  states named (stage 1), not yet operations that can be removed one by one.
+  **Steps panel** (2026-11-29 as a breadcrumb at the foot of *Explore*; a panel since 2026-12-03): each change of the
+  tree is a **step**, named by what it did (*Merge (2)*, *Group: …*, *Others: 3 rows*, *Cut-off 1 %*, *Group by
+  location*, *Hide others on*, *Reset*…), listed from the process of the window, at the right of the tree or below it
+  (the arrow at its head, or Settings › *View options*), folded until there is a step. Folded, it is a column (a row,
+  below) of the steps' icons, with their names as tooltips; they go back, drag and remove (× on hover, or Delete) the
+  same. **Every option applied is listed**: a tree that takes them all at once (a tab opened again, a saved view,
+  *Default settings*, the options copied from another window, a new process) lists them as steps (`seedSteps`). A click goes back to
+  the tree right after that step; the steps undone stay greyed ahead (a click redoes them) until the next change. A
+  step can be **moved** (drag, or Alt + ↑ ↓ on its grip) or **removed** (×), not edited: the tree is made again as if
+  the changes had been done that way (`replaySteps`, `js/steps.js`). The steps that group or cut rows apply in the
+  order listed (see [grouping.md](grouping.md)). **Another process is no step**: it takes the place of the first line, the
+  view options staying as steps (those made on rows go), and ← of the header goes back. Ctrl/⌘+Z also undoes
+  the changes that are not of the tree (impact model, colours…): they are no step. A switch of the view options turned
+  back cancels its step, and another choice among exclusive ones (a grouping of the processes, one of the flows, the
+  rule set) takes its place. A tab opened again keeps the order its steps apply in; the states in between are not
+  kept, so they are listed again from what is applied.
   **A change that undoes a step cancels it** (2026-12-01) instead of adding one: *ungroup* (the row's chip, g, the
   members window, or removing the tab's group in the *Rules* panel) cancels *Group*; *unmerge* cancels *Merge* (with
   the merges it had replaced, since it splits into the original processes, and the groups those removed are back); the
@@ -687,7 +703,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   reverse. The step need not be the last one: the later steps stay, as if the cancelled one had never been made
   (`js/steps.js`), a step that only acted on what it made (a rename of that group, a row moved inside that merge) goes
   with it, and no click on a step nor Ctrl/⌘+Z brings it back. When no step made what is undone (a group of the rule set,
-  one made before the first step or by a saved view, a merge named in place and given its original name), the change is
+  one listed with no state of its own, a merge named in place and given its original name), the change is
   a step as before. There is **one cut-off step**: a new cut-off updates it where it is, for every state after it, so
   the rows pinned or moved to others since are reset (their steps go); the notice's *Undo* still restores them and the
   cut-off before. A cut-off back to the one the tree started with leaves no step, unless it had reset pins or moved rows.
@@ -829,7 +845,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   *Delete*) are in the **⋯** menu at the top right of the window, not at its foot, drawn only when it has entries; a
   floating window that can dock has the **dock icon** there too. In
   a tab, once its process was changed (a double-click or Enter on a row), **←** beside the pencil goes back
-  to the process shown before, as it was (`goBack`, the tab's undo steps). The explorer of the
+  to the process shown before, as it was (`goBack`, the processes visited in the window). The explorer of the
   *Explore* panel shows the plain tree, whatever the options of the view are: no options of its own,
   no cut-off, no grouping.
   **Alternatives** lists the other activities producing the same product (its first column is headed *Processing
@@ -989,15 +1005,32 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
 - **Row clicks**, the same on every row of a process, a flow or a model: in the tree (list, tree view, Sankey) and in
   the lists of the windows and of the windows (*Used by*, *Alternatives*, *Exchanges*, the *Characterisation* of a process
   and of a flow, *Emitted by*, *Same substance*, the model's flows). A **click** selects the row; a **right-click** is
-  **Space**: its window; a **double-click** is **Enter**: it is used in the tab: a process becomes the process of a
-  process tab, a flow the flow of a flow tab, a model the model of a model tab; where the tab cannot show it (a flow
-  or a model in a process tab, a process in a flow or model tab…), it opens in a new tab, as with Ctrl/⌘. **Ctrl/⌘ +
+  **Space**: its window; a **double-click** is **Enter**: it is used in the tab, **in place of what the tab shows**,
+  whatever the kinds (a process in a process tab keeps the tree's view options; a flow or a model in a process tab makes
+  it a flow or model tab): ← of the header and back of the title bar show what was there before, as it was left (not
+  kept across a reload). A compare window and the left sidebar, which show no object, open a new tab. **Ctrl/⌘ +
   double-click** is **Ctrl/⌘+Enter**: in a new tab (a process tab, a flow tab or a model tab). A flow tab opened from
   a process tab keeps that process as its scope (*Emitted by* in its product system). The name of a row is no link (it opened the window on a click): its tooltip says what the gestures
   do, and Settings › *Shortcuts* lists them. Each tab gives its lists what Enter does there (`TabUseContext`:
   `process`, `flow`, `model`; `dblUse` on the rows). Decision: one gesture per action, the same on every row and as
-  its key, rather than a name link here, a double-click that expands there and another that opens a window; the
-  members of a bundle window (others, group, merged) still open with a click.
+  its key, rather than a name link here, a double-click that expands there and another that opens a window.
+  Decision (2026-12-03, by the user: "consistent behaviour across panels when clicking similar objects"): the last rows
+  that did otherwise take them too. The members of a bundle window (others, group, merged) opened their window on a
+  click: a click selects them, a right-click opens it, a double-click uses them. In *Impacts*, a process of *By process*
+  and a substance or flow of *By flow* are used by a double-click (they had none), the right-click of *By flow* opened a
+  menu (*Flow…*, *Emitted by…*: the flow window does both), and the processes listed under a group (*By rule*) or a flow
+  (*By flow*) opened their window on a click and a menu (*Go to in tree*, *Details…*, *Exchange…*) on a right-click,
+  the tree on a double-click: they take the row gestures, *Go to in tree* became the **⌖** of the row selected or
+  hovered (it shows *Explore*), *Exchange…* its **(i)** (`useContributorRows`). The comparison lists of a compare
+  window open a process, flow or model in a new tab on a double-click (a compare window shows none itself:
+  `useTabOpening`). The results of the search (Ctrl/⌘ + K) stay a picker: a click opens.
+- **Where a window was scrolled is kept** (2026-12-03, asked by the user). A docked window behind another tab, a panel
+  of the left sidebar not shown, are hidden by `display: none`, which loses their scroll: `useKeptScroll` notes it as
+  they scroll and gives it back when they show again. The panels of a window share one scrolling body: each is shown
+  where it was left, another process or flow starting them all from the top (`usePanelScroll`; before, every panel
+  change went back to the top); a panel whose content comes later (*Impacts*) is scrolled back once it has come
+  (`scrollBack`, 3 s at most, a wheel or a key of the user first stops it). The *Processes* and *Biosphere* panels
+  keep their list while out of sight (`useFound(…, paused)`), not asked again nor drawn again.
 - **Flows, exchanges and inventory flows.** Decision: three words for three objects, used in titles, menus and
   these docs. A **flow** is the elementary flow itself, a node of the biosphere database (name, compartment, unit,
   factors), with no quantity. An **exchange** is a flow in one dataset: the amount per unit of a process, with its
@@ -1010,8 +1043,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   flow's name links to the flow), amount, comment, uncertainty, pedigree, formula; under a merged or grouped emitter, one
   exchange per member process; for a substance row over several compartments, one per flow. A right-click opens the
   flow window, as on a process row (the exchange: its (i)). On a substance or flow of the *Impacts* panel's *Flow*, which is summed over the
-  product system and has no single exchange, the right-click offers *Flow…* and *Emitted by…* (the flow window on its
-  *Emitted by* panel, in the scope of the tab); in its list of emitters, *Exchange…* is the exchange of that process.
+  product system and has no single exchange, the right-click opens the flow window (its *Emitted by* panel is in the
+  scope of the tab); in its list of emitters, the (i) of a process is its exchange of that flow.
   A flow of the *Uncharacterised* tab or of the impact model window opens the same flow window (from the impact model window, with
   that model as the active one in its header).
 - **Flow window** (no exchange data: that is **i**): header with the icon, the name and the compartment as plain text
@@ -1076,7 +1109,7 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   *Explore* chart is dropped (the tree is its rows), only its export kept. The first column of the tree is
   **Product** (it was *Supply chain*): the rows are named by their product by default (*Name display*).
   Decision: a **window**'s process window has no *Impacts* (tabs only): its sub-panels need a tree and a functional
-  unit (a cut-off, rules, *Go to in tree*), which a window does not have; its *Characterisation* keeps the totals only.
+  unit (a cut-off, rules, the ⌖ of a process), which a window does not have; its *Characterisation* keeps the totals only.
   Before: the right sidebar's tabs were *Explore*, *Process*, *Flow*, *Uncharacterised*, *Rules* (`SIDE_PANELS`, icons
   in a narrow panel), once *Explore view*, *Process contribution*, *Flow contribution*, *Rules contributions*.
   - *Process* (formerly *Process contribution*): what each process contributes by its own emissions (direct contributions, wherever
@@ -1090,10 +1123,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     sums the compartments of a substance (one row per name and unit). Bar chart of the 25 largest |impacts| (the filter
     is *Top*, *Cut-off* or *Cumulative*; the rest as *others*) and a table with amount, impact and share; click a
     substance or flow (bar or row) to list the processes emitting it in the
-    product system, with their own amount and impact. As in *Whole supply
-    chain*, right-click (or double-click) one to go to it in the tree or
-    open its details, or *Exchange…* for its exchange of that flow.
-    Right-click a substance or flow for its window (below). API:
+    product system, with their own amount and impact, with the row gestures (right-click: its window, double-click:
+    the process of the tab), **⌖** to open the tree at it, **(i)** for its exchange of that flow.
+    Right-click a substance or flow for its window (below), double-click it for a flow tab. API:
     `/api/flows`, `/api/flows/contributors` (`analysis.flow_contribution`,
     `flow_contributors`).
   - *Uncharacterised*: the flows of the same inventory that the main model has **no factor** for, which the
@@ -1166,9 +1198,8 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
     the rest (emissions of processes outside the groups);
     add one with *Add as a group* on a substance (or a flow) in the *Flow
     contribution* tab. Clicking a group
-    lists the processes it is made of; click one for its window, right-click
-    it (or double-click) for *Go to in tree* (opens and highlights it along its
-    largest supply path) or *Details*. Each group has the colour of its rule
+    lists the processes it is made of, with the row gestures (right-click: its window, double-click: the process of
+    the tab); its **⌖** opens and highlights it in the tree along its largest supply path (*Explore* shown). Each group has the colour of its rule
     in *Rules* (a swatch next to the rule), and its rows carry the same
     colour in the tree.
 
@@ -1364,10 +1395,10 @@ dropped, and the notice says so. Loading can be undone with Ctrl/⌘+Z.
 
 **Undo** (Ctrl/⌘+Z): each change of the tree — groups,
 ungroups, merges, pins, moved rows, names, cut-off, amount, method, display
-settings and a process change — is a step, and undo goes back one step
+settings — is a step, and undo goes back one step
 at a time. Expanding and collapsing are not steps of their own: they are kept
 with the step they fall in. A tab's first process has nothing to go
-back to. Steps are kept per tab and not saved.
+back to. Steps are kept per window; a change of process is none (← of the header).
 
 Expansion semantics: a group that hides an expanded member opens by itself,
 so adding a group-by rule does not hide the branch being explored; collapsing

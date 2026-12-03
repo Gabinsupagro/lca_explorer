@@ -11,7 +11,7 @@ import { methodLabel, processCell, processHeaderLine, processLabel, processTitle
 import { ProcessIcon } from "./icons.js";
 import { rowAmount } from "./rows.js";
 import { EmptyState } from "./overlays.js";
-import { Fold, PanelBar } from "./controls.js";
+import { Fold, PanelBar, usePanelScroll } from "./controls.js";
 import { dblUse, listCell, ListColumnsContext, ListView, NameCell, rowHint } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
 import { datasetMenu, Editable, patchExchange, quickEdit, useWorking } from "./edit.js";
@@ -182,7 +182,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
     setInfo(null);
     request(`/api/activity/${target.index}?method=${method}`).then(setInfo).catch((e) => setError(e.message));
   }, [target.index, method, idle]);
-  useEffect(() => { setAllUsers(false); body.current?.scrollTo(0, 0); }, [target.index]);
+  useEffect(() => { setAllUsers(false); }, [target.index]);
   // Exchanges as in the dataset, and for a tree row, the parent's input of this product
   // (comment, uncertainty): ``link`` is [{ meta, inputs }], one per parent dataset using it
   // (several under a merged row), also when the row is in a group or an others row
@@ -322,7 +322,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
     info && { id: "information", label: "Information", icon: "information" },
   ].filter((t) => t && (!editing || t.id === "exchanges" || t.id === "information")) : [];
   const shown = exchange ? "tree" : tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
-  useEffect(() => { body.current?.scrollTo(0, 0); }, [shown]);
+  usePanelScroll(body, shown, target.index);  // each panel where it was left; another process: from the top
   // Docked (a tab): the keys of the windows in the rows of its panels (↑ on the first row: back to its active panel in
   // the panel bar); the tree has its own keys, and the panel bar ``tabKeys``
   const tabsBar = useRef(null);

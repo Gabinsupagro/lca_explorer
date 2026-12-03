@@ -11,7 +11,7 @@ import {
 import { flowHeaderLine, flowTitleNames, methodLabel, methodTitle } from "./names.js";
 import { FlowIcon } from "./icons.js";
 import { EmptyState } from "./overlays.js";
-import { PanelBar } from "./controls.js";
+import { PanelBar, useKeptScroll, usePanelScroll } from "./controls.js";
 import { ListView } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
 import { editKeys } from "./edit.js";
@@ -174,6 +174,7 @@ function FlowWindow({ target, windowKey, win, docked, current: keptFlow, setCurr
   const tabs = flowPanelsOf(info);
   const shown = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   const body = useRef(null);
+  usePanelScroll(body, shown, current);  // each panel where it was left; another flow: from the top
   const asTab = !docked && info && onOpenTab ? (place) => {
     onOpenTab({ flow: current, name: info.name, place: info.place, unit: info.unit, resource: info.resource, scope: scoped ? scope : null }, place);
     onClose();
@@ -209,7 +210,7 @@ function FlowWindow({ target, windowKey, win, docked, current: keptFlow, setCurr
 // scope, tab } }. It has floating windows of its own, as a process tab: a process, an exchange or a model opened from
 // its panels (and the impact model window of the Methods panel while it has the focus), followed from one to the next
 // in one history.
-function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab, float }) {
+function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab, onReplace, onBack, float }) {
   const picks = useContext(PicksContext);
   const windows = useContext(WindowsContext);
   // A link of the window: floating, it shows it in place (← comes back); docked, in a floating window
@@ -227,20 +228,20 @@ function FlowTab({ id, info: model, initial, visible, onSave, onTitle, onOpenTab
     onTitle(id, { name: info.name, location: info.place, flow: current, resource: info.resource });
   }, [info, scoped, tab]);
   const at = (e) => ({ x: e?.clientX ?? window.innerWidth / 3, y: e?.clientY ?? 120 });
-  // A double-click (Enter) on a row: a flow becomes the flow of this window; a process or a model opens in a new tab
+  // A double-click (Enter) on a row: what it names takes the place of this flow (← comes back); Ctrl/⌘: a new tab
+  const open = (inTab) => (inTab ? onOpenTab : onReplace);
   const use = {
-    process: (index) => activityOf(index, picks.method).then((found) => { onOpenTab(id, found); }).catch(() => {}),
-    flow: (target, inTab) => {
-      if (inTab) onOpenTab(id, { ...target, scope: scoped ? scope : null });
-      else if (target.flow !== current) setCurrent(target.flow);
-    },
-    model: (method) => { onOpenTab(id, { model: { method } }); },
+    process: (index, inTab) => activityOf(index, picks.method).then((found) => { open(inTab)(id, found); }).catch(() => {}),
+    flow: (target, inTab) => open(inTab)(id, { ...target, scope: scoped ? scope : null, tab }),
+    model: (method, inTab) => open(inTab)(id, { model: { method } }),
   };
+  const view = useRef(null);
+  useKeptScroll(view, visible);  // behind another tab, it keeps where its parts were scrolled
   return html`
     <${TabUseContext.Provider} value=${use}>
-    <div class="tab-view" style=${{ display: visible ? "" : "none" }}>
+    <div class="tab-view" ref=${view} style=${{ display: visible ? "" : "none" }}>
       <${FlowWindow} docked=${!float} windowKey=${float?.key ?? id} target=${{ flow: start.flow, flows: start.flows, labels: start.labels, ...(float ? float.target : {}) }}
-        win=${float?.win} onClose=${float?.onClose} onBack=${float?.onBack} onOpenTab=${float ? (root, place) => float.onDock(place) : undefined}
+        win=${float?.win} onClose=${float?.onClose} onBack=${onBack || float?.onBack} onOpenTab=${float ? (root, place) => float.onDock(place) : undefined}
         current=${current} setCurrent=${setCurrent} panel=${tab} setPanel=${setTab} onInfo=${setInfo}
         method=${start.method ?? picks.method} methods=${model.methods} chartMethods=${picks.chartMethods} scope=${scope}
         onFlow=${(flow, e) => openLink({ flow, ...at(e) })}

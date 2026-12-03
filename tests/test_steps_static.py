@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The steps of the tree and their breadcrumb at the foot of Explore, in the page's script: read as text, and the pure
-part of the steps (js/steps.js) run in node (no browser here)."""
+"""The *Steps* panel of a tree and the undo history of its changes, in the page's script: read as text, and the pure
+parts (js/steps.js, the order of js/steps-panel.js) run in node (no browser here)."""
 
 import json
 import shutil
@@ -12,13 +12,15 @@ import pytest
 from lca_viewer.server import STATIC
 from page_source import APP, body  # noqa: E402,F401
 
+CSS = (STATIC / "style.css").read_text(encoding="utf-8")
+
 
 def test_each_step_is_named_by_describe_edit():
     tab = body("TabTree")
     assert "describeEdit(before.edits, edits, names)" in tab and "const names = namesBefore.current;" in tab
     names = body("describeEdit")
     for label in ("Merge (", "Unmerge", "\"Group\" : \"Rule\"", "Ungroup: ", "Others: ", "Pin: ", "Unpin: ", "cutoffChange(",
-                  "Group by product ", "Replaced input", "Rename: "):
+                  "familyOf(a, b)", "Replaced input", "Rename: "):
         assert label in names, label
     assert names.rstrip().endswith("return null;\n}")  # not a change of the tree: no crumb
     assert "label: `Cut-off ${cutoff} " in APP
@@ -38,13 +40,24 @@ def test_undo_and_the_breadcrumb_travel_through_the_same_steps():
     assert "change: s.change, made: s.made" in tab and "change: r.change, made: r.made" in tab  # kept when undone and redone
 
 
-def test_the_breadcrumb_is_at_the_foot_of_explore_beside_the_export():
+def test_the_breadcrumb_is_the_steps_panel_beside_or_below_the_tree():
     tab = body("TabTree")
-    foot = tab[tab.index('<div class="toolbar">'):tab.index("</section>`;")]
-    assert foot.index("<${Breadcrumb}") < foot.index("<${TreeExport}")
-    crumb = body("Breadcrumb")
-    assert 'aria-label="Steps of the tree"' in crumb and "… (${folded.length})" in crumb
-    assert "ahead" in crumb and 'aria-current=' in crumb
+    assert "<div class=${`explore-body ${stepsAt}`}>" in tab and "${stepsPanel}" in tab
+    panel = body("StepsPanel")
+    assert 'aria-label="Steps of the tree"' in panel and "ahead" in panel and "aria-current=" in panel
+    assert 'e.key === "ArrowUp"' in panel and "!e.altKey" in panel  # moved from the keys too
+    assert "step-remove" in panel and "<input" not in panel and "<select" not in panel  # nothing edited there
+    # folded: the icons of the steps, named (and valued) by their tooltips
+    assert 'class="step-name step-icon"' in panel and "title=${c.label}" in panel
+    assert ".steps-panel.right {" in CSS and ".steps-panel.bottom {" in CSS and ".breadcrumb" not in CSS
+    assert "steps: order, group_flows:" in tab and 'attribution: "first_match"' in tab
+
+
+def test_the_view_options_keep_their_sections_organise_by_renamed():
+    bar = body("ViewBar")
+    for label in ("Section by", "Group by", "Color by", "Rows", "Group flows", "Hide others", "Collapse singletons"):
+        assert label in bar, label
+    assert "Organise by" not in APP and "${ruleSet}" in bar
 
 
 def test_the_totals_of_the_selection_start_with_the_impact():
@@ -75,7 +88,6 @@ def test_the_tab_cancels_the_step_that_a_change_undoes():
                    "rewrite(withoutProductChange(undoSteps, undoBase.current, groupId))",
                    "updateCutoffStep(undoSteps, undoBase.current, cutoffNumber(next), basis)"):
         assert undone in tab, undone
-    assert "setRules=${editRules}" in tab  # removing a group of the tree in the Rules panel ungroups it
     assert "if (!back?.()) undoLast();" in tab  # the notice of a cut-off updated in place restores what it reset
     assert "setUndoSteps((steps) => addStep(steps.slice(-99), step, edits, names));" in tab  # every step added
 
@@ -86,6 +98,13 @@ const fmt = (x) => String(x);
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const CUTOFF_MODES = { parent: { label: "of parent", unit: "%" }, top: { label: "largest", unit: "rows" } };
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+ROWS
+const fieldLabel = (f) => f;
+const FLOW_FIELD_LABELS = { name: "name", compartment: "compartment" };
+const ORGANIZE_FLOWS = { compartment: "Compartment", type: "Type" };
+const organizeLabel = (f) => f;
+const colorModeLabel = (m) => (m === "group" ? "Rules" : m);
+const colorModeOf = (view) => (view.groupColors ? view.colorBy || "group" : "none");
 STEPS
 const first = () => ({ root: { index: 0, name: "bread", location: "GLO" }, amount: 1, method: 0, cutoff: 0, cutoffBasis: "parent",
   chartMethods: [], rules: [], pinned: [], others: [], merges: [], substitutions: {}, labels: {}, ungrouped: [],
@@ -134,10 +153,13 @@ console.log(JSON.stringify(out));
 """
 
 
-def run_steps(scenarios: str) -> dict:
+def run_steps(scenarios: str) -> dict:  # ``scenarios`` fill ``out``
     source = (STATIC / "js" / "steps.js").read_text(encoding="utf-8")
     source = source[source.index("// A step is {"):]  # without the imports and the export list
-    script = HARNESS.replace("STEPS", source).replace("SCENARIOS", scenarios)
+    rows = (STATIC / "js" / "rows.js").read_text(encoding="utf-8")
+    start = rows.index("function groupingOf(")
+    grouping = rows[start:rows.index("\n", rows.index("const flowGrouping = ", start)) + 1]
+    script = HARNESS.replace("ROWS", grouping).replace("STEPS", source).replace("SCENARIOS", scenarios)
     result = subprocess.run(["node", "-e", script], capture_output=True, text=True, encoding="utf-8")
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
@@ -178,6 +200,37 @@ out.off = w.states().map((e) => e.view.groupByRules);
     assert got["middle"]["states"] == [[0, [], 0], [0, ["0/9"], 0], [0, ["0/9"], 0]]
     assert got["renamed"] == {"crumbs": [], "rules": []}
     assert got["off"] == [False, False]
+
+
+@needs_node
+def test_the_options_applied_all_at_once_are_listed_as_steps():
+    got = run_steps("""
+const now = state({ ...first(), cutoff: 2, view: { groupByRules: true, groupProducts: true, groupFields: [], groupFlows: false, organizeFlows: "compartment" } });
+const defaults = { setName: "Default", rules: [] };
+const listed = (order) => seedSteps(now, defaults, order).map((s) => s.change.label);
+out.byDefault = listed([]);
+out.asKept = listed(["cutoff", "product", "rules"]);
+out.start = seedSteps(now, defaults)[0].edits;
+out.nothing = seedSteps(state({ ...first(), view: { groupByRules: false, groupProducts: false, groupFields: [], groupFlows: true, organizeFlows: "compartment" } }), defaults);
+// colour and section are steps too: off again, its step goes
+const looks = { ...first(), view: { groupByRules: false, groupProducts: false, groupFields: [], groupFlows: true,
+  groupColors: true, colorBy: "location", organize: "type", organizeFlows: "none" } };
+out.looks = seedSteps(state(looks), defaults).map((s) => s.change.label);
+const t = tab({ view: { groupByRules: false, groupColors: false, colorBy: "group" } });
+const set = (view) => { const edits = { ...t.now.edits, view: { ...t.now.edits.view, ...view } };
+  t.steps = addStep(t.steps, { ...t.now, change: describeEdit(t.now.edits, edits) }, edits); t.now = state(edits); };
+set({ colorBy: "location", groupColors: true });
+set({ colorBy: "type" });
+out.recoloured = t.crumbs();
+set({ groupColors: false, colorBy: "group" });
+out.uncoloured = t.crumbs();
+""")
+    assert got["byDefault"] == ["Group by rules on", "Group by product", "Group flows off", "Cut-off 2 %"]
+    assert got["asKept"] == ["Cut-off 2 %", "Group by product", "Group flows off", "Group by rules on"]
+    assert got["start"]["cutoff"] == 0 and got["start"]["view"]["groupByRules"] is False
+    assert got["nothing"] == []
+    assert got["looks"] == ["Section by type", "No sections of flows", "Color by location"]
+    assert got["recoloured"] == ["Color by type"] and got["uncoloured"] == []
 
 
 @needs_node
@@ -314,11 +367,62 @@ const u = load(tab(), { cutoff: 1 });
 cut(load(u, { cutoff: 2 }), 3);
 out.first = u.crumbs();
 """)
-    assert got["view"]["crumbs"] == ["Cut-off 2 %", "Pin: 1 row", None] and got["view"]["keys"] is True
+    assert got["view"]["crumbs"] == ["Cut-off 2 %", "Pin: 1 row", "Group by rules off"] and got["view"]["keys"] is True
     assert got["view"]["states"] == [[0, 0, True], [2, 0, True], [2, 1, True], [2, 1, False]]
-    assert got["alone"] == {"crumbs": ["Cut-off 3 rows", "Pin: 1 row", None],
+    assert got["alone"] == {"crumbs": ["Cut-off 3 rows", "Pin: 1 row", "Group by rules off"],
                             "cuts": ["0 parent", "3 top", "3 top", "3 top"]}
-    assert got["rows"] == {"crumbs": ["Cut-off 4 %", "Pin: 1 row", None, "Others: 1 row"], "cuts": [0, 4, 4, 4, 4],
+    assert got["rows"] == {"crumbs": ["Cut-off 4 %", "Pin: 1 row", "Group by rules off", "Others: 1 row"], "cuts": [0, 4, 4, 4, 4],
                            "others": ["0/7"]}
     assert not [c for c in got["back"]["crumbs"] if c and c.startswith("Cut-off")] and set(got["back"]["cuts"]) == {0}
     assert got["first"] == ["Cut-off 3 %"]
+
+
+@needs_node
+def test_a_view_option_switched_back_cancels_its_step_another_choice_takes_its_place():
+    got = run_steps("""
+// as the tab records a view option: its name, then one step at most for it (addStep)
+function option(t, view) {
+  const edits = { ...t.now.edits, view: { ...t.now.edits.view, ...view } };
+  t.steps = addStep(t.steps, { ...t.now, change: describeEdit(t.now.edits, edits) }, edits);
+  t.now = state(edits);
+  return t;
+}
+const by = (k) => processGrouping(k);
+const t = tab({ view: { groupByRules: false, groupProducts: false, groupFields: [], hideOthers: false } });
+option(t, { hideOthers: true });
+t.make({ others: ["0/9"] }, null);
+option(t, { groupByRules: true });
+out.on = t.crumbs();
+option(t, { hideOthers: false });
+out.off = { crumbs: t.crumbs(), hidden: t.states().map((e) => !!e.view.hideOthers) };
+option(t, by("product"));
+option(t, by("location"));
+out.replaced = { crumbs: t.crumbs(), fields: t.now.edits.view.groupFields, product: t.now.edits.view.groupProducts, keys: t.keysMatch() };
+option(t, by(null));
+out.none = t.crumbs();
+""")
+    assert got["on"] == ["Hide others on", "Others: 1 row", "Group by rules on"]
+    assert got["off"] == {"crumbs": ["Others: 1 row", "Group by rules on"], "hidden": [False, False, False]}
+    assert got["replaced"] == {"crumbs": ["Others: 1 row", "Group by rules on", "Group by location"],
+                               "fields": ["location"], "product": False, "keys": True}
+    assert got["none"] == ["Others: 1 row", "Group by rules on"]
+
+
+@needs_node
+def test_steps_are_moved_and_removed_and_apply_in_their_order():
+    got = run_steps("""
+const t = tab({ view: { groupByRules: false, groupProducts: false, groupFields: [] } });
+cut(t, 5);
+makeMerge(t, [3, 4]);
+t.make({ view: { ...t.now.edits.view, ...processGrouping("location") } }, null);
+out.made = orderKeys(t.steps, t.now);
+const moved = replaySteps(t.steps, t.now, [2, 0, 1]);
+out.moved = { keys: orderKeys(moved.steps, moved.now), crumbs: moved.steps.map((s) => s.change.label),
+  same: JSON.stringify(moved.now.edits.merges) === JSON.stringify(t.now.edits.merges) && moved.now.edits.cutoff === 5 };
+const removed = replaySteps(t.steps, t.now, [0, 2]);
+out.removed = { keys: orderKeys(removed.steps, removed.now), merges: removed.now.edits.merges.length, cutoff: removed.now.edits.cutoff };
+""")
+    assert got["made"] == ["cutoff", "0/m:3+4", "by:location"]
+    assert got["moved"] == {"keys": ["by:location", "cutoff", "0/m:3+4"],
+                            "crumbs": ["Group by location", "Cut-off 5 %", "Merge (2)"], "same": True}
+    assert got["removed"] == {"keys": ["cutoff", "by:location"], "merges": 0, "cutoff": 5}

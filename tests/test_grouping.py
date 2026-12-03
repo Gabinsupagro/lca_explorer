@@ -1112,7 +1112,8 @@ def test_group_products_bundles_siblings_of_the_same_product(grouping_model):
     assert np.allclose(sum(r.impacts for r in view.frontier()), view.tree.root.impacts)
     # user rules come first
     view.rules = [GroupRule(name="FR only", predicate={"field": "location", "op": "eq", "value": "FR"})]
-    assert [r.label for r in view.rows() if r.kind == "group"] == [products.iat[1]]  # FR alone: no group of one
+    # a named rule shows its group even of one process
+    assert [r.label for r in view.rows() if r.kind == "group"] == [products.iat[1], "FR only"]
     assert View.from_dict(grouping_model, view.to_dict()).group_products
 
 
@@ -1190,3 +1191,14 @@ def test_rows_name_the_processes_collapsed_into_them(markets_model):
     assert [m["name"] for m in flour["chain"]] == ["market for flour"] and flour["meta"]["name"] == "flour"
     plain = client.post("/api/rows", json={"root": [0], "expanded": ["0"]}).json()["rows"]
     assert all("chain" not in r for r in plain)
+
+
+def test_what_a_later_merge_picks_is_not_grouped_or_cut_first(grouping_model):
+    # merging rows is picking them: a step made before the merge leaves them to it
+    view, breads = _merged_view(grouping_model)
+    view.group_products = True
+    view.cutoff, view.cutoff_basis = 1, "top"
+    view.steps = ["cutoff", "product", f"0/m:{'+'.join(map(str, sorted(b.node.product for b in breads)))}"]
+    rows = [r for r in view.rows() if r.depth == 1]
+    assert [r.kind for r in rows].count("merged") == 1
+    assert np.allclose(sum(r.impacts for r in view.frontier()), view.tree.root.impacts)

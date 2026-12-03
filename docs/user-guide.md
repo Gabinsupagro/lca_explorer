@@ -20,7 +20,12 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   at the right of the tab bar. A process window has its panels: *Explore* (the tree), *Exchanges*, *Impacts*,
   *Used by*, *Alternatives*, *Information*. The **dock icon** of a floating window's header makes it a tab.
   A long name is cut short on its tab and at the top of its window (point at it to read it whole); a pane with more
-  tabs than it holds scrolls them (the mouse wheel over the tab bar).
+  tabs than it holds scrolls them (the mouse wheel over the tab bar). Each window, panel and sidebar panel stays where
+  you scrolled it when you switch to another and back.
+- **Clicks are the same on every row** of a process, a flow or an impact model, in every panel: a **click** selects
+  it, a **right-click** (Space) opens its window, a **double-click** (Enter) shows it in the tab in place of what is
+  there (a process, a flow or a model), Ctrl/⌘ + double-click opens it in a new tab. **←** (the tab's header, or the
+  title bar) goes back.
 - **Compare** processes: the **scales icon** under the panels of the left sidebar opens an empty compare window; the
   one beside the pencil of a process window (or **c**) opens it with the open processes, that one as the baseline.
   Each compare window has its own **comparison list**, which closing process windows does not change. Add to it from
@@ -50,7 +55,7 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
     *Methods* are two more to choose.
   - **Methods**: the **impact models**, grouped by impact method; click a model's box in turn: ✓ shown together, ★ the
     main model, then unticked.
-- The group rules are in the *Rules* panel (a rule set shared by all tabs). The **cut-off** and the other **view options** (the display, colours…) are the strip
+- The group rules are in the *Rules* panel (rule sets shared by all tabs; one is the default). The **cut-off** and the other **view options** (the display, headings, colours, *Group flows*…) are the strip
   above a tree; **v** takes you there. **Ctrl/⌘ + ←** hides or shows the left sidebar's panel. The tabs closed are behind
   the clock of the title bar, at the top.
 - The **display** of the tree (view options) is **List** (a table), **Graph** (nodes and links) or **Sankey**.
@@ -78,11 +83,13 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   cut-off clears these choices; **Reset view** clears them, removes every
   group and merge (and *Group by product*) and collapses the tree. Both can be
   undone from the notice that appears.
-- **Steps**: each change of the tree (merge, group, *others*, pin, cut-off, rename, reset…) is a step in the
-  breadcrumb at the foot of *Explore*. Click a step to go back to the tree right after it; the steps after it stay
-  greyed and a click brings them back, until you change the tree again. Ctrl/⌘ + Z undoes the last change. Undoing a
-  step by hand (ungroup, unmerge, the original name, regroup) removes it from the breadcrumb instead of adding one, and
-  there is one cut-off step, which a new cut-off updates.
+- **Steps**: each change of the tree (merge, group, *others*, pin, cut-off, rename, a grouping, reset…) is a step in
+  the *Steps* panel, at the right of the tree or below it. Click a step to go back to the tree right after it; the steps
+  after it stay greyed and a click brings them back, until you change the tree again. Drag a step to change the order
+  they apply in, × removes it. Folded, the panel shows the steps as icons, which work the same. Each window has its own
+  steps, and lists all that applies to its tree; another process in the window keeps the view options and takes the
+  place of the first line (← goes back). A switch turned back removes its step; another grouping or cut-off takes the place of the
+  one before. Ctrl/⌘ + Z undoes the last change.
 - **Group by product** (view options) applies to the tree and the chart. How processes and flows are
   named (*Name display*: **Name display…** in *Processes*, *Biosphere* and *Methods*, or *Settings › Name display*; a main part and a grey part for
   processes and for flows, built from tokens such as `{product}`, `{name}`, `{location}`, `{substance}`; by default it names a process by
@@ -94,7 +101,7 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   synonyms…), offered while the *Header line* field is the one last clicked. Separate the parts with ·: a part whose
   fields are empty is not shown, with its words (`CAS {CAS number}`).
 - **Save ▾**: download the view as a file; the arrow menu loads a saved view
-  back (or copies it as JSON).
+  back (or copies it as JSON), or copies the view options of another process window.
 - The export (↓) at the foot of *Explore* saves the rows visible in the tree as CSV, or
   their chart (main model) as PNG: expand, collapse or group to change them.
 - *Impacts* has five sub-panels: *Multi indicator* (the process's total in each model shown together, the unit in
@@ -122,7 +129,7 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
 - *By rule* (of *Impacts*) answers "how much electricity / transport / … anywhere
   upstream?" using the named groups, and "how much N2O outside them?" with
   flow groups (*Add as a group* on a substance in *By flow*). Click a group (e.g. *other*) to list
-  the processes it is made of; right-click one and *Go to in tree* to open
+  the processes it is made of; right-click one for its window, double-click it to make it the tab's process, or ⌖ to open
   the tree where it sits (along its largest supply path). *Export CSV* saves
   the table of groups, and the list of a group's processes (all of them, not
   only those shown).

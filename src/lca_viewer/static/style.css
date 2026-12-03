@@ -261,6 +261,7 @@ body:has(.floating-window:focus-within) .pane.window-focus .pane-tab.active { bo
 .manage-dialog .dialog-body { flex: 1; min-height: 0; overflow: auto; }
 .manage-pick { max-height: 280px; overflow: auto; }
 .manage-pick-name input { vertical-align: middle; margin: 0 6px 0 0; }
+.tree-name .tree-check { vertical-align: middle; margin: 0 4px 0 0; }
 .manage-pick-name .found-qual { margin-left: 8px; }
 .manage-dialog button.link:disabled { opacity: .45; cursor: default; text-decoration: none; }
 .panel-action { flex: none; margin: 6px 0; }
@@ -276,15 +277,43 @@ section { display: flex; flex-direction: column; min-height: 0; border-right: 1p
 }
 .toolbar .spacer { flex: 1; }
 .toolbar .hint { color: var(--muted); }
-/* The breadcrumb of the steps of the tree (foot of Explore): the current step marked, the steps undone greyed */
-.toolbar:has(.breadcrumb) .spacer { flex: 0; }
-.breadcrumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; white-space: nowrap; }
-.breadcrumb .crumb { border: none; background: none; padding: 2px 6px; border-radius: 4px; font-size: 12px; max-width: 160px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; color: inherit; }
-.breadcrumb .crumb:hover { background: var(--hover); }
-.breadcrumb .crumb.current { background: var(--accent-soft); color: var(--accent); cursor: default; }
-.breadcrumb .crumb.ahead { color: var(--muted); font-style: italic; }
-.breadcrumb .crumb-sep { color: var(--muted); font-size: 12px; }
+/* Explore below its view options: the tree, and the Steps panel at its right or below it (steps-panel.js) */
+.explore-body { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.explore-body.right { flex-direction: row; }
+.explore-body.bottom { flex-direction: column; }
+.explore-body > .tree-section { flex: 1; min-width: 0; min-height: 0; }
+.steps-panel { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); font-size: 12px; }
+.steps-panel.right { width: 250px; border-left: 1px solid var(--border); }
+.steps-panel.bottom { max-height: 45%; border-top: 1px solid var(--border); }
+.steps-panel.folded.right { width: auto; }
+.steps-panel.folded.bottom { flex-direction: row; align-items: center; }
+.steps-panel.folded .steps-list { padding: 4px; align-items: center; }
+.steps-panel.folded .steps-head { padding: 3px; justify-content: center; }
+.steps-panel.folded.bottom .steps-head { border-bottom: none; border-right: 1px solid var(--border); }
+.steps-panel.folded .step { position: relative; padding: 0; justify-content: center; }
+.steps-panel.folded .step button.step-icon { flex: none; width: 28px; height: 26px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.steps-panel.folded .step .step-remove { position: absolute; top: -5px; right: -5px; display: none; padding: 0 3px; line-height: 1.1; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.steps-panel.folded .step:hover .step-remove, .steps-panel.folded .step:focus-within .step-remove { display: inline-flex; }
+.steps-panel.folded.bottom .step.drop-before { box-shadow: -2px 0 0 var(--accent); }
+.steps-panel.folded.bottom .step.drop-after { box-shadow: 2px 0 0 var(--accent); }
+.step .step-name .step-icon { display: inline-flex; vertical-align: -3px; margin-right: 5px; color: var(--muted); }
+.steps-head { display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--border); flex: none; }
+.steps-head .spacer { flex: 1; }
+.steps-title { font-weight: 600; }
+.steps-panel button.icon-btn { border: none; background: none; padding: 1px 5px; display: inline-flex; align-items: center; color: var(--muted); }
+.steps-panel button.icon-btn:hover { color: var(--accent); background: var(--hover); }
+.steps-list { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 2px; overflow: auto; flex: 1; min-height: 0; }
+.steps-panel.bottom .steps-list { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
+.step { display: flex; align-items: center; gap: 3px; border: 1px solid var(--border); border-radius: 6px; padding: 1px 4px; background: var(--bg); min-width: 0; flex: none; }
+.steps-panel.bottom .step { max-width: 240px; }
+.step.current { background: var(--accent-soft); border-color: var(--accent); }
+.step.ahead .step-name { color: var(--muted); font-style: italic; }
+.step.dragging { opacity: .6; border-style: dashed; }
+.step.drop-before { box-shadow: 0 -2px 0 var(--accent); }
+.step.drop-after { box-shadow: 0 2px 0 var(--accent); }
+.step .grip { border: none; background: none; padding: 0 2px; color: var(--muted); cursor: grab; flex: none; width: 14px; }
+.step span.grip { cursor: default; }
+.step button.step-name { border: none; background: none; padding: 2px; flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tree { overflow: auto; flex: 1; background: var(--panel); }
 .tree table { width: 100%; min-width: 560px; border-collapse: collapse; table-layout: fixed; }
@@ -628,6 +657,8 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 .split { position: relative; display: inline-flex; }
 .split > button:first-child { border-radius: 6px 0 0 6px; }
 .split .split-arrow { border-radius: 0 6px 6px 0; border-left: none; padding: 4px 6px; }
+/* Group by: Rules, and the rule set it applies, one control */
+.rules-split .menu-select { border-radius: 0 6px 6px 0; border-left: none; }
 /* The menu (MenuList, from MenuButton, ContextMenu, MenuSelect): placed by the script, inside the page */
 .menu {
   position: fixed; z-index: 40000; min-width: 190px; max-width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto;
@@ -710,7 +741,7 @@ button.link { border: none; background: none; padding: 0 4px; color: var(--accen
 /* Results of a preview: not those of Brightway */
 .tree tr.previewed .label::after { content: " ◆"; color: var(--accent); font-size: 9px; }
 .chip.previewed { background: var(--selected); border: 1px solid var(--accent); }
-/* Whole product system: what a group is made of, and "Go to in tree" */
+/* Whole product system: what a group is made of, and the ⌖ of a process (the tree, at it) */
 table.results tr.clickable { cursor: pointer; }
 table.results tr.clickable:hover td { background: var(--hover); }
 table.results tr.selected td { background: var(--selected); }
@@ -724,6 +755,12 @@ table.results tr.selected td { background: var(--selected); }
 .contributors-list .pct { width: 66px; text-align: right; font-family: var(--mono); font-size: 12px; }
 .contributors-list tbody tr { cursor: pointer; }
 .contributors-list tbody tr:hover td { background: var(--hover); }
+.contributors-list tbody tr.selected td { background: var(--selected); }
+.contributors-list tbody td:first-child { position: relative; }
+.contributor-tools { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: inline-flex; gap: 4px; padding-left: 6px;
+  background: inherit; visibility: hidden; }
+.contributors-list tr:hover .contributor-tools, .contributors-list tr.selected .contributor-tools, .contributor-tools:focus-within { visibility: visible; }
+.contributor-tools .link { padding: 0 2px; }
 .contributors-list tr.more td { color: var(--muted); cursor: default; }
 .contributors-list .loc { color: var(--muted); margin-left: 6px; }
 @keyframes focus-flash { 0%, 40% { background-color: var(--accent-soft); } 100% { background-color: transparent; } }
@@ -908,6 +945,7 @@ table.results tr.muted td { color: var(--muted); }
 .info-body p.note { color: var(--muted); margin: 6px 0; }
 .members-window .details-list tr.member { cursor: pointer; }
 .members-window .details-list tr.member:hover td { background: var(--hover); }
+.members-window .details-list tr.member.selected td { background: var(--selected); }
 
 /* Load database: dialog over the app, or the start page when nothing is loaded */
 .modal-backdrop {
@@ -927,6 +965,7 @@ table.results tr.muted td { color: var(--muted); }
 .dialog-body { overflow: auto; padding: 4px 16px 12px; }
 .dialog-footer { flex: none; border-top: 1px solid var(--border); padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
 .dialog-footer .load-job { margin-top: 0; }
+.dialog-footer .project-form { margin: 0; }
 .dialog.dialog-page { width: auto; max-width: 820px; max-height: none; margin: 24px auto; overflow: visible; box-shadow: none; }
 .dialog-page > .dialog-body { overflow: visible; padding: 4px 20px 16px; }
 table.shortcuts { border-collapse: collapse; width: 100%; }
@@ -1305,17 +1344,17 @@ p.edit-state, div.edit-state { margin: 0 0 4px; padding: 4px 8px; border-radius:
 .view-strip-box { flex: none; border-bottom: 1px solid var(--border); background: var(--panel); min-width: 0; }
 .view-strip { display: flex; align-items: center; gap: 2px; padding: 2px 8px; min-width: 0; }
 .view-strip > .spacer { flex: 1; }
+.view-strip-value { font-size: 11px; font-variant-numeric: tabular-nums; }
 .view-strip button.view-strip-icon { position: relative; border: 1px solid transparent; background: none; padding: 3px 5px;
   color: var(--muted); display: inline-flex; align-items: center; gap: 3px; border-radius: 6px; line-height: 1; }
 .view-strip button.view-strip-icon:hover { color: var(--accent); background: var(--hover); border-color: transparent; }
 .view-strip button.view-strip-icon.open { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .view-strip-icon.set::after { content: ""; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-.view-strip-value { font-size: 11px; font-variant-numeric: tabular-nums; }
 .view-strip .split button, .view-strip > .icon-plain { padding-top: 2px; padding-bottom: 2px; }
 .view-strip-panel { padding: 0 10px 4px 12px; min-width: 0; }
 .view-strip-panel .view-bar { padding: 0; border: none; background: none; }
-.view-strip-panel .view-group { margin: 2px 0; }
 .view-strip-panel .cutoff { width: 56px; }
+.view-strip-panel .view-group { margin: 2px 0; }
 .view-strip-panel .segmented button { display: inline-flex; align-items: center; gap: 4px; }
 .view-strip-panel .view-bar .color-legend { padding-left: 0; }
 

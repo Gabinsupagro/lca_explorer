@@ -21,6 +21,7 @@ import { ImpactModelList, methodNamed, modelCycle, NameDisplay } from "./picks.j
 import { chooseColumns, columnShown, NO_CHOICE, readColumnChoice, saveColumnChoice } from "./list.js";
 import { defaultRuleSet, PaletteSwitch, PRESETS, ruleKey } from "./rules.js";
 import { MethodsLibrary } from "./methods-library.js";
+import { setStepsPlace, useStepsPlace } from "./steps-panel.js";
 
 export {
   SettingsDialog, SHORTCUTS
@@ -167,16 +168,17 @@ function SettingsDialog({ info, picks, section, onClose }) {
   // The columns of the lists are theirs (list.js keeps them, one choice per list): shown and chosen here too
   const [listColumns, setListColumns] = useState(() => Object.fromEntries(SETTINGS_LISTS.map((l) => [l.key, readColumnChoice(l.key)])));
   const chooseList = (key, choice) => { saveColumnChoice(key, choice); setListColumns((all) => ({ ...all, [key]: choice })); };
+  const stepsAt = useStepsPlace();
   const listsChanged = SETTINGS_LISTS.some((l) => listChanged(l, listColumns[l.key]));
   const resetSection = (key) => {
-    if (key === "view") SETTINGS_LISTS.forEach((l) => chooseList(l.key, NO_CHOICE));
+    if (key === "view") { SETTINGS_LISTS.forEach((l) => chooseList(l.key, NO_CHOICE)); setStepsPlace("right"); }
     (SECTION_SETTINGS[key] || []).forEach((name) => settings[name][1](null));
     if (key === "colours" && picks) picks.setPalette("auto");
     if (key === "names" && picks) { picks.setNaming({ recipe: { ...DEFAULT_RECIPE } }); picks.setNameFormat({ ...DEFAULT_NAME_FORMAT }); }
   };
   // (the name display is saved by its own editors: read again)
   const changed = (key) => (SECTION_SETTINGS[key] || []).some((name) => (key === "names" ? loadSetting(name, null) : settings[name][0]) != null)
-    || (key === "view" && listsChanged)
+    || (key === "view" && (listsChanged || stepsAt !== "right"))
     || (key === "colours" && !!picks && (picks.palette !== "auto" || Object.keys(picks.ruleColors || {}).length > 0));
   const kept = SECTIONS.map(([key]) => key);
   const anyChanged = kept.some(changed);
@@ -204,7 +206,7 @@ function SettingsDialog({ info, picks, section, onClose }) {
               onClick=${() => setAt(key)}>${label}</button>`)}
         </nav>
         <div class="settings-page" key=${at}>
-          <${Page} info=${info} picks=${picks} settings=${settings} listColumns=${listColumns} chooseList=${chooseList} onReset=${() => resetSection(at)} changed=${changed(at)} />
+          <${Page} info=${info} picks=${picks} settings=${settings} listColumns=${listColumns} chooseList=${chooseList} stepsAt=${stepsAt} onReset=${() => resetSection(at)} changed=${changed(at)} />
         </div>
       </div>
     <//>`;
@@ -228,7 +230,7 @@ function NameSettings({ info, picks, onReset, changed }) {
 // ---------------------------------------------------------------- View options
 // The default view of a new process tab (rows.js ``defaultView``, ``defaultStart``), and what the lists show
 // (``SETTINGS_LISTS``)
-function ViewSettings({ info, settings, listColumns, chooseList, onReset, changed }) {
+function ViewSettings({ info, settings, listColumns, chooseList, stepsAt, onReset, changed }) {
   const [, setSaved] = settings.view;
   const [newTab, setNewTab] = settings.newTab;
   const [exchangeSections, setExchangeSections] = settings.exchangeSections;
@@ -252,7 +254,7 @@ function ViewSettings({ info, settings, listColumns, chooseList, onReset, change
   return html`
     <${SectionHead} title="View options" note="The view a new process tab starts with (a tab opened from another starts with that one's). Each tab changes its own in its view options."
       onReset=${onReset} changed=${changed} />
-    <${Setting} name="A new tab starts with" hint="The default view below, or the view options of the tab changed last.">
+    <${Setting} name="A new tab starts with" hint="The default view below, or the display and columns of the tab changed last. It never takes another tab's steps.">
       <${Choices} label="A new tab starts with" value=${newTab === "last" ? "last" : "default"} onChange=${(k) => setNewTab(k === "last" ? "last" : null)}
         options=${[["default", "Default view", "The view options below"], ["last", "Last tab's", "The view options of the tab changed last"]]} />
     <//>
@@ -267,13 +269,13 @@ function ViewSettings({ info, settings, listColumns, chooseList, onReset, change
             options=${Object.entries(CUTOFF_MODES).map(([k, m]) => ({ value: k, label: `${m.unit} ${m.label}`, title: m.hint }))} />
         </span>
       <//>
-      <${Setting} name="Organise by" hint="Headings in the list, nothing grouped: one choice for the rows below a process, one for the direct emissions.">
+      <${Setting} name="Section by" hint="Headings in the list, nothing grouped: one choice for the rows below a process, one for the direct emissions.">
         <span class="setting-row">
-          <${MenuSelect} label="Organise the processes by" value=${view.organize || "none"} onChange=${(organize) => set({ organize })}
+          <${MenuSelect} label="Section the processes by" value=${view.organize || "none"} onChange=${(organize) => set({ organize })}
             options=${[none, ...[...new Set([...Object.keys(ORGANIZE).filter((k) => k !== "activity_type" || !info
               || info.group_by_fields.includes(k)), ...recordedFields(info?.group_by_fields)])]
               .map((k) => ({ value: k, label: organizeLabel(k), title: ORGANIZE_HINTS[k] }))]} />
-          <${MenuSelect} label="Organise the flows by" value=${view.organizeFlows || "none"} onChange=${(organizeFlows) => set({ organizeFlows })}
+          <${MenuSelect} label="Section the flows by" value=${view.organizeFlows || "none"} onChange=${(organizeFlows) => set({ organizeFlows })}
             options=${[{ ...none, label: "Flows: none" }, ...Object.entries(ORGANIZE_FLOWS).map(([k, label]) => ({ value: k, label: `Flows: ${label.toLowerCase()}`, title: ORGANIZE_FLOWS_HINTS[k] }))]} />
         </span>
       <//>
@@ -287,14 +289,18 @@ function ViewSettings({ info, settings, listColumns, chooseList, onReset, change
             options=${[{ ...none, label: "Flows: none" }, ...["name", "compartment", "subcompartment"].map((f) => ({ value: f, label: `Flows: ${FLOW_FIELD_LABELS[f]}` }))]} />
         </span>
       <//>
+      <${Setting} name="Steps panel" hint="Where the steps of a tree stand, in every tab (also: the arrow at the head of the panel).">
+        <${Choices} label="Steps panel" value=${stepsAt} onChange=${setStepsPlace} options=${[["right", "Right", "Beside the tree"], ["bottom", "Bottom", "Below the tree"]]} />
+      <//>
       <${Setting} name="Color by" hint="Rows, bars and groups coloured by their rule, their exchange type or a field (their colours: Colours).">
         <${MenuSelect} label="Color by" value=${colorMode} onChange=${(k) => set(k === "none" ? { groupColors: false } : { groupColors: true, colorBy: k })}
           options=${[none, ...[...new Set([...Object.keys(COLOR_MODES).filter((k) => k !== "activity_type" || !info
             || info.group_by_fields.includes(k)), ...recordedFields(info?.group_by_fields)])]
             .map((k) => ({ value: k, label: colorModeLabel(k) }))]} />
       <//>
-      <${Setting} name="Rows" hint="Hide the others rows; show a process made of only one process as that process.">
+      <${Setting} name="Rows" hint="The flows of a process below one direct emissions row; hide the others rows; show a process made of only one process as that process.">
         <span class="setting-row">
+          <${Switch} label="Group flows" on=${view.groupFlows !== false} onChange=${(groupFlows) => set({ groupFlows })} />
           <${Switch} label="Hide others" on=${!!view.hideOthers} onChange=${(hideOthers) => set({ hideOthers })} />
           <${Switch} label="Collapse singletons" on=${!!view.collapseSingletons} onChange=${(collapseSingletons) => set({ collapseSingletons })} />
         </span>
@@ -395,8 +401,8 @@ function RuleSettings({ picks, settings, onReset, changed }) {
         ${PRESETS.map((q) => html`<li key=${q.label}><${Switch} label=${q.label} on=${presets.includes(q.label)} onChange=${(on) => togglePreset(q.label, on)} /></li>`)}
       </ul>`}
     ${picks && html`<${PicksButtons} what="rules"
-      take=${() => setSaved({ name: picks.set, rules: picks.rules.filter((r) => r.scope === "*"), from: picks.set })}
-      apply=${() => picks.loadSet(current.name, current.rules)} />`}`;
+      take=${() => setSaved({ name: picks.defaultSet, rules: picks.rules.filter((r) => r.scope === "*"), from: picks.defaultSet })}
+      apply=${() => { picks.loadSet(current.name, current.rules); picks.useByDefault(); }} />`}`;
 }
 
 // ---------------------------------------------------------------- Colours

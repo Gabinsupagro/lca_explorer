@@ -40,9 +40,18 @@ emissions, the direct emissions of the share of `i` they bring in. An edge goes 
 (an activity group of `i` listed before keeps it), and flow groups take from exchange groups as from activity
 groups; the parts still add up to the total. A flow rule can test the exchange too (entries of `B`). The Rules
 panel's preview counts the processes that may match (`query.without_exchange`).
-Named groups are applied first, then group-by rules, each in list order (so
-a broad "group by location" never swallows a group the user named); a child
-goes to the first group claiming it, and groups of one child are not created.
+### Order of the steps
+
+Below each expanded row the **steps** apply in order, each taking rows that the later ones no longer see
+(`View._group`, `View.steps`): merges, hand-made groups, the rules of the rule set, the group-bys, *group by product*
+and the cut-off by default; the order they were made in, or moved to in the *Steps* panel, otherwise (`orderKeys`,
+`js/steps.js`). So a cut-off made before a grouping groups only what it left. What a merge or a hand-made group takes
+was picked by hand, so an earlier step leaves it alone (`View._held`).
+
+Within the rules, named groups are applied first, then group-by rules, each in list order (so a broad "group by
+location" never swallows a group the user named), and a child goes to the first group claiming it. A named rule makes
+its group even of one child, so that it shows where it matches; a group-by and a hand-made group need two processes.
+A tree is attributed **first match** below a rule's group (process rules stop there, flow rules continue).
 A group that hides an expanded member opens by itself. Group rows can be expanded to show members;
 members keep their real node ids, so expansion state survives regrouping.
 
@@ -90,8 +99,8 @@ particular cut-off; kept across changes they made a raised cut-off look
 ignored ("Show all" pins every member), and moved rows mixed confusingly
 with a different set of cut-off rows. **Reset view** does the same plus
 collapsing the tree, keeping grouping rules, process, method and
-cut-off (also undoable). The breadcrumb has **one cut-off step**: a new
-cut-off updates it (see *Breadcrumb* in [ui.md](ui.md)).
+cut-off (also undoable). The *Steps* panel has **one cut-off step**: a new
+cut-off updates it (see *Steps panel* in [ui.md](ui.md)).
 
 ![Cut-off exceptions](img/cutoff-exceptions.png)
 
@@ -146,6 +155,10 @@ change (first-match rule, *Impacts* › *Rules*). In the tree, like any
 named group, it only bundles two or more infrastructure siblings.
 
 ### Direct emissions: elementary flows
+
+With **Group flows** off (`View.group_flows`), there is no direct emissions row: the flows of a process are rows beside
+its inputs, the steps apply to both and one *others* row takes the small ones of either kind. What follows is the
+default, on.
 
 A "direct emissions" row expands into its **elementary flows** (kind
 `flow`, id `<direct id>/f<flow index>`): amount = operation level × `B`
@@ -277,7 +290,7 @@ match, a matched activity counts with its product system and an unmatched one
 ("other") with its own emissions; under direct, every activity with its own
 emissions.
 
-*Go to in tree* (right-click, or double-click) opens the tree at one of these
+The **⌖** of a process listed (on the row selected or under the pointer) opens the tree at one of these
 activities. An activity usually appears at many places in the tree, so the
 decision is to open it along the **path that carries the most of its
 impact**: each edge parent → child weighs the share of the parent's |impact|
