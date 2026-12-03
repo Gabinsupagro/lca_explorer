@@ -76,7 +76,7 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   compartment), or those of the process form (Settings › *View options*), with their location or compartment, amount, unit and comment (hover a comment to read
   all of it). Right-click the column headers to show or hide columns, uncertainty, pedigree and formula among them.
   The arrows move between the rows; Space opens a row's process or flow, **i** (or the **(i)** after the name)
-  the exchange, Enter makes a process the process of the tab (Ctrl/⌘ + Enter: of a new tab).
+  its exchange, under the row (Esc closes it), Enter makes a process the process of the tab (Ctrl/⌘ + Enter: of a new tab).
 - **×** on a row (hover) moves it to *others*, out of the tree and the chart;
   click an *others* row to see what it contains and bring processes back
   (also the way to show processes hidden by the cut-off; at 0, nothing is hidden but what you moved). Changing the
@@ -378,7 +378,7 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
     exchange: choose its section, then search a process or a flow of the project (all its databases).
   - **From the keyboard**: ↑/↓ move between the rows; **→** enters the fields of a row, where ↑/↓ (and Enter, but in a
     comment) keep to the same column, ← and → move to the field before or after once the caret is at the end of the
-    text (or all of it selected), and Esc goes back to the row. On a row, **i** goes into its details (Esc comes back),
+    text (or all of it selected), and Esc goes back to the row. On a row, **i** goes into its details (Esc comes back; Esc on the row closes them),
     Enter edits its name and Space opens its menu.
   - *Information*: product, unit, name, location, and **whatever fields the dataset records**, under their own names
     (the app expects none of any particular database): short ones as rows, nested ones folded under their name, long
@@ -387,7 +387,7 @@ rest of the page stays as it is. The left sidebar's *Changes* panel only tracks 
     reference product's exchange. Database and code say what the dataset is and stay.
   - Units, locations and the values of fields are **suggested** from those the project already uses, units by their
     short form (kg, kWh) and grouped by what they measure; any other text can be typed.
-  - An exchange window (**i** on a row of a tree): the amount in the dataset of the process above (Enter).
+  - The exchange under a row of the tree of an edited tab (**i**): the amount in the dataset of the process above (Enter).
 - **A database built before this version** shows, outside edit mode, only the fields it kept: build it again to see
   all of them.
 - **Descriptions are Markdown**: headings, lists, tables, quotes, code, **bold**, *italic* and links show formatted. In

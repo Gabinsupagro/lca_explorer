@@ -5,18 +5,18 @@ import { Fragment } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { html } from "./html.js";
 import { exchangesStamp, request } from "./api.js";
-import { count, fmt, fmtAmount, pct, unit } from "./format.js";
+import { count, fmtAmount, pct, unit } from "./format.js";
 import { dragProcess, EditorContext, PicksContext, TabUseContext, WindowsContext } from "./state.js";
 import { methodLabel, processCell, processHeaderLine, processLabel, processTitle } from "./names.js";
 import { ProcessIcon } from "./icons.js";
-import { rowAmount } from "./rows.js";
 import { EmptyState } from "./overlays.js";
 import { Fold, PanelBar, usePanelScroll } from "./controls.js";
 import { dblUse, listCell, ListColumnsContext, ListView, NameCell, rowHint } from "./list.js";
 import { Window, windowKeys } from "./windows.js";
-import { datasetMenu, Editable, patchExchange, quickEdit, useWorking } from "./edit.js";
+import { datasetMenu, useWorking } from "./edit.js";
 import { ProcessInformation } from "./information.js";
-import { ExchangeMeta, hasExchangeMeta, NO_ROWS, ProcessExchanges, suppliedTo } from "./exchanges.js";
+import { ProcessExchanges } from "./exchanges.js";
+import { DetailRow, InputExchange } from "./exchange-detail.js";
 
 export {
   DatasetWindow, ProcessWindow
@@ -32,19 +32,21 @@ export {
 // ``panel``: { columns: the list's (the cells after the name: ``listCell(column, item, above, depth)``; those its list
 // shows, ``ListColumnsContext``),
 // chip?(item, depth), rowClass?(item, depth), load(item, above): Promise of { items, more } (its children, none: it does
-// not expand), onOpen(item): right-click, Space, onExchange(item, above): the exchange it stands for (none: no (i)),
+// not expand), onOpen(item): right-click, Space, exchange(item, above): the exchange it stands for, { supplier,
+// parents }, read under it by i or its (i) (none: no (i)),
 // onUse(item, inTab): double-click, Enter (it expands with its ▸ or →), empty }
 function ProcessRow({ item, above, depth, ancestors, panel }) {
   const columns = useContext(ListColumnsContext) || panel.columns;  // the columns its list shows
   const [open, setOpen] = useState(false);
   const [kids, setKids] = useState(null);
+  const [detail, setDetail] = useState(false);  // its exchange, open under it
   const loop = ancestors.includes(item.index);
   const expandable = !loop && !!panel.load;
   useEffect(() => {
     if (!open || kids || !expandable) return;
     panel.load(item, above).then(setKids).catch(() => setKids({ items: [], more: 0 }));
   }, [open]);
-  const exchange = panel.onExchange && !(depth === 0 && !above);
+  const exchange = panel.exchange && !(depth === 0 && !above) ? panel.exchange(item, above) : null;
   const keys = (e) => {
     const inTab = (e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter";  // Ctrl/⌘+Enter: in a new tab
     if ((e.ctrlKey || e.metaKey || e.altKey) && !inTab) return;
@@ -53,7 +55,7 @@ function ProcessRow({ item, above, depth, ancestors, panel }) {
     const rows = () => [...row.closest(".info-body").querySelectorAll("[data-nav]")];
     const go = (to) => { to?.focus({ preventScroll: true }); to?.scrollIntoView({ block: "nearest" }); };
     if (e.key === " ") { used(); panel.onOpen(item); }
-    else if (e.key === "i") { used(); if (exchange) panel.onExchange(item, above); }
+    else if (e.key === "i") { used(); if (exchange) setDetail(!detail); }
     else if (e.key === "Enter") { used(); panel.onUse(item, inTab); }
     else if (e.key === "ArrowRight" && expandable) {
       if (!open) { used(); setOpen(true); return; }
@@ -71,7 +73,7 @@ function ProcessRow({ item, above, depth, ancestors, panel }) {
   };
   const span = columns.length;
   return html`<${Fragment}>
-    <tr class=${`exchange ${panel.rowClass?.(item, depth) || ""}`} data-nav data-depth=${depth} tabindex="-1" ...${dragProcess(item.index)} onKeyDown=${keys}
+    <tr class=${`exchange ${panel.rowClass?.(item, depth) || ""} ${detail ? "unfolded" : ""}`} data-nav data-depth=${depth} tabindex="-1" ...${dragProcess(item.index)} onKeyDown=${keys}
         ...${dblUse(panel.onUse && ((inTab) => panel.onUse(item, inTab)))}
         onContextMenu=${(e) => { e.preventDefault(); e.stopPropagation(); panel.onOpen(item, e); }}>
       <${NameCell} depth=${depth} title=${`${item.reference_product ?? ""} | ${item.name} | ${item.location}`} content=${processCell(item, "loc-chip")}
@@ -82,9 +84,11 @@ function ProcessRow({ item, above, depth, ancestors, panel }) {
           : expandable
             ? html`<button class="toggle" aria-label=${open ? "Collapse" : "Expand"} onClick=${(e) => { e.stopPropagation(); setOpen(!open); }}>${open ? "▾" : "▸"}</button>`
             : html`<span class="toggle"></span>`}
-        onInfo=${exchange ? (e) => panel.onExchange(item, above, e) : null} />
+        onInfo=${exchange ? () => setDetail(!detail) : null} />
       ${columns.slice(1).map((c) => listCell(c, item, above, depth))}
     </tr>
+    ${detail && exchange && html`<${DetailRow} onClose=${() => setDetail(false)}>
+      <${InputExchange} supplier=${exchange.supplier} parents=${exchange.parents} method=${panel.method} /><//>`}
     ${open && !kids && html`<tr><td colspan=${span} class="muted">…</td></tr>`}
     ${open && kids && kids.items.length === 0 && html`<tr><td colspan=${span} class="muted">${panel.empty || "Nothing below it."}</td></tr>`}
     ${open && kids && kids.items.map((c, i) => html`
@@ -146,23 +150,20 @@ function DatasetWindow({ target, windowKey, win, onClose, onBack }) {
     <//>`;
 }
 
-// Two windows of a process: the **process window** (Space, right-click: its tree, exchanges, impacts, users,
-// alternatives, information) and the **exchange window** of a tree row (i, (i): the amount in this tree and the comment
-// and uncertainty of the input, ``target.exchange``). ``onFollow(target)`` opens another in place. ``target.parents``:
-// for a process opened from a members window (no row of its own), the processes it is an input of, for its exchange.
-// ``windowKey``: the window it is of, for its edit mode (its pencil): a tab's id, or a floating window's key
+// The **process window** (Space, right-click): its tree, exchanges, impacts, users, alternatives, information. The
+// exchange of a row (its (i), or i) is read under that row, not in a window. ``onFollow(target)`` opens another in
+// place. ``windowKey``: the window it is of, for its edit mode (its pencil): a tab's id, or a floating window's key
 // ``docked``: the process window of a process tab (``TabTree``), the same panels with the tab's own: the tree (``tree``)
 // is its first panel, *Explore*; ``active``: the tab is the one shown (a hidden tab loads nothing); ``treePanels``: what
 // the tab's tree adds: { characterisation: the multi indicator chart and table under the totals, contribution(node,
 // label): the Impacts panel, its first sub-panel *Multi indicator* the window's own (``node``), contributionTab: the
 // sub-panel shown }; ``onDown``: ↓ on the panel bar while *Explore* is shown (into the tree); ``explore``: a count that
 // shows *Explore* each time it changes (the tab's view options strip asked for: key v).
-function ProcessWindow({ target, windowKey, win, model, method, methodInfo, rootImpact, rowsById = NO_ROWS, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, tree, onDown, treePanels, onDock, explore }) {
+function ProcessWindow({ target, windowKey, win, model, method, methodInfo, rowsById, onClose, onUseAsRoot, onOpenTab, root, amount, onFollow, onGoTo, onBack, docked, active, tree, onDown, treePanels, onDock, explore }) {
   // ``tree``: the window of a process with its tree (a tab, or a floating window of the workspace): the same panels
-  // floating or docked; without it, an exchange (``target.exchange``)
+  // floating or docked
   const full = !!tree;
   const idle = full && !active;
-  const exchange = !!target.exchange;
   const use = useContext(TabUseContext);  // a double-click (Enter) on a flow or a model of its lists
   const windows = useContext(WindowsContext);  // its compare window
   const [info, setInfo] = useState(null);
@@ -183,46 +184,30 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
     request(`/api/activity/${target.index}?method=${method}`).then(setInfo).catch((e) => setError(e.message));
   }, [target.index, method, idle]);
   useEffect(() => { setAllUsers(false); }, [target.index]);
-  // Exchanges as in the dataset, and for a tree row, the parent's input of this product
-  // (comment, uncertainty): ``link`` is [{ meta, inputs }], one per parent dataset using it
-  // (several under a merged row), also when the row is in a group or an others row
+  // Exchanges as in the dataset
   const [exchanges, setExchanges] = useState(null);
-  const [link, setLink] = useState(null);
-  // An exchange of a tree row: what its tree gave it (``target.context``: the processes it is an input of, its path, its name)
-  const parentMetas = target.context?.parents || (target.row ? (target.row.kind === "process" ? suppliedTo(target.row, rowsById) : []) : target.parents || []);
-  const parentKey = parentMetas.map((m) => m.index).join(",");
   useEffect(() => {
     setExchanges(null);
-    if (exchange || idle) return;
+    if (idle) return;
     request(`/api/activity/${target.index}/exchanges?method=${method}`).then(setExchanges).catch(() => setExchanges(null));
-  }, [target.index, method, exchange, idle, exchangesStamp]);
-  useEffect(() => {
-    setLink(null);
-    if (!exchange || !parentMetas.length) return;
-    let live = true;
-    Promise.all(parentMetas.map((m) => request(`/api/activity/${m.index}/exchanges?method=${method}&product=${target.index}`)
-      .then((r) => ({ meta: m, inputs: r.inputs }))))
-      .then((links) => live && setLink(links.filter((l) => l.inputs.length)))
-      .catch(() => live && setLink(null));
-    return () => { live = false; };
-  }, [target.index, parentKey, method, exchange]);
+  }, [target.index, method, idle, exchangesStamp]);
   useEffect(() => {
     setUsers(null);
-    if (exchange || idle) return;
+    if (idle) return;
     const fu = root ? `&root=${root.index}&amount=${amount}` : "";
     request(`/api/activity/${target.index}/users?method=${method}&limit=${allUsers ? 1000 : 15}${fu}`)
       .then(setUsers).catch((e) => setError(e.message));
-  }, [target.index, method, root, amount, allUsers, exchange, idle]);
+  }, [target.index, method, root, amount, allUsers, idle]);
   useEffect(() => {
     setAlternatives(null);
-    if (target.direct || exchange || idle) return;
+    if (target.direct || idle) return;
     request(`/api/activity/${target.index}/alternatives?method=${method}`)
       .then(setAlternatives).catch(() => setAlternatives(null));
-  }, [target.index, method, exchange, idle]);
+  }, [target.index, method, idle]);
   // Edit mode (its pencil): the dataset of the process as it is edited, in its Exchanges and Information panels
   const ctx = useContext(EditorContext);
   const editing = !!ctx.origin && !!windowKey && ctx.isEditing(windowKey);
-  const working = useWorking(ctx, editing && !idle && info && !exchange ? { database: info.database, code: info.code } : null);
+  const working = useWorking(ctx, editing && !idle && info ? { database: info.database, code: info.code } : null);
   const edited = editing && working?.form ? working : null;  // until it is read, the panels show the built database's
   const dataset = info && { database: working?.entry?.database ?? info.database, code: working?.entry?.code ?? info.code };
   const staged = !!info && ctx.staged.some((c) => c.kind !== "create" && c.database === dataset.database && c.code === dataset.code);
@@ -231,11 +216,8 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   // the changes staged affect these results, and no preview of all of them shows what they give
   const shownByPreview = !!ctx.preview && !ctx.preview.stale && !ctx.preview.left_out.length;
   const stale = editing && !!info && ctx.affected.includes(info.database) && !shownByPreview;
-  const inDataset = (meta) => ({ locked: ctx.locked.includes(meta.database), change: (patch) => quickEdit(ctx, meta.database, meta.code, patch) });
   const row = target.row;
-  const renamed = target.context ? target.context.renamed : target.direct ? rowsById.get(row?.parent)?.custom : row?.custom;  // a name given to its row (✎)
-  const path = target.context?.path || [];
-  if (!target.context) for (let r = row; r; r = rowsById.get(r.parent)) if (r.meta && r.kind === "process") path.unshift(r.meta.name);
+  const renamed = target.direct ? rowsById?.get(row?.parent)?.custom : row?.custom;  // a name given to its row (✎)
   const d = info?.details || {};
   const production = exchanges?.production;
   const asMeta = (a) => ({ index: a.index, name: a.name, location: a.location });
@@ -246,8 +228,6 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
     onFollow(e?.clientX !== undefined ? { ...next, x: e.clientX, y: e.clientY } : next);
   };
   const openActivity = (index, e) => follow({ index, row: null }, e);
-  // The exchange of ``index``'s product in the dataset of ``user``
-  const openExchange = (index, user, e) => follow({ index, row: null, parents: [asMeta(user)], exchange: true }, e);
   // Enter on a process: it becomes the process of the tab (Ctrl/⌘+Enter: of a new tab)
   const useAsRoot = (item, inTab) => request(`/api/activity/${item.index}?method=${method}`)
     .then((found) => { if (inTab || !onUseAsRoot) onOpenTab(found); else onUseAsRoot(found); onClose(); })
@@ -269,8 +249,8 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   // (the process of the tab itself has no users in its own product system, but for loops and solver noise)
   const inChain = !!root && root.index !== target.index;
   const usersPanel = {
-    load: usersOf, empty: "No process uses it.",
-    onOpen: (u, e) => openActivity(u.index, e), onExchange: (u, above, e) => openExchange(above.index, u, e), onUse: useAsRoot,
+    load: usersOf, empty: "No process uses it.", method,
+    onOpen: (u, e) => openActivity(u.index, e), exchange: (u, above) => ({ supplier: above.index, parents: [asMeta(u)] }), onUse: useAsRoot,
     columns: [
       { key: "name", label: "Process", value: processLabel },
       { key: "per_unit", label: "Per unit", kind: "num", format: fmtAmount, title: `${unit(info?.unit)} ${users?.waste ? "of waste " : ""}per unit of the process's product`,
@@ -284,9 +264,9 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
     ],
   };
   const alternativesPanel = {
-    load: inputsOf, empty: "No input from the technosphere.",
+    load: inputsOf, empty: "No input from the technosphere.", method,
     chip: (a, depth) => (a.current && depth === 0 ? html` <span class="muted">current</span>` : ""), rowClass: (a, depth) => (a.current && depth === 0 ? "current" : ""),
-    onOpen: (a, e) => openActivity(a.index, e), onExchange: (a, above, e) => openExchange(a.index, above, e), onUse: useAsRoot,
+    onOpen: (a, e) => openActivity(a.index, e), exchange: (a, above) => ({ supplier: a.index, parents: [asMeta(above)] }), onUse: useAsRoot,
     columns: [
       { key: "name", label: `Processing ${alternatives?.product ?? info?.reference_product ?? "the product"}`, value: processLabel,
         title: "The processes making the same product, in the same unit (below an expanded one: its inputs)" },
@@ -307,12 +287,12 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
   // The count of its exchanges: those of the dataset as edited, else those the built database records
   const editedCount = edited && edited.form.products.length + edited.form.exchanges.length;
   const builtCount = exchanges?.available ? (production ? 1 : 0) + exchanges.inputs.length + exchanges.flows.length : null;
-  // The exchange window is its one panel; the activity's: Explore first (the tree of a tab; the explorer of a window: a
+  // Its panels: Explore first (the tree of a tab; the explorer of a window: a
   // direct emissions row opens on its emissions), then its exchanges as the dataset records them, its impacts, what
   // makes its score (a tab's window only: the Impacts panel, of the tab's process and amount), users, alternatives,
   // information (what the process is, and its description). In edit mode: the two that are edited, Exchanges and
   // Information
-  const tabs = (info || full) && !exchange ? [
+  const tabs = info || full ? [
     full && { id: "explore", label: "Explore", icon: "explore" },
     info && (exchanges || edited) && { id: "exchanges", label: "Exchanges", count: edited ? editedCount : builtCount, icon: "exchanges" },
     info && !treePanels?.contribution && { id: "characterisation", label: "Impacts", count: totalMethods.length, icon: "impacts" },
@@ -321,7 +301,7 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
     alternatives && !target.direct && { id: "alternatives", label: "Alternatives", count: alternatives.count, icon: "alternatives" },
     info && { id: "information", label: "Information", icon: "information" },
   ].filter((t) => t && (!editing || t.id === "exchanges" || t.id === "information")) : [];
-  const shown = exchange ? "tree" : tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
+  const shown = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   usePanelScroll(body, shown, target.index);  // each panel where it was left; another process: from the top
   // Docked (a tab): the keys of the windows in the rows of its panels (↑ on the first row: back to its active panel in
   // the panel bar); the tree has its own keys, and the panel bar ``tabKeys``
@@ -360,13 +340,13 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
             </section>
             ${!idle && treePanels?.characterisation}`;
   return html`
-    <${Window} docked=${docked} target=${target} win=${win} label=${exchange ? "Exchange" : "Process"}
-      className=${`process-window ${exchange ? "exchange-window" : ""} ${editing ? "editing" : ""} ${stale ? "stale" : ""}`} edit=${button}
+    <${Window} docked=${docked} target=${target} win=${win} label="Process"
+      className=${`process-window ${editing ? "editing" : ""} ${stale ? "stale" : ""}`} edit=${button}
       compare=${full && info && windowKey ? { run: () => windows.compare(windowKey),
         title: "Compare (c): this process beside the other open ones, in a compare window" } : null}
       onClose=${onClose} onBack=${onBack} onDock=${onDock}
-      menu=${info && !exchange ? datasetMenu(ctx, dataset, { editing, deleted: working?.deleted, locked }) : []}
-      onKeyDown=${editKeys(full && shown === "explore" ? null : button, full ? dockedKeys : windowKeys({ tabs, shown, setTab, body, onClose, exchange }))}
+      menu=${info ? datasetMenu(ctx, dataset, { editing, deleted: working?.deleted, locked }) : []}
+      onKeyDown=${editKeys(full && shown === "explore" ? null : button, full ? dockedKeys : windowKeys({ tabs, shown, setTab, body, onClose }))}
       head=${{
         mark: html`<${ProcessIcon} size=${13} />`,
         name: `${target.direct ? "Direct emissions of " : ""}${renamed || (info ? processTitle(info) : "…")}`,
@@ -374,12 +354,12 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
           ${staged && html`<span class="chip staged" title=${ctx.preview ? "A change of this process is staged: not in Brightway" : "A change of this process is staged: the tree and the impacts are those of the last build"}>changes staged</span>`}
           ${ctx.preview && info?.previewed && html`<span class="chip previewed" title="These results are those of a preview of the staged changes, not of Brightway">◆ preview</span>`}
           ${editing && locked && html`<span class="chip" title="Its database is locked">🔒 locked</span>`}`,
-        // the header line (the name display, *Names*); of an exchange window, what its exchange is of
-        subtitle: info && (exchange ? `Exchange · ${info.reference_product} · ${unit(info.unit)}` : processHeaderLine(info, production)),
+        // the header line (the name display, *Names*)
+        subtitle: info && processHeaderLine(info, production),
         extra: info && renamed && html`<div class="window-subtitle muted clamped" title=${info.name}>renamed in this view · ${info.name}</div>` }}>
       ${error && html`<div class="error">${error}</div>`}
       ${(info || docked) && html`
-        ${!exchange && html`<${PanelBar} panels=${tabs} current=${shown} setCurrent=${setTab} barRef=${tabsBar} label="Panels of the process"
+        <${PanelBar} panels=${tabs} current=${shown} setCurrent=${setTab} barRef=${tabsBar} label="Panels of the process"
           onKeyDown=${full ? ((e) => {
             if (e.key !== "ArrowDown") return;
             // ↓: into the panel, on its first row (the tree: ``onDown``)
@@ -387,34 +367,13 @@ function ProcessWindow({ target, windowKey, win, model, method, methodInfo, root
             if (shown === "explore") { onDown?.(); return; }
             const first = body.current?.querySelector("[data-nav]");
             if (first) { first.focus({ preventScroll: true }); first.scrollIntoView({ block: "nearest" }); } else body.current?.scrollBy(0, 48);
-          }) : undefined} />`}
+          }) : undefined} />
         ${full && html`<div class="docked-tree" style=${{ display: shown === "explore" ? "" : "none" }}>${tree}</div>`}
         <div class="info-body" ref=${body} style=${full && shown === "explore" ? { display: "none" } : null}>
-          ${shown === "tree" && html`
-            <section>
-              <h4>${row ? "In this tree" : "Exchange"}</h4>
-              <table class="kv">
-                ${row?.kind === "process" && html`<tr><th>Amount</th><td>${rowAmount(row)}</td></tr>`}
-                ${row && html`<tr><th>Impact</th><td>${fmt(row.impacts[0])} ${methodInfo.unit} (${pct(rootImpact ? row.impacts[0] / rootImpact : 0)} of the total)</td></tr>`}
-                ${row && html`<tr><th>Path</th><td>${path.join(" → ")}</td></tr>`}
-                ${link?.map(({ meta, inputs }) => inputs.map((e) => html`
-                  <tr><th>Input</th><td>${editing && !inDataset(meta).locked && e.input
-                    ? html`<${Editable} value=${Math.abs(e.amount)} label=${`Amount in the dataset of ${meta.name}`}
-                        onCommit=${(t) => inDataset(meta).change(patchExchange(e.input, e.amount, t))} />`
-                    : html`<span title=${editing && !e.input ? "Build the project again once, to edit amounts here" : undefined}>${fmtAmount(Math.abs(e.amount))}</span>`} ${unit(e.unit)} in the dataset of ${meta.name}
-                    <span class="loc-chip">${meta.location}</span>${e.type !== "technosphere" ? html` <span class="muted">(${e.type})</span>` : ""}</td></tr>`))}
-              </table>
-              ${link?.map(({ meta, inputs }) => inputs.filter(hasExchangeMeta).map((e) => html`
-                ${link.length > 1 && html`<p class="muted">In the dataset of ${meta.name} <span class="loc-chip">${meta.location}</span></p>`}
-                <${ExchangeMeta} e=${e} />`))}
-              ${link && !link.some((l) => l.inputs.some(hasExchangeMeta)) && html`
-                <p class="text muted">No comment or uncertainty recorded for this exchange.</p>`}
-            </section>`}
           ${shown === "exchanges" && info && (exchanges || edited) && html`
             <section>
-              <${ProcessExchanges} index=${target.index} info=${info} exchanges=${exchanges} edit=${edited} windowKey=${windowKey}
+              <${ProcessExchanges} index=${target.index} info=${info} exchanges=${exchanges} edit=${edited} windowKey=${windowKey} method=${method}
                 onOpen=${(r, e) => (r.kind === "flow" ? follow({ flow: r.index }, e) : openActivity(r.index, e))}
-                onExchange=${(r, e) => (r.kind === "flow" ? follow({ flow: r.index, activities: [target.index], exchange: true }, e) : openExchange(r.index, base, e))}
                 onUse=${(r, inTab) => (r.kind === "flow" ? use?.flow({ flow: r.index }, inTab) : useAsRoot(r, inTab))} />
               ${editing && working?.error && html`<p class="edit-state warn">Not editable: ${working.error}</p>`}
             </section>`}

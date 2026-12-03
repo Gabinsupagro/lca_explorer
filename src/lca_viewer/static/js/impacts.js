@@ -18,6 +18,7 @@ import { EmptyState, Modal, Popover } from "./overlays.js";
 import { ExportMenu, MenuButton, useContextMenu } from "./menus.js";
 import { baseOption, Chart, Fold, NumberInput, PANEL_TIPS, PanelBar, RenameInput, useSettled } from "./controls.js";
 import { dblUse, ListView, pointOf, toggled } from "./list.js";
+import { DetailRow, FlowExchange } from "./exchange-detail.js";
 import { useDefault } from "./filters.js";
 import { ReferenceMenu, useReferenceMethod } from "./picks.js";
 import { namedGroups } from "./rules.js";
@@ -437,23 +438,24 @@ function ProcessContributions({ info, root, amount, method, onInfo }) {
 // A process of the contributors of a group (By rule) or of a flow (By flow), with the gestures of a row of a list
 // (docs/glossary.md, *Row*): a click selects it, a right-click (``onInfo``) opens its window, a double-click uses it in the
 // tab (``use``; Ctrl/⌘: a new tab). Its tools, at the end of its name: ⌖ shows it in the tree (``goTo``), (i) its
-// exchange of the flow (``onExchange``)
-function useContributorRows({ onInfo, goTo, onExchange, reset }) {
+// exchange of the flow, under it (``exchange``: whether it has one; ``opened``: the one open)
+function useContributorRows({ onInfo, goTo, exchange, reset }) {
   const use = useContext(TabUseContext);
   const [chosen, setChosen] = useState(null);
-  useEffect(() => setChosen(null), [reset]);
+  const [opened, setOpened] = useState(null);
+  useEffect(() => { setChosen(null); setOpened(null); }, [reset]);
   const stop = (e) => e.stopPropagation();
   const props = (c) => ({
-    class: chosen === c.index ? "selected" : undefined,
+    class: `${chosen === c.index ? "selected" : ""} ${opened === c.index ? "unfolded" : ""}`,
     onClick: () => setChosen(c.index),
     onContextMenu: (e) => { e.preventDefault(); onInfo(c.index, e.clientX, e.clientY); },
     ...dblUse(use && ((inTab) => use.process(c.index, inTab))),
   });
   const tools = (c) => html`<span class="contributor-tools" onDblClick=${stop}>
     <button type="button" class="link" title="Show it in the tree (Explore)" aria-label="Show it in the tree" onClick=${(e) => { stop(e); goTo(c); }}>⌖</button>
-    ${onExchange && html`<button type="button" class="info-btn" title="Its exchange of this flow: amount, comment, uncertainty" aria-label="The exchange"
-      onClick=${(e) => { stop(e); onExchange(c, { x: e.clientX, y: e.clientY }); }}>i</button>`}</span>`;
-  return { props, tools };
+    ${exchange && html`<button type="button" class="info-btn" aria-expanded=${opened === c.index} title="Its exchange of this flow: amount, comment, uncertainty" aria-label="The exchange"
+      onClick=${(e) => { stop(e); setOpened((o) => (o === c.index ? null : c.index)); }}>i</button>`}</span>`;
+  return { props, tools, opened, close: () => setOpened(null) };
 }
 // A small product system, attributed to the rules both ways, side by side: direct (each process's own emissions go to its own
 // rule) and first match (the first process of a rule on a path takes its whole product system)
@@ -787,8 +789,7 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
   // Right-click a substance or flow: its window (factors, metadata); a process emitting
   // it: also its exchange of that flow (comment, uncertainty)
   const flowTarget = (it) => ({ flow: it.flows[0], flows: it.flows, labels: it.compartments || [it.compartment] });
-  const contributorRows = useContributorRows({ onInfo, goTo, reset: flow,
-    onExchange: (c, at) => onFlowInfo({ flow: c.flow, activities: [c.index], exchange: true }, { preventDefault() {}, clientX: at.x, clientY: at.y }) });
+  const contributorRows = useContributorRows({ onInfo, goTo, reset: flow, exchange: true });
   const methodUnit = info.methods[method].unit;
   const total = result?.total || 0;
   const ofTotal = (v) => pct(total ? v / total : 0);
@@ -832,7 +833,9 @@ function FlowContribution({ info, root, amount, method, onLocate, onInfo, onFlow
                   <td>${processCell(c)}${contributorRows.tools(c)}</td>
                   ${amounts && html`<td class="num">${fmtAmount(c.amount)}</td>`}<td class="num">${fmt(c.impact)}</td>
                   <td class="pct">${ofFlow(c.impact)}</td><td class="pct">${ofTotal(c.impact)}</td>
-                </tr>`)}
+                </tr>
+                ${contributorRows.opened === c.index && html`<${DetailRow} key=${`d:${c.index}`} span=${amounts ? 5 : 4} onClose=${contributorRows.close}>
+                  <${FlowExchange} flows=${[c.flow]} activities=${[c.index]} method=${method} /><//>`}`)}
               ${contributors.others.count > 0 && html`
                 <tr class="more">
                   <td>+ ${contributors.others.count} more ${contributors.others.count === 1 ? "process" : "processes"}</td>${amounts && html`<td></td>`}

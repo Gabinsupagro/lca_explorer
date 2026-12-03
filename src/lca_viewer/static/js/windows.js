@@ -157,7 +157,7 @@ function WindowHeader({ head, compare, edit, menu = [], onBack, onDock, onClose,
 }
 
 // The props of every window, floating or docked: ``label`` (its kind, for screen readers), ``className`` (its kind's
-// class: ``process-window``, ``flow-window``, ``model-window``, ``compare-window``, ``exchange-window``,
+// class: ``process-window``, ``flow-window``, ``model-window``, ``compare-window``,
 // ``members-window``, ``view-options-window``: its colour), ``head`` (see ``WindowHeader``), ``compare``, ``edit``, ``menu``, ``onKeyDown`` (``windowKeys``), the
 // content as children. A floating window has more: ``target`` ({ x, y }: where it opens), ``win``: { rect, restored,
 // onRect, raised } (kept by its tab, so that a window keeps its place and size when a link inside it opens another kind
@@ -269,7 +269,7 @@ function Window({ docked, ...props }) {
 // its own Space, c, Enter and ←/→ — see ``ProcessRow`` — and ←/→ reach here only when a row
 // does not use them), or scroll a panel without rows; ↑ on the first row goes back to the
 // panels' tabs (``toTabs``: a docked window, its active tab; else the window itself); Space or c with no row closes it.
-function windowKeys({ tabs, shown, setTab, body, onClose, exchange, toTabs }) {
+function windowKeys({ tabs, shown, setTab, body, onClose, toTabs }) {
   return (e) => {
     const box = e.currentTarget;
     const inTab = (e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter";  // for the explorer's selected process
@@ -291,7 +291,7 @@ function windowKeys({ tabs, shown, setTab, body, onClose, exchange, toTabs }) {
       used();
       const next = tabs[tabs.findIndex((t) => t.id === shown) + (e.key === "ArrowRight" ? 1 : -1)];
       if (next) { box.focus(); setTab(next.id); }
-    } else if (e.key === " " || (exchange && e.key === "i")) {
+    } else if (e.key === " ") {
       used();
       onClose();
     }
