@@ -20,7 +20,7 @@ let rulePalette = { name: "auto", keys: [], own: {}, picked: {} };
 let paletteStamp = "auto";
 // The palette of the rule colours, from the picks (App sets it at each render)
 function applyPalette(picks) {
-  rulePalette = { name: picks?.palette || "auto", keys: (picks?.sets[picks.set] || []).map((r) => r.by || r.name), own: picks?.palettes || {},
+  rulePalette = { name: picks?.palette || "auto", keys: [...new Set([picks?.defaultSet, ...Object.keys(picks?.sets || {})].flatMap((n) => picks?.sets[n] || []).map((r) => r.by || r.name))], own: picks?.palettes || {},
     picked: picks?.ruleColors || {} };
   paletteStamp = `${rulePalette.name}|${rulePalette.keys.join("|")}|${JSON.stringify(rulePalette.own[rulePalette.name] || "")}|${JSON.stringify(rulePalette.picked)}`;
 }

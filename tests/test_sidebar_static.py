@@ -87,7 +87,7 @@ def test_the_panels_of_the_left_sidebar():
 def test_the_processes_panel_lists_the_processes_and_opens_them():
     panel = body("ProcessesPanel")
     # all of them while nothing is typed
-    assert 'useFound(shown ? { text: text.trim(), predicate, limit: LIMIT } : null)' in panel
+    assert 'useFound({ text: text.trim(), predicate, limit: LIMIT }, !shown)' in panel  # out of sight: kept, not asked
     assert "<${PanelSearch}" in panel and "<${TabTree}" not in panel
     # a click selects; a double-click (Enter) opens a tab, a right-click (Space) a floating window, as the flows
     assert "onUse=${(p) => onOpenTab(p)} onOpen=" in panel and "onSelect" not in panel

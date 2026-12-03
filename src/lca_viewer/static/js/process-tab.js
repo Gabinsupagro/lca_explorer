@@ -17,19 +17,20 @@ import { colorLegend } from "./colors.js";
 import {
   CUTOFF_DEFAULTS, CUTOFF_MODES, cutoffValue, DEFAULT_COLUMNS, DEFAULT_CUTOFF, DEFAULT_VIEW, defaultStart, defaultView, flowRulesOf, inOthers,
   labelKey, movable, oneGrouping, organizing, ownerOf, pick, selectedProcessTotals, shareBasisOf, splitRows,
-  TREE_OPTIONS, withLabels, withOrganize, withoutOthers
+  STEP_OPTIONS, TREE_OPTIONS, withLabels, withOrganize, withoutOthers
 } from "./rows.js";
 import { ResetIcon } from "./icons.js";
 import { EmptyState, Notice, PagePortal, Portal } from "./overlays.js";
-import { NumberInput } from "./controls.js";
+import { NumberInput, useKeptScroll } from "./controls.js";
 import { useWindowStack } from "./windows.js";
 import { methodNamed, preferredStart, preferredView, sameJson, saveViewPreferences } from "./picks.js";
 import {
-  addStep, describeEdit, updateCutoffStep, withoutGroup, withoutMerge, withoutName, withoutProductChange
+  addStep, describeEdit, seedSteps, orderKeys, replaySteps, stepIcon, updateCutoffStep, withoutGroup, withoutMerge, withoutName, withoutProductChange
 } from "./steps.js";
-import { GroupPanel, ruleExtras } from "./rules.js";
+import { GroupPanel, ruleExtras, RuleSetSelect } from "./rules.js";
 import { GraphDisplay } from "./graph.js";
-import { Breadcrumb, GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewStrip } from "./tree.js";
+import { GROUP_LOCKED, MembersWindow, SaveMenu, Tree, ViewStrip } from "./tree.js";
+import { StepsPanel, useStepsPlace } from "./steps-panel.js";
 import { suppliedTo } from "./exchanges.js";
 import {
   FlowContribution, GlobalPanel, ImpactsPanels, MultiIndicator, ProcessContributions, TreeExport,
@@ -41,14 +42,15 @@ export {
   TabTree
 };
 
-// ``initial``: { state } a saved view, { inherit, root? } settings taken from another tab,
+// ``initial``: { state } a saved view, { root? } a new tab (it takes nothing from the tab it was opened from),
 // or { defaultRoot: true } (first start: the model's default process)
 // ``float``: a floating window of the workspace (App: { win, target, onClose, onBack, onDock, follow, useInTab, … }),
 // else a tab: the same process window, with the same tree and panels.
-function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNewTab, onCloseTab, float }) {
+function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onReplace, onLeave, onBack, onNewTab, onCloseTab, float }) {
   const windows = useContext(WindowsContext);
   const editor = useContext(EditorContext);  // the edit mode of its window, and e on its rows
   const box = useRef(null);
+  useKeptScroll(box, visible);  // behind another tab, it keeps where its parts were scrolled
   const treeSection = useRef(null);
   // Keyboard navigation: the row the arrows move from (and its position, kept when it
   // disappears, e.g. moved to others) and the start of a Shift+arrow range
@@ -66,16 +68,35 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const [ownRules, setOwnRules] = useState([]);
   const method = picks.method;
   const chartMethods = picks.chartMethods;
-  const rules = useMemo(() => [...picks.rules, ...ownRules], [picks.rules, ownRules]);
+  // The rule set the tree applies: the default one (null) or one chosen under Group by; and that of By rule
+  const [ruleSet, setRuleSet] = useState(null);
+  const [byRuleSet, setByRuleSet] = useState(null);
+  const setName = picks.setName(ruleSet);
+  const setRulesOfTab = picks.rulesOf(ruleSet);
+  const rules = useMemo(() => [...setRulesOfTab, ...ownRules], [setRulesOfTab, ownRules]);
+  useEffect(() => {
+    const { from, to } = picks.renamed || {};
+    if (from && ruleSet === from) setRuleSet(to);
+    if (from && byRuleSet === from) setByRuleSet(to);
+  }, [picks.renamed]);
+  // A rule added to the set the tree applies switches the Rules step on
+  const rulesStepOn = () => {
+    setView({ ...view, groupByRules: true });
+    setUndo({ message: "Group by rules is on again: the rule you added groups the tree." });
+  };
   function setRules(next) {
     const list = typeof next === "function" ? next(rules) : next;
-    if (list.length > rules.length && view.groupByRules === false) {
-      setView({ ...view, groupByRules: true });
-      setUndo({ message: "Group by rules is on again: the rule you added groups the tree." });
-    }
     const shared = list.filter((r) => r.scope === "*");
-    if (!sameJson(shared, picks.rules)) picks.setRules(shared);
+    if (shared.length > setRulesOfTab.length && view.groupByRules === false) rulesStepOn();
+    if (!sameJson(shared, setRulesOfTab)) picks.setRulesOf(setName, shared);
     setOwnRules(list.filter((r) => r.scope !== "*"));
+  }
+  // The Rules panel edits a rule set, whichever tree applies it
+  const panelRules = picks.sets[picks.set];
+  function setPanelRules(next) {
+    const list = typeof next === "function" ? next(panelRules) : next;
+    if (picks.set === setName && list.length > panelRules.length && view.groupByRules === false) rulesStepOn();
+    picks.setRulesOf(picks.set, list);
   }
   // The options of the view (cut-off, display, colours, columns…; not the names: see viewNaming) are the tab's own; the ones of the last tab
   // changed are the preferences that a new tab starts with
@@ -131,6 +152,15 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const [undoSteps, setUndoSteps] = useState([]);  // states before the changes, the last one undone first
   // Inputs replaced by another supplier: {row id of the input: activity index}
   const [substitutions, setSubstitutions] = useState({});
+  // The order the steps of a tree kept from before apply in (those made since are in the history, ``orderKeys``), and the
+  // Steps panel opened or folded by hand (null: open once there is a step)
+  const [stepOrder, setStepOrder] = useState([]);
+  const [stepsOpen, setStepsOpen] = useState(null);
+  // Raised when the tree takes options all at once (kept from before, a saved view, another window's, a new process): the
+  // steps are then listed from them (``seedSteps``)
+  const [seedStamp, setSeedStamp] = useState(0);
+  const seeded = useRef(0);
+  const seed = () => setSeedStamp((n) => n + 1);
   const [selection, setSelection] = useState(new Set());
   const [rawData, setData] = useState({ methods: [], rows: [] });
   // Custom row names (labelKey → name), part of the tab's view; applied to the rows here
@@ -204,6 +234,11 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setRoot(target); setAmount(saved.amount ?? 1);
     setCutoff(saved.cutoff ?? DEFAULT_CUTOFF); setCutoffBasis(saved.cutoffBasis || "parent");
     setOwnRules(same ? (saved.rules || []).filter((r) => r.scope !== "*") : []);
+    setStepOrder(same ? saved.stepOrder || [] : []);
+    setView((v) => oneGrouping({ ...v, ...pick(saved, STEP_OPTIONS) }));
+    seed();
+    setRuleSet(saved.ruleSet || null);
+    setByRuleSet(saved.byRuleSet || null);
     setExpanded(new Set(same ? saved.expanded : [String(target.index)]));
     setPinned(new Set(same ? saved.pinned || [] : []));
     setOthers(new Set(same ? saved.others || [] : []));
@@ -216,22 +251,21 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
 
   function startTab() {
     const i = info;
-    // A new tab keeps the cut-off of the tab it was opened from (the method and the rules are the workspace's); the
-    // explorer of a window starts with the rules it is given
-    const base = initial?.inherit;
-    if (base) {
-      setCutoff(base.cutoff ?? DEFAULT_CUTOFF);
-      setCutoffBasis(base.cutoffBasis || "parent");
-    }
+    // A new tab takes no steps from the tab it was opened from: the default view and cut-off (the method and the rules
+    // are the workspace's); *Save ▾* copies the view options of another window
     if (initial?.root) selectRoot(initial.root);
     else if (initial?.defaultRoot && i.default_root) selectRoot(i.default_root);
   }
 
   {
     ROOT_SETTERS[id] = (r) => { setKeyboardOwner(id); setError(null); selectRoot(r); };
-    TAB_API[id] = { view, setView };
+    TAB_API[id] = { view, setView, token: box, title: root && `${root.name} · ${root.location}`, options: viewOptions };
   }
+  useEffect(() => () => { if (TAB_API[id]?.token === box) delete TAB_API[id]; }, []);
+  // The options of the view stay on another process (what was made on rows does not): the steps are listed from them again
+  const viewKeys = (keys) => keys.filter((k) => !k.includes("/"));
   function selectRoot(r) {
+    seed();
     setRoot(r);
     setExpanded(new Set([String(r.index)]));
     setPinned(new Set());
@@ -240,6 +274,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setUngrouped(new Set());
     setSubstitutions({});
     setOwnRules([]);
+    setStepOrder(root ? viewKeys(order) : []);
     setSelection(new Set());
     setUndo(null);
   }
@@ -285,7 +320,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       Object.keys(substitutions).length && plural(Object.keys(substitutions).length, "replaced input"),
       Object.keys(labels).length && plural(Object.keys(labels).length, "custom name")].filter(Boolean).join(", ");
     nextLabel.current = { label: "Reset", detail: removed ? `Removed: ${removed}` : "The process alone" };
-    setUndo({ message: `View reset${removed ? ` (${removed} removed)` : ""}${picks.rules.length ? `; the rule set ${picks.set} of the workspace stays (Rules panel)` : ""}.`,
+    setUndo({ message: `View reset${removed ? ` (${removed} removed)` : ""}${setRulesOfTab.length ? `; the rule set ${setName} stays (Rules panel)` : ""}.`,
       undoable: !!removed });  // folding alone is no step to undo
     setExpanded(new Set([String(root.index)]));
     setPinned(new Set());
@@ -295,6 +330,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setUngrouped(new Set());
     setSubstitutions({});
     setLabels({});
+    setStepOrder([]);
     if (view.groupProducts) setView({ ...view, groupProducts: false });
     setSelection(new Set());
   }
@@ -304,7 +340,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   // A change that undoes a step (ungroup, unmerge, original name, regroup) cancels it instead of being one, and a new
   // cut-off updates the cut-off step (``rewrite``, steps.js).
   const edits = { root, amount, method, cutoff, cutoffBasis, chartMethods, rules, pinned: [...pinned], others: [...others],
-    merges, substitutions, labels, ungrouped: [...ungrouped], view };
+    merges, substitutions, labels, ungrouped: [...ungrouped], view, ruleSet, setName };
   const editKey = JSON.stringify(edits);
   const expandedKey = JSON.stringify([...expanded]);
   // Each step carries the name of its change (``describeEdit``: { label, detail }, null for a change that is not of the
@@ -322,7 +358,12 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   useEffect(() => {
     const before = undoBase.current;
     undoBase.current = { key: editKey, edits, expanded: [...expanded] };
-    if (amendStep.current && before && before.key !== editKey) amendStep.current = false;
+    if (seedStamp !== seeded.current && root) {
+      seeded.current = seedStamp;
+      amendStep.current = false;
+      setUndoSteps(seedSteps(undoBase.current, { setName: picks.setName(null), rules: picks.rulesOf(null) }, stepOrder));
+      setRedoSteps([]);
+    } else if (amendStep.current && before && before.key !== editKey) amendStep.current = false;
     else if (before && before.key !== editKey && before.edits.root) {
       const names = namesBefore.current;
       const step = { ...before, change: nextLabel.current || describeEdit(before.edits, edits, names), made: nextMade.current };
@@ -331,7 +372,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     }
     nextLabel.current = null;
     nextMade.current = null;
-  }, [editKey, expandedKey]);
+  }, [editKey, expandedKey, seedStamp]);
   // Back or forward to the state after ``target`` steps (the undo steps' count then): Ctrl+Z, the Undo buttons and the breadcrumb
   function travel(target) {
     const undo = [...undoSteps], redo = [...redoSteps];
@@ -344,26 +385,25 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     return true;
   }
   const undoLast = () => travel(undoSteps.length - 1);
-  // ← of the header: back to the process shown before (*Use in this tab*: a double-click, Enter, the search), as it was
-  const previous = root ? undoSteps.findLastIndex((s) => s.edits.root.index !== root.index) : -1;
-  const goBack = previous >= 0 ? () => travel(previous) : null;
   function restoreStep(step) {
     undoBase.current = step;
     const e = step.edits;
     setRoot(e.root); setAmount(e.amount);
     {
       picks.setMethod(e.method); picks.setChartMethods(e.chartMethods);
+      // the rules go back to the set they were in (not another one chosen since)
       const shared = e.rules.filter((r) => r.scope === "*");
-      if (!sameJson(shared, picks.rules)) picks.setRules(shared);
+      if (picks.sets[e.setName] && !sameJson(shared, picks.sets[e.setName])) picks.setRulesOf(e.setName, shared);
     }
+    setRuleSet(e.ruleSet ?? null);
     setOwnRules(e.rules.filter((r) => r.scope !== "*"));
     setCutoff(e.cutoff); setCutoffBasis(e.cutoffBasis); setView(e.view);
     setPinned(new Set(e.pinned)); setOthers(new Set(e.others)); setMerges(e.merges); setSubstitutions(e.substitutions); setLabels(e.labels);
     setUngrouped(new Set(e.ungrouped)); setExpanded(new Set(step.expanded)); setSelection(new Set());
     return true;
   }
-  // The tree and its steps rewritten by a change that cancels or updates a step (``done``, of steps.js), with nothing
-  // left to redo; false when there is no such step (``done`` null): the change is then made, as a step of its own
+  // The tree and its steps rewritten by a change that cancels, updates, moves or removes one (``done``, of steps.js), with
+  // nothing left to redo; false when there is no such step (``done`` null): the change is then made, as a step of its own
   function rewrite(done) {
     if (!done) return false;
     adopt(done.now);
@@ -384,15 +424,21 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     if (changed("ungrouped")) setUngrouped(new Set(e.ungrouped));
     if (changed("substitutions")) setSubstitutions(e.substitutions);
     if (changed("labels")) setLabels(e.labels);
+    if (changed("ruleSet")) setRuleSet(e.ruleSet ?? null);
     undoBase.current = step;
   }
 
+  // The order the steps apply in: that of the history, after what was kept from before it
+  const made = orderKeys(undoSteps, { edits });
+  const order = [...stepOrder.filter((k) => !made.includes(k)), ...made];
+  const orderKey = JSON.stringify(order);
   const viewState = (exp = expanded) => ({
-    root: [root.index], amount, expanded: [...exp], rules: [...(view.groupByRules === false ? [] : rules), ...flowRulesOf(view)], cutoff: cutoffValue(cutoff, cutoffBasis), cutoff_basis: cutoffBasis, method, methods: chartMethods,
+    root: [root.index], amount, expanded: [...exp], rules: [...(view.groupByRules === false ? [] : setRulesOfTab), ...ownRules, ...flowRulesOf(view)],
+    steps: order, group_flows: view.groupFlows !== false, cutoff: cutoffValue(cutoff, cutoffBasis), cutoff_basis: cutoffBasis, method, methods: chartMethods,
     pinned: [...pinned], others: [...others], merges, ungrouped: [...ungrouped],
     substitutions, group_products: view.groupProducts, collapse_singletons: view.collapseSingletons,
     colour_rules: rules,
-    attribution: picks.attribution,
+    attribution: "first_match",  // always, in Explore; By rule and Compare have the choice
   });
 
   useEffect(() => {
@@ -402,13 +448,13 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       .then((d) => { if (!cancelled) { setData(d); setError(null); } })
       .catch((e) => !cancelled && setError(e.message));
     return () => { cancelled = true; };
-  }, [root, amount, method, picks.attribution, cutoff, cutoffBasis, expanded, rules, chartMethods, pinned, others, merges, ungrouped, substitutions, ...TREE_OPTIONS.map((k) => view[k]), info]);
+  }, [root, amount, method, cutoff, cutoffBasis, expanded, rules, chartMethods, pinned, others, merges, ungrouped, substitutions, orderKey, ...TREE_OPTIONS.map((k) => view[k]), info]);
   // The tab's state is kept for the next visit (renaming does not reload the rows)
   useEffect(() => {
     if (!root || !info) return;
-    onSave(id, { root, amount, method, cutoff, cutoffBasis, expanded: [...expanded], rules, chartMethods, ...pick(view, TREE_OPTIONS), pinned: [...pinned], others: [...others], merges, ungrouped: [...ungrouped], substitutions, labels,
+    onSave(id, { root, amount, method, cutoff, cutoffBasis, expanded: [...expanded], rules, chartMethods, ...pick(view, STEP_OPTIONS), pinned: [...pinned], others: [...others], merges, ungrouped: [...ungrouped], substitutions, labels, stepOrder: order, ruleSet, byRuleSet,
       layout: info.layout, methodName: info.methods[method]?.name, chartMethodNames: chartMethods.map((k) => info.methods[k]?.name) });
-  }, [root, amount, method, cutoff, cutoffBasis, expanded, rules, chartMethods, ...TREE_OPTIONS.map((k) => view[k]), pinned, others, merges, ungrouped, substitutions, labels, info]);
+  }, [root, amount, method, cutoff, cutoffBasis, expanded, rules, chartMethods, ...STEP_OPTIONS.map((k) => view[k]), pinned, others, merges, ungrouped, substitutions, labels, orderKey, ruleSet, byRuleSet, info]);
   function startRename(row) {
     if (!labelKey(row)) return;
     // The tree and Sankey views have no inline editor: ask
@@ -560,7 +606,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   }
   // A visible row, or one bundled in an others row (bundle windows follow the rows)
   const findRow = (rowId) => rowsById.get(rowId) || data.rows.flatMap((r) => r.members || []).find((m) => m.id === rowId);
-  // Open the tree down to a process found elsewhere (Whole product system panel)
+  // Open the tree down to a process found elsewhere (the ⌖ of a process in Impacts › By rule and By flow), Explore shown
   async function goTo(product, context = {}) {
     try {
       const found = await request("/api/locate", { ...viewState(), product, ...context });
@@ -572,6 +618,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       setPinned(new Set(found.pinned));
       setOthers(new Set(found.others));
       setFocus(found.target);
+      setExploreStamp((n) => n + 1);  // the window shows Explore, where it is
       clearTimeout(focusTimer.current);
       focusTimer.current = setTimeout(() => setFocus(null), 4000);
       setError(null);
@@ -640,14 +687,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     nextMade.current = { product: groupId };
     setUngrouped(new Set(grouped ? [...ungrouped].filter((id) => id !== groupId) : [...ungrouped, groupId]));
   }
-  // The changes of the Rules panel: removing a group of this tree there is ungrouping it
-  function editRules(next) {
-    const list = typeof next === "function" ? next(rules) : next;
-    const gone = rules.filter((r) => !list.includes(r));
-    if (list.length === rules.length - 1 && gone.length === 1 && gone[0].scope !== "*"
-      && rewrite(withoutGroup(undoSteps, undoBase.current, gone[0]))) return;
-    setRules(list);
-  }
   // Turning "group by product" on starts from a clean slate: the groups ungrouped before are grouped again
   const setDisplayView = (next) => { if (next.groupProducts && !view.groupProducts) setUngrouped(new Set()); setView(next); };
   // Saved views store names (method, process) as well as positions: node ids are
@@ -658,7 +697,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       format: "lca_viewer view", version: 2,
       model: { title: info.title, activities: info.activities },
       root, amount, method: info.methods[method].name, chartMethods: chartMethods.map((k) => info.methods[k].name),
-      cutoff: +cutoffValue(cutoff, cutoffBasis).toFixed(8), cutoffBasis, expanded: [...expanded], rules, pinned: [...pinned], others: [...others], merges, ungrouped: [...ungrouped], substitutions, labels,
+      cutoff: +cutoffValue(cutoff, cutoffBasis).toFixed(8), cutoffBasis, expanded: [...expanded], rules, pinned: [...pinned], others: [...others], merges, ungrouped: [...ungrouped], substitutions, labels, stepOrder: order,
       display: { ...pick(view, Object.keys(DEFAULT_VIEW)), recipe: view.recipe },
     };
   }
@@ -677,8 +716,39 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     setCutoff(defaultStart().cutoff);
     setCutoffBasis(defaultStart().cutoffBasis);
     picks.resetDefaults();
+    setStepOrder([]); setRuleSet(null); setByRuleSet(null);
+    seed();
     setUndo({ message: "Default settings loaded." });
   }
+  // The view options of this window, for another to copy: those of the strip, not what was made on rows (merges, hand
+  // groups, names, pins)
+  function viewOptions() {
+    const { naming, recipe, ...options } = ownView;
+    return { view: pick(options, Object.keys(DEFAULT_VIEW)), display, orientation, cutoff, cutoffBasis, ruleSet, order: viewKeys(order) };
+  }
+  function copyOptions(title, from) {
+    const before = { now: undoBase.current, steps: undoSteps, redo: redoSteps, order: stepOrder, display, orientation };
+    setView({ ...ownView, ...from.view });
+    setDisplay(from.display);
+    setOrientation(from.orientation);
+    if (from.cutoff !== cutoff || from.cutoffBasis !== cutoffBasis) { setPinned(new Set()); setOthers(new Set()); }
+    setCutoff(from.cutoff);
+    setCutoffBasis(from.cutoffBasis);
+    setRuleSet(from.ruleSet);
+    setStepOrder([...order.filter((k) => k.includes("/")), ...from.order]);
+    seed();
+    setUndo({ message: `View options copied from ${title}.`, undoable: true, back: () => {
+      restoreStep(before.now);
+      setUndoSteps(before.steps); setRedoSteps(before.redo); setStepOrder(before.order);
+      setDisplay(before.display); setOrientation(before.orientation);
+      return true;
+    } });
+  }
+  const copySources = () => {
+    const others = Object.entries(TAB_API).filter(([key, tab]) => key !== id && tab.title);
+    if (!others.length) return [{ label: "No other process window", disabled: true, run: () => {} }];
+    return others.map(([key, tab]) => ({ key, label: tab.title, run: () => copyOptions(tab.title, tab.options()) }));
+  };
   async function loadView(file) {
     try {
       const saved = JSON.parse(await file.text());
@@ -693,11 +763,15 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
         if (saved.method && methodNamed(info, saved.method) >= 0) picks.setMethod(methodNamed(info, saved.method));
         if (saved.chartMethods && named(saved.chartMethods).length) picks.setChartMethods(named(saved.chartMethods));
         const shared = (saved.rules || []).filter((r) => r.scope === "*");
-        if (shared.length && !sameJson(shared, picks.rules)) picks.loadSet(file.name.replace(/\.json$/i, "").replace(/^lca-view-/, ""), shared);
+        // the tree applies the file's rules: the set that has them, else a new one
+        const same = shared.length && Object.keys(picks.sets).find((n) => sameJson(picks.sets[n], shared));
+        setRuleSet(!shared.length ? null : same || picks.loadSet(file.name.replace(/\.json$/i, "").replace(/^lca-view-/, ""), shared));
       }
       setUndo({
         message: `View loaded from ${file.name}: its settings, rules and methods${sameModel ? "" : " — saved from another model: expansions, pins, moved rows, merges and names were not restored"}.`,
       });
+      if (root && target.index !== root.index) onLeave(id);
+      seed();
       setRoot(target);
       setAmount(saved.amount ?? 1);
       // A share is saved as a fraction (version 2), "top n" as its count
@@ -711,6 +785,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       setUngrouped(new Set(sameModel ? saved.ungrouped || [] : []));
       setSubstitutions(sameModel ? saved.substitutions || {} : {});
       setLabels(sameModel ? saved.labels || {} : {});
+      setStepOrder(sameModel ? saved.stepOrder || [] : []);
       if (saved.display) {
         // Views saved before the columns menu have a Comments switch
         const { comments, ...display } = saved.display;
@@ -729,7 +804,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   function useRow(row, inTab = false) {
     if (row.kind === "process" && row.meta) {
       if (inTab) onOpenTab(id, row.meta);
-      else if (row.meta.index !== root?.index) selectRoot(row.meta);
+      else onReplace(id, row.meta);
       return true;
     }
     if (row.kind === "flow" && row.flow && tabUse) { tabUse.flow({ flow: row.flow.index }, inTab); return true; }
@@ -904,12 +979,12 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const tabUse = {
     process: (index, inTab) => activityOf(index, method).then((found) => {
       if (inTab) onOpenTab(id, found);
-      else if (found.index !== root?.index) selectRoot(found);
+      else onReplace(id, found);
     }).catch((e) => setError(e.message)),
-    flow: (target) => {
-      onOpenTab(id, { ...target, scope: root ? { index: root.index, name: root.name, location: root.location, amount } : null });
+    flow: (target, inTab) => {
+      (inTab ? onOpenTab : onReplace)(id, { ...target, scope: root ? { index: root.index, name: root.name, location: root.location, amount } : null });
     },
-    model: (m) => onOpenTab(id, { model: { method: m } }),
+    model: (m, inTab) => (inTab ? onOpenTab : onReplace)(id, { model: { method: m } }),
   };
   // The members of an others, merged or group row: a tool window of this tree (the objects are the workspace's windows)
   function renderWindow(p) {
@@ -919,7 +994,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
     const common = { key: p.key, target: t, win: stack.win(p), onClose: () => stack.close(p.key), onBack: stack.back(p) };
     if (bundle?.kind === "others") return html`<${MembersWindow} ...${common} row=${bundle} rows=${data.rows} rootImpact=${rootImpact}
         cutoff=${cutoff} cutoffBasis=${cutoffBasis} pinned=${pinned} setPinned=${setPinned} others=${others} setOthers=${setOthers} view=${view}
-        onMember=${(r) => { const next = infoTargetOf(r); if (next) follow(next); }} />`;
+        onMember=${(r) => { const next = infoTargetOf(r); if (next) follow(next); }} onUse=${useRow} />`;
     if (bundle?.parts) return html`<${MembersWindow} ...${common} row=${bundle} methodInfo=${methodInfo} rootImpact=${rootImpact}
         actions=${bundle.kind === "merged"
           ? html`<button onClick=${() => unmerge(bundle)} title="Split back into the original processes">Unmerge</button>`
@@ -929,7 +1004,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
             ${groupLocked(bundle) && html`<button disabled title=${GROUP_LOCKED}>Ungroup</button>`}`}
         onMember=${(part) => follow(part.flow !== undefined
           ? { flow: part.flow, activities: (bundle.emitters || []).map((m) => m.index) }
-          : { index: part.index, row: null, parents: suppliedTo(bundle, rowsById) })} />`;
+          : { index: part.index, row: null, parents: suppliedTo(bundle, rowsById) })}
+        onUse=${(part, inTab) => (part.flow !== undefined ? tabUse.flow({ flow: part.flow }, inTab) : tabUse.process(part.index, inTab))} />`;
     return null;
   }
   // The options of the view: in the view options strip (View)
@@ -941,15 +1017,35 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       onChange=${(e) => changeCutoffMode(e.target.value)}>
       ${Object.entries(CUTOFF_MODES).map(([key, mode]) => html`<option value=${key} title=${mode.hint}>${mode.label}</option>`)}
     </select>`;
-  // The breadcrumb: the process the steps start from, then the steps of the tree; those undone are ahead (greyed)
+  // The Steps panel: the process the steps start from, then the changes of the tree; those undone are ahead (greyed).
   const start = undoSteps[0]?.edits.root || root;
   const crumbs = root ? [
     { label: start.index === root.index && data.rows[0] ? rowNames(data.rows[0], rowsById, view).main : start.name,
       detail: `${start.name} (${start.location}): the tree as it started`, target: 0 },
-    ...undoSteps.map((s, i) => s.change && { ...s.change, target: i + 1 }),
-    ...[...redoSteps].reverse().map((r, j) => r.change && { ...r.change, target: undoSteps.length + j + 1, ahead: true }),
+    ...undoSteps.map((s, i) => s.change && { ...s.change, icon: stepIcon(s.change), target: i + 1 }),
+    ...[...redoSteps].reverse().map((r, j) => r.change && { ...r.change, icon: stepIcon(r.change), target: undoSteps.length + j + 1, ahead: true }),
   ].filter(Boolean) : [];
   const shownAt = Math.max(...crumbs.filter((c) => c.target <= undoSteps.length).map((c) => c.target), 0);
+
+  // Moved or removed, as indexes of the history (undoSteps): those of the crumbs are their targets less one
+  crumbs.forEach((c) => { c.movable = !c.ahead && c.target > 0; });
+  function replay(change) {
+    const history = undoSteps.map((_, i) => i);
+    setUndo(null);
+    rewrite(replaySteps(undoSteps, undoBase.current, change(history)));
+  }
+  function moveStep(from, to) {
+    const moved = crumbs[from].target - 1;
+    const before = crumbs[to]?.movable ? crumbs[to].target - 1 : undoSteps.length;
+    replay((history) => {
+      const rest = history.filter((i) => i !== moved);
+      rest.splice(before >= history.length ? rest.length : rest.indexOf(before), 0, moved);
+      return rest;
+    });
+  }
+  const removeStep = (c) => replay((history) => history.filter((i) => i !== c.target - 1));
+  const stepsPanel = root && html`<${StepsPanel} crumbs=${crumbs} at=${shownAt} onGo=${(c) => { setUndo(null); travel(c.target); }}
+    onMove=${moveStep} onRemove=${removeStep} open=${stepsOpen ?? crumbs.length > 1} setOpen=${setStepsOpen} />`;
 
   // *Default columns* of the list: those of Settings › View options 
   const defaultColumns = defaultView().columns;
@@ -957,13 +1053,16 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
   const viewStrip = html`<${ViewStrip} strip=${strip} defaultColumns=${defaultColumns}
     display=${display} setDisplay=${setDisplay} cutoff=${cutoffBare} cutoffText=${`${cutoff} ${CUTOFF_MODES[cutoffBasis].unit}`}
     bar=${{ view, setView: setDisplayView, fields: info.group_by_fields, legend: colorLegend(allData.rows, view),
-      onPick: picks.pickColor, onColours: picks.showColours }}
+      onPick: picks.pickColor, onColours: picks.showColours,
+      ruleSet: html`<${RuleSetSelect} picks=${picks} value=${ruleSet} onChange=${setRuleSet} />` }}
     actions=${html`
       <button class="icon-plain" disabled=${!root} onClick=${resetView} aria-label="Reset the view" title="Reset: the process alone, undoable"><${ResetIcon} /></button>
-      <${SaveMenu} icon disabled=${!root} onSave=${exportView} onLoad=${loadView} onCopy=${copyView} onDefaults=${loadDefaults} />`} />`;
+      <${SaveMenu} icon disabled=${!root} onSave=${exportView} onLoad=${loadView} onCopy=${copyView} onDefaults=${loadDefaults} sources=${copySources} />`} />`;
   // The tree, the first panel of the process of the tab (its window's panels are the others)
+  const stepsAt = useStepsPlace();
   const treeNode = html`
     ${viewStrip}
+    <div class=${`explore-body ${stepsAt}`}>
     <section class="tree-section" ref=${treeSection} onMouseDown=${() => { setKeyboardOwner(id); }}>
           ${undo && html`<${Notice} place="tree" message=${undo.message} action=${undo.undoable ? "Undo" : null}
             onAction=${() => { const { back } = undo; setUndo(null); if (!back?.()) undoLast(); }} onDismiss=${() => setUndo(null)} />`}
@@ -988,7 +1087,6 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
           <div class="toolbar"><span class="hint">
             ${root ? `Total: ${fmt(rootImpact)} ${methodInfo.unit}` : ""}
           </span>
-            ${crumbs.length > 1 && html`<${Breadcrumb} crumbs=${crumbs} at=${shownAt} onGo=${(c) => { setUndo(null); travel(c.target); }} />`}
             ${selectedTotals.count > 0 && html`
               <span class="spacer"></span>
               <span class="hint selected-total" title="Selected processes, merged processes and groups of processes: a row inside another selected one is not counted again">
@@ -998,7 +1096,9 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
               <span class="spacer"></span>
               <${TreeExport} data=${allData} info=${info} method=${method} view=${view} />`}
           </div>
-        </section>`;
+        </section>
+      ${stepsPanel}
+    </div>`;
   // What the docked process window of the tab has more than a floating one (``treePanels`` of ProcessWindow; the tree's export is at the foot of its
   // Explore panel, above): the multi indicator chart and table in Characterisation, and the Impacts panel (what
   // the right sidebar of View mode held: the process, flow, uncharacterised and rules contributions of the tab's process
@@ -1010,7 +1110,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       onLocate=${goTo} onInfo=${openProcessInfo} onFlowInfo=${showFlowInfo} rules=${rules} setRules=${setRules} />`,
     missing: () => html`<${UncharacterisedPanel} info=${info} root=${root} amount=${amount} method=${method}
       chartMethods=${chartMethods} onFlowInfo=${showFlowInfo} />`,
-    global: () => html`<${GlobalPanel} info=${info} root=${root} amount=${amount} method=${method} rules=${rules} view=${view}
+    global: () => html`<${GlobalPanel} info=${info} root=${root} amount=${amount} method=${method} rules=${picks.rulesOf(byRuleSet)} view=${view}
+      ruleSetSelect=${html`<${RuleSetSelect} picks=${picks} value=${byRuleSet} onChange=${setByRuleSet} />`}
       rule=${picks.attribution} setRule=${picks.setAttribution} onLocate=${goTo} onInfo=${openProcessInfo} />`,
   }[contributionTab];
   const treePanels = {
@@ -1026,8 +1127,8 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
       ${root
         ? html`<${ProcessWindow} windowKey=${float ? float.key : id} docked=${!float} active=${visible} tree=${treeNode} target=${{ index: root.index, row: null, ...(float ? float.target : {}) }}
             win=${float ? float.win : {}} model=${info} onDock=${float ? float.onDock : undefined}
-            method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${float ? float.onClose : () => {}} onBack=${goBack || (float ? float.onBack : null)}
-            onUseAsRoot=${float ? float.useInTab : selectRoot} onOpenTab=${(r, place) => onOpenTab(id, r, place)} root=${root} amount=${amount}
+            method=${method} methodInfo=${methodInfo} rootImpact=${rootImpact} rowsById=${rowsById} onClose=${float ? float.onClose : () => {}} onBack=${onBack || (float ? float.onBack : null)}
+            onUseAsRoot=${float ? float.useInTab : (found) => onReplace(id, found)} onOpenTab=${(r, place) => onOpenTab(id, r, place)} root=${root} amount=${amount}
             onFollow=${(next) => openInfo(next)} onGoTo=${(index) => goTo(index)}
             explore=${exploreStamp} onDown=${() => {  // ↓ on the panel selection: back to the tree, on its top row
               setKeyboardOwner(id);
@@ -1038,7 +1139,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onNew
         : !float && treeNode}
       ${floating.length > 0 && html`<${PagePortal}>${floating.map(renderWindow)}<//>`}
       <${Portal} slot=${`groups-${id}`}>
-        <${GroupPanel} info=${info} rules=${rules} setRules=${editRules} view=${view} setView=${setView}
+        <${GroupPanel} info=${info} rules=${panelRules} setRules=${setPanelRules} view=${view} setView=${setView}
           selectedRow=${selectedRows.length === 1 ? selectedRows[0] : null}
           shared=${{ set: picks.set }} extras=${ruleExtras(picks)} />
       <//>

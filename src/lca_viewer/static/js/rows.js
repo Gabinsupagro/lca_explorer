@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Adrien Burg and LCA Explorer contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Rows of the tree as data (glossary 3.3, 3.4): columns, the default view, cut-off, sections, *Organise by*, grouping of rows, others, frontier, row labels. No components.
+// Rows of the tree as data (glossary 3.3, 3.4): columns, the default view, cut-off, sections, *Section by*, grouping of rows, others, frontier, row labels. No components.
 import { count, fmtAmount, unit } from "./format.js";
 import { loadSetting } from "./prefs.js";
 import { groupColors } from "./colors.js";
@@ -14,7 +14,7 @@ export {
   DEFAULT_RULE_LABELS, DEFAULT_START, DEFAULT_VIEW, defaultRules, defaultStart, defaultView, DISPLAYS, FLOW_TYPES, flowGrouping, flowRulesOf, flowTypeOf, frontier, groupingOf,
   hasDetails, inOthers, isFlowRow, labelKey, movable, oneGrouping, ORGANIZE, ORGANIZE_FLOWS, ORGANIZE_FLOWS_HINTS,
   ORGANIZE_HINTS, organizeLabel, organizing, ownerOf, pick, processGrouping, recordedFields, rowAmount, sectionOf, selectedProcessTotals,
-  shareBasisOf, shareOf, shortLabel, splitRows, TREE_OPTIONS, withLabels, withOrganize, withoutOthers
+  shareBasisOf, shareOf, shortLabel, splitRows, STEP_OPTIONS, TREE_OPTIONS, withLabels, withOrganize, withoutOthers
 };
 
 const movable = (r) => r.depth > 0 && r.kind !== "others";
@@ -104,7 +104,7 @@ const DEFAULT_CUTOFF = 0;
 // list (a switch is kept as "1"/"0", a list as JSON, a text as it is)
 const DEFAULT_VIEW = {
   naming: "full", organize: "none", organizeFlows: "compartment", hideOthers: false, groupProducts: false, groupByRules: false, groupSubstance: false,
-  groupCompartment: false, groupSubcompartment: false, groupFields: [], collapseSingletons: false, groupColors: false, colorBy: "group",
+  groupCompartment: false, groupSubcompartment: false, groupFields: [], collapseSingletons: false, groupFlows: true, groupColors: false, colorBy: "group",
   columns: DEFAULT_VIEW_COLUMNS,
 };
 // The displays of a tab's tree (``display``): [key, label, hint]
@@ -128,7 +128,9 @@ function defaultStart() {
   };
 }
 // The options the rows of a tree depend on (sent to /api/rows): kept with each tab, for the comparison of the tabs' trees
-const TREE_OPTIONS = ["groupProducts", "groupByRules", "groupSubstance", "groupCompartment", "groupSubcompartment", "groupFields", "collapseSingletons"];
+const TREE_OPTIONS = ["groupProducts", "groupByRules", "groupSubstance", "groupCompartment", "groupSubcompartment", "groupFields", "collapseSingletons", "groupFlows"];
+// The view options that are steps of a tree (the *Steps* panel): kept with each tab, and never taken from another
+const STEP_OPTIONS = [...TREE_OPTIONS, "hideOthers", "organize", "organizeFlows", "groupColors", "colorBy"];
 const pick = (object, keys) => Object.fromEntries(keys.filter((k) => k in object).map((k) => [k, object[k]]));
 // The rules a workspace starts with (unless Settings › Rules says otherwise: ``defaultRuleSet``)
 const DEFAULT_RULE_LABELS = ["Transport", "Electricity", "Heat & fuels", "Infrastructure", "Waste treatment"];
@@ -146,13 +148,13 @@ function flowTypeOf(r) {
   // a negative input of a product (not a waste): an avoided product
   return (r.kind === "process" ? r.amount : part ? part.amount : r.amount) < 0 ? "avoided" : "technosphere";
 }
-// Organise by: below each row, its rows in sections, the list showing a heading for each; nothing is summed or hidden
+// Section by: below each row, its rows in sections, the list showing a heading for each; nothing is summed or hidden
 // (Group by makes rows). One choice for the rows below a process (``view.organize``) and one for the elementary flows of
 // a direct emissions row (``view.organizeFlows``), "none" for neither. *Type*: the sections of the form of a new process
 // (and the flow type colours), in that order; the others are in the order of their largest row. The others rows come
 // last, with no heading.
 const ORGANIZE = { type: "Type", location: "Location", activity_type: "Activity type" };
-// The fields of the processes that Organise by and Color by offer besides the location: those of ``fields`` (the fields
+// The fields of the processes that Section by and Color by offer besides the location: those of ``fields`` (the fields
 // of the database open: it offers only what its processes record)
 const recordedFields = (fields) => (fields || []).filter((f) => ["activity_type", "isic_division", "cpc_section"].includes(f)
   || f.startsWith(CLASSIFICATION));
@@ -209,7 +211,7 @@ function groupingOf(view) {
 const processGrouping = (k) => ({ groupProducts: k === "product", groupFields: k && k !== "product" ? [k] : [] });
 const flowGrouping = (k) => ({ groupSubstance: k === "name", groupCompartment: k === "compartment", groupSubcompartment: k === "subcompartment" });
 const oneGrouping = (view) => { const g = groupingOf(view); return { ...view, ...processGrouping(g.processes), ...flowGrouping(g.flows) }; };
-// Views kept before Organise by: *Split by type* organised the rows by type
+// Views kept before Section by: *Split by type* organised the rows by type
 const withOrganize = (view, kept) => (kept.splitByType && !("organize" in kept) ? { ...view, organize: "type", organizeFlows: "type" } : view);
 // Hide others: the others rows and what an expanded one shows below it (its members, and their own rows). The rows are
 // in display order, so what is below a row is what follows it, deeper.

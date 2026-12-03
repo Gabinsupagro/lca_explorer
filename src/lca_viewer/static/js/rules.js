@@ -16,10 +16,9 @@ import { Popover } from "./overlays.js";
 import { MenuSelect } from "./menus.js";
 import { Fold } from "./controls.js";
 import { ListView } from "./list.js";
-import { AttributionSwitch } from "./impacts.js";
 
 export {
-  currentRule, defaultRuleSet, GroupPanel, namedGroups, PaletteSwitch, presetRules, PRESETS, ruleExtras, ruleKey, SetMenu
+  currentRule, defaultRuleSet, GroupPanel, namedGroups, PaletteSwitch, presetRules, PRESETS, ruleExtras, ruleKey, RuleSetSelect, SetMenu
 };
 
 // ---------------------------------------------------------------- grouping panel
@@ -90,7 +89,7 @@ const presetOf = (r) => r.target !== "flows" && r.predicate
   && PRESETS.find((p) => JSON.stringify(p.rule.predicate) === JSON.stringify(r.predicate));
 
 const RULES_TIP = "Rules bundle rows into groups, in list order: the first rule that matches takes a process. Shared by all tabs. Numbers never change.";
-const RULE_SET_TIP = "A named list of rules. The one in use is shared by all tabs.";
+const RULE_SET_TIP = "A named list of rules. Explore, By rule and Compare each use the default set, or the one chosen there.";
 
 // A rule's query as the builder's conditions (null: it cannot say it, as a nested query)
 function queryOf(predicate) {
@@ -273,7 +272,6 @@ function GroupPanel({ info, rules, setRules, selectedRow, view, setView, shared,
 
   return html`
     <div class="panel">
-      ${extras?.attribution}
       <${Fold} id="active" title="Active rules" actions=${html`<${Popover} text=${RULES_TIP} label="How rules work" />
         ${rules.length > 1 && html`<button class="link" onClick=${() => { setRules([]); stopEdit(); }}>remove all</button>`}`}>
       ${rules.length > 0 && html`
@@ -406,14 +404,23 @@ function PaletteSwitch({ palette, setPalette, palettes, addPalette, customized }
       </div>`}`;
 }
 
-// The Rules panel keeps these next to its rules (the attribution, the rule set, the colours picked), made where the picks is known
+// The Rules panel keeps these next to its rules (the rule set edited, whether it is the default, the colours picked),
+// made where the picks is known
 const ruleExtras = (picks) => ({
   pickColor: picks.pickColor,
-  attribution: html`<${AttributionSwitch} rule=${picks.attribution} setRule=${picks.setAttribution} />`,
   ruleSet: html`<div class="view-group rule-set-bar" role="group" aria-label="Rule set">
     <span class="view-group-label">Rule set</span><${SetMenu} picks=${picks} /><${Popover} text=${RULE_SET_TIP} label="What a rule set is" />
+    ${picks.set === picks.defaultSet ? html`<span class="tag-chip" title="Views use this set unless another is chosen in them">default</span>`
+      : html`<button class="link" onClick=${picks.useByDefault} title=${`The default is ${picks.defaultSet}`}>Use by default</button>`}
   </div>`,
 });
+// The rule set a view applies: the default one (followed when it changes) or one chosen here (``value``, null: default)
+function RuleSetSelect({ picks, value, onChange }) {
+  const chosen = value && value in picks.sets ? value : "";
+  return html`<${MenuSelect} className="rule-set-menu" label="Rule set of this view" title=${RULE_SET_TIP} value=${chosen}
+    onChange=${(name) => onChange(name || null)}
+    options=${[{ value: "", label: `Default (${picks.defaultSet})` }, ...Object.keys(picks.sets).map((name) => ({ value: name, label: name }))]} />`;
+}
 
 // The rule sets of the workspace: the one in use, new / copy / rename / delete. ``note``: what a change here applies to.
 function SetMenu({ picks, onEdit }) {
@@ -428,7 +435,7 @@ function SetMenu({ picks, onEdit }) {
       { label: "Copy…", title: "A new rule set with the rules of this one", run: () => { const n = ask("Name of the copy", `${picks.set} copy`); if (n) picks.addSet(n, true); } },
       { label: "Rename…", run: () => { const n = ask("New name of the rule set", picks.set); if (n && n !== picks.set) picks.renameSet(n); } },
       { label: "Delete…", danger: true, disabled: names.length < 2, title: names.length < 2 ? "The only rule set: make another first" : "Delete this rule set",
-        run: () => window.confirm(`Delete the rule set ${picks.set}? The tabs that follow it move to another set.`) && picks.deleteSet() },
+        run: () => window.confirm(`Delete the rule set ${picks.set}? The views that use it go to the default set.`) && picks.deleteSet() },
       ...(onEdit ? [{ separator: true }, { label: `Edit the rules of ${picks.set}…`, run: onEdit }] : []),
     ]} />`;
 }

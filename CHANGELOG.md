@@ -9,9 +9,31 @@ version, `main` can be ahead of it with work in progress.
 
 Changes on `dev`, not released yet.
 
+- **The same clicks on every row**: click selects, right-click opens the window, double-click uses it in the tab
+  (Ctrl/⌘: a new tab), now also in *Impacts* (*By process*, *By flow*, the processes of a group or flow), the members
+  window and the comparison lists. *Go to in tree* is the **⌖** of a process listed in *Impacts*, and shows *Explore*.
+- **Windows remember where you scrolled**: a tab shown again, a panel of a window or of the left sidebar shown again,
+  is where you left it, no longer back at the top.
+- **The breadcrumb is now a *Steps* panel**, at the right of the tree or below it: steps can be **moved** and
+  **removed**, and those that group or cut rows apply in their order. Grouping and *Rows* switches are steps too: turned
+  back, a switch removes its step; another choice takes its place.
+- The *Steps* panel lists **every option applied to the tree**, those kept from the last visit, a saved view or
+  *Settings* included. Folded, it is a column of the steps' icons, which go back, move and remove as well.
+- **A new tab or window takes no steps** from another (no more cut-off of the tab it was opened from); *Save ▾ › Copy
+  view options from* takes those of another process window.
+- ***Color by* and *Section by* are steps** too; the rule set of *Explore* is the arrow joined to its *Rules* button.
+- **A double-click (Enter) always replaces what the tab or window shows**, with a process, a flow or an impact model
+  alike (Ctrl/⌘: a new tab); ← of the header and back and forward of the title bar go through what it showed.
+- **Another process in a window is no step**: it takes the place of the first one, the view options staying; ← of the
+  header goes back to the process before.
+- *Organise by* is now **Section by**.
+- ***Group flows*** (*Rows*): off, the elementary flows of a process are rows beside its inputs.
+- **A rule set for each place that applies rules** (*Explore*, *Impacts › By rule*, compare windows), the default one
+  until you choose; the *Rules* panel sets the default. A tree is always attributed *first match*; the attribution is
+  chosen in *Impacts › By rule* and in compare windows.
+- A named rule makes its group even of a single process or flow, so it shows wherever it matches.
 - Fixed: with *First match* attribution, **flow rules group the direct emissions** also below a process that a rule
   took (they showed nowhere under it).
-- A **flow rule makes its group even for a single flow**, so it shows in the tree (processes still need two).
 - Fixed: the ***Rules* panel went blank** with a floating window in focus.
 - **The *Processes* panel** of the left sidebar lists all the processes of the project, as *Biosphere* lists the flows;
   words and filters narrow it. A double-click (Enter) opens a process in a new tab, on *Explore*; a right-click (Space)

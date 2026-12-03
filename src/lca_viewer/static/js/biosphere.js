@@ -46,7 +46,7 @@ function BiospherePanel({ info, shown, onOpenTab, onWindow, onManage }) {
   const [filters, setFilters] = useState(flowQuery);
   const [filterOn, toggleFilter] = useFilterShown("biosphere");
   const predicate = useMemo(() => (filterOn ? toPredicate(filters) : null), [filters, filterOn]);
-  const { found, error, stale } = useFound(shown ? { target: "flows", text: text.trim(), predicate, limit: LIMIT } : null);
+  const { found, error, stale } = useFound({ target: "flows", text: text.trim(), predicate, limit: LIMIT }, !shown);
   const flows = found?.results || [];
   const names = html`<${NameDisplay} kind="flow" info=${info} />`;
   // In the search box: ↓ goes to the first flow, Enter opens it

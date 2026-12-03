@@ -238,7 +238,8 @@ function SearchIcon({ size = 18 }) {
       <circle cx="6.8" cy="6.8" r="4.3" /><path d="M10 10l3.8 3.8" />
     </svg>`;
 }
-// The icons of the view options strip: one per section (``display``'s is that of the display shown: list, graph, sankey)
+// The icons of the view options strip: one per section (``display``'s is that of the display shown: list, graph, sankey);
+// and those of the steps (the *Steps* panel)
 const VIEW_ICONS = {
   list: "M2.5 3.5h11M4.5 6.5h9M6.5 9.5h7M4.5 12.5h9",
   graph: "M6 2.5h4v3H6zM2.5 10.5h4v3h-4zM9.5 10.5h4v3h-4zM8 5.5V8M4.5 10.5V8h7v2.5",
@@ -248,6 +249,13 @@ const VIEW_ICONS = {
   group: "M4.5 2.5H3v11h1.5M6.5 4.5h7M6.5 8h7M6.5 11.5h7",
   color: "M8 1.8a6.2 6.2 0 1 0 0 12.4c.9 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2s.6-1.3 1.5-1.3h1.6a2.5 2.5 0 0 0 2.5-2.5C14.2 4.1 11.4 1.8 8 1.8ZM4.6 7.4h.01M6.4 4.6h.01M9.6 4.4h.01",
   rows: "M2.5 3.5h11M2.5 7h11M2.5 10.5h5M10 10l3.5 3.5M13.5 10 10 13.5",
+  // the steps of what is made on rows
+  merge: "M2.5 3.5h2c3 0 3 4.5 6 4.5h3M2.5 12.5h2c3 0 3-4.5 6-4.5M11 5.5 13.5 8 11 10.5",
+  others: "M2.5 3.5h11M2.5 7h11M3.5 11.5h.01M8 11.5h.01M12.5 11.5h.01",
+  pin: "M5.5 2.5h5M6.5 2.5v4L4.5 9.5h7L9.5 6.5v-4M8 9.5v4",
+  rename: "M2.8 13.2l.7-3 7.4-7.4a1.6 1.6 0 0 1 2.3 2.3l-7.4 7.4zM9.8 3.9l2.3 2.3",
+  replaced: "M2.5 5.5h10l-2.5-2.5M13.5 10.5h-10l2.5 2.5",
+  reset: "M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 2.5v3h3",
 };
 function ViewIcon({ name }) {
   return html`<svg class="view-icon" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor"
