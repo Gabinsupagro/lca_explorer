@@ -40,32 +40,32 @@ your Brightway (v2.5) project folder.
 
 <table>
 <tr>
-<td width="50%"><a href="docs/img/gallery/01-process-tree.png"><img src="docs/img/gallery/01-process-tree.png" alt="Custom view: the process tree with colour-coded rules, the view options and the contribution chart"></a><br><b>Custom view</b>: the expandable tree with the groups of your rules in colour, the view options, and the chart of what the tree shows.</td>
-<td width="50%"><a href="docs/img/gallery/02-sankey.png"><img src="docs/img/gallery/02-sankey.png" alt="Sankey view"></a><br><b>Sankey view</b>: band thickness is proportional to impact.</td>
+<td width="50%"><a href="docs/img/gallery/01-process-tree.png"><img src="docs/img/gallery/01-process-tree.png" alt="Explore"></a><br><b>Explore</b>: the expandable tree with the groups of your rules in colour, the view options, and the <i>Steps</i> applied to it.</td>
+<td width="50%"><a href="docs/img/gallery/02-sankey.png"><img src="docs/img/gallery/02-sankey.png" alt="Sankey display"></a><br><b>Sankey display</b>: band thickness is proportional to impact.</td>
 </tr>
 <tr>
 <td><a href="docs/img/gallery/03-tree-graph.png"><img src="docs/img/gallery/03-tree-graph.png" alt="Graph display"></a><br><b>Graph display</b>: the product system as nodes and links.</td>
-<td><a href="docs/img/gallery/04-rules.png"><img src="docs/img/gallery/04-rules.png" alt="Rules"></a><br><b>Rules</b>: the attribution rule, the active rules, quick rules, and your own rules from a query or a field.</td>
+<td><a href="docs/img/gallery/04-rules.png"><img src="docs/img/gallery/04-rules.png" alt="Rules"></a><br><b>Rules</b>: the active rules, the rule set, quick rules and your own rules, beside the tree they group.</td>
 </tr>
 <tr>
-<td><a href="docs/img/gallery/05-rules-contributions.png"><img src="docs/img/gallery/05-rules-contributions.png" alt="Rules contributions"></a><br><b>Rules contributions</b>: how much electricity, transport, fertilisers... anywhere upstream, by your rules.</td>
-<td><a href="docs/img/gallery/06-flow-contribution.png"><img src="docs/img/gallery/06-flow-contribution.png" alt="Flow contribution"></a><br><b>Flow contribution</b>: the score split by elementary flow, by substance, compartment or subcompartment.</td>
+<td><a href="docs/img/gallery/05-rules-contributions.png"><img src="docs/img/gallery/05-rules-contributions.png" alt="Impacts by rule"></a><br><b>Impacts by rule</b>: how much electricity, transport, fertilisers... anywhere upstream, by your rules.</td>
+<td><a href="docs/img/gallery/06-flow-contribution.png"><img src="docs/img/gallery/06-flow-contribution.png" alt="Impacts by flow"></a><br><b>Impacts by flow</b>: the score split by elementary flow, by substance, compartment or subcompartment.</td>
 </tr>
 <tr>
-<td><a href="docs/img/gallery/07-search-filters.png"><img src="docs/img/gallery/07-search-filters.png" alt="Search with filters"></a><br><b>Search with filters</b>: location, CPC and ISIC codes... the (i) lists the values, with names for the codes.</td>
-<td><a href="docs/img/gallery/08-alternatives.png"><img src="docs/img/gallery/08-alternatives.png" alt="Alternative producers"></a><br><b>Alternative producers</b>: the panels of a process (tree, used by, alternatives, description, metadata) are the first line of its tab, and of its window (right-click a process).</td>
+<td><a href="docs/img/gallery/07-search-filters.png"><img src="docs/img/gallery/07-search-filters.png" alt="Search with filters"></a><br><b>Search with filters</b>: location, CPC and ISIC codes... the <b>?</b> lists the values, with names for the codes.</td>
+<td><a href="docs/img/gallery/08-alternatives.png"><img src="docs/img/gallery/08-alternatives.png" alt="Alternatives"></a><br><b>Alternatives</b>: the other processes making the same product, with their impact against the current one.</td>
 </tr>
 <tr>
-<td><a href="docs/img/gallery/09-split-views.png"><img src="docs/img/gallery/09-split-views.png" alt="Split views"></a><br><b>Split screens and tabs</b>: several process views at once, one rule set for all; save and load views.</td>
-<td><a href="docs/img/gallery/10-compare.png"><img src="docs/img/gallery/10-compare.png" alt="Compare contributions"></a><br><b>Compare contributions</b>: several processes side by side, broken down by rule, flow, custom view or activity.</td>
+<td><a href="docs/img/gallery/09-split-views.png"><img src="docs/img/gallery/09-split-views.png" alt="Split screens and tabs"></a><br><b>Split screens and tabs</b>: process and compare windows side by side, docked in panes or floating.</td>
+<td><a href="docs/img/gallery/10-compare.png"><img src="docs/img/gallery/10-compare.png" alt="Compare contributions"></a><br><b>Compare contributions</b>: a compare window with its own list, broken down by rule, flow, <i>Explore</i> or content.</td>
 </tr>
 <tr>
 <td><a href="docs/img/gallery/11-compare-difference.png"><img src="docs/img/gallery/11-compare-difference.png" alt="Cascade"></a><br><b>Cascade</b>: what makes one process differ from another, step by step.</td>
-<td><a href="docs/img/gallery/12-load-database.png"><img src="docs/img/gallery/12-load-database.png" alt="Projects"></a><br><b>Projects</b>: your Brightway projects and their databases, most recent first.</td>
+<td><a href="docs/img/gallery/12-load-database.png"><img src="docs/img/gallery/12-load-database.png" alt="Projects"></a><br><b>Projects</b>: your Brightway projects, each opened with all its databases.</td>
 </tr>
 <tr>
-<td><a href="docs/img/gallery/13-add-database.png"><img src="docs/img/gallery/13-add-database.png" alt="Add a database"></a><br><b>Add a database</b> to a project: from ecoSpold2, SimaPro CSV, ecoinvent or the Brightway repository.</td>
-<td><a href="docs/img/gallery/14-new-process.png"><img src="docs/img/gallery/14-new-process.png" alt="New process"></a><br><b>Create and edit processes</b> in your project.</td>
+<td><a href="docs/img/gallery/13-add-database.png"><img src="docs/img/gallery/13-add-database.png" alt="Add a database"></a><br><b>Add a database</b>: to a project: from ecoSpold2, SimaPro CSV, BAFU, ecoinvent, the Brightway repository or another project.</td>
+<td><a href="docs/img/gallery/14-new-process.png"><img src="docs/img/gallery/14-new-process.png" alt="Edit processes"></a><br><b>Edit processes</b>: create or edit a process in its window; changes are staged, previewed, then written to Brightway.</td>
 </tr>
 </table>
 
