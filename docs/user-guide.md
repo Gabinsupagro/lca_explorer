@@ -59,7 +59,8 @@ create datasets, add Agribalyse, run it on a shared server, set it up by hand an
   above a tree; **v** takes you there. **Ctrl/⌘ + ←** hides or shows the left sidebar's panel. The tabs closed are behind
   the clock of the title bar, at the top.
 - The **display** of the tree (view options) is **List** (a table), **Graph** (nodes and links) or **Sankey**.
-  Expand with ▸ or ±.
+  Expand with ▸ or ±. With the Graph and the Sankey, **Values** (view options) writes each impact as a share (%) or in
+  the unit of the method (kg CO2-Eq, kg N-Eq…).
   The list's columns are under *Display* too (*Columns ▾*). Settings › *View options* chooses what a new tab starts with,
   its columns included, and the columns of the *Exchanges* panel, *Used by*, *Alternatives* and *Uncharacterised flows*.
 - **Group / Merge**: Ctrl/⌘-click sibling rows, then *Group* (bundle them

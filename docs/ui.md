@@ -384,7 +384,9 @@ what: [`static/CLAUDE.md`](../src/lca_viewer/static/CLAUDE.md)), API in `src/lca
   The **view options** belong to each process tab: the **view options strip** at the top of its *Explore* panel
   (`ViewStrip`, `js/tree.js`), docked tab and floating process window alike. One line of icons, one per section and in
   this order: *Display* (its icon is the display shown: List / Graph / Sankey), *Cut-off* (with its value), *Section
-  by*, *Group by*, *Color by*, *Rows* (a dot when something is chosen); each icon's tip names the section and what it
+  by*, *Group by*, *Color by*, *Rows* (a dot when something is chosen), and with the *Graph* and *Sankey* displays
+  *Values* (what a box or bar writes for its impact: its share, or the amount in the unit of the main model; the gauges,
+  band and edge widths stay shares; the list has both columns, so no *Values*); each icon's tip names the section and what it
   is set to. A click on an icon shows that section's choices under the line (*Display*: List, Graph, Sankey), one
   section at a time; a click again or Esc hides them. With the *List* display, *Display* also has *Columns ▾*: the
   tree's columns menu, as on a right-click of its headers; its *Default columns* shows those of Settings. *Reset* and *Save ▾* are icons at the end of the line (Save's

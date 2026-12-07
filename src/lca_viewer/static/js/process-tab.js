@@ -1064,7 +1064,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onRep
   // *Default columns* of the list: those of Settings › View options 
   const defaultColumns = defaultView().columns;
   // The view options strip, at the top of Explore (Reset and Save ▾ at the end of its line)
-  const viewStrip = html`<${ViewStrip} strip=${strip} defaultColumns=${defaultColumns}
+  const viewStrip = html`<${ViewStrip} strip=${strip} defaultColumns=${defaultColumns} impactUnit=${methodInfo?.unit}
     display=${display} setDisplay=${setDisplay} cutoff=${cutoffBare} cutoffText=${`${cutoff} ${CUTOFF_MODES[cutoffBasis].unit}`}
     bar=${{ view, setView: setDisplayView, fields: info.group_by_fields, legend: colorLegend(allData.rows, view),
       onPick: picks.pickColor, onColours: picks.showColours,
@@ -1089,6 +1089,7 @@ function TabTree({ id, info, initial, visible, onSave, onTitle, onOpenTab, onRep
                 onColumns=${(columns) => setView({ ...view, columns })} defaultColumns=${defaultColumns} />`
             : html`<${GraphDisplay} rows=${data.rows} rootImpact=${rootImpact} shareBasis=${shareBasisOf(cutoffBasis)} selection=${selection} onToggle=${toggle} onSelect=${select}
                 onUngroup=${ungroup} onRegroup=${regroup} ungroupable=${ungroupable} groupLocked=${groupLocked} onMergeGroup=${(r) => mergeRows([r])} onUnpin=${unpin} onPin=${pinSelected} onMoveToOthers=${moveSelectedToOthers} onInfo=${showInfo} onUse=${useRow} onUnmerge=${unmerge} view=${view}
+                impactUnit=${methodInfo?.unit}
                 orientation=${orientation} setOrientation=${setOrientation} sankey=${display === "sankey"} focus=${focus} />`}
           ${selection.size > 1 && html`
             <div class="selection-bar">

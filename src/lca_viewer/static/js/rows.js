@@ -105,6 +105,7 @@ const DEFAULT_CUTOFF = 0;
 const DEFAULT_VIEW = {
   naming: "full", organize: "none", organizeFlows: "compartment", hideOthers: false, groupProducts: false, groupByRules: false, groupSubstance: false,
   groupCompartment: false, groupSubcompartment: false, groupFields: [], collapseSingletons: false, groupFlows: true, groupColors: false, colorBy: "group",
+  values: "share",  // what the Graph and Sankey write for an impact: "share" (%) or "absolute" (in the unit of the method)
   columns: DEFAULT_VIEW_COLUMNS,
 };
 // The displays of a tab's tree (``display``): [key, label, hint]

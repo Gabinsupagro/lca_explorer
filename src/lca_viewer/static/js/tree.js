@@ -395,9 +395,9 @@ function ViewBar({ view, setView, fields = [], legend = [], onPick = () => {}, o
 const DISPLAYS = [["list", "List", "Table"], ["graph", "Graph", "Boxes"], ["sankey", "Sankey", "Bands"]];
 // The sections of the view options, in the strip's order
 const VIEW_SECTIONS = [["display", "Display"], ["cutoff", "Cut-off"], ["organize", "Section by"], ["group", "Group by"],
-  ["color", "Color by"], ["rows", "Rows"]];
+  ["color", "Color by"], ["rows", "Rows"], ["values", "Values"]];
 // What each section of the view options is set to: a list of short names (empty: nothing chosen)
-function viewSettings(view, display, cutoffText) {
+function viewSettings(view, display, cutoffText, impactUnit) {
   const grouping = groupingOf(view), colorMode = colorModeOf(view);
   const flowField = (f) => `${FLOW_FIELD_LABELS[f][0].toUpperCase()}${FLOW_FIELD_LABELS[f].slice(1)} (flows)`;
   const settings = {
@@ -409,6 +409,7 @@ function viewSettings(view, display, cutoffText) {
       grouping.flows && (grouping.flows === "name" ? "Substance" : flowField(grouping.flows))],
     color: [colorMode !== "none" && colorModeLabel(colorMode)],
     rows: [view.groupFlows === false && "Flows not grouped", view.hideOthers && "Hide others", view.collapseSingletons && "Collapse singletons"],
+    values: [view.values === "absolute" ? impactUnit : "%"],
   };
   return Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, v.filter(Boolean)]));
 }
@@ -418,16 +419,19 @@ function viewSettings(view, display, cutoffText) {
 // a time; a click again or Esc hides them. ``display``, ``setDisplay``; ``cutoff``: the controls of the cut-off, ``cutoffText``
 // its value ("1 %"); ``actions``: Reset and Save ▾, at the end of the line; ``bar``: the props of ``ViewBar`` (the other
 // sections); ``strip``: a ref to the strip (its tree focuses it: key v). *Display* has, for the list, its *Columns ▾*
-// (``defaultColumns``: what the menu's *Default columns* shows)
-function ViewStrip({ display, setDisplay, cutoff, cutoffText, actions, bar, strip, defaultColumns }) {
-  const [open, setOpen] = useState(null);
+// (``defaultColumns``: what the menu's *Default columns* shows). *Values*, with the Graph and Sankey only (the list has
+// both columns): impacts as shares or in ``impactUnit``, the unit of the method
+function ViewStrip({ display, setDisplay, cutoff, cutoffText, actions, bar, strip, defaultColumns, impactUnit }) {
+  const [chosen, setOpen] = useState(null);
+  const sections = VIEW_SECTIONS.filter(([k]) => k !== "values" || display !== "list");
+  const open = sections.some(([k]) => k === chosen) ? chosen : null;
   const [columnMenu, setColumnMenu] = useState(null);  // where the columns menu of the list is open: { x, y }
   const openColumns = (e) => {
     const box = e.currentTarget.getBoundingClientRect();
     setColumnMenu({ x: box.left, y: box.bottom + 2 });
   };
   const setColumns = (columns) => bar.setView({ ...bar.view, columns });
-  const settings = viewSettings(bar.view, display, cutoffText);
+  const settings = viewSettings(bar.view, display, cutoffText, impactUnit);
   const summary = (key) => settings[key].join(", ");
   const label = (key) => VIEW_SECTIONS.find(([k]) => k === key)[1];
   const keys = (e) => {
@@ -453,16 +457,27 @@ function ViewStrip({ display, setDisplay, cutoff, cutoffText, actions, bar, stri
         <span class="view-group-label">Cut-off</span>
         ${cutoff}
       </div>`,
+    values: html`
+      <div class="view-group" role="group" aria-label="Values">
+        <span class="view-group-label">Values</span>
+        <span class="segmented">
+          ${[["share", "%", "Impacts as shares (of the parent or of the total, as the cut-off is set)"],
+            ["absolute", impactUnit || "Absolute", "Impacts in the unit of the method"]].map(([k, name, hint]) => html`
+            <button key=${k} class=${(bar.view.values || "share") === k ? "primary" : ""} aria-pressed=${(bar.view.values || "share") === k}
+              title=${hint} onClick=${() => bar.setView({ ...bar.view, values: k })}>${name}</button>`)}
+        </span>
+      </div>`,
   }[open] || (open && html`<${ViewBar} ...${bar} section=${open} />`);
   return html`
     <div class="view-strip-box" ref=${strip} onKeyDown=${keys}>
       <div class="view-strip" role="toolbar" aria-label="View options">
-        ${VIEW_SECTIONS.map(([key, name]) => html`
+        ${sections.map(([key, name]) => html`
           <button key=${key} data-section=${key} onClick=${() => setOpen((o) => (o === key ? null : key))}
-            class=${`view-strip-icon${open === key ? " open" : ""}${!["display", "cutoff"].includes(key) && settings[key].length ? " set" : ""}`}
+            class=${`view-strip-icon${open === key ? " open" : ""}${!["display", "cutoff", "values"].includes(key) && settings[key].length ? " set" : ""}`}
             aria-expanded=${open === key} aria-label=${name} title=${`${name}: ${summary(key) || "none"}`}>
             <${ViewIcon} name=${key === "display" ? display : key} />
             ${key === "cutoff" && html`<span class="view-strip-value">${cutoffText}</span>`}
+            ${key === "values" && html`<span class="view-strip-value">${summary(key)}</span>`}
           </button>`)}
         <span class="spacer"></span>
         ${actions}

@@ -215,8 +215,8 @@ function bandPath({ from, to, y1, y2, t }) {
 }
 
 // Tooltip of a box or a Sankey bar
-function nodeTitle(r, s, places) {
-  return `${r.label}\n${fmt(r.impacts[0])} (${pct(s)})${places.length > 1 ? `\nIn ${places.length} places in the tree: amounts summed, loops counted once` : ""}`
+function nodeTitle(r, s, places, impactUnit) {
+  return `${r.label}\n${fmt(r.impacts[0])}${impactUnit ? ` ${impactUnit}` : ""} (${pct(s)})${places.length > 1 ? `\nIn ${places.length} places in the tree: amounts summed, loops counted once` : ""}`
     + (r.kind === "process" || r.kind === "flow" ? `\n${rowHint(true, true)}` : "");
 }
 
@@ -226,15 +226,15 @@ const markStyle = (colors, r) => (colors.has(r.id)
   ? { "--mark": colors.get(r.id), ...(r.kind === "group" && { "--group": colors.get(r.id) }) } : null);
 const coloredClass = (colors, r) => (colors.has(r.id) ? "colored" : "");
 
-function sankeyMarks({ graph, byId, view, colors, selection, focus, onSelect, onToggle, onInfo, onUse }) {
+function sankeyMarks({ graph, byId, view, colors, selection, focus, onSelect, onToggle, onInfo, onUse, impactUnit, written }) {
   return html`
     ${graph.edges.map((e) => html`
       <path key=${`b-${e.key}`} class="band ${e.share < 0 ? "neg" : ""} ${e.to.row.kind} ${coloredClass(colors, e.to.row)}" d=${bandPath(e)} style=${markStyle(colors, e.to.row)}>
-        <title>${rowNames(e.to.row, byId, view).main} → ${rowNames(e.from.row, byId, view).main}\n${fmt(e.to.row.impacts[0])} (${pct(e.share)} of the total)</title>
+        <title>${rowNames(e.to.row, byId, view).main} → ${rowNames(e.from.row, byId, view).main}\n${fmt(e.to.row.impacts[0])}${impactUnit ? ` ${impactUnit}` : ""} (${pct(e.share)} of the total)</title>
       </path>`)}
     ${graph.nodes.map(({ key, row: r, share: s, x, y, h }) => {
       const names = rowNames(r, byId, view);
-      const detail = [names.qual && truncate(names.qual, 24), rowAmount(r), pct(s)].filter(Boolean).join(" · ");
+      const detail = [names.qual && truncate(names.qual, 24), rowAmount(r), written(r, s)].filter(Boolean).join(" · ");
       const cy = y + h / 2, lx = x + SANKEY.bar + 6;
       return html`
         <g key=${key} data-id=${r.id} class="snode ${r.kind} ${selection.has(r.id) ? "selected" : ""} ${focus === r.id ? "focus" : ""} ${r.impacts[0] < 0 ? "neg" : ""} ${coloredClass(colors, r)}"
@@ -242,7 +242,7 @@ function sankeyMarks({ graph, byId, view, colors, selection, focus, onSelect, on
            onClick=${(e) => onSelect(r, e.ctrlKey || e.metaKey || e.shiftKey)}
            ...${dblUse(onUse && ((inTab) => onUse(r, inTab)))}
            onContextMenu=${(e) => onInfo(r, e)}>
-          <title>${nodeTitle(r, s, [r])}</title>
+          <title>${nodeTitle(r, s, [r], impactUnit)}</title>
           <rect x=${x} y=${y} width=${SANKEY.bar} height=${h} />
           ${r.expandable && html`
             <text x=${lx} y=${cy - 2} class="caret" onClick=${(e) => { e.stopPropagation(); onToggle(r); }}>${r.expanded ? "▾" : "▸"}</text>`}
@@ -252,7 +252,7 @@ function sankeyMarks({ graph, byId, view, colors, selection, focus, onSelect, on
     })}`;
 }
 
-function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, view, orientation: chosenOrientation, setOrientation, sankey, focus }) {
+function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSelect, onUngroup, onRegroup, ungroupable, groupLocked, onMergeGroup, onUnpin, onPin, onMoveToOthers, onInfo, onUse, onUnmerge, view, orientation: chosenOrientation, setOrientation, sankey, focus, impactUnit }) {
   // The Sankey is a tree drawn left to right
   const orientation = sankey ? "horizontal" : chosenOrientation;
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
@@ -271,6 +271,11 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
   }, [rows, orientation, sankey, rootImpact, shareBasis, byId]);
   const size = (n) => ({ w: n.w ?? BOX.w, h: n.h ?? BOX.h });
   const rootId = rows[0]?.id;
+  // *Values* of the view options: the impact of a box or bar as its share, or in the unit of the method
+  const absolute = view.values === "absolute";
+  const written = (r, s) => (absolute ? [fmt(r.impacts[0]), impactUnit].filter(Boolean).join(" ") : pct(s));
+  // The room right of a box's gauge, the same for every box so that gauges compare
+  const valueWidth = absolute ? Math.min(150, 62 + 6 * (impactUnit || "").length) : 52;
 
   // Whole tree in view; with ``readable``, never zoom out below 60 % and centre on the root instead
   function fit(readable = false) {
@@ -324,7 +329,7 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
   if (!rows.length) return html`<${EmptyState}>Choose a process to start.<//>`;
   const edgeTitle = ({ from, to, rows: links, share: s, back }) =>
     `${rowNames(to.row, byId, view).main} → ${rowNames(from.row, byId, view).main}${back ? " (loop)" : ""}\n`
-    + `${pct(s)} of the total${links.length > 1 ? ` · ${links.length} places in the tree` : ""}`;
+    + `${absolute ? `${fmt(s * rootImpact)} ${impactUnit || ""} · ` : ""}${pct(s)} of the total${links.length > 1 ? ` · ${links.length} places in the tree` : ""}`;
   return html`
     <div class="graph" ref=${container} onWheel=${onWheel} onPointerDown=${onPointerDown}
          onPointerMove=${onPointerMove} onPointerUp=${onPointerUp}>
@@ -338,7 +343,7 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
       </div>
       <svg width="100%" height="100%">
         <g transform=${`translate(${transform.x},${transform.y}) scale(${transform.k})`}>
-          ${sankey ? sankeyMarks({ graph, byId, view, colors, selection, focus, onSelect, onToggle, onInfo, onUse }) : html`
+          ${sankey ? sankeyMarks({ graph, byId, view, colors, selection, focus, onSelect, onToggle, onInfo, onUse, impactUnit, written }) : html`
           ${graph.edges.map((e) => html`
             <path key=${`e-${e.key}`} class="edge ${e.share < 0 ? "neg" : ""} ${e.back ? "back" : ""} ${coloredClass(colors, e.to.rows[0])}"
               style=${markStyle(colors, e.to.rows[0])}
@@ -354,7 +359,7 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
             const subtitle = [places.length > 1 && `×${places.length}`, qualifier, r.kind === "merged" && "merged", r.kind === "group" && "group",
               r.kind === "direct" && "of the parent process", amountText].filter(Boolean).join(" · ");
             const toggleAt = orientation === "horizontal" ? [x + BOX.w, y + BOX.h / 2] : [x + BOX.w / 2, y + BOX.h];
-            const barWidth = BOX.w - 20 - 52;
+            const barWidth = BOX.w - 20 - valueWidth;
             // A node shown in several places expands at its first place, and collapses everywhere
             const toggle = () => onToggle(r.expanded ? places.filter((p) => p.expanded) : [places.find((p) => p.expandable)]);
             const first = places[0];
@@ -364,7 +369,7 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
                  onClick=${(e) => onSelect(first, e.ctrlKey || e.metaKey || e.shiftKey)}
                  ...${dblUse(onUse && ((inTab) => onUse(first, inTab)))}
                  onContextMenu=${(e) => onInfo(first, e)}>
-                <title>${nodeTitle(r, s, places)}</title>
+                <title>${nodeTitle(r, s, places, impactUnit)}</title>
                 <rect x=${x} y=${y} width=${BOX.w} height=${BOX.h} rx="6" />
                 ${colors.has(first.id) && html`<rect x=${x} y=${y} width="5" height=${BOX.h} rx="2" class="mark" />`}
                 <text x=${x + 10} y=${y + 17} class="title">${truncate(title, 30)}</text>
@@ -372,7 +377,7 @@ function GraphDisplay({ rows, rootImpact, shareBasis, selection, onToggle, onSel
                 <rect x=${x + 10} y=${y + 41} width=${barWidth} height="7" rx="3.5" class="track" />
                 <rect x=${x + 10} y=${y + 41} width=${barWidth * Math.min(1, Math.abs(s))} height="7" rx="3.5"
                       class="fill ${s < 0 ? "neg" : ""}" />
-                <text x=${x + BOX.w - 10} y=${y + 48} class="share" text-anchor="end">${pct(s)}</text>
+                <text x=${x + BOX.w - 10} y=${y + 48} class="share" text-anchor="end">${truncate(written(r, s), 30)}</text>
                 ${r.kind === "group" && ungroupable(r) && html`
                   <text x=${x + BOX.w - 10} y=${y + 17} class="ungroup" text-anchor="end"
                         onClick=${(e) => { e.stopPropagation(); onUngroup(r); }}>ungroup</text>`}

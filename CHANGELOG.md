@@ -5,6 +5,11 @@ a patch (1.0.x) fixes bugs, a minor (1.x.0) adds features without breaking your 
 may need you to do something when you update. Each version is a git tag; the latest release is the stable
 version, `main` can be ahead of it with work in progress.
 
+## Unreleased
+
+- **Absolute values in the Graph and Sankey displays:** a *Values* button in the view options writes each impact as a
+  share (%) or in the unit of the method (kg CO2-Eq, kg N-Eq…).
+
 ## 2.0.0 - 2026-12-03
 
 Whole Brightway projects are opened rather than single databases, processes, flows and impact models are edited and

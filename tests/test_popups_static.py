@@ -1222,6 +1222,14 @@ def test_a_floating_window_takes_the_focus_when_pressed():
     assert "|| (!own && e.target.closest?.(\".floating-window\"))) return;" in body("TabTree")
 
 
+def test_the_graph_and_sankey_write_shares_or_absolute_values():
+    strip, graph = body("ViewStrip"), body("GraphDisplay")
+    assert 'k !== "values" || display !== "list"' in strip  # the list has both columns
+    assert 'bar.setView({ ...bar.view, values: k })' in strip
+    assert 'view.values === "absolute"' in graph and "truncate(written(r, s), 30)" in graph
+    assert 'values: "share",' in APP.split("const DEFAULT_VIEW = {")[1].split("columns:")[0]  # kept with the view options
+
+
 def test_floating_windows_are_kept_with_the_workspace():
     app = body("App")
     assert "floating: (current.current.floating || []).filter((w) => w.id).map((w) => ({ id: w.id, rect: w.rect, at: w.at }))" in app
@@ -1231,7 +1239,7 @@ def test_floating_windows_are_kept_with_the_workspace():
 def test_the_view_options_strip_is_one_line_of_icons():
     # One icon per section; a click shows its choices under the line (one at a time), again or Esc hides them
     strip = body("ViewStrip")
-    for key in ["display", "cutoff", "organize", "group", "color", "rows"]:
+    for key in ["display", "cutoff", "organize", "group", "color", "rows", "values"]:
         assert f'["{key}", ' in APP.split("const VIEW_SECTIONS =")[1].split(";")[0]
     assert "setOpen((o) => (o === key ? null : key))" in strip
     assert 'e.key !== "Escape" || !open' in strip and "e.stopPropagation()" in strip
